@@ -1293,15 +1293,38 @@ def copy_real_sources(args: argparse.Namespace, home: Path, routes: Path) -> Non
         dest = home / "OpenRide" / "Profils"
         if dest.exists():
             shutil.rmtree(dest)
-        shutil.copytree(src, dest, symlinks=True,
-                        ignore=shutil.ignore_patterns(".verrou", ".cache"))   # verrou d'une séance, caches recalculés
+        # Verrou d'une séance laissé de côté ; caches du profil (`.cache` : courbe de puissance, historique) GARDÉS,
+        # comme dans le jeu : sans eux le core redécode tous les FIT au premier accueil et sature 5 min (répétition
+        # du 28/11, py-spy : power_curve._load_fit depuis list_collection), ce qu'un joueur ne voit jamais.
+        shutil.copytree(src, dest, symlinks=True, ignore=shutil.ignore_patterns(".verrou"))
+        remap_profile_caches(dest)
     for rid in getattr(args, "parcours", None) or []:
         world = args.parcours_source / f"{rid}.world"
         if not world.is_dir():
             raise FileNotFoundError(f"parcours introuvable : {world}")
         shutil.copytree(world, routes / f"{rid}.world", dirs_exist_ok=True)
-        for extra in args.parcours_source.glob(f"{rid}.*.toml"):   # fiche et segments du parcours
-            shutil.copy2(extra, routes / extra.name)
+        for extra in args.parcours_source.glob(f"{rid}.*"):   # fiche (.json, .toml) et segments du parcours
+            if extra.is_file():
+                shutil.copy2(extra, routes / extra.name)
+
+
+_PROFILS_PREFIX = re.compile(r'"(?:[^"\\]|\\.)*?/Profils/')
+
+
+def remap_profile_caches(dest: Path) -> int:
+    """Caches d'un profil copié (`*/.cache/*.json`) rendus valides dans le HOME du banc ; nombre de fichiers changés.
+
+    Leurs entrées sont rangées par chemin absolu des séances (`…/OpenRide/Profils/<id>/Activities/…`) : le préfixe
+    jusqu'à `/Profils/` est remplacé par le dossier copié, taille et date des fichiers étant gardées par la copie."""
+    target = json.dumps(str(dest.resolve()) + "/")[:-1]   # chaîne JSON ouverte, sans le guillemet final
+    changed = 0
+    for path in dest.glob("*/.cache/*.json"):
+        text = path.read_text(encoding="utf-8")
+        new = _PROFILS_PREFIX.sub(lambda m: target, text)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            changed += 1
+    return changed
 
 
 def check_real_sources(args: argparse.Namespace) -> str | None:
