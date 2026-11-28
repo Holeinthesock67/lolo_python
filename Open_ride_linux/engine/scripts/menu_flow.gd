@@ -199,6 +199,14 @@ var summary: Dictionary = {}
 ## « Voir le bilan détaillé » : blocs ERG en plus des lignes.
 var show_details := false
 var _lists_requested := false
+## Listes restées sans réponse (« routes », « workouts ») : redemandées toutes les LIST_RETRY_S secondes tant que
+## le core envoie ses trames (core occupé au démarrage, puis de nouveau joignable : sans cela l'écran Parcours
+## gardait « Liste des parcours indisponible » jusqu'à la relance du jeu, répétition du 28 novembre).
+const LIST_RETRY_S := 5.0
+var _lists_unavailable: Dictionary = {}
+## Heure (s, horloge de on_state) de la prochaine relance ; -1 : aucune prévue (demande en cours).
+var _list_retry_at := -1.0
+var _now_s := -1.0
 var devices_model = DevicesViewModel.new()
 var pairing = PairingViewModel.new()
 var settings = SettingsViewModel.new()
@@ -279,7 +287,10 @@ var last_launch := ""
 var ready_message := ""
 ## Codes d'erreur d'un `start` refusé, affichés sur l'écran Prêt avec leur raison et quoi faire (lot RT4).
 ## Les erreurs de parcours (`route_*`) et du trainer (`trainer_control_refused`, séance en ERROR) gardent leur bandeau.
-const READY_REFUSALS := ["bot_invalid", "bad_args", "workout_invalid", "plan_invalid", "busy"]
+## Pas `busy` (lot ME2) : le core ne refuse jamais `start` par `busy` ; un `busy` arrivé sur l'écran Prêt répond à une
+## autre commande (list_garage d'un hello_ack, séance déjà partie) et affichait à tort « Départ impossible : une
+## autre action est en cours » au Cyber-Rogue, alors que la run démarrait (répétition de l'essai du 28 novembre).
+const READY_REFUSALS := ["bot_invalid", "bad_args", "workout_invalid", "plan_invalid"]
 var _ftp_pending := false
 ## Records (lot T10) : fichier relu à chaque ouverture ; segment et table affichés.
 var records = RecordsViewModel.new()
@@ -456,6 +467,7 @@ func _track_run(st: String, state: Dictionary) -> void:
 
 func on_state(state: Dictionary, now_s := -1.0) -> Array:
 	var out: Array = []
+	_now_s = now_s
 	var st := str(state.get("session_state", ""))
 	pause_reason = "" if state.get("pause_reason") == null else str(state["pause_reason"])
 	race_active = state.get("gp") is Dictionary or state.get("survivor") is Dictionary
@@ -537,6 +549,7 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 			_error_summary = false
 		if st == "RUNNING":
 			_run_prepared = false
+			ready_message = ""   # séance partie : aucun refus du départ à garder pour un prochain écran Prêt (lot ME2)
 		if st != "FINISHED":
 			xp_result = {}
 			_xp_announced = false
@@ -548,7 +561,13 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 		menu.open_screen(MenuModel.READY)
 	if st != "" and not _lists_requested:
 		_lists_requested = true
+		_list_retry_at = -1.0   # toutes les listes repartent : la relance attend leur nouvel échec
 		out.append({"action": "list"})
+	elif st != "" and not _lists_unavailable.is_empty() and _list_retry_at >= 0.0 and now_s >= _list_retry_at:
+		_list_retry_at = -1.0
+		var names: Array = _lists_unavailable.keys()
+		names.sort()
+		out.append({"action": "relist", "lists": names})
 	return out
 
 
@@ -718,7 +737,7 @@ func on_error(code: String, text: String) -> void:
 		contents.on_error(code, text)
 		_refresh_contents()
 		return
-	if menu.current_screen() == MenuModel.READY and code in READY_REFUSALS:
+	if explains_error(code):   # écran Prêt affiché seulement (lot ME2) : pas pendant l'attente du départ ni en route
 		# Départ refusé (lot RT4) : pourquoi et quoi faire, sur tous les écrans Prêt (séance libre comprise :
 		# un entraînement ou un plan refusés ne laissaient aucune trace)
 		ready_message = RefusalModel.launch_text(code, text)
@@ -764,6 +783,7 @@ func lists_needed() -> void:
 
 func set_routes(raw: Array) -> void:
 	routes_raw = raw
+	_lists_unavailable.erase("routes")
 	for r in raw:
 		if r is Dictionary and str(r.get("id", "")) != "":
 			route_names[str(r["id"])] = str(r.get("name", r["id"]))
@@ -800,6 +820,7 @@ func set_routes(raw: Array) -> void:
 
 func set_workouts(raw: Array) -> void:
 	_workouts_raw = raw
+	_lists_unavailable.erase("workouts")
 	menu.set_items(MenuModel.WORKOUTS, catalog.workout_items(raw, _ftp_w()))
 	_refresh_plan_builder()
 	if _focus_workout != "" and menu.current_screen() == MenuModel.WORKOUTS:
@@ -1319,6 +1340,10 @@ func list_failed(list_name: String) -> void:
 		menu.set_screen_items(ROUTE_IMPORT, [{"id": "none", "label": "Traces à importer indisponibles",
 			"enabled": false, "detail": "core sans réponse"}])
 		return
+	if list_name in ["routes", "workouts"]:
+		_lists_unavailable[list_name] = true
+		if _now_s >= 0.0:   # horloge connue (main.gd) : nouvelle demande dans LIST_RETRY_S secondes
+			_list_retry_at = _now_s + LIST_RETRY_S
 	var screen := MenuModel.ROUTES if list_name == "routes" else MenuModel.WORKOUTS
 	var label := "Liste des parcours indisponible" if list_name == "routes" else "Liste des entraînements indisponible"
 	menu.set_items(screen, [{"id": "unavailable", "label": label, "enabled": false, "detail": "core sans réponse"}])

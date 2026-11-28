@@ -873,6 +873,12 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.coach_command("get_coach", menu_flow.coach.request_args())   # ligne « Séance conseillée » de l'accueil
 			if act.get("route_id") != null:
 				ipc.send_command("select_route", {"route_id": act["route_id"]})
+		"relist":   # liste restée sans réponse, redemandée seule (menu_flow.LIST_RETRY_S)
+			for list_name in act.get("lists", []):
+				if list_name == "routes":
+					ipc.list_routes()
+				elif list_name == "workouts":
+					ipc.list_workouts()
 		"quit":
 			print("Quitter demandé depuis le menu.")
 			_quit(0)
@@ -2261,7 +2267,10 @@ func _on_hello_ack(_ack: Dictionary) -> void:
 	var eq = prog.get("equipped") if prog is Dictionary else null
 	_equipped_ids = eq if eq is Dictionary else {}
 	_apply_equipment()
-	ipc.request_garage()
+	if not menu_flow.session_state in ["RUNNING", "PAUSED"]:
+		# Garage refusé en séance (`busy`) : nouvelle poignée de main en roulant (core gelé puis revenu), le core
+		# répondait « Garage impossible pendant une séance » (lot ME2) ; l'écran Garage le redemande à l'ouverture.
+		ipc.request_garage()
 	# ipc.core_config garde ftp_w, gears_total et theme pour l'affichage. Core (re)démarré : listes
 	# redemandées au prochain état affichant le menu. Modes de l'accueil : hello_ack.config.modes
 	# (2.0 ; absent en 1.0).
