@@ -279,7 +279,10 @@ var last_launch := ""
 var ready_message := ""
 ## Codes d'erreur d'un `start` refusé, affichés sur l'écran Prêt avec leur raison et quoi faire (lot RT4).
 ## Les erreurs de parcours (`route_*`) et du trainer (`trainer_control_refused`, séance en ERROR) gardent leur bandeau.
-const READY_REFUSALS := ["bot_invalid", "bad_args", "workout_invalid", "plan_invalid", "busy"]
+## Pas `busy` (lot ME2) : le core ne refuse jamais `start` par `busy` ; un `busy` arrivé sur l'écran Prêt répond à une
+## autre commande (list_garage d'un hello_ack, séance déjà partie) et affichait à tort « Départ impossible : une
+## autre action est en cours » au Cyber-Rogue, alors que la run démarrait (répétition de l'essai du 28 novembre).
+const READY_REFUSALS := ["bot_invalid", "bad_args", "workout_invalid", "plan_invalid"]
 var _ftp_pending := false
 ## Records (lot T10) : fichier relu à chaque ouverture ; segment et table affichés.
 var records = RecordsViewModel.new()
@@ -537,6 +540,7 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 			_error_summary = false
 		if st == "RUNNING":
 			_run_prepared = false
+			ready_message = ""   # séance partie : aucun refus du départ à garder pour un prochain écran Prêt (lot ME2)
 		if st != "FINISHED":
 			xp_result = {}
 			_xp_announced = false
@@ -718,7 +722,7 @@ func on_error(code: String, text: String) -> void:
 		contents.on_error(code, text)
 		_refresh_contents()
 		return
-	if menu.current_screen() == MenuModel.READY and code in READY_REFUSALS:
+	if explains_error(code):   # écran Prêt affiché seulement (lot ME2) : pas pendant l'attente du départ ni en route
 		# Départ refusé (lot RT4) : pourquoi et quoi faire, sur tous les écrans Prêt (séance libre comprise :
 		# un entraînement ou un plan refusés ne laissaient aucune trace)
 		ready_message = RefusalModel.launch_text(code, text)
