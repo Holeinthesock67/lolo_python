@@ -1,12 +1,12 @@
 {
- "description": "Répétition de l'essai guidé du dimanche 29/11 (programme du propriétaire, 28/11) : à jouer avec --profils-source (COPIE du vrai profil, jamais le vrai) et --parcours demo-corniche. Voie clavier (recherche du monde ouvert tapée au clavier ; mêmes gestes A, Y, Z que le Click). 1) Profil : renommer puis remettre le nom, vider le profil d'essai, Historique, sans « Core non joignable » (#1173). 2) Garage, Collection, Ligue. 3) Course en 2 tours de la Corniche : échauffement automatique (#1178) passé par Z court, arrivée, fin par Y puis A maintenu deux fois de suite (second appui du Click, #1181) : le bilan reste. 4) Cyber-Rogue 30 min jusqu'au retour au calme, écourté de la même façon : bilan gardé. 5) Relief exagéré à 150 %, relance, monde ouvert à Annecy puis à l'Alpe d'Huez (réseau, cache séparé du banc). Rapport et captures montrent de vraies données : --out sur le PC seulement.",
+ "description": "Répétition de l'essai guidé du dimanche 29/11 (programme du propriétaire, 28/11) : à jouer avec --profils-source (COPIE du vrai profil, jamais le vrai) et --parcours demo-recif. Voie clavier (recherche du monde ouvert tapée au clavier ; mêmes gestes A, Y, Z que le Click). 1) Profil : renommer puis remettre le nom, vider le profil d'essai, Historique, sans « Core non joignable » (#1173). 2) Garage, Collection, Ligue. 3) Course en 1 tour du Récif des tortues (8 km, boucle libre ; le Circuit des Prés est au Grand Prix seulement) : échauffement automatique (#1178) passé par Z court, arrivée, fin par Y puis A maintenu deux fois de suite (second appui du Click, #1181) : le bilan reste. 4) Cyber-Rogue 30 min, fin par la pause et A maintenu deux fois au bout de 26 min : bilan gardé (le core n'écrit pas les salles dans son journal : captures toutes les 5 min). 5) Relief exagéré à 150 %, relance, monde ouvert à Annecy puis à l'Alpe d'Huez (réseau, cache séparé du banc). Rapport et captures montrent de vraies données : --out sur le PC seulement.",
  "voies": [
   "clavier"
  ],
  "reseau": true,
  "config": {
   "profils.dernier": "principal",
-  "race.laps": 2
+  "race.laps": 1
  },
  "etapes": [
   {
@@ -281,18 +281,18 @@
    "delai": 10
   },
   {
-   "note": "3. COURSE EN TOURS sur la Corniche (2 × 2,5 km)",
+   "note": "3. COURSE EN TOURS sur le Récif des tortues (1 tour de 8 km)",
    "choisir": "world"
   },
   {
    "ecran": "routes",
    "elements": [
-    "demo-corniche"
+    "demo-recif"
    ],
    "delai": 10
   },
   {
-   "choisir": "demo-corniche"
+   "choisir": "demo-recif"
   },
   {
    "ecran": "home",
@@ -303,7 +303,7 @@
   },
   {
    "ecran": "ready",
-   "titre": "Prêt : Course — Boucle de la Corniche",
+   "titre": "Prêt : Course — Récif des tortues",
    "elements": [
     "start"
    ],
@@ -449,37 +449,34 @@
    "capture": "e4_run_4min"
   },
   {
-   "note": "#1182 : salle des tunnels (Diesel) si la run en a une",
-   "journal": "core",
-   "motif": "[Tt]unnel",
-   "delai": 1500
+   "attendre": 300
   },
   {
-   "capture": "e4_tunnels"
+   "capture": "e4_run_9min"
   },
   {
-   "journal": "core",
-   "motif": "BOSS",
-   "delai": 1800
+   "attendre": 300
   },
   {
-   "attendre": 60
+   "capture": "e4_run_14min"
   },
   {
-   "capture": "e4_boss"
+   "attendre": 300
   },
   {
-   "journal": "core",
-   "motif": "COOLDOWN",
-   "delai": 1200
+   "capture": "e4_run_19min"
   },
   {
-   "attendre": 20
+   "attendre": 300
   },
   {
-   "capture": "e4_retour_au_calme"
+   "capture": "e4_run_24min"
   },
   {
+   "attendre": 120
+  },
+  {
+   "note": "#1181 : fin écourtée par la pause, A maintenu deux fois (second appui du Click)",
    "appui": "Y_SHORT"
   },
   {
