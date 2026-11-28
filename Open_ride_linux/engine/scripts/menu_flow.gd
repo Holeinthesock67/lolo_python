@@ -199,6 +199,14 @@ var summary: Dictionary = {}
 ## « Voir le bilan détaillé » : blocs ERG en plus des lignes.
 var show_details := false
 var _lists_requested := false
+## Listes restées sans réponse (« routes », « workouts ») : redemandées toutes les LIST_RETRY_S secondes tant que
+## le core envoie ses trames (core occupé au démarrage, puis de nouveau joignable : sans cela l'écran Parcours
+## gardait « Liste des parcours indisponible » jusqu'à la relance du jeu, répétition du 28 novembre).
+const LIST_RETRY_S := 5.0
+var _lists_unavailable: Dictionary = {}
+## Heure (s, horloge de on_state) de la prochaine relance ; -1 : aucune prévue (demande en cours).
+var _list_retry_at := -1.0
+var _now_s := -1.0
 var devices_model = DevicesViewModel.new()
 var pairing = PairingViewModel.new()
 var settings = SettingsViewModel.new()
@@ -456,6 +464,7 @@ func _track_run(st: String, state: Dictionary) -> void:
 
 func on_state(state: Dictionary, now_s := -1.0) -> Array:
 	var out: Array = []
+	_now_s = now_s
 	var st := str(state.get("session_state", ""))
 	pause_reason = "" if state.get("pause_reason") == null else str(state["pause_reason"])
 	race_active = state.get("gp") is Dictionary or state.get("survivor") is Dictionary
@@ -548,7 +557,13 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 		menu.open_screen(MenuModel.READY)
 	if st != "" and not _lists_requested:
 		_lists_requested = true
+		_list_retry_at = -1.0   # toutes les listes repartent : la relance attend leur nouvel échec
 		out.append({"action": "list"})
+	elif st != "" and not _lists_unavailable.is_empty() and _list_retry_at >= 0.0 and now_s >= _list_retry_at:
+		_list_retry_at = -1.0
+		var names: Array = _lists_unavailable.keys()
+		names.sort()
+		out.append({"action": "relist", "lists": names})
 	return out
 
 
@@ -764,6 +779,7 @@ func lists_needed() -> void:
 
 func set_routes(raw: Array) -> void:
 	routes_raw = raw
+	_lists_unavailable.erase("routes")
 	for r in raw:
 		if r is Dictionary and str(r.get("id", "")) != "":
 			route_names[str(r["id"])] = str(r.get("name", r["id"]))
@@ -800,6 +816,7 @@ func set_routes(raw: Array) -> void:
 
 func set_workouts(raw: Array) -> void:
 	_workouts_raw = raw
+	_lists_unavailable.erase("workouts")
 	menu.set_items(MenuModel.WORKOUTS, catalog.workout_items(raw, _ftp_w()))
 	_refresh_plan_builder()
 	if _focus_workout != "" and menu.current_screen() == MenuModel.WORKOUTS:
@@ -1319,6 +1336,10 @@ func list_failed(list_name: String) -> void:
 		menu.set_screen_items(ROUTE_IMPORT, [{"id": "none", "label": "Traces à importer indisponibles",
 			"enabled": false, "detail": "core sans réponse"}])
 		return
+	if list_name in ["routes", "workouts"]:
+		_lists_unavailable[list_name] = true
+		if _now_s >= 0.0:   # horloge connue (main.gd) : nouvelle demande dans LIST_RETRY_S secondes
+			_list_retry_at = _now_s + LIST_RETRY_S
 	var screen := MenuModel.ROUTES if list_name == "routes" else MenuModel.WORKOUTS
 	var label := "Liste des parcours indisponible" if list_name == "routes" else "Liste des entraînements indisponible"
 	menu.set_items(screen, [{"id": "unavailable", "label": label, "enabled": false, "detail": "core sans réponse"}])

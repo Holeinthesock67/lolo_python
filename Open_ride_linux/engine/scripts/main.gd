@@ -873,6 +873,12 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.coach_command("get_coach", menu_flow.coach.request_args())   # ligne « Séance conseillée » de l'accueil
 			if act.get("route_id") != null:
 				ipc.send_command("select_route", {"route_id": act["route_id"]})
+		"relist":   # liste restée sans réponse, redemandée seule (menu_flow.LIST_RETRY_S)
+			for list_name in act.get("lists", []):
+				if list_name == "routes":
+					ipc.list_routes()
+				elif list_name == "workouts":
+					ipc.list_workouts()
 		"quit":
 			print("Quitter demandé depuis le menu.")
 			_quit(0)
