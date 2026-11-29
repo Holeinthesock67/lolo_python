@@ -251,16 +251,31 @@ class SegmentTimer:
 
 
 def passes_from_journal(path: Path, segments: Iterable[SegmentLike], length_m: float,
-                        loop: bool = False, rider_mass_kg: float | None = None) -> list[SegmentPass]:
+                        loop: bool = False, rider_mass_kg: float | None = None,
+                        route_id: str | None = None) -> list[SegmentPass]:
     """Rejoue un journal `.jsonl` (relevés à 1 Hz, événements de pause) et rend ses passages.
 
     Les bonus viennent des lignes `powerup` du journal (lot T5) ; un journal plus ancien n'en a
     pas et rend des passages sans bonus.
+
+    `route_id` (lot PE1b, parcours enchaînés) : seuls les relevés roulés sur ce parcours comptent, celui de
+    l'en-tête puis celui de chaque ligne `chain` ; chaque passage sur lui repart de son départ. None : tous.
     """
+    segments = list(segments)
     timer = SegmentTimer(segments, length_m, loop, rider_mass_kg)
+    done: list[SegmentPass] = []
+    current: str | None = None
     uses: list[tuple[float, float, str]] = []     # (début, fin, type) en temps chronométré
     for line in read_journal(path):
         kind = line.get("kind")
+        if kind == "header":
+            current = line.get("route_id")
+        elif kind == "chain" and line.get("event") == "route_start" and route_id is not None:
+            done.extend(timer.passes)
+            timer = SegmentTimer(segments, length_m, loop, rider_mass_kg)
+            current = line.get("route_id")
+        if kind == "record" and route_id is not None and current != route_id:
+            continue
         if kind == "event" and line.get("event") == "pause":
             timer.pause(str(line.get("reason") or "journal"))
         elif kind == "powerup":
@@ -277,4 +292,4 @@ def passes_from_journal(path: Path, segments: Iterable[SegmentLike], length_m: f
                 continue
             bonus = next((k for a, b, k in reversed(uses) if a <= t <= b), None)
             timer.step(t, s, line.get("power"), bonus)
-    return timer.passes
+    return done + timer.passes
