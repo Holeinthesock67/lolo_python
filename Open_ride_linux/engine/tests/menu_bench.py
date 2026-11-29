@@ -201,6 +201,9 @@ ENGINE_READY_ASK_S = 3.0   # délai de chaque demande d'état pendant cette atte
 # --test-mode, il écrit une ligne par trame `state` du core, plusieurs fois par seconde).
 ENGINE_SILENT_S = 60.0
 SILENCE_GAP_S = 1.0
+# Attente de la ligne de l'engine qui accuse un geste de souris, multipliée par `slowdown()` comme les autres attentes
+# (lot PB7, 28 novembre : « choisir demo » à la souris en échec sur un runner lent alors que l'écran Prêt arrivait).
+CLICK_WAIT_S = 10.0
 WAIT_SLICE_S = 0.5
 SESSION_START_S = 120.0   # `end_session` : attente de la séance partie (départ du dernier `start`, décor compris)
 COURT_S, LONG_S, FLOU_S = 0.15, 1.1, 0.7
@@ -695,7 +698,7 @@ class Run:
                                       f"aucun focus sur l'écran « {self.last.get('screen', '')} » (menu en cours de mise à jour)")
             self._send({"type": "_test", "action": "mouse", "kind": g["souris"], "item": item})
             if g["souris"] == "click":
-                got = self.wait_engine(r"Souris : clic sur|\[test\] mouse hidden", 10.0, t)
+                got = self.wait_engine(r"Souris : clic sur|\[test\] mouse hidden", CLICK_WAIT_S * self.slowdown(), t)
                 self.state()
                 return (got is not None and "clic sur" in got[1].group(0)) or self.check(
                     False, f"A_LONG à la souris : clic sur « {item} »", got[1].group(0) if got else "sans réponse")
@@ -760,7 +763,7 @@ class Run:
         if self.voie == "souris" and any(r["id"] == item for r in st.get("rows", [])):
             t = now()
             self._send({"type": "_test", "action": "mouse", "kind": "click", "item": item})
-            got = self.wait_engine(r"Souris : clic sur " + re.escape(item) + r"$", 10.0, t)
+            got = self.wait_engine(r"Souris : clic sur " + re.escape(item) + r"$", CLICK_WAIT_S * self.slowdown(), t)
             self.state()
             return got is not None
         return self.move_focus(item) and self.gesture("A_LONG")
@@ -1141,7 +1144,7 @@ class Run:
             t = now()
             self._send({"type": "_test", "action": "mouse", "kind": step["souris"], "item": step.get("element", ""),
                         "at": step.get("point", [])})
-            got = self.wait_engine(r"\[test\] mouse (done|hidden)", 10.0, t)
+            got = self.wait_engine(r"\[test\] mouse (done|hidden)", CLICK_WAIT_S * self.slowdown(), t)
             self.check(got is not None and got[1].group(1) == "done", f"souris {step['souris']} "
                        f"{step.get('element', step.get('point', ''))}", got[1].group(0) if got else "sans réponse")
             time.sleep(0.2)

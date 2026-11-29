@@ -36,6 +36,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -231,29 +232,95 @@ def _compute_entry(path: Path, st: os.stat_result) -> dict[str, Any]:
     return entry
 
 
+_STAMP_FMT = "%Y-%m-%d_%H-%M"   # début du nom d'un FIT écrit par OpenRide (`fit_export.default_fit_path`)
+_ENTRIES_LOCK = threading.Lock()   # un seul calcul des séances à la fois (records du bilan, trophées…)
+
+
+def _twin_entry(path: Path, st: os.stat_result, journal: str, start_ts: float) -> dict[str, Any]:
+    """Entrée légère d'un FIT écrit pour un journal présent : rien n'est lu dans le FIT (`kept_sessions` l'écarte
+    de toute façon, même début que son journal). `twin` nomme le journal : sans lui, le FIT est relu."""
+    try:
+        route_id = _route_from_path(path, "fit")
+    except Exception:
+        route_id = None
+    return {"size": st.st_size, "mtime_ns": st.st_mtime_ns, "fmt": "fit", "start_ts": start_ts, "source": "",
+            "route_id": route_id, "workout_id": None, "all": {}, "free": {}, "ftp_tests": [], "twin": journal}
+
+
+def _journal_of_fit(path: Path, journals: dict[str, tuple[str, float]]) -> tuple[str, float] | None:
+    """Journal dont ce FIT est l'export, d'après son nom : la minute du début (`AAAA-MM-JJ_HH-MM_…`) est celle du
+    premier relevé du journal. Même minute : écart sous une minute, dans la tolérance de `kept_sessions`."""
+    name = path.name
+    if len(name) < 17 or name[16] != "_":
+        return None
+    return journals.get(name[:16])
+
+
 def session_entries(directory: Path, cache_path: Path) -> list[tuple[Path, dict]]:
     """Toutes les séances du dossier (FIT et journaux), depuis le cache quand le fichier n'a pas changé.
-    Le cache est réécrit seulement s'il a changé ; les entrées des fichiers disparus en sortent."""
+    Le cache est réécrit seulement s'il a changé ; les entrées des fichiers disparus en sortent.
+
+    Pic mémoire de fin de séance (29/11) : le FIT d'une séance qui a son journal n'est plus décodé (entrée
+    légère, `_twin_entry`) ; un seul calcul à la fois, le second lit le cache écrit par le premier ; la mémoire
+    prise par un calcul est rendue au système à la fin (`recorder.release_heap`)."""
+    with _ENTRIES_LOCK:
+        out, computed = _session_entries(Path(directory), Path(cache_path))
+    if computed:
+        from ..recorder import release_heap
+
+        release_heap()
+    return out
+
+
+def _session_entries(directory: Path, cache_path: Path) -> tuple[list[tuple[Path, dict]], bool]:
     entries = load_cache(cache_path)
     fresh: dict[str, dict] = {}
-    dirty = False
-    out: list[tuple[Path, dict]] = []
-    fits, jsonls = _discover_files(Path(directory))
-    for p in fits + jsonls:
+    computed = False
+    found: dict[Path, dict] = {}
+    fits, jsonls = _discover_files(directory)
+
+    def cached(p: Path) -> tuple[str, os.stat_result, dict | None] | None:
         try:
             st = p.stat()
             key = str(p.resolve())
         except OSError:
-            continue
+            return None
         e = entries.get(key)
-        if not (isinstance(e, dict) and e.get("size") == st.st_size and e.get("mtime_ns") == st.st_mtime_ns):
+        ok = isinstance(e, dict) and e.get("size") == st.st_size and e.get("mtime_ns") == st.st_mtime_ns
+        return key, st, (e if ok else None)
+
+    journals: dict[str, tuple[str, float]] = {}   # minute du début -> (nom du journal, début)
+    for p in jsonls:                               # journaux d'abord : ils disent quels FIT sont inutiles à lire
+        got = cached(p)
+        if got is None:
+            continue
+        key, st, e = got
+        if e is None:
             e = _compute_entry(p, st)
-            dirty = True
-        fresh[key] = e
-        out.append((p, e))
-    if dirty or set(fresh) != set(entries):
+            computed = True
+        fresh[key] = found[p] = e
+        if e.get("start_ts") is not None and not e.get("error"):
+            journals.setdefault(datetime.fromtimestamp(float(e["start_ts"])).strftime(_STAMP_FMT),
+                                (p.name, float(e["start_ts"])))
+    for p in fits:
+        got = cached(p)
+        if got is None:
+            continue
+        key, st, e = got
+        twin = _journal_of_fit(p, journals)
+        if e is not None and e.get("twin") is not None and (twin is None or twin[0] != e["twin"]):
+            e = None                               # journal parti ou changé : le FIT compte seul, il est lu
+        if e is None:
+            if twin is not None:
+                e = _twin_entry(p, st, *twin)
+            else:
+                e = _compute_entry(p, st)
+                computed = True
+        fresh[key] = found[p] = e
+    out = [(p, found[p]) for p in fits + jsonls if p in found]
+    if fresh != entries:
         save_cache(cache_path, fresh)
-    return out
+    return out, computed
 
 
 def session_powers(directory: Path, cache_path: Path) -> dict[str, dict[int, float]]:

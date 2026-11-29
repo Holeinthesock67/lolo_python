@@ -350,6 +350,11 @@ def find_results(journal_dir: Path) -> list[tuple[Path, FtpResult]]:
     """Tests trouvés dans les journaux, du plus ancien au plus récent (noms horodatés)."""
     out = []
     for path in sorted(journal_dir.glob("*.jsonl")):
+        try:   # tri rapide : un journal sans test n'est pas décodé ligne à ligne (Historique du menu)
+            if b"ftp_test" not in path.read_bytes():
+                continue
+        except OSError:
+            continue
         result = read_result(path)
         if result is not None:
             out.append((path, result))
