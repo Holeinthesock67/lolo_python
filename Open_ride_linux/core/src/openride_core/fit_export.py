@@ -36,7 +36,7 @@ from fit_tool.profile.messages.session_message import SessionMessage
 from fit_tool.profile.profile_type import (
     Activity, Event, EventType, FileType, LapTrigger, Manufacturer, SessionTrigger, Sport, SubSport,
 )
-from fit_tool.utils.crc import crc16_chunks
+from fit_tool.utils.crc import crc16
 
 from .config import OPENRIDE_HOME
 from .journal import read_journal
@@ -323,7 +323,7 @@ class _FitStream:
     def to_bytes(self) -> bytes:
         self._flush()
         header = FitFileHeader(records_size=len(self._body)).to_bytes()
-        return header + bytes(self._body) + struct.pack("<H", crc16_chunks([header, self._body]))
+        return header + bytes(self._body) + struct.pack("<H", crc16(self._body, crc16(header)))
 
 
 def write_fit(records: list[dict], events: list[dict], path: Path, laps: list[float] | None = None,
