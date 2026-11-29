@@ -126,6 +126,9 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 - Consignes jugées sur la puissance moyenne des 8 dernières secondes, affichée pendant la run, à 10 % de la consigne près (au moins 5 W), avec une marge de sortie (15 % sous la consigne) : sur 3 s et à 5 W près, le bruit du trainer faisait sortir de la plage sans cesse.
 - Plage en watts et écart en direct à l'écran, son d'entrée et de sortie de la plage (événements `target_in` et `target_out`, contrat IPC révision 1.28).
 
+### À-coups de main (lot AC4)
+- Plus d'image figée d'une demi-seconde à une seconde au chargement d'un parcours (départ du Cyber-Rogue, Grand Prix) : les cyclistes du décor se préparent sans bloquer l'affichage (lot AC4).
+
 ### Jauge « Réserve W' » retirée du Cyber-Rogue (lot R25)
 - La 4e jauge du HUD, « Réserve W' », disparaît : elle n'agissait sur rien dans le jeu et nuisait à la lisibilité (essai du 21 novembre). Restent Ennemi, Bouclier et Adrénaline.
 - L'écran de départ du mode ne propose plus le choix « W' », qui ne réglait que cette jauge.
@@ -134,6 +137,10 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 - La pause d'une run ne recharge plus le parcours de démo sous la scène du mode : en mode Cyber-Rogue la trame n'a pas de parcours, et l'écran de pause, qui est un menu, demandait la démo des menus, construite en entier (tuiles, arbres, bâtiments, horizon) pendant la run (images de 140 ms vers 104 s, passes PC du 12 novembre).
 - Un thème ou un biome changés pendant la run ne reconstruisent plus le décor vidé ; il est rechargé au retour.
 - Banc du Cyber-Rogue : nouvelle vérification « monde classique gelé pendant la run (pause comprise) ».
+
+### À-coups du rechargement d'un parcours (lot AC5)
+- Changer de parcours au menu, ou revenir au monde classique après une run Cyber-Rogue, ne fige plus une image de 180 à 220 ms : le chargement se fait en trois étapes, une par image, et jamais dans l'image qui affiche déjà un écran lourd (bilan de fin de run).
+- Les spectateurs et les passants se préparent un groupe à la fois, au lieu de tous dans la même image (133 ms en medium).
 
 ### Trois nouveaux biomes : forêt de nuages, bush à eucalyptus, forêt pluviale tempérée (lot V6-r4)
 - Forêt de nuages des Andes, d'Amérique centrale et d'Afrique de l'Est : fougères arborescentes, palmiers à cire, brouillard épais, perroquets et singes.
@@ -148,6 +155,9 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 - Portiques et lignes au départ et à l'arrivée de ces montées et sprints ; arches de bonus tous les 5 km pendant toute la balade, et plus seulement sur les 3 premiers kilomètres (lot W21).
 - Dès que le monde est préchargé, la balade part au pédalage, sans repasser par l'accueil ni l'écran Prêt (lot W18).
 - Plus d'à-coups des arbres à l'entrée d'une tuile proche (lot W22).
+- Cyclistes du décor moins coûteux à afficher, à l'identique : le haut du corps des avatars n'est replacé qu'en passant assis ou en danseuse, un cycliste hors du champ et sans ombre n'est pas reposé, un seul niveau de détail construit par image (lot AC3b).
+- Plus de gel au premier ruisseau, pont, plage ou bout de mer d'un parcours : leurs matériaux sont préparés au chargement avec le reste (lot AC2).
+- Sonde des bancs : l'image lente qui suit une capture d'écran est comptée avec la capture (elle passait à tort en « scripts » et gonflait les images lentes par minute) (lot AC1).
 - Banc des menus : la touche simulée ne fige plus l'engine pendant l'appui ; options `--caches-rendu` (départ à chaud, comme le jeu) et `--sonde`, scénario `liste_parcours` (lot ML2).
 - Au bout d'une impasse, la route fait une boucle de retournement d'environ 130 m au lieu de revenir sur place (lot N26).
 
