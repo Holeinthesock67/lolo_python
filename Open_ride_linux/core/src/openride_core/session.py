@@ -499,6 +499,8 @@ class CoreSession:
         self._polling_trainer = False   # vrai pendant `driver.poll` : ses erreurs ne passent pas par le filet
         self._last_devices: dict[str, Any] | None = None
         self._bg_tasks: set[asyncio.Task[Any]] = set()
+        # Historique en calcul (lot HL1) : (dossier, FTP) et sa tâche ; une réouverture de l'écran s'y joint.
+        self._history_inflight: tuple[tuple[str, float], asyncio.Future[Any]] | None = None
         self._contents = None   # contenus du menu (lot O25), créés à la première commande
         self.themes_dir = OPENRIDE_HOME / "Themes"   # thèmes installés, listés dans « Contenus » (lot O29)
         self.first_run = False  # premier lancement (`run --first-run`) : contenus de départ installés seuls
@@ -1848,12 +1850,22 @@ class CoreSession:
         activities = self.journal_dir.parent   # `Activities/` du profil en cours (journaux dans `.journal/`)
         ftp_w = self.cfg.rider.ftp_w
         if name == "list_history":
+            # Lot HL1 : un seul calcul à la fois pour le même profil et la même FTP ; rouvrir l'écran pendant
+            # « Chargement… » attend ce calcul au lieu d'en lancer un second en parallèle (GIL partagé).
+            key = (str(activities), float(ftp_w))
+            inflight = self._history_inflight
+            if inflight is not None and inflight[0] == key and not inflight[1].done():
+                fut = inflight[1]
+                log.info("Historique déjà en calcul : la requête id=%d attend ce calcul", cmd_id)
+            else:
+                fut = asyncio.ensure_future(asyncio.to_thread(self._history_with_cards, cmd_id, ftp_w, activities))
+                self._history_inflight = (key, fut)
             try:
-                msg = await asyncio.to_thread(self._history_with_cards, cmd_id, ftp_w, activities)
+                msg = await asyncio.shield(fut)
             except Exception:
                 log.exception("Erreur lors de la préparation de l'historique (cmd_id=%d)", cmd_id)
                 return
-            self.server.send_raw(msg)
+            self.server.send_raw({**msg, "request_cmd_id": cmd_id})
             return
         sid = args.get("id")
         path = await asyncio.to_thread(history_file, activities, sid) if isinstance(sid, str) and sid else None

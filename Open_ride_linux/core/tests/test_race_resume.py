@@ -243,3 +243,21 @@ def test_race_cut_before_snapshot_not_resumable(env):
     s2, _, _ = make(7600)
     items = _interrupted(s2)
     assert items[0]["resumable"] is False and "race" not in items[0]
+
+
+def test_only_last_snapshot_kept_in_memory(env):
+    """Mémoire du core (29 novembre) : tous les instantanés au journal, un seul dans les lignes en mémoire,
+    aussi après une reprise ; la reprise lit toujours le dernier."""
+    make, run, _, tmp_path = env
+    s, _, _ = make(7480)
+    s._on_command("start", {"mode": "race"}, 2)
+    run(s, 21)
+    assert len(_snapshots(tmp_path)) == 4
+    mem = [ln for ln in s._rec.lines if ln.get("kind") == "race_snapshot"]
+    assert len(mem) == 1 and round(mem[0]["t"]) == 20
+    s2, _, errors2 = _crash_and_resume(make, tmp_path, 7490)
+    assert not errors2 and s2.race is not None
+    assert sum(1 for ln in s2._rec.lines if ln.get("kind") == "race_snapshot") == 1
+    s2._on_command("resume", {}, 4)
+    run(s2, 11)
+    assert sum(1 for ln in s2._rec.lines if ln.get("kind") == "race_snapshot") == 1
