@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Sequence
@@ -175,9 +176,20 @@ def load(path: Path) -> EloBook:
 def save(path: Path, book: EloBook) -> None:
     """Écriture sûre (fichier temporaire puis remplacement) ; lève `OSError`."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(book.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    # temporaire au nom unique, comme `league.write_atomic` (deux écritures en même temps ne se gênent pas)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(book.to_dict(), ensure_ascii=False, indent=1) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def order_from_places(places: Iterable[tuple[str, int | None]], unplaced_first: bool = False) -> list[list[str]]:
