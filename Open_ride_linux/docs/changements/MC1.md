@@ -1,6 +1,6 @@
 # MC1 : plus de pic mémoire du core en fin de séance
 
-- PR : à venir ; cahier : aucun (analyse `statut/ANALYSE_MEMOIRE_CORE_ENDURANCE_2026-11-29.md` du projet) ; version : 6.0
+- PR : #1213 ; cahier : aucun (analyse `statut/ANALYSE_MEMOIRE_CORE_ENDURANCE_2026-11-29.md` du projet) ; version : 6.0
 - CHANGELOG (section « Corrigé ») :
   - Fin de séance : le core ne relit plus en entier le FIT de la séance précédente quand son journal est là
     (records du bilan et trophées de la Collection le lisaient tous les deux en même temps : +570 Mo pour une
