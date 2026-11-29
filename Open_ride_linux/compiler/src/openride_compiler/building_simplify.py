@@ -523,13 +523,23 @@ def simplify_buildings(res: OsmLayersResult, route: dict[str, Any], height: Heig
         by_group.setdefault(g, []).append(i)
     in_village = [len(by_group[groups[i]]) >= VILLAGE_MIN for i in range(len(items))]
 
+    # Maisons que la chaussée dessinée retirera dans l'engine (CD1) : comptées dans le plafond des villages
+    # (2e tour, rejeu du 28/11 : Alpe d'Huez, village 9, 81/265 = 31 % avec 15 maisons sur la chaussée)
+    on_road = [d.reason in (None, REASON_SOCLE) and any(road.on_road(nb["outer"]) for nb in (d.kept or d.fallback))
+               for _, d in items]
+
     # Plafond des retraits pour le socle, village par village
     for members in by_group.values():
         if len(members) < VILLAGE_MIN:
             continue
         budget = math.floor(SOCLE_VILLAGE_CAP * len(members))
         budget -= sum(1 for i in members if items[i][1].action == "retire" and items[i][1].reason != REASON_SOCLE)
-        socle = sorted((i for i in members if items[i][1].reason == REASON_SOCLE),
+        budget -= sum(1 for i in members if on_road[i])
+        for i in members:   # sur la chaussée : laissée à l'engine, qui la retire (comptée une seule fois)
+            d = items[i][1]
+            if on_road[i] and d.reason == REASON_SOCLE:
+                items[i] = (items[i][0], Decision(d.fallback, d.fallback_action, None, d.socle_m))
+        socle = sorted((i for i in members if items[i][1].reason == REASON_SOCLE and not on_road[i]),
                        key=lambda i: -items[i][1].socle_m)
         for rank, i in enumerate(socle):
             if rank >= max(0, budget):
@@ -539,7 +549,7 @@ def simplify_buildings(res: OsmLayersResult, route: dict[str, Any], height: Heig
 
     fates: list[str] = []   # "garde", "retire", "route"
     socles: list[float] = []
-    for (k_chunk, d), village in zip(items, in_village):
+    for i, ((k_chunk, d), village) in enumerate(zip(items, in_village)):
         if village:
             socles.append(d.socle_m)
         if d.action == "retire":
@@ -553,16 +563,13 @@ def simplify_buildings(res: OsmLayersResult, route: dict[str, Any], height: Heig
             rep.split_pieces += len(d.kept)
         else:
             rep.kept += 1
-        on_road = False
         for nb in d.kept:
-            if road.on_road(nb["outer"]):
-                on_road = True
             cx, cz = ring_centroid(nb["outer"])
             kk = chunk_of(cx, cz) if d.action == "paliers" else k_chunk
             new_chunks.setdefault(k_chunk if kk is None else kk, []).append(nb)
-        if on_road:
+        if on_road[i]:
             rep.road_removed += 1
-        fates.append("route" if on_road else "garde")
+        fates.append("route" if on_road[i] else "garde")
     if socles:
         rep.socle_percentiles = {f"p{q}": round(float(np.percentile(socles, q)), 2) for q in (25, 50, 75, 90)}
 

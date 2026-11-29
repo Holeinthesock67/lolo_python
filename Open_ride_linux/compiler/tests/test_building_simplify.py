@@ -5,6 +5,7 @@ import json
 
 import numpy as np
 import pytest
+
 from openride_compiler import building_simplify as BS
 from openride_compiler.osm_layers import OsmLayersResult, signed_area
 
@@ -177,6 +178,18 @@ def test_village_cap_keeps_most_high_socles():
     assert "h9" not in kept and "h8" not in kept   # les plus larges, donc les plus hauts socles
     assert not rep.alerts
     assert rep.socle_percentiles["p50"] > BS.SOCLE_MAX_M
+
+
+def test_village_cap_counts_houses_on_the_road():
+    # 12 maisons sur pente forte, 2 sur la chaussée (retirées par l'engine) : plafond 3, donc 1 seule retirée
+    # pour le socle (2e tour : Alpe d'Huez, village 9 à 31 %)
+    houses = [_house(f"h{i}", _rect(i * 15, 0, i * 15 + 10 + i, 8), base_y=i * 15 * 0.15) for i in range(12)]
+    route = {"x": [-50.0, 25.0], "z": [-1.0, -1.0], "alt_m": [0.0, 0.0]}   # longe h0 et h1
+    res = _res({0: houses})
+    rep = BS.simplify_buildings(res, route, slope(0.15), lambda x, z: 0)
+    assert rep.road_removed == 2
+    assert rep.removed[BS.REASON_SOCLE] == 1
+    assert rep.villages[0]["retirees"] == 3 and not rep.alerts
 
 
 def test_village_guard_flags_emptied_village():
