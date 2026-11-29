@@ -1308,7 +1308,9 @@ DECOR_S = 1480.0
 ROAD_HALF_WIDTH_M = 3.0   # RoadBuilder.ROAD_WIDTH_M / 2, SHOULDER_WIDTH_M et TrafficModel.VERGE_M (peloton_face)
 SHOULDER_M = 0.5
 VERGE_M = 0.25
-DECOR_WAIT_S = 30.0
+DECOR_WAIT_S = 30.0   # après le décor prêt (`prepared`), × slowdown borné à DECOR_WAIT_MAX_FACTOR (Vulkan logiciel)
+DECOR_WAIT_MAX_FACTOR = 4.0
+DECOR_PREPARE_S = 60.0   # décor préparé (tâche de fond) : attente au plus, × slowdown borné de même
 DECOR_PAUSE_S = 2.0
 DECOR_KINDS = {"animals": "troupeau", "birds": "oiseaux", "vehicles": "véhicule croisé",
                "distant_vehicles": "véhicule lointain", "aircraft": "objet du ciel"}
@@ -1329,14 +1331,25 @@ def _decor_vivant_scene(s: Session) -> None:
     s.check("decor_vivant", "monde de test OSM chargé", loaded is not None, loaded[1].string if loaded else "aucun route_loaded")
     time.sleep(SETTLE_S)
     seen = dict.fromkeys(DECOR_KINDS, 0)
-    t0 = now()
+    # Délai compté depuis le décor prêt, allongé sous Vulkan logiciel (stabilisation du 29/11) : le décor avance au
+    # pas de l'image (1 à 3 images/s sous Xvfb) et se prépare en tâche de fond. Avec 30 s fixes depuis le chargement,
+    # quatre runs du 29/11 n'avaient vu aucun véhicule croisé (« 0 au plus ») alors que le reste du décor était là.
+    factor = min(s.slowdown(), DECOR_WAIT_MAX_FACTOR)
+    t_start = now()
+    t_ready = None
     shot = None
-    while now() - t0 < DECOR_WAIT_S:
+    while True:
         shot = s.capture("decor_vivant") or shot
         dec = shot[1].get("decor", {}) if shot else {}
+        if t_ready is None and dec.get("prepared"):
+            t_ready = now()
         for k in seen:
             seen[k] = max(seen[k], int(dec.get(k, 0)))
         if all(seen.values()):
+            break
+        if t_ready is None and now() - t_start >= DECOR_PREPARE_S * factor:
+            break
+        if t_ready is not None and now() - t_ready >= DECOR_WAIT_S * factor:
             break
         time.sleep(2.0)
     caps = [c for c in s.report.captures if c.config == s.name and c.scene == "decor_vivant"]
@@ -1974,7 +1987,13 @@ def _quality_guard_scenes(s: Session) -> None:
     core = s.core
     wanted = s.name.split("_")[1]   # 1280x720_medium[_k2.5]
     other = "high" if wanted != "high" else "medium"
-    started = core.log.wait_for(r"^quality applied=(\w+) requested=(\S+) source=(\w+)", 20.0)
+    # Délais du démarrage et du chargement allongés sous Vulkan logiciel comme les autres attentes (stabilisation du
+    # 29/11 : le préréglage high, le plus lourd, dépassait parfois les 20 s fixes sur un runner lent).
+    t_head = now()   # en-tête « Vulkan … - Forward+ - » de Godot écrit d'abord : slowdown() le cherche
+    while now() - t_head < 20.0 and not re.search(r"^Vulkan [0-9.]+ - ", core.log.path.read_text(errors="replace")
+                                                  if core.log.path.exists() else "", re.M):
+        time.sleep(0.2)
+    started = core.log.wait_for(r"^quality applied=(\w+) requested=(\S+) source=(\w+)", 20.0 * s.slowdown())
     s.check("garde_qualite", "qualité du démarrage", started is not None and started[1].groups() == (wanted, wanted, "cli"),
             started[1].string if started else "aucune ligne « quality applied »")
     core.set_scene(speed=0.0, s=FIXED_S, session_state="RUNNING", power=200.0, mode="SIM", erg=None, pause_reason=None,
@@ -1982,7 +2001,7 @@ def _quality_guard_scenes(s: Session) -> None:
     core.auto_hello_ack = True
     core.catalog_data = MENU_CATALOG
     core.streaming = True
-    loaded = core.log.wait_for(r"^route_loaded id=demo", ROUTE_TIMEOUT_S)
+    loaded = core.log.wait_for(r"^route_loaded id=demo", ROUTE_TIMEOUT_S * s.slowdown())
     s.check("garde_qualite", "parcours demo chargé", loaded is not None, loaded[1].string if loaded else "aucun route_loaded")
     time.sleep(SETTLE_S)
     shot = s.capture("garde_qualite_depart")

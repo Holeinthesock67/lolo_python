@@ -549,6 +549,7 @@ class Run:
         self.silent_s = 0.0   # silences de l'engine comptés depuis le début du passage (wait_engine)
         self.duration_s = 0.0
         self._click_free = 0.0   # instant où le Click simulé peut recevoir l'appui suivant (CLICK_GAP_S)
+        self._chose_t = -1.0   # instant du dernier « choisir » (diagnostic d'un écran manqué après lui)
 
     # --- dialogue avec l'engine -------------------------------------------------------------
 
@@ -753,6 +754,7 @@ class Run:
 
     def choose(self, item: str) -> bool:
         assert self.engine is not None
+        self._chose_t = now()
         st = self.state()
         if "*" in item:   # motif (ex. « b:*_semaine ») : premier élément actif dont l'identifiant y répond
             found = [it["id"] for it in st.get("items", []) if it["enabled"] and fnmatch.fnmatchcase(it["id"], item)]
@@ -839,7 +841,8 @@ class Run:
                                      f"monde ouvert {step['monde']}" if "monde" in step else "menu visible")
         detail = ", ".join(f"{k}={step[k]!r}" for k in ("titre", "groupe", "focus", "contient", "elements") if k in step)
         self.check(not bad, f"écran {what}" + (f" ({detail})" if detail else ""),
-                   ("; ".join(bad) if bad else f"« {st.get('title', '')} »") + self.silence(since))
+                   ("; ".join(bad) if bad else f"« {st.get('title', '')} »") + self.silence(since)
+                   + (after_choose(self) if bad else ""))
 
     def wait_config(self, want: dict[str, Any], delay: float) -> None:
         deadline = now() + delay
@@ -1222,6 +1225,20 @@ class Run:
 
 
 # --- rapport -------------------------------------------------------------------------------------
+
+def after_choose(run: Any) -> str:
+    """Écran manqué : ce que l'engine et le core ont fait depuis le dernier « choisir » (action du menu, bandeau,
+    erreur du core, changement de profil), pour qu'un échec intermittent se lise dans le journal de la CI sans
+    l'archive du banc (stabilisation du 29/11, « profils (souris) » : écran « Qui roule ? » resté affiché)."""
+    if getattr(run, "_chose_t", -1.0) < 0.0 or getattr(run, "engine", None) is None:
+        return ""
+    seen = [m.group(0)[:160] for t, m in run.engine.matching(
+        r"(menu_action |banner text=|Erreur du core|Souris : clic sur|hello_ack).*") if t >= run._chose_t]
+    if getattr(run, "core", None) is not None:
+        seen += ["core : " + m.group(0)[:160] for t, m in run.core.matching(
+            r"(Profil de joueur|Profils modifiables|ERROR|busy).*") if t >= run._chose_t]
+    return " ; depuis le choix : " + (" | ".join(seen[-8:]) if seen else "aucune action ni erreur notée")
+
 
 def write_reports(out: Path, runs: list[Run]) -> Path:
     names = list(dict.fromkeys(r.name for r in runs))
