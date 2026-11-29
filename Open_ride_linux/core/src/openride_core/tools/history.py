@@ -10,7 +10,8 @@ sous-dossier `.journal/` (journaux `.jsonl`), de la plus récente à la plus anc
   avec la mention « à récupérer : proposée à l'accueil d'OpenRide » (lot O34) ;
 - un fichier illisible ou tronqué apparaît avec son erreur sans arrêter la commande (code 0) ;
 - les bilans sont mis en cache dans `~/.cache/openride/history.json` (clé : chemin résolu,
-  taille, `mtime_ns`, FTP) ; un cache absent ou corrompu est recalculé sans erreur.
+  taille, `mtime_ns`) ; une autre FTP recalcule IF et TSS depuis la NP et la durée gardées, sans
+  relire la séance ; un cache absent ou corrompu est recalculé sans erreur.
 
 Clés de la sortie `--json` (stables) :
     directory, ftp_w, weeks_limit,
@@ -39,7 +40,7 @@ from typing import Any
 
 from .. import profiles
 from ..journal import read_journal
-from .session_summary import SummaryError, _hms, compute_summary, load_session
+from .session_summary import SummaryError, _hms, compute_summary, intensity_tss, load_session
 
 log = logging.getLogger("history")
 
@@ -116,16 +117,19 @@ def _summarize_file(
         isinstance(cached, dict)
         and cached.get("size") == st.st_size
         and cached.get("mtime_ns") == st.st_mtime_ns
-        and cached.get("ftp_w") == ftp_key
         and isinstance(cached.get("summary"), dict)
         and "workout" in cached["summary"]
         and "source" in cached["summary"]
     ):
-        return cached["summary"], None, False
+        if cached.get("ftp_w") == ftp_key:
+            return cached["summary"], None, False
+        rescaled = _rescaled(cached, ftp, ftp_key)
+        if rescaled is not None:   # autre FTP : IF et TSS recalculés, la séance n'est pas relue
+            return rescaled, None, True
 
     try:
         sess = load_session(path)
-        s = compute_summary(sess, ftp, str(path))
+        s = compute_summary(sess, ftp, str(path), raw=True)
         route = _route_from_path(path, fmt)
         summary = {
             "start_ts": round(float(s["start_ts"]), 3),
@@ -156,8 +160,22 @@ def _summarize_file(
         "mtime_ns": st.st_mtime_ns,
         "ftp_w": ftp_key,
         "summary": summary,
+        "np_raw": float(s["np_raw"]),        # NP et durée non arrondies : IF et TSS d'une autre FTP sans relire
+        "timer_raw": float(s["timer_raw"]),  # la séance (une lecture de FIT coûte environ 1 s sur le PC)
     }
     return summary, None, True
+
+
+def _rescaled(cached: dict[str, Any], ftp: float, ftp_key: float) -> dict[str, Any] | None:
+    """Bilan en cache ramené à la FTP `ftp` (mêmes calcul et arrondis que `compute_summary`) et entrée du cache
+    mise à jour ; None pour une entrée d'avant ce cache (sans NP brute) ou une FTP invalide : la séance est relue."""
+    np_raw, timer_raw = cached.get("np_raw"), cached.get("timer_raw")
+    if not isinstance(np_raw, (int, float)) or not isinstance(timer_raw, (int, float)) or float(ftp) <= 0:
+        return None
+    intensity, tss = intensity_tss(float(np_raw), float(timer_raw), float(ftp))
+    summary = {**cached["summary"], "if": round(intensity, 2), "tss": round(tss, 1)}
+    cached["summary"], cached["ftp_w"] = summary, ftp_key
+    return summary
 
 
 def counts(source: str | None, counted: tuple[str, ...] | list[str]) -> bool:

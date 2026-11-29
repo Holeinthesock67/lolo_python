@@ -161,6 +161,10 @@ var _preview_material: Material = null
 ## Talus des bords de la route (road_builder.gd build_skirt_arrays), couleur du sol : second matériau des tronçons.
 var _skirt_material: StandardMaterial3D = null
 
+## Premier affichage à froid (lot AC6, shader_warm.gd, posé par main.gd) : tuiles et arbres nouveaux cachés
+## le temps que leurs shaders soient dessinés une fois par des doublures, une par image ; null : affichage direct.
+var shader_warm = null
+
 ## Mesures pour le rapport de performance : clé de type -> [nombre, µs cumulées].
 var build_stats: Dictionary = {}
 var _stats_mutex := Mutex.new()
@@ -192,6 +196,7 @@ func _exit_tree() -> void:
 ## Nouveau parcours (ou parcours rechargé) : tout est vidé puis reconstruit au fil des images.
 func set_world(new_route, new_world_dir: String) -> void:
 	clear()
+	var t0 := Time.get_ticks_usec()
 	route = new_route
 	world_dir = new_world_dir
 	_apply_relief_to_material()
@@ -208,14 +213,22 @@ func set_world(new_route, new_world_dir: String) -> void:
 		if _near_index.is_empty() and _far_index.is_empty():
 			push_warning("Couche terrain déclarée mais aucune tuile trouvée : sol plat")
 			has_terrain = false
+	# Sous-étapes notées dans la sonde (lot AC5) : une image lente du chargement nomme la partie du monde en cause.
+	PerfProbe.mark_since("streamer", "index", t0)
+	t0 = Time.get_ticks_usec()
 	if not has_terrain and not RoadBuilder.is_track(route):   # piste (lot VD5) : sol de la salle (velodrome_hall.gd)
 		_make_ground()
 	_set_biome_model()
+	PerfProbe.mark_since("streamer", "biome", t0)
+	t0 = Time.get_ticks_usec()
 	if osm_streamer != null:
 		osm_streamer.set_world(route, world_dir)
+	PerfProbe.mark_since("streamer", "osm", t0)
+	t0 = Time.get_ticks_usec()
 	if horizon_view != null and has_terrain:
 		_set_horizon_colors()
 		horizon_view.set_world(route, world_dir)
+	PerfProbe.mark_since("streamer", "horizon", t0)
 
 
 ## Relief d'horizon (lot JP4) : couleurs du sol du biome du départ (ou du thème 1.x), neige à la limite du thème.
@@ -560,13 +573,17 @@ func _free_flat_tile(t: Vector2i) -> void:
 
 ## Retire tout : objets de scène, travaux en cours (attendus puis ignorés), sol plat.
 func clear() -> void:
+	var t0 := Time.get_ticks_usec()
 	_generation += 1
 	_wait_all_jobs()
 	_jobs.clear()
+	PerfProbe.mark_since("streamer", "attente fils", t0)
+	t0 = Time.get_ticks_usec()
 	_ready.clear()
 	_wanted.clear()
 	_stale_near.clear()
 	_live_tiles = false
+	var freed := _instances.size()
 	for key in _instances.keys():
 		_free_instance(key)
 	for key in _previews.keys():
@@ -587,6 +604,7 @@ func clear() -> void:
 	_near_index = {}
 	_far_index = {}
 	route = null
+	PerfProbe.mark_since("streamer", "vidage %d" % freed, t0)
 
 
 # --- fenêtre -----------------------------------------------------------------------------
@@ -911,9 +929,13 @@ func integrate(max_new: int) -> int:
 			_near_md5[r["key"]] = r["md5"]
 		var t1 := Time.get_ticks_usec()
 		PerfProbe.mark("route" if r["kind"] == "road" else "tuile", r["key"], (t1 - t0) / 1000.0)
+		var warm_nodes: Array = [mi]
 		if r.has("trees_data") and tree_renderer != null and not (r["trees_data"] as Dictionary).is_empty():
 			tree_renderer.add_tile(r["trees_data"])
 			PerfProbe.mark("arbres", r["key"], (Time.get_ticks_usec() - t1) / 1000.0)
+			warm_nodes.append_array(tree_renderer.tile_nodes(r["trees_data"]["tile_key"]))
+		if shader_warm != null:
+			shader_warm.hold(warm_nodes)   # premier affichage à froid (lot AC6) : hors de la scène le temps des doublures
 		if r.has("forest_heights") and forest_impostors != null:
 			var ft: Vector2i = TerrainTiles.tile_of("far", r["origin"].x + 1.0, r["origin"].z + 1.0)
 			forest_impostors.request_tile(ft.x, ft.y, r["forest_heights"], route, _theme_dict,
@@ -996,7 +1018,7 @@ func loaded_tile_counts() -> Dictionary:
 ## Tuiles voulues autour de la caméra pas encore affichées (en calcul ou en attente) : 0 quand la vue est
 ## complète (tour visuel, lot X21).
 func pending_count() -> int:
-	var n := 0
+	var n := 0 if shader_warm == null else int(shader_warm.pending())
 	for key in _wanted:
 		if not _instances.has(key):
 			n += 1
@@ -1013,7 +1035,8 @@ func _free_instance(key: String) -> void:
 	_instances.erase(key)
 	_near_md5.erase(key)
 	_stale_near.erase(key)
-	remove_child(mi)
+	if mi.get_parent() == self:   # tuile retirée de la scène en attendant ses doublures (lot AC6) : pas d'enfant
+		remove_child(mi)
 	if biome_textures != null and not key.begins_with("road:"):
 		biome_textures.release(mi.mesh.surface_get_material(0))
 	mi.mesh = null   # maillage libéré avant le nœud (évite une erreur du rendu factice sans écran)

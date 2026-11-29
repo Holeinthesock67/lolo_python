@@ -114,7 +114,9 @@ func fx_view(gp: Dictionary) -> Array:
 	return out
 
 
-## Place, tours et écart : {place, of, lap, gap} ; {} sans place.
+## Place, tours et écart : {place, of, lap, gap} ; {} sans place. `gap` : écart avec le coureur de devant, nommé,
+## à partir de la 3e place seulement ; en tête ou 2e, "" : la bande de course donne déjà l'écart entre les deux
+## premiers (retours du 28 novembre).
 func place_view(gp: Dictionary, strip: Array) -> Dictionary:
 	var place := int(_num(gp.get("place", null), 0.0))
 	var of := int(_num(gp.get("of", null), 0.0))
@@ -124,11 +126,8 @@ func place_view(gp: Dictionary, strip: Array) -> Dictionary:
 	var gap = gp.get("gap_s", null)
 	if _is_num(gap):
 		var g := absf(float(gap))
-		if place == 1:
-			gap_text = "%s s d'avance" % fr1(g)
-		elif place == 2:
-			gap_text = "à %s s du premier" % fr1(g)
-		else:
+		if place > 2:   # 1er et 2e : l'écart entre eux est déjà sur la bande de course (« +X s » du 2e), une fois
+			# suffit (retours du 28 novembre : écart au 2e affiché à gauche et à droite)
 			var ahead := ""
 			for r in strip:
 				if int(r["place"]) == place - 1:
@@ -389,10 +388,12 @@ static func signed_s(t: float) -> String:
 
 
 ## Consigne de la zone commune (lot RT1, feedback_model.gd) : {k, action, detail, chips} ; {} sans objet `gp`.
-## Sans objet : passer dans une boîte « + BONUS » (le mot écrit sur les boîtes) ; objet en réserve : Z pour le lancer.
+## Sans objet : passer dans une boîte « + BONUS » (le mot écrit sur les boîtes), seulement quand une boîte libre est
+## en vue devant sur ta voie (PICK_VIEW_M) ; objet en réserve : Z pour le lancer. Course (`gp.mode` = "race") : ni
+## boîte ni objet, aucune consigne (retours du 28 novembre : le conseil restait affiché en permanence).
 func consigne(state) -> Dictionary:
 	var gp = state.get("gp", null) if state is Dictionary else null
-	if not gp is Dictionary:
+	if not gp is Dictionary or str(gp.get("mode", "grandprix")) != "grandprix":
 		return {}
 	var lap = gp.get("lap", null)
 	var goal := "finir 1er" + ((" en %d tours" % int(_num(lap[1], 1.0))) if lap is Array and lap.size() >= 2 else "")
@@ -401,6 +402,8 @@ func consigne(state) -> Dictionary:
 			"Objectif : %s · Pourquoi : un objet te fait gagner du temps" % goal, "chips": []}
 	var held = gp.get("held", null)
 	if held == null or not Items.known(str(held)):
+		if _box_ahead(gp, int(_num(gp.get("lane", null), 1.0)), _num(state.get("s", null), NAN)) != "free":
+			return {}   # pas de boîte à prendre en vue : rien à conseiller
 		return {"k": "À FAIRE", "action": "Passe dans une boîte « + BONUS » pour prendre un objet",
 			"detail": "Objectif : %s · Pourquoi : un objet te fait gagner du temps" % goal, "chips": ["A ← → voie"]}
 	return {"k": "À FAIRE", "action": "Lance ton objet : %s" % Items.label(str(held)),

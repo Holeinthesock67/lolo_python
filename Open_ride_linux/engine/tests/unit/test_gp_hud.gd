@@ -151,9 +151,13 @@ func _run() -> void:
 	# En tête et deuxième
 	var lead := GP.duplicate()
 	lead["place"] = 1
-	_check(m.place_view(lead, [])["gap"] == "2,1 s d'avance", "en tête : avance sur le deuxième")
+	_check(m.place_view(lead, [])["gap"] == "", "en tête : l'avance sur le 2e n'est que sur la bande (une fois, 28/11)")
 	lead["place"] = 2
-	_check(m.place_view(lead, [])["gap"] == "à 2,1 s du premier", "deuxième : écart au premier")
+	_check(m.place_view(lead, [])["gap"] == "", "deuxième : l'écart au premier n'est que sur la bande (une fois, 28/11)")
+	var front := GP.duplicate()
+	front["place"] = 1
+	var lead_rows: Array = m.strip_rows(front, BOTS, 1600.0, 10.0)
+	_check(lead_rows[0]["me"] and lead_rows[1]["gap"].begins_with("+"), "en tête : la bande garde l'écart du 2e (%s)" % str(lead_rows[1]))
 
 	# Valeurs absentes : rien ne plante, rien d'inventé
 	var bare = Model.new()
@@ -257,9 +261,17 @@ func _run() -> void:
 		and c["detail"].begins_with("Objectif : finir 1er en 3 tours"), "consigne : lancer l'objet (%s)" % str(c))
 	var none := GP.duplicate(true)
 	none["held"] = null
+	_check(m.consigne(_state(none)).is_empty(), "consigne : sans boîte en vue, pas de conseil permanent (28/11)")
+	none["boxes"] = [1600]
 	c = m.consigne(_state(none))
 	_check(c["action"] == "Passe dans une boîte « + BONUS » pour prendre un objet" and c["chips"] == ["A ← → voie"],
-		"consigne : prendre une boîte (%s)" % str(c))
+		"consigne : prendre une boîte en vue (%s)" % str(c))
+	var taken := none.duplicate(true)
+	taken["boxes_gone"] = [[0, 1]]
+	_check(m.consigne(_state(taken)).is_empty(), "consigne : boîte de ta voie déjà prise, rien")
+	var race := none.duplicate(true)
+	race["mode"] = "race"
+	_check(m.consigne(_state(race)).is_empty(), "consigne : Course (sans boîte), jamais de conseil de boîte (28/11)")
 	none["roll_s"] = 1.2
 	_check(m.consigne(_state(none))["action"] == "Tirage de ton objet…", "consigne : tirage en cours")
 	_check(m.consigne({"session_state": "RUNNING"}).is_empty() and m.goal(_state(GP)) == "finir 1er en 3 tours", "hors du mode ; objectif")

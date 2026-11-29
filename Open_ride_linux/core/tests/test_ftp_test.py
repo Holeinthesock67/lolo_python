@@ -364,3 +364,22 @@ def test_history_and_old_journals(tmp_path, capsys):
     assert "rampe" in out[1] and "cadence erratique" in out[1]
     assert cli.main(["ftp-test", "--history", "--json", "--dir", str(jdir)]) == 0
     assert [t["ftp_w"] for t in json.loads(capsys.readouterr().out)] == [263, 270]
+
+
+def test_find_results_skips_journals_without_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Historique du menu : seuls les journaux qui contiennent une ligne `ftp_test` sont décodés."""
+    jdir = tmp_path / ".journal"
+    jdir.mkdir()
+    res = FtpResult("ramp", 251, "ramp", 335, 600, step_w=330, ts=1_790_000_000.0)
+    (jdir / "2026-10-01_10-00-00.jsonl").write_text(
+        json.dumps({"kind": "header"}) + "\n" + json.dumps(res.to_line()) + "\n", encoding="utf-8")
+    for k in range(3):
+        (jdir / f"2026-10-0{k + 2}_10-00-00.jsonl").write_text(
+            json.dumps({"kind": "header"}) + "\n" + json.dumps({"kind": "record", "power": 200}) + "\n",
+            encoding="utf-8")
+    read = []
+    real = ftp_test.read_result
+    monkeypatch.setattr(ftp_test, "read_result", lambda p: read.append(p.name) or real(p))
+    found = ftp_test.find_results(jdir)
+    assert read == ["2026-10-01_10-00-00.jsonl"]
+    assert [r.ftp_w for _, r in found] == [251]
