@@ -3443,7 +3443,8 @@ class CoreSession:
             try:
                 league.save(self._league_path(), season)
             except OSError as exc:
-                log.warning("Ligue d'hiver non enregistrée : %s", exc)
+                log.warning("Ligue d'hiver : mise à jour du jour non enregistrée dans %s (refaite au prochain "
+                            "chargement) : %s", self._league_path().name, exc)
         return season
 
     def _league_ratings_now(self, season: "league.Season") -> dict[str, float]:
@@ -3518,7 +3519,8 @@ class CoreSession:
         encore branché, ERG, `bots` donné ou parcours qui ne s'y prête pas."""
         from .bots import ProfileBot
 
-        season = self._league_load()
+        with _LEAGUE_IO:   # le fil de `league_status` peut réécrire `ligue.json` au même moment
+            season = self._league_load()
         today = self._league_today()
         index = season.current_round(today) if season is not None else None
         if season is None or index is None:
@@ -3622,20 +3624,24 @@ class CoreSession:
             return None, None
         keys = run["keys"]
         places = league.places_from_order([[keys.get(r, r) for r in g] for g in order])
-        season = league.load(self._league_path())
-        if season is None:
-            log.warning("Ligue d'hiver : saison illisible à l'arrivée, manche non enregistrée.")
-            return None, None
-        before = season.standings()
-        try:
-            season.record(run["index"], places, run["day"], easy=run["easy"])   # jour du départ (revue F1-01)
-            book = bot_elo.load(self._elo_path())
-            elo = league.rider_update(book, places, run["ratings"], time.time())
-            league.save(self._league_path(), season)
-            bot_elo.save(self._elo_path(), book)
-        except (league.LeagueError, OSError) as exc:
-            log.warning("Ligue d'hiver : manche non enregistrée : %s", exc)
-            return None, None
+        # lecture, résultat et écriture sous `_LEAGUE_IO` : sinon le fil de `league_status` (lu avant la manche,
+        # écrit après) remettrait la saison sans ce résultat (endurance du 29 novembre, fin de la manche 1)
+        with _LEAGUE_IO:
+            season = league.load(self._league_path())
+            if season is None:
+                log.warning("Ligue d'hiver : saison illisible à l'arrivée, manche non enregistrée.")
+                return None, None
+            before = season.standings()
+            try:
+                season.record(run["index"], places, run["day"], easy=run["easy"])   # jour du départ (revue F1-01)
+                book = bot_elo.load(self._elo_path())
+                elo = league.rider_update(book, places, run["ratings"], time.time())
+                league.save(self._league_path(), season)
+                bot_elo.save(self._elo_path(), book)
+            except (league.LeagueError, OSError) as exc:
+                log.warning("Ligue d'hiver : manche %d non enregistrée dans %s : %s", run["index"] + 1,
+                            self._league_path().name, exc)
+                return None, None
         line = league.round_summary(season, run["index"], before, run["easy"])
         log.info("Ligue d'hiver : manche %d, %s (%d points), %s au général (%s).", line["round"],
                  league.ordinal(line["place"]), line["points"], league.ordinal(line["general_after"]), line["moved"])
