@@ -16,13 +16,16 @@ from __future__ import annotations
 import logging
 import math
 import os
+import struct
 
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable
 
+from fit_tool.fit_file import FitFile
 from fit_tool.fit_file_builder import FitFileBuilder
+from fit_tool.fit_file_header import FitFileHeader
 from fit_tool.profile.messages.activity_message import ActivityMessage
 from fit_tool.profile.messages.device_info_message import DeviceInfoMessage
 from fit_tool.profile.messages.event_message import EventMessage
@@ -33,6 +36,7 @@ from fit_tool.profile.messages.session_message import SessionMessage
 from fit_tool.profile.profile_type import (
     Activity, Event, EventType, FileType, LapTrigger, Manufacturer, SessionTrigger, Sport, SubSport,
 )
+from fit_tool.utils.crc import crc16_chunks
 
 from .config import OPENRIDE_HOME
 from .journal import read_journal
@@ -273,6 +277,55 @@ def lap_starts(lines: list[dict]) -> list[float]:
     return sorted(out)
 
 
+def _record_message(r: dict) -> RecordMessage:
+    m = RecordMessage()
+    m.timestamp = _ms(r["ts"])
+    if r.get("lat") is not None and r.get("lon") is not None:
+        m.position_lat = r["lat"]
+        m.position_long = r["lon"]
+    if r.get("alt") is not None:
+        m.altitude = r["alt"]
+    m.distance = r.get("distance", 0.0)
+    m.speed = r.get("speed", 0.0)
+    if r.get("power") is not None:
+        m.power = int(round(r["power"]))
+    if r.get("cadence") is not None:
+        m.cadence = int(round(r["cadence"]))
+    if r.get("hr"):
+        m.heart_rate = int(r["hr"])
+    return m
+
+
+class _FitStream:
+    """`FitFileBuilder` encodé par blocs (lot FM1) : mêmes octets que `build().to_bytes()`, sans garder tous
+    les messages de la séance en objets. Le constructeur garde ses définitions d'un bloc à l'autre (une
+    définition n'est écrite qu'une fois, comme avant) ; chaque bloc de `FLUSH_EVERY` enregistrements est
+    encodé par fit-tool lui-même (`FitFile.to_bytes`, en-tête et CRC du bloc retirés), puis oublié.
+    L'en-tête et le CRC du fichier sont calculés à la fin sur les octets assemblés (~27 o par seconde)."""
+
+    FLUSH_EVERY = 256
+
+    def __init__(self) -> None:
+        self._b = FitFileBuilder(auto_define=True, min_string_size=50)
+        self._body = bytearray()
+
+    def add(self, message) -> None:
+        self._b.add(message)
+        if len(self._b.records) >= self.FLUSH_EVERY:
+            self._flush()
+
+    def _flush(self) -> None:
+        chunk, self._b.records = self._b.records, []
+        if chunk:
+            out = FitFile(FitFileHeader(records_size=0), chunk).to_bytes()
+            self._body += out[out[0]:-2]   # octet 0 : taille de l'en-tête ; 2 derniers : CRC du bloc
+
+    def to_bytes(self) -> bytes:
+        self._flush()
+        header = FitFileHeader(records_size=len(self._body)).to_bytes()
+        return header + bytes(self._body) + struct.pack("<H", crc16_chunks([header, self._body]))
+
+
 def write_fit(records: list[dict], events: list[dict], path: Path, laps: list[float] | None = None,
               private_start_m: float = 0.0) -> Summary:
     """Écrit le fichier FIT et renvoie le résumé de la séance. `laps` : débuts de tours (un seul tour sinon).
@@ -294,7 +347,7 @@ def write_fit(records: list[dict], events: list[dict], path: Path, laps: list[fl
     if not events:
         events = [{"event": "start", "ts": s.start_ts}, {"event": "stop", "ts": s.end_ts}]
 
-    b = FitFileBuilder(auto_define=True, min_string_size=50)
+    b = _FitStream()
 
     fid = FileIdMessage()
     fid.type = FileType.ACTIVITY
@@ -313,7 +366,11 @@ def write_fit(records: list[dict], events: list[dict], path: Path, laps: list[fl
     dev.software_version = _software_version()
     b.add(dev)
 
-    timeline: list[tuple[float, int, object]] = []
+    # Frise des messages triée sans les construire : un `RecordMessage` de fit-tool pèse ~35 ko, toute la
+    # séance en objets faisait ~300 Mo pour 2 h (lot FM1). On trie des clés légères (même ordre que l'ancien
+    # tri stable : horodatage, puis start / relevé / stop, puis ordre d'arrivée) et on crée chaque message
+    # au moment de l'ajouter ; `_FitStream` l'encode aussitôt en octets.
+    timeline: list[tuple[float, int, int, object]] = []
     type_map = {"start": EventType.START, "resume": EventType.START,
                 "pause": EventType.STOP_ALL, "stop": EventType.STOP_ALL}
     for ev in events:
@@ -321,28 +378,17 @@ def write_fit(records: list[dict], events: list[dict], path: Path, laps: list[fl
             continue
         # À horodatage égal : start avant records, stop après.
         order = 0 if ev["event"] in ("start", "resume") else 2
-        timeline.append((ev["ts"], order, _event(ev["ts"], type_map[ev["event"]])))
-
+        timeline.append((ev["ts"], order, len(timeline), ev))
     for r in records:
-        m = RecordMessage()
-        m.timestamp = _ms(r["ts"])
-        if r.get("lat") is not None and r.get("lon") is not None:
-            m.position_lat = r["lat"]
-            m.position_long = r["lon"]
-        if r.get("alt") is not None:
-            m.altitude = r["alt"]
-        m.distance = r.get("distance", 0.0)
-        m.speed = r.get("speed", 0.0)
-        if r.get("power") is not None:
-            m.power = int(round(r["power"]))
-        if r.get("cadence") is not None:
-            m.cadence = int(round(r["cadence"]))
-        if r.get("hr"):
-            m.heart_rate = int(r["hr"])
-        timeline.append((r["ts"], 1, m))
+        timeline.append((r["ts"], 1, len(timeline), r))
+    timeline.sort(key=lambda x: (x[0], x[1], x[2]))
 
-    for _, _, msg in sorted(timeline, key=lambda x: (x[0], x[1])):
-        b.add(msg)
+    for ts, order, _, item in timeline:
+        if order != 1:
+            b.add(_event(ts, type_map[item["event"]]))
+        else:
+            b.add(_record_message(item))
+    del timeline
 
     def fill(m, st: Totals, lo: float, hi: float, elapsed: float, timer: float) -> None:
         """Mêmes totaux pour un tour et pour la séance (lot X56) : ce que Garmin Connect et
@@ -416,7 +462,7 @@ def write_fit(records: list[dict], events: list[dict], path: Path, laps: list[fl
     act.local_timestamp = int(s.end_ts + (offset.total_seconds() if offset else 0)) - FIT_EPOCH_S
     b.add(act)
 
-    write_atomic(b.build().to_bytes(), path)
+    write_atomic(b.to_bytes(), path)
     return s
 
 
