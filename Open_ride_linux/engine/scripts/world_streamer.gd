@@ -384,13 +384,13 @@ func _get_buildings(t: Vector2i) -> Array:
 	return _get_osm_items(t, "buildings")
 
 
-## Plans d'eau (aires de la couche water : lacs, mer, grandes rivières) des tronçons proches d'une tuile proche :
-## aucun arbre dedans (lot CD1c, reprise de #1056).
+## Aires d'eau OSM des tronçons proches d'une tuile proche (lacs, rivières en surface, mer : arbres exclus,
+## revue E7-05) ; les lignes d'eau (ruisseaux) ne sont pas des aires et ne retirent rien.
 func _get_water_areas(t: Vector2i) -> Array:
-	return _get_osm_items(t, "water", "areas")
+	return _get_osm_items(t, "water").filter(func(w): return typeof(w) == TYPE_DICTIONARY and w.has("outer"))
 
 
-func _get_osm_items(t: Vector2i, layer: String, list_key: String = "items") -> Array:
+func _get_osm_items(t: Vector2i, layer: String) -> Array:
 	if not _has_layer(layer) or world_dir == "":
 		return []
 	var areas := []
@@ -405,7 +405,7 @@ func _get_osm_items(t: Vector2i, layer: String, list_key: String = "items") -> A
 		if r_bounds.intersects(tile_rect):
 			var res := OsmLayers.load_chunk(world_dir, layer, k, route)
 			if res.get("ok", false):
-				areas.append_array(res.get(list_key, []))
+				areas.append_array(res.get("items", []))
 	return areas
 
 
@@ -788,6 +788,8 @@ func _build_job(job: Dictionary) -> void:
 					job["forest_heights"] = heights
 				# Lot EA2 : grands lacs de la tuile lointaine (monde ouvert), au niveau du lac, au-dessus du sol abaissé
 				var far_levels := FarWater.load_levels(job["world_dir"], t.x, t.y)
+				if forest_impostors != null and not far_levels.is_empty():
+					job["forest_water"] = far_levels   # pas de forêt lointaine sur les grands lacs (revue E7-05)
 				if not far_levels.is_empty():
 					var t_fw := Time.get_ticks_usec()
 					job["water_arrays"] = FarWater.build_arrays(far_levels, t.x, t.y,
@@ -859,6 +861,8 @@ func _poll_jobs(wait: bool) -> void:
 				ready_item["trees_data"] = job["trees_data"]
 			if job.has("forest_heights"):
 				ready_item["forest_heights"] = job["forest_heights"]
+			if job.has("forest_water"):
+				ready_item["forest_water"] = job["forest_water"]
 			if job.has("skirt_arrays"):
 				ready_item["skirt_arrays"] = job["skirt_arrays"]
 			if job.has("water_arrays"):
@@ -912,7 +916,8 @@ func integrate(max_new: int) -> int:
 			PerfProbe.mark("arbres", r["key"], (Time.get_ticks_usec() - t1) / 1000.0)
 		if r.has("forest_heights") and forest_impostors != null:
 			var ft: Vector2i = TerrainTiles.tile_of("far", r["origin"].x + 1.0, r["origin"].z + 1.0)
-			forest_impostors.request_tile(ft.x, ft.y, r["forest_heights"], route, _theme_dict)
+			forest_impostors.request_tile(ft.x, ft.y, r["forest_heights"], route, _theme_dict,
+				r.get("forest_water", PackedFloat32Array()))
 		if test_log and r["kind"] == "near":
 			_test_check_tile(r["key"], r["arrays"][Mesh.ARRAY_VERTEX])
 		created += 1
