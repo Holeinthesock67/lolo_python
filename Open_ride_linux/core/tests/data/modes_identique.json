@@ -246,15 +246,15 @@
   "rogue_gagnee": {
    "bilan": {
     "n": 15,
-    "sha256": "1b0ff96c846674590f3cb06930624ea598529b5d06418795d483669b67242519"
+    "sha256": "713446516a27591cc2851695f8a86f969011318e7e4d8e2fe590c580ba08c9c0"
    },
    "journal": {
     "n": 1837,
-    "sha256": "ef15bb5694ffb7d1734957ff8b105dd6b65441a425fd0a4e8a2c85a0274be1f0"
+    "sha256": "e32c6d3b1020bba2ab361edf65106265b078fe7711a7501767bf1daac4baca8f"
    },
    "messages": {
     "n": 2,
-    "sha256": "ba0bae8ac09b7e17a5255c89bb37fe263aee3b10e5ff43559e210e9515a91c73"
+    "sha256": "0de7daa8224117df046a2360c203302d121e7d14fc8adca585ee80b5ebc07154"
    },
    "trainer": {
     "n": 3611,
@@ -262,7 +262,7 @@
    },
    "trames": {
     "n": 360,
-    "sha256": "cd5b8ff67a217c5495fa28653424fbb06961be8934065f1ad116716ea81d3b64"
+    "sha256": "925215623a518017e57cd0339d8b6d90adbb732bb938732e1af7d57ae9fde013"
    }
   },
   "rogue_perdue": {
@@ -272,11 +272,11 @@
    },
    "journal": {
     "n": 1347,
-    "sha256": "ac815a403e1521ecddb87aa62b6e9e9ae30c53ce8a25a9c1d33ddf5fddbe245a"
+    "sha256": "61c9ad1ab7ab6beab040e61e466656c363a7420b7d697867d05600a9368477a4"
    },
    "messages": {
     "n": 2,
-    "sha256": "b4285d65e062ae19fef43d118ae7afa274c437809038d33704d31ee31b25c64b"
+    "sha256": "da3b5711e05a78d8485bcbcaf8d3075d3812f9097015104b123277e4b106b35d"
    },
    "trainer": {
     "n": 2640,
@@ -284,7 +284,7 @@
    },
    "trames": {
     "n": 263,
-    "sha256": "b9f48617c74a955419894dfd85eeaee6d5439fd3e9a880a5fa10f8d7c3633b17"
+    "sha256": "7f2f5e68634282e8521ba11d5b19bf744e3e66679e248751069ccf703789bbeb"
    }
   },
   "rogue_reprise": {
@@ -294,7 +294,7 @@
    },
    "journal": {
     "n": 614,
-    "sha256": "bc2a920c5b47480ce70de1b1600a5899a14a70e594ad8f3ad62ade438d020a58"
+    "sha256": "630da8d905c07e53854ffe94c072a8403713e3e772e69a5da5df67d362ef0bfb"
    },
    "messages": {
     "n": 2,
