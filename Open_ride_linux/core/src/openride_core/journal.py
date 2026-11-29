@@ -125,6 +125,7 @@ GAME_KINDS = ("mode_error",   # filet de la boucle : erreur d'un mode, séance t
               "track_start", "track", "track_summary",   # lot VD6 : épreuves de piste
               "elo",   # lot BOT-elo : cote du cycliste après une course à classement
               "league_new", "league_start", "league_round",   # lot CH3 : ligue d'hiver
+              "chain",   # lot PE1b : parcours enchaîné en session libre (un tour du FIT)
               "race_snapshot")   # lot RC1 : instantané d'une course, pour la reprendre après un plantage
 
 def record_line(rec: Record) -> dict:

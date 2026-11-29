@@ -117,6 +117,8 @@ class IpcState:
     track: dict[str, Any] | None = None     # révision 1.7 (lot VD6) : présent seulement pendant une épreuve de piste
     # Révision 1.34 (lot RT2, fin commune) : issue connue, la séance continue au calme jusqu'à « Terminer ».
     arrival: dict[str, Any] | None = None
+    # Lot PE1b (enchaînement de parcours) : session libre à l'arrivée d'un parcours en ligne, absent sinon.
+    chain: dict[str, Any] | None = None
     last_cmd_id: int = 0
 
     def to_dict(self) -> dict[str, Any]:
@@ -152,7 +154,7 @@ class IpcState:
             d.pop("draft_w", None)
         if self.open_world is None or self.devices is not None:
             d.pop("open_world", None)
-        for key in ("segment", "powerup", "jerseys", "rogue", "wtf", "workout_done", "start_wait", "survivor", "gp", "track", "dir", "arrival"):
+        for key in ("segment", "powerup", "jerseys", "rogue", "wtf", "workout_done", "start_wait", "survivor", "gp", "track", "dir", "arrival", "chain"):
             if d[key] is None:
                 d.pop(key)
         if self.bots is None:
