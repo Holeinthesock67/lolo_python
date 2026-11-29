@@ -41,6 +41,8 @@ const SETTLE_FRAMES := 2
 const SHOW_FRAMES := 1
 ## Garde-fou : au-delà de ce nombre d'images sans fin (caméra absente…), tout est rendu visible.
 const MAX_HOLD_FRAMES := 3600
+## Objets entrés dans l'arbre passés au catalogue par image (lot PG1).
+const SEEN_PER_FRAME := 64
 
 ## Faux en séance : `hold` ne cache rien et rend tout ce qui attend (main.gd).
 var active := true
@@ -57,6 +59,14 @@ var _held: Array = []
 var _hold_frames := 0
 ## Doublures dessinées depuis le lancement (journal et tests).
 var shown := 0
+## Catalogue des graphismes (graphics_catalog.gd, lot PG1, posé par main.gd) : chaque objet vu y laisse sa recette.
+var catalog = null
+## Doublures du catalogue confiées par `prime` (préparation des graphismes) pas encore dessinées, et dessinées.
+var _primed_left := 0
+var primed_shown := 0
+## Objets dessinés entrés dans l'arbre depuis la dernière image : leurs recettes vont au catalogue (tous, pas seulement
+## ceux passés par hold ou warm : cycliste, bots, ciel, foules, portiques…). Lus à l'image suivante, une fois réglés.
+var _seen: Array = []
 
 
 ## Couples (format de sommets, shader, ombres) d'un objet dessiné : MeshInstance3D ou MultiMeshInstance3D.
@@ -115,6 +125,7 @@ static func material_key(mat: Material) -> String:
 ## 25 novembre : simplement cachés, ils compilaient encore leurs pipelines dans l'image de leur création).
 ## Renvoie vrai si quelque chose est retiré.
 func hold(nodes: Array) -> bool:
+	_record(nodes)
 	if not active:
 		return false
 	var waiting: Array = []
@@ -145,6 +156,7 @@ func hold(nodes: Array) -> bool:
 ## seules les doublures de leurs couples nouveaux passent, une par image, comme pour `hold`. Renvoie les clés à
 ## attendre (`keys_done`), vide si tout est déjà dessiné ou en séance. Compté dans `pending` jusqu'à la fin.
 func warm(nodes: Array) -> Array:
+	_record(nodes)
 	if not active:
 		return []
 	var waiting: Array = []
@@ -160,6 +172,46 @@ func warm(nodes: Array) -> Array:
 	if not waiting.is_empty():
 		_held.append({"nodes": [], "keys": waiting})
 	return waiting
+
+
+## Recettes des objets vus pour le catalogue (lot PG1), en séance aussi : la préparation suivante les reprendra.
+func _record(nodes: Array) -> void:
+	if catalog == null:
+		return
+	for n in nodes:
+		if is_instance_valid(n):
+			catalog.record(n)
+
+
+## Préparation des graphismes (graphics_prep.gd, lot PG1) : doublures du catalogue, déjà construites, mises en file
+## comme celles des objets (une entre dans la scène par image, dessinée deux images plus tard). Les couples déjà
+## connus sont passés. Renvoie le nombre de doublures gardées.
+func prime(proxies: Array) -> int:
+	var kept := 0
+	for p in proxies:
+		var fresh := ""
+		for k in keys_of(p):
+			if not _known.has(k):
+				_known[k] = true if fresh != "" else false
+				if fresh == "":
+					fresh = k
+		if fresh == "" or not active:
+			if fresh != "":
+				_known.erase(fresh)
+			(p as Node).free()
+			continue
+		var g := p as GeometryInstance3D
+		g.visible = false
+		g.name = "doublure"
+		_queue.append({"key": fresh, "node": g, "ready": -1, "primed": true})
+		kept += 1
+	_primed_left += kept
+	return kept
+
+
+## Doublures de la préparation qui restent à passer (0 : finie, ou abandonnée au départ de la séance).
+func primed_left() -> int:
+	return _primed_left
 
 
 ## Vrai quand toutes ces clés ont été dessinées par leur doublure (ou abandonnées : séance partie, garde-fou).
@@ -257,6 +309,9 @@ func _place(p: Node3D, camera: Node3D) -> void:
 
 func _finish_current() -> void:
 	_known[_current["key"]] = true
+	if bool(_current.get("primed", false)):
+		_primed_left -= 1
+		primed_shown += 1
 	_free_proxy(_current["node"])
 	_current = {}
 	_release_ready()
@@ -323,6 +378,7 @@ func release_all() -> void:
 		_known.erase(q["key"])
 		_free_proxy(q["node"])
 	_queue.clear()
+	_primed_left = 0   # préparation abandonnée : graphics_prep.gd n'écrit pas sa clé (primed_shown incomplet)
 	_hold_frames = 0
 
 
@@ -339,8 +395,24 @@ func pending() -> int:
 	return _held.size() + _queue.size() + (0 if _current.is_empty() else 1)
 
 
+func _ready() -> void:
+	if DisplayServer.get_name() != "headless":   # sans rendu (tests sans écran), rien à préparer
+		get_tree().node_added.connect(_on_node_added)
+
+
+func _on_node_added(n: Node) -> void:
+	if catalog != null and n is GeometryInstance3D and not String(n.name).begins_with("doublure"):
+		_seen.append(n)
+
+
 func _process(_delta: float) -> void:
 	step(get_viewport().get_camera_3d() if is_inside_tree() else null)
+	if catalog != null:
+		if not _seen.is_empty():   # au plus SEEN_PER_FRAME objets par image : pas de pic au changement de qualité
+			var n := mini(_seen.size(), SEEN_PER_FRAME)
+			_record(_seen.slice(0, n))
+			_seen = _seen.slice(n)
+		catalog.flush()   # quelques petits fichiers par image au plus
 
 
 func _exit_tree() -> void:
