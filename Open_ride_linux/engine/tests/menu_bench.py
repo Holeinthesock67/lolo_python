@@ -74,6 +74,10 @@ et `resume.txt`. Une capture est prise à chaque échec, avec l'état du menu. C
 vérifications passent, 1 sinon, 2 si Godot ou xvfb-run manque.
 
 Fermeture de Godot (lots X55, X58) : `--repeter N` joue chaque passage N fois (critère « 10 fermetures de suite ») ;
+Répétition d'un essai avec un vrai profil (28 novembre) : `--profils-source DOSSIER` copie un dossier `Profils`
+(sauvegarde du joueur) dans le HOME du banc, `--parcours ID,…` y copie des parcours compilés du jeu ; les sources ne
+sont que lues, le rapport montre de vraies données et reste sur le PC.
+
 `--fermeture-stricte` compte en échec un arrêt de Godot bloqué après sa ligne de fin (INFO sinon, comme le lanceur
 qui l'arrête après ENGINE_SHUTDOWN_S) ; `--gdb` lance Godot sous gdb (`pile_gdb.py`, sans sudo) et, s'il bloque,
 écrit la pile de ses fils dans `pile_gdb.txt` et son résumé au rapport ; `--engine-arg` ajoute un argument
@@ -203,6 +207,12 @@ COURT_S, LONG_S, FLOU_S = 0.15, 1.1, 0.7
 # revenu dans les ClickPair.DEDUP_S (relais du boîtier « − », 5 à 40 ms plus tard) ; en dessous, deux
 # « + » enchaînés n'en font qu'un.
 CLICK_GAP_S = ClickPair.DEDUP_S + 0.1
+# Touche simulée (voie clavier) : un seul datagramme UDP vers le port des trames `state`. Pendant un blocage du fil
+# principal de l'engine (gels du monde ouvert, bancs rGL2 du 24/11 : « engine muet 14,5 s »), le tampon du noyau se
+# remplit de trames `state` et le datagramme de la touche peut être perdu. Un geste non reçu dit maintenant si
+# l'engine a accusé la touche (« [test] key done=<touche> ») : sans accusé, c'est le banc qui l'a perdue (lot GF8,
+# fil « Fiabiliser les outils de banc »). Pas de renvoi : au cloud (1 à 3 images/s), une touche tardive renvoyée
+# faisait un double appui (trains #1170 et #1172 du 27-28/11).
 
 # Un seul tableau bouton → geste : événement du Click -> (bouton du Click V2 simulé, durée en s),
 # (touche Godot, Maj, durée en ms), geste de souris (None : pas de geste, repli au clavier). « − » au Click : bouton
@@ -376,6 +386,22 @@ def write_archive(path: Path, members: dict[str, Any]) -> None:
                     zf.write(f, arc)
         for arc, content in texts.items():
             zf.writestr(arc, content if isinstance(content, str) else json.dumps(content, ensure_ascii=False))
+
+
+
+HELLO_ACK_S = 40.0   # attente du hello_ack de l'engine (7 s d'habitude en CI)
+
+
+def hello_diagnostic(engine: Any, core: Any, waited_s: float) -> str:
+    """Pourquoi l'engine n'a pas répondu : processus vivant ou code de sortie, hello vu par le core, nombre de lignes
+    et dernières lignes de son journal (planté, bloqué au chargement, ou hello perdu)."""
+    rc = engine.p.poll()
+    etat = "engine encore vivant" if rc is None else f"engine arrêté (code {rc})"
+    vu = core is not None and bool(core.matching(r"Reçu 'hello' de l'engine"))
+    lignes = [line for _, line in engine.lines if line.strip()]
+    fin = " | ".join(line.strip()[:120] for line in lignes[-3:]) or "journal vide"
+    return (f"{etat} après {waited_s:.0f} s ; hello {'reçu' if vu else 'jamais reçu'} par le core ; "
+            f"{len(lignes)} ligne(s) au journal de l'engine, dernières : {fin}")
 
 
 class ScenarioError(Exception):
@@ -617,7 +643,7 @@ class Run:
 
     # --- gestes ----------------------------------------------------------------------------
 
-    def _received(self, ev: str, t: float, hold_s: float, menu_shown: bool) -> bool:
+    def _received(self, ev: str, t: float, hold_s: float, menu_shown: bool, voie: str = "") -> bool:
         """Attend la ligne de l'engine qui prouve que le geste est arrivé (bip, appui ambigu, souris)."""
         assert self.engine is not None
         if not menu_shown and ev == "Y_SHORT":
@@ -626,7 +652,16 @@ class Run:
         since = self.silent_s
         got = self.wait_engine(pattern, hold_s + 10.0, t)
         return got is not None or self.check(False, f"{ev} reçu par l'engine ({self.voie})",
-                                             f"aucune ligne « {pattern} »" + self.silence(since))
+                                             f"aucune ligne « {pattern} »" + self.silence(since)
+                                             + (self.key_note(ev, t) if (voie or self.voie) == "clavier" else ""))
+
+    def key_note(self, ev: str, t: float) -> str:
+        """Voie clavier : la touche a-t-elle été accusée par l'engine ? Sans accusé, le datagramme de la touche a été
+        perdu par le banc (outil, souvent pendant un blocage de l'engine), pas par le jeu (lot GF8)."""
+        key = GESTES[ev]["clavier"][0]
+        done = [x for x, _ in self.engine.matching(r"\[test\] key done=" + re.escape(key) + r" ") if x >= t]
+        return " ; touche accusée par l'engine, perdue après" if done else \
+            " ; touche jamais accusée par l'engine : perdue par le banc (outil), pas par le jeu"
 
     def gesture(self, ev: str) -> bool:
         """Joue l'événement `ev` par la voie du passage (repli au clavier sans geste de souris)."""
@@ -663,7 +698,7 @@ class Run:
                 self.state()
                 return (got is not None and "clic sur" in got[1].group(0)) or self.check(
                     False, f"A_LONG à la souris : clic sur « {item} »", got[1].group(0) if got else "sans réponse")
-        ok = self._received(ev, t, hold, menu_shown)
+        ok = self._received(ev, t, hold, menu_shown, voie)
         self.state()
         return ok
 
@@ -931,6 +966,7 @@ class Run:
         if doc.get("seances_courbe"):   # séances fabriquées d'un cycliste fictif, FTP 250 W (« Ma puissance », lot PP3)
             from openride_core.tools.courbe_fictive import write_sessions
             write_sessions(self.home / doc["seances_courbe"])
+        copy_real_sources(self.args, self.home, self.routes)   # copie d'un vrai profil et de vrais parcours (répétition)
         if self.args.caches_rendu is not None:   # caches de rendu d'un passage précédent (lot ML2)
             copy_render_caches(self.args.caches_rendu, self.home)
         self.state_port, self.cmd_port = free_udp_ports(2)
@@ -1005,8 +1041,20 @@ class Run:
         for probe in probe_paths(cmd):
             perf_probe.write_shaders_mark(probe.parent, "froid" if cold else "chaud")
         self.engine = BenchProc("engine", cmd, env, self.out / f"engine{suffix}.log")
-        ok = self.engine.wait_for(r"hello_ack reçu", 40.0) is not None
-        self.report.check(ok, "engine relié au core", "hello_ack")
+        ok = self.engine.wait_for(r"hello_ack reçu", HELLO_ACK_S) is not None
+        measure = "hello_ack"
+        if not ok:
+            # 27 novembre (train #1151, passage collection) : 1 passage sur 18 sans hello_ack en 40 s, vert au rejeu, sans
+            # rien au journal pour trancher. Diagnostic écrit, puis une seule relance de l'engine, dite au rapport.
+            self.report.check(None, "engine sans hello_ack", hello_diagnostic(self.engine, self.core, HELLO_ACK_S))
+            self.stop_engine()
+            self.engine = BenchProc("engine", cmd, env, self.out / f"engine{suffix}_relance.log")
+            ok = self.engine.wait_for(r"hello_ack reçu", HELLO_ACK_S) is not None
+            measure = ("hello_ack après une relance de l'engine (premier lancement : voir l'INFO « engine sans "
+                       f"hello_ack », journal engine{suffix}.log)" if ok
+                       else "pas de hello_ack, même après une relance : "
+                       + hello_diagnostic(self.engine, self.core, HELLO_ACK_S))
+        self.report.check(ok, "engine relié au core", measure)
         if ok:
             self.check_quality("au départ")
         return ok and self.wait_engine_ready()
@@ -1233,6 +1281,64 @@ def parse_partie(text: str | None) -> tuple[int, int] | None:
     return k, n
 
 
+def copy_real_sources(args: argparse.Namespace, home: Path, routes: Path) -> None:
+    """Répétition d'un essai (28 novembre) : COPIE des profils du joueur et de parcours compilés dans le HOME du banc.
+
+    `--profils-source DOSSIER` : un dossier `Profils` (ex. une sauvegarde `~/OpenRide/Profils.avant-maj-…`) copié
+    en entier dans `OpenRide/Profils` du HOME temporaire, à la place des profils du scénario ; le dossier source n'est
+    que lu. `--parcours ID,…` : parcours `<ID>.world` copiés depuis `--parcours-source` (défaut : les parcours du
+    jeu). Le rapport et les captures montrent alors de vraies données : `--out` doit rester sur le PC."""
+    src = getattr(args, "profils_source", None)
+    if src is not None:
+        dest = home / "OpenRide" / "Profils"
+        if dest.exists():
+            shutil.rmtree(dest)
+        # Verrou d'une séance laissé de côté ; caches du profil (`.cache` : courbe de puissance, historique) GARDÉS,
+        # comme dans le jeu : sans eux le core redécode tous les FIT au premier accueil et sature 5 min (répétition
+        # du 28/11, py-spy : power_curve._load_fit depuis list_collection), ce qu'un joueur ne voit jamais.
+        shutil.copytree(src, dest, symlinks=True, ignore=shutil.ignore_patterns(".verrou"))
+        remap_profile_caches(dest)
+    for rid in getattr(args, "parcours", None) or []:
+        world = args.parcours_source / f"{rid}.world"
+        if not world.is_dir():
+            raise FileNotFoundError(f"parcours introuvable : {world}")
+        shutil.copytree(world, routes / f"{rid}.world", dirs_exist_ok=True)
+        for extra in args.parcours_source.glob(f"{rid}.*"):   # fiche (.json, .toml) et segments du parcours
+            if extra.is_file():
+                shutil.copy2(extra, routes / extra.name)
+
+
+_PROFILS_PREFIX = re.compile(r'"(?:[^"\\]|\\.)*?/Profils/')
+
+
+def remap_profile_caches(dest: Path) -> int:
+    """Caches d'un profil copié (`*/.cache/*.json`) rendus valides dans le HOME du banc ; nombre de fichiers changés.
+
+    Leurs entrées sont rangées par chemin absolu des séances (`…/OpenRide/Profils/<id>/Activities/…`) : le préfixe
+    jusqu'à `/Profils/` est remplacé par le dossier copié, taille et date des fichiers étant gardées par la copie."""
+    target = json.dumps(str(dest.resolve()) + "/")[:-1]   # chaîne JSON ouverte, sans le guillemet final
+    changed = 0
+    for path in dest.glob("*/.cache/*.json"):
+        text = path.read_text(encoding="utf-8")
+        new = _PROFILS_PREFIX.sub(lambda m: target, text)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            changed += 1
+    return changed
+
+
+def check_real_sources(args: argparse.Namespace) -> str | None:
+    """Refus avant tout passage : source absente, ou source dans le HOME qu'un banc ne doit jamais écrire."""
+    src = getattr(args, "profils_source", None)
+    if src is not None and not (src / ".migration").is_file() and not any(src.glob("*/profil.toml")):
+        return f"--profils-source : {src} n'est pas un dossier Profils (aucun */profil.toml)"
+    if getattr(args, "parcours", None):
+        missing = [r for r in args.parcours if not (args.parcours_source / f"{r}.world").is_dir()]
+        if missing:
+            return f"--parcours : introuvables dans {args.parcours_source} : {', '.join(missing)}"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--godot", type=Path, default=Path(os.environ.get(
@@ -1262,7 +1368,17 @@ def main(argv: list[str] | None = None) -> int:
                          "démarrage à chaud comme le jeu (défaut : HOME neuf, démarrage à froid)")
     ap.add_argument("--sonde", action="store_true",
                     help="sonde de performance de l'engine : sonde/moteur.csv et saccades.csv de chaque passage (lot ML2)")
+    ap.add_argument("--profils-source", type=Path, metavar="DOSSIER",
+                    help="COPIE de ce dossier Profils dans le HOME du banc (répétition d'un essai avec un vrai profil, "
+                         "jamais écrit) ; rapport et captures à garder sur le PC")
+    ap.add_argument("--parcours", type=lambda v: [x for x in v.split(",") if x], metavar="ID,…",
+                    help="parcours compilés copiés dans le HOME du banc depuis --parcours-source")
+    ap.add_argument("--parcours-source", type=Path, default=REAL_HOME / ".local" / "share" / "openride" / "routes",
+                    metavar="DOSSIER", help="dossier des parcours de --parcours (défaut : ceux du jeu, seulement lus)")
     args = ap.parse_args(argv)
+    if (refus := check_real_sources(args)) is not None:
+        print(refus)
+        return 2
     known = scenarios()
     if args.list:
         for name, path in known.items():
