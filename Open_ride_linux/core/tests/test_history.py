@@ -207,3 +207,45 @@ def test_json_keys_and_rounding_match_summary(tmp_path: Path, monkeypatch: pytes
         "duration_s", "distance_m", "elevation_gain_m", "tss",
     }
     assert wk["tss"] == ref["tss"]
+
+
+def test_other_ftp_reuses_cache_without_rereading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Historique lent du 28/11 : une autre FTP ne relit plus les séances (un FIT coûte ~1 s sur le PC) ;
+    IF et TSS recalculés depuis le cache valent ceux d'une lecture complète."""
+    cache_file = tmp_path / "history_cache.json"
+    act = tmp_path / "Activities"
+    _make_fit_from_mock(act, T_WEEK2_THU, seconds=120, route_id="col", target_w=215.0)
+    _make_fit_from_mock(act, T_WEEK2_SAT, seconds=90, route_id="demo", keep_journal=True)
+    _write_mock_journal(act / ".journal" / "2026-10-20_18-00_demo.jsonl", T_WEEK2_TUE, seconds=60)
+    history.compute_history(act, ftp=250.0, cache_path=cache_file)
+
+    fresh = history.compute_history(act, ftp=241.0, cache_path=tmp_path / "vide.json")
+    calls = []
+    real_load = history.load_session
+    monkeypatch.setattr(history, "load_session", lambda p: calls.append(p) or real_load(p))
+    again = history.compute_history(act, ftp=241.0, cache_path=cache_file)
+    assert calls == []
+    assert again["sessions"] == fresh["sessions"] and again["weeks"] == fresh["weeks"]
+    entries = json.loads(cache_file.read_text(encoding="utf-8"))["entries"]
+    assert {e["ftp_w"] for e in entries.values()} == {241.0}   # cache réécrit à la nouvelle FTP
+    history.compute_history(act, ftp=241.0, cache_path=cache_file)
+    assert calls == []
+
+
+def test_old_cache_entry_without_raw_np_is_reread(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Entrée d'un cache d'avant (sans NP brute) : relue à une autre FTP, comme avant."""
+    cache_file = tmp_path / "history_cache.json"
+    act = tmp_path / "Activities"
+    _make_fit_from_mock(act, T_WEEK2_THU, seconds=60, route_id="col", target_w=200.0)
+    history.compute_history(act, ftp=250.0, cache_path=cache_file)
+    data = json.loads(cache_file.read_text(encoding="utf-8"))
+    for e in data["entries"].values():
+        e.pop("np_raw"), e.pop("timer_raw")
+    cache_file.write_text(json.dumps(data), encoding="utf-8")
+    calls = []
+    real_load = history.load_session
+    monkeypatch.setattr(history, "load_session", lambda p: calls.append(p) or real_load(p))
+    history.compute_history(act, ftp=250.0, cache_path=cache_file)
+    assert calls == []   # même FTP : cache gardé
+    res = history.compute_history(act, ftp=200.0, cache_path=cache_file)
+    assert len(calls) == 1 and res["sessions"][0]["tss"] > 0
