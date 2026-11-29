@@ -82,7 +82,7 @@ def test_fichier_valide_et_ordre_des_evenements(tmp_path):
 
 
 def test_memoire_bornee(tmp_path):
-    """30 min : ~65 Mo avant le lot FM1 (2,2 Mo par minute), une dizaine après, quelle que soit la durée."""
+    """30 min : ~65 Mo avant le lot FM1 (2,2 Mo par minute), ~2 Mo après (3,6 Mo pour 2 h)."""
     recs, events, laps = _seance(1800)
     tracemalloc.start()
     try:
@@ -90,4 +90,4 @@ def test_memoire_bornee(tmp_path):
         _, pic = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
-    assert pic < 25e6, f"pic {pic / 1e6:.0f} Mo"
+    assert pic < 8e6, f"pic {pic / 1e6:.0f} Mo"

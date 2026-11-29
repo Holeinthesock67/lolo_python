@@ -299,11 +299,11 @@ def _record_message(r: dict) -> RecordMessage:
 class _FitStream:
     """`FitFileBuilder` encodé par blocs (lot FM1) : mêmes octets que `build().to_bytes()`, sans garder tous
     les messages de la séance en objets. Le constructeur garde ses définitions d'un bloc à l'autre (une
-    définition n'est écrite qu'une fois, comme avant) ; chaque bloc de `FLUSH_EVERY` enregistrements est
-    encodé par fit-tool lui-même (`FitFile.to_bytes`, en-tête et CRC du bloc retirés), puis oublié.
+    définition n'est écrite qu'une fois, comme avant) ; chaque bloc de `FLUSH_EVERY` enregistrements
+    (16 : ~0,5 Mo d'objets fit-tool à la fois) est encodé par fit-tool lui-même (`FitFile.to_bytes`, en-tête et CRC du bloc retirés), puis oublié.
     L'en-tête et le CRC du fichier sont calculés à la fin sur les octets assemblés (~27 o par seconde)."""
 
-    FLUSH_EVERY = 256
+    FLUSH_EVERY = 16
 
     def __init__(self) -> None:
         self._b = FitFileBuilder(auto_define=True, min_string_size=50)
