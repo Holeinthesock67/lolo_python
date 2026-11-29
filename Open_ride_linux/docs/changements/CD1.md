@@ -7,9 +7,8 @@
     passants voient la même chaussée (route dessinée et amorces du départ et de l'arrivée) : plus de maison posée
     sur la route ou sur une amorce, plus de rivière qui traverse une amorce ou une autre portion d'une route qui
     repasse, plus de candélabre, de balise ni de spectateur sur la portion d'en face d'une épingle.
-  - Arbres : plus aucun arbre dans un lac, la mer ou une grande rivière (reprise de #1056).
 - SUIVI :
   - [ ] CD1 : `drawn_road.gd`, chaussée dessinée unique (CD1a : `road_clearance.gd` en façade, sans changement ;
-    CD1b : arbres, forêts, faune ; CD1c : bâtiments et cours d'eau, arbres hors de l'eau ; CD1d : garde finale des
+    CD1b : arbres, forêts, faune ; CD1c : bâtiments et cours d'eau (les arbres hors de l'eau viennent d'EC12, déjà sur main) ; CD1d : garde finale des
     objets du bord de route) ; tests `test_drawn_road.gd`, `test_drawn_road_usage.gd` ; banc du périmètre de
     non-régression (5 parcours de référence, paire main/branche) à faire après le championnat.
