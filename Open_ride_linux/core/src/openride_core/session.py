@@ -53,6 +53,7 @@ from . import open_world_segments as ow_segments
 from .open_world_segments import LiveSegments, OwIndex
 from .physics import PhysicsParams, RiderPhysics, draft_saving_w, equilibrium_speed, resistive_force
 from . import surface_physics, velodrome
+from . import chain as chain_mod
 from . import powerups as powerups_mod, profiles
 from . import profile_backups
 from .powerups import PowerUpError, load_table
@@ -487,6 +488,13 @@ class CoreSession:
         self._start_gate: StartGate | None = None
         self._start_mode: str | None = None
         self._scene_route: str | None = None
+        # Enchaînement de parcours en session libre (série PE, lot PE1b) : parcours roulés de la séance, mode du
+        # départ ; pendant l'hyperespace, temps de séance du choix et parcours choisi déjà mis à la place de
+        # l'ancien (lu dans un fil) : le cycliste attend alors à 0 m que l'engine dise son décor prêt.
+        self._chain: chain_mod.ChainSession | None = None
+        self._chain_mode: str | None = None
+        self._chain_swapped = False
+        self._chain_warp_t = 0.0
         self._ftp_result: FtpResult | None = None   # dernier test de FTP, pour `accept_ftp` (lot O12)
         self._plan_day: str | None = None           # séance du jour du dernier message `plans` (lot O12)
         self.plans_dir: Path | None = None          # dossiers des plans (défauts de plans.py ; tests)
@@ -499,6 +507,8 @@ class CoreSession:
         self._polling_trainer = False   # vrai pendant `driver.poll` : ses erreurs ne passent pas par le filet
         self._last_devices: dict[str, Any] | None = None
         self._bg_tasks: set[asyncio.Task[Any]] = set()
+        # Historique en calcul (lot HL1) : (dossier, FTP) et sa tâche ; une réouverture de l'écran s'y joint.
+        self._history_inflight: tuple[tuple[str, float], asyncio.Future[Any]] | None = None
         self._contents = None   # contenus du menu (lot O25), créés à la première commande
         self.themes_dir = OPENRIDE_HOME / "Themes"   # thèmes installés, listés dans « Contenus » (lot O29)
         self.first_run = False  # premier lancement (`run --first-run`) : contenus de départ installés seuls
@@ -567,6 +577,9 @@ class CoreSession:
         if new in ("READY", "FINISHED", "IDLE", "ERROR"):
             self.state.workout_done = None   # l'invite de fin d'entraînement ne vit que pendant la séance
             self.state.arrival = None        # issue de la séance (lot RT2) : seulement pendant la séance
+            self._chain = None               # enchaînement (lot PE1b) : seulement pendant la séance
+            self._chain_swapped = False
+            self.state.chain = None
         if new in ("PAUSED", "READY", "FINISHED", "IDLE", "ERROR"):
             self._release_trainer()
 
@@ -762,7 +775,8 @@ class CoreSession:
         scene = self.server.engine_connected and (expected is None or self._scene_route == expected)
         was = gate.phase
         opened = gate.update(dt, scene_ready=scene, trainer_connected=bool(m.connected),
-                             cadence_rpm=m.cadence_rpm, power_w=m.power_w)
+                             cadence_rpm=m.cadence_rpm, power_w=m.power_w,
+                             engine_connected=bool(self.server.engine_connected))
         if gate.phase != was:
             log.info("Départ : étape %s -> %s%s (%.1f s)", was, gate.phase,
                      " (décor non signalé par l'engine)" if gate.decor_timeout and was == "decor" else "",
@@ -785,6 +799,10 @@ class CoreSession:
             self._build_wind()   # lecture du lanceur arrivée depuis le choix du parcours (lot P33)
         self._race_origin_m, self._next_snapshot = self.physics.s, race_resume.SNAPSHOT_EVERY_S   # lot RC1
         self._open_journal()
+        self._chain_mode = game_mode or "ride"
+        self._chain = (chain_mod.ChainSession.begin(str(self.state.route_id), time.time())
+                       if self.rogue is None and self.state.route_id else None)
+        self._chain_swapped = False
         if self._workout:
             self.erg = ErgController(self._workout, self.cfg.rider.ftp_w)
             log.info("Entraînement « %s » démarré : %d blocs, %.0f s.", self._workout.name,
@@ -818,7 +836,9 @@ class CoreSession:
 
     def _on_command_more(self, name: str, args: dict, cmd_id: int, st: str) -> None:
         """Suite de `_on_command` : séance en cours, réglages, listes et menus."""
-        if name == "resume" and st == "PAUSED":
+        if name in ("chain_open", "chain_cancel", "chain_route"):   # lot PE1b : enchaîner un parcours
+            self._chain_command(name, args if isinstance(args, dict) else {}, st)
+        elif name == "resume" and st == "PAUSED":
             if self._rec and self._rec.failed and not self._rec.reopen():
                 self.server.send_error("recording_failed",
                                        "Journal toujours impossible à écrire : séance en pause.")
@@ -1847,12 +1867,22 @@ class CoreSession:
         activities = self.journal_dir.parent   # `Activities/` du profil en cours (journaux dans `.journal/`)
         ftp_w = self.cfg.rider.ftp_w
         if name == "list_history":
+            # Lot HL1 : un seul calcul à la fois pour le même profil et la même FTP ; rouvrir l'écran pendant
+            # « Chargement… » attend ce calcul au lieu d'en lancer un second en parallèle (GIL partagé).
+            key = (str(activities), float(ftp_w))
+            inflight = self._history_inflight
+            if inflight is not None and inflight[0] == key and not inflight[1].done():
+                fut = inflight[1]
+                log.info("Historique déjà en calcul : la requête id=%d attend ce calcul", cmd_id)
+            else:
+                fut = asyncio.ensure_future(asyncio.to_thread(self._history_with_cards, cmd_id, ftp_w, activities))
+                self._history_inflight = (key, fut)
             try:
-                msg = await asyncio.to_thread(self._history_with_cards, cmd_id, ftp_w, activities)
+                msg = await asyncio.shield(fut)
             except Exception:
                 log.exception("Erreur lors de la préparation de l'historique (cmd_id=%d)", cmd_id)
                 return
-            self.server.send_raw(msg)
+            self.server.send_raw({**msg, "request_cmd_id": cmd_id})
             return
         sid = args.get("id")
         path = await asyncio.to_thread(history_file, activities, sid) if isinstance(sid, str) and sid else None
@@ -2785,6 +2815,8 @@ class CoreSession:
             return "Pas de demi-tour pendant une course à élimination ou un Grand Prix."
         if self.track_event is not None:   # la distance de l'épreuve ne se compte que dans le sens de la piste
             return "Pas de demi-tour pendant une épreuve de piste."
+        if self._chain is not None and self._chain.phase == chain_mod.PHASE_WARP:
+            return "Pas de demi-tour pendant le passage au parcours suivant."
         if not self.route.is_loop and self.physics.direction > 0 and self.physics.s <= 0.0:
             return "Déjà au départ du parcours."
         return None
@@ -2859,6 +2891,142 @@ class CoreSession:
             self._rec.u_turn(time.time(), self.physics.s, self.physics.distance, d)
         log.info("Demi-tour à %.0f m (%.0f m parcourus) : %s.", self.physics.s, self.physics.distance,
                  "à rebours" if d < 0 else "dans le sens du parcours")
+
+    # --- enchaînement de parcours en session libre (série PE, lot PE1b, chain.py) -------------------
+
+    def _chain_refusal(self) -> str | None:
+        """Code du refus d'enchaîner maintenant (`chain.REFUSALS`), None quand « Enchaîner » est proposé : session
+        libre sans entraînement ni bot, arrivée d'un parcours en ligne passée (`state.arrival` = `route`)."""
+        ch = self._chain
+        if ch is None or self.state.session_state != "RUNNING":
+            return "not_free"
+        why = chain_mod.refusal(chain_mod.ChainContext(
+            start_mode=self._chain_mode or "", rogue=self.rogue is not None, open_world=self.openworld is not None,
+            league=self._league_run is not None, workout_running=isinstance(self.erg, ErgController),
+            route_is_loop=bool(self.route is not None and self.route.is_loop), bots=bool(self.bots)))
+        if why is None and ch.phase is None and (self.state.arrival or {}).get("kind") != "route":
+            return "not_arrived"
+        return why
+
+    def _sync_chain_state(self) -> None:
+        """Objet `chain` de la trame (lot PE1b) : bouton « Enchaîner », liste « Parcours suivant », hyperespace."""
+        ch = self._chain
+        self.state.chain = None if ch is None else ch.to_state(self._chain_refusal() is None)
+
+    def _chain_refused(self, why: str) -> None:
+        log.info("Enchaînement refusé (%s) : %s", why, chain_mod.REFUSALS[why])
+        self.server.send_error("busy", chain_mod.REFUSALS[why])
+
+    def _chain_command(self, name: str, args: dict, st: str) -> None:
+        """`chain_open` (liste « Parcours suivant »), `chain_cancel` (retour à l'arrivée), `chain_route`
+        (parcours choisi : hyperespace, parcours lu dans un fil). Refus : `error` `busy` avec la raison écrite."""
+        ch = self._chain
+        if name == "chain_cancel":
+            if ch is not None:
+                ch.cancel()
+                self._sync_chain_state()
+            return
+        if ch is None or st != "RUNNING":
+            self._chain_refused("not_free")
+            return
+        if name == "chain_open":
+            why = None if ch.phase == chain_mod.PHASE_WARP else self._chain_refusal()
+            if why is not None:
+                self._chain_refused(why)
+                return
+            self._spawn(self._chain_open(ch))
+            return
+        rid = args.get("route_id")
+        why = ch.choose(rid) if isinstance(rid, str) and rid else "no_route"
+        if why is not None:
+            self._chain_refused(why)
+            return
+        self._chain_warp_t = self._t_session
+        log.info("Enchaînement : « %s » choisi après %d parcours, hyperespace.", rid, len(ch.legs))
+        self._sync_chain_state()
+        self._spawn(self._chain_load(ch, rid))
+
+    async def _chain_open(self, ch: chain_mod.ChainSession) -> None:
+        from .catalog import list_routes
+
+        try:
+            entries = await asyncio.to_thread(list_routes, self.routes_root, self.gpx_dir or GPX_DIR)
+        except Exception:
+            log.exception("Enchaînement : catalogue des parcours illisible.")
+            entries = []
+        if self._chain is not ch or self.state.session_state != "RUNNING":
+            return   # séance finie ou mise en pause pendant la lecture du catalogue
+        why = ch.open_choice(entries)
+        if why is not None:
+            self._chain_refused(why)
+        self._sync_chain_state()
+
+    async def _chain_load(self, ch: chain_mod.ChainSession, route_id: str) -> None:
+        """Lit le parcours choisi hors de la boucle à 50 Hz, puis le met à la place de l'ancien."""
+        def read() -> Any:
+            if route_id == "demo":
+                ensure_demo_world(self.routes_root)
+            return load_world(find_world(route_id, self.routes_root))
+
+        try:
+            world = await asyncio.to_thread(read)
+        except (WorldError, OSError) as exc:
+            log.error("Enchaînement : parcours « %s » illisible : %s", route_id, exc)
+            if self._chain is ch:
+                ch.fail()
+                self.server.send_error(getattr(exc, "code", "route_invalid"), str(exc))
+                self._sync_chain_state()
+            return
+        if self._chain is not ch or ch.phase != chain_mod.PHASE_WARP or ch.target != route_id or \
+                self.state.session_state not in ("RUNNING", "PAUSED"):
+            return   # séance finie pendant la lecture : rien à changer
+        self._chain_swap(route_id, world)
+
+    def _chain_swap(self, route_id: str, world: Any) -> None:
+        """Nouveau parcours à la place de l'ancien, séance et journal gardés : départ à 0 m dans le sens du
+        parcours, distance et vitesse gardées ; segments et records repartent à l'arrivée du décor."""
+        race = self.race
+        if race is not None:   # passages et maillots de l'ancien parcours au journal, records écrits
+            if self._rec:
+                for line in race.take_journal() + race.jersey_lines():
+                    self._rec.game(line)
+            if race.book_dirty:
+                race.book_dirty = False
+                self._save_records(race.book)
+        self.race = self.traffic = self.road_cyclists = None
+        self.route = world.route
+        self._world_src = (world.route, world.path, world.manifest)
+        self._track = self._track_of(world)
+        self._segments = world.segments
+        v = self.physics.v
+        self.physics.place(0.0, self.physics.distance, 1)
+        self.physics.v = v   # on ne s'arrête pas (demande du 22 novembre)
+        st = self.state
+        st.route_id, st.route_length_m = route_id, world.route.length_m
+        st.s, st.dir, st.arrival = 0.0, None, None
+        self._build_wind()
+        self._chain_swapped = True
+        log.info("Enchaînement : « %s » chargé (%.0f m), attente du décor (%.0f m parcourus).", route_id,
+                 world.route.length_m, self.physics.distance)
+
+    def _chain_tick(self) -> None:
+        """Fin de l'hyperespace : au moins `WARP_S` secondes, puis décor du nouveau parcours prêt dans l'engine
+        (`scene_ready`) ou attente `[depart] attente_decor_s` dépassée. Ligne `chain` au journal (tour du FIT)."""
+        ch = self._chain
+        if ch is None:
+            return
+        if self._chain_swapped and ch.phase == chain_mod.PHASE_WARP:
+            waited = self._t_session - self._chain_warp_t
+            ready = self._scene_route == ch.target or waited >= float(self.cfg.depart.attente_decor_s)
+            if waited >= chain_mod.WARP_S and ready:
+                self._chain_swapped = False
+                line = ch.arrive(time.time(), self.physics.distance)
+                if self._rec:
+                    self._rec.game(line)
+                self._new_race(classic=True, game_mode=self._chain_mode)
+                log.info("Enchaînement : parcours n° %d « %s » commencé à %.0f m de séance.", line["leg"],
+                         line["route_id"], self.physics.distance)
+        self._sync_chain_state()
 
     def _skip_block(self) -> None:
         assert isinstance(self.erg, ErgController)
@@ -2993,46 +3161,20 @@ class CoreSession:
         journal_path: Path | None = None
         records_done: list[dict] | None = []
         fit_job = fit_path = None
-        race, self.race = self.race, None
-        wtf, self.wtf = self.wtf, None
-        self.state.wtf = None
-        survivor, self.survivor = self.survivor, None
-        self.state.survivor = None
-        self._end_survivor_bots()
-        grandprix, self.grandprix = self.grandprix, None
-        self.state.gp = None
+        # Modes posés sur la route (lot IM2), en trois temps, chacun dans l'ordre fixe de la table des modes :
+        # objet retiré de la séance et `end` (champ de la trame vidé, bots remis, journal du Grand Prix), puis
+        # `finish` (journal, record de la piste), puis `summary` (sections du bilan, plus bas).
+        ctx = self._mode_ctx
         self.state.dir = None   # séance finie : le bilan et les menus repartent dans le sens du parcours (lot N17)
-        if grandprix is not None:
-            self._lane = self._rider_lane()
-            if self._rec:   # lot GP2 : coups, boîtes et bilan au journal
-                self._flush_grandprix_journal(grandprix)
-                self._rec.game({"kind": "gp_summary", "ts": round(time.time(), 3), **grandprix.summary()})
-        track_ev, self.track_event = self.track_event, None
-        self.state.track = None
-        self._track_choice = None
-        self._track_plan = self._race_field = None
-        for bot in self.bots:   # lot VD7 : plus de consigne d'épreuve
-            if hasattr(bot, "hint"):
-                bot.hint, bot.race_view = None, None
+        ended: list[tuple[Any, Any]] = []
+        for mode in game_modes.ROAD_MODES:
+            obj = ctx.take_mode_object(mode.attr)
+            mode.end(ctx, obj)
+            ended.append((mode, obj))
         self._log_gravel()
-        if race and self._rec:
-            for line in race.take_journal() + race.jersey_lines():
-                self._rec.game(line)
-        if wtf is not None and self._rec:
-            for line in wtf.take_journal():
-                self._rec.game({**line, "ts": round(time.time(), 3)})
-            self._rec.game({"kind": "wtf_summary", "ts": round(time.time(), 3), **wtf.summary()})
-            self.physics.p = self._base_params
-        if survivor is not None and self._rec:   # lot DS2 : éliminations et bilan au journal
-            for line in survivor.take_journal():
-                self._rec.game(line)
-            self._rec.game({"kind": "survivor_summary", "ts": round(time.time(), 3), **survivor.summary()})
-            for bot in self.bots:
-                if hasattr(bot, "power_factor"):
-                    bot.power_factor = 1.0
-        track_rank = None
-        if track_ev is not None:   # lot VD6 : faits de l'épreuve, bilan et record de la piste
-            track_rank = self._end_track(track_ev, save)
+        results = {mode.id: mode.finish(ctx, obj, save) for mode, obj in ended if obj is not None}
+        played = {mode.id: obj for mode, obj in ended}
+        survivor, grandprix, track_ev = played["survivor"], played["grandprix"], played["track"]
         elo_line = self._elo_finish(survivor, grandprix, track_ev, save)   # lot BOT-elo
         league_line, league_elo = self._league_finish(survivor, grandprix, track_ev, save)   # lot CH3 : manche de la ligue
         if league_elo is not None:
@@ -3071,14 +3213,10 @@ class CoreSession:
             }
             if rogue_summary is not None:   # lot R8 : bilan de la run
                 summary["rogue"] = rogue_summary
-            if wtf is not None:   # lot WTF2 : points et événements joués
-                summary["wtf"] = wtf.summary()
-            if survivor is not None:   # lot DS2 : place, éliminations, vainqueur
-                summary["survivor"] = survivor.summary()
-            if grandprix is not None:   # lot GP2 : place, objets lancés, reçus, esquivés, temps par objet
-                summary["gp"] = grandprix.summary()
-            if track_ev is not None:   # lot VD6 : place, temps, tours, record de la piste
-                summary["track"] = {**track_ev.summary(), "record_rank": track_rank}
+            sections = {mode.summary_key: section for mode, obj in ended if obj is not None
+                        and (section := mode.summary(obj, results[mode.id])) is not None}
+            segments = sections.pop("segments", None)   # mode classique : après les compétitions, comme avant IM2
+            summary.update(sections)   # wtf, survivor, gp, track
             if elo_line is not None:   # lot BOT-elo : cote avant, après, place
                 summary["elo"] = elo_line
             if league_line is not None:   # lot CH3 : encart « Ligue d'hiver » du bilan
@@ -3087,7 +3225,6 @@ class CoreSession:
                 summary["bots_effort"] = bots_effort
             if self.state.arrival is not None:   # lot RT2 : issue de la séance, titre commun du bilan
                 summary["arrival"] = dict(self.state.arrival)
-            segments = race.summary() if race else None
             if segments is not None:   # série T (lot T7, révision 1.4)
                 summary["segments"] = segments
             if ftp_result is not None:   # lot O12 : résultat du test au bilan, pour `accept_ftp`
@@ -3461,7 +3598,8 @@ class CoreSession:
             try:
                 league.save(self._league_path(), season)
             except OSError as exc:
-                log.warning("Ligue d'hiver non enregistrée : %s", exc)
+                log.warning("Ligue d'hiver : mise à jour du jour non enregistrée dans %s (refaite au prochain "
+                            "chargement) : %s", self._league_path().name, exc)
         return season
 
     def _league_ratings_now(self, season: "league.Season") -> dict[str, float]:
@@ -3536,7 +3674,8 @@ class CoreSession:
         encore branché, ERG, `bots` donné ou parcours qui ne s'y prête pas."""
         from .bots import ProfileBot
 
-        season = self._league_load()
+        with _LEAGUE_IO:   # le fil de `league_status` peut réécrire `ligue.json` au même moment
+            season = self._league_load()
         today = self._league_today()
         index = season.current_round(today) if season is not None else None
         if season is None or index is None:
@@ -3640,20 +3779,24 @@ class CoreSession:
             return None, None
         keys = run["keys"]
         places = league.places_from_order([[keys.get(r, r) for r in g] for g in order])
-        season = league.load(self._league_path())
-        if season is None:
-            log.warning("Ligue d'hiver : saison illisible à l'arrivée, manche non enregistrée.")
-            return None, None
-        before = season.standings()
-        try:
-            season.record(run["index"], places, run["day"], easy=run["easy"])   # jour du départ (revue F1-01)
-            book = bot_elo.load(self._elo_path())
-            elo = league.rider_update(book, places, run["ratings"], time.time())
-            league.save(self._league_path(), season)
-            bot_elo.save(self._elo_path(), book)
-        except (league.LeagueError, OSError) as exc:
-            log.warning("Ligue d'hiver : manche non enregistrée : %s", exc)
-            return None, None
+        # lecture, résultat et écriture sous `_LEAGUE_IO` : sinon le fil de `league_status` (lu avant la manche,
+        # écrit après) remettrait la saison sans ce résultat (endurance du 29 novembre, fin de la manche 1)
+        with _LEAGUE_IO:
+            season = league.load(self._league_path())
+            if season is None:
+                log.warning("Ligue d'hiver : saison illisible à l'arrivée, manche non enregistrée.")
+                return None, None
+            before = season.standings()
+            try:
+                season.record(run["index"], places, run["day"], easy=run["easy"])   # jour du départ (revue F1-01)
+                book = bot_elo.load(self._elo_path())
+                elo = league.rider_update(book, places, run["ratings"], time.time())
+                league.save(self._league_path(), season)
+                bot_elo.save(self._elo_path(), book)
+            except (league.LeagueError, OSError) as exc:
+                log.warning("Ligue d'hiver : manche %d non enregistrée dans %s : %s", run["index"] + 1,
+                            self._league_path().name, exc)
+                return None, None
         line = league.round_summary(season, run["index"], before, run["easy"])
         log.info("Ligue d'hiver : manche %d, %s (%d points), %s au général (%s).", line["round"],
                  league.ordinal(line["place"]), line["points"], league.ordinal(line["general_after"]), line["moved"])
@@ -3710,16 +3853,13 @@ class CoreSession:
 
     def _elo_order(self, mode: str, keys: dict[str, str], survivor: Any, grandprix: Any,
                    track_ev: Any) -> list[list[str]] | None:
-        """Classement de la course en identités Elo ; None si la course n'est pas allée à son terme pour le
-        cycliste (arrêtée avant l'arrivée ou avant son élimination)."""
-        me = bot_elo.ME
-        if mode in ("grandprix", "race") and grandprix is not None and grandprix.racers[me].finished is not None:
-            return [[r.id] for r in grandprix.order()]
-        if mode == "survivor" and survivor is not None and survivor.racers[me].place is not None:
-            return bot_elo.order_from_places(((r.id, r.place) for r in survivor.racers.values()),
-                                             unplaced_first=True)
-        if mode == "track" and track_ev is not None and track_ev.finished:
-            return [[rid] for rid in track_ev.full_ranking()]
+        """Classement de la course en identités Elo, lu par l'adaptateur du mode (`ranking`, lot IM2) ; None si la
+        course n'est pas allée à son terme pour le cycliste (arrêtée avant l'arrivée ou avant son élimination)."""
+        played = {"survivor": survivor, "grandprix": grandprix, "track": track_ev}
+        for mode_id, obj in played.items():
+            adapter = game_modes.BY_ID[mode_id]
+            if mode in adapter.elo_modes and obj is not None:
+                return adapter.ranking(obj)
         return None
 
     def _elo_finish(self, survivor: Any, grandprix: Any, track_ev: Any, save: bool) -> dict | None:
@@ -3912,13 +4052,10 @@ class CoreSession:
             for line in ev.take_journal():
                 self._rec.game(line)
 
-    def _end_track(self, ev: track_mod.TrackEvent, save: bool) -> int | None:
-        """Fin de séance : dernières lignes et bilan au journal ; record de la piste (une table par épreuve)
-        quand la séance est gardée. Rend la place du résultat dans sa table (1 : record), None sinon."""
-        if self._rec:
-            for line in ev.take_journal():
-                self._rec.game(line)
-            self._rec.game({"kind": "track_summary", "ts": round(time.time(), 3), **ev.summary()})
+    def _track_record(self, ev: track_mod.TrackEvent, save: bool) -> int | None:
+        """Fin d'une épreuve (après son journal, adaptateur `game_modes/track.py`, lot IM2) : record de la piste (une
+        table par épreuve) quand la séance est gardée. Rend la place du résultat dans sa table (1 : record), None
+        sinon."""
         result = ev.record()
         if not save or result is None or self.state.route_id is None or not self._records_writable:
             return None
@@ -4011,7 +4148,6 @@ class CoreSession:
         course sans objet ni boîte. `restore` : instantané de la course reprise après un plantage (lot RC1) : même
         longueur, même départ, mêmes objets, sans ligne au journal."""
         gc = self.cfg.grandprix
-        fmt = self.cfg.race if mode == "race" else gc
         table = self._grandprix_table()
         if restore is not None:
             length, lap, origin = float(restore["length_m"]), restore["lap_m"], float(restore["origin_m"])
@@ -4625,6 +4761,8 @@ class CoreSession:
         here = route.sample(s) if route else None           # sample ramène s sur le parcours (boucle)
         grade = d * here.grade_pct if here else 0.0
         ahead = d * route.grade_at(s + d * self.physics.v * tau) if route else 0.0
+        if self._chain is not None and self._chain.phase == chain_mod.PHASE_WARP:
+            grade = ahead = 0.0   # hyperespace (lot PE1b) : on roule à plat jusqu'au nouveau parcours
         heading = ((here.heading_deg + (180.0 if d < 0 else 0.0)) % 360.0) if here else 0.0
         alt = here.alt_m if here else 0.0
         track = self._track
@@ -4749,6 +4887,11 @@ class CoreSession:
                             (self.physics.distance, self.physics.v))
         if gp_wind:
             self.physics.p = felt
+        warp = self._chain is not None and self._chain.phase == chain_mod.PHASE_WARP
+        if self._chain_swapped:   # nouveau parcours (lot PE1b) : on attend son décor au départ, la distance court
+            self.physics.s = 0.0
+        elif warp and route is not None:   # hyperespace sur l'ancien parcours : jamais au-delà de ses bouts
+            self.physics.s = min(max(self.physics.s, 0.0), route.length_m)
         if track is not None:   # rouler plus haut dans un virage allonge le tour (plan VD §4.2)
             self.physics.s = s_before + (self.physics.s - s_before) * track.progress_factor(
                 s_before, velodrome.height_on_track(self._lane.m))
@@ -4857,7 +5000,9 @@ class CoreSession:
                 self._next_snapshot = max(self._next_snapshot + race_resume.SNAPSHOT_EVERY_S, self._t_session)
                 self._journal_race_snapshot()
 
-        if route and not route.is_loop and self.openworld is None and \
+        self._chain_tick()   # lot PE1b : fin de l'hyperespace, objet `chain` de la trame
+        # hyperespace (lot PE1b) : ni arrivée ni demi-tour avant le parcours suivant
+        if not warp and route and not route.is_loop and self.openworld is None and \
                 (st.s >= route.length_m if d > 0 else st.s <= 0.0):   # ni une boucle, ni le monde ouvert
             if not self._u_turn_at_end(route):
                 # à rebours (lot N17), le départ du parcours est l'arrivée
@@ -5410,7 +5555,7 @@ class CoreSession:
         rs = load_resume_state(path)
         if rs.route_id == rogue_mode.JOURNAL_ROUTE_ID:
             return self._resume_rogue(path, rs)
-        route_id = rs.route_id or "demo"
+        route_id = rs.current_route_id or "demo"   # lot PE1b : le dernier parcours enchaîné
         self._select_route(route_id, previous="IDLE")
         if self.state.session_state != "READY":
             raise ResumeError(f"parcours « {route_id} » du journal introuvable")
@@ -5443,9 +5588,14 @@ class CoreSession:
         st = self.state
         st.t, st.s, st.v = rs.t, rs.s, 0.0
 
-        self._rec = SessionRecorder(self.journal_dir, route_id, on_failure=self._on_recording_failure,
+        self._rec = SessionRecorder(self.journal_dir, rs.route_id or route_id, on_failure=self._on_recording_failure,
                                     workout_id=rs.workout_id, resume_path=path, lines=rs.lines,
                                     source=self._journal_source(), profile=self.profile_ctx.journal_header())
+        if len(rs.chain_legs) > 1:
+            # séance qui avait déjà enchaîné (lot PE1b) : une session libre, l'enchaînement reste proposé. Sans
+            # enchaînement, le journal ne dit pas le mode du départ : pas d'enchaînement après la reprise.
+            self._chain = chain_mod.ChainSession(legs=[chain_mod.Leg(r, ts, 0.0) for r, ts in rs.chain_legs])
+            self._chain_mode = "ride"
         if rs.running:
             # Le chronomètre s'arrête à la dernière ligne écrite avant le plantage.
             self._rec.event("pause", rs.last_ts, "core_restarted")

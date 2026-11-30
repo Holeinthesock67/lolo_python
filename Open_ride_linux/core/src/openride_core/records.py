@@ -242,9 +242,9 @@ class RecordBook:
         book = cls()
         for path in journals:
             head, date, loadout = _journal_route_and_date(path)
-            if head != route_id or date is None:
+            if date is None or (head != route_id and not _chained_to(path, route_id)):
                 continue
-            for p in passes_from_journal(path, segments, length_m, loop, rider_mass_kg):
+            for p in passes_from_journal(path, segments, length_m, loop, rider_mass_kg, route_id=route_id):
                 book.add(route_id, p.segment_id, p, date, loadout)
         return book
 
@@ -255,6 +255,11 @@ class RecordBook:
                 for t, entries in tables.items():
                     for e in entries:
                         self._insert(r, s, t, e)
+
+
+def _chained_to(path: Path, route_id: str) -> bool:
+    """Vrai si la séance a enchaîné sur `route_id` (ligne `chain`, lot PE1b) après le parcours de l'en-tête."""
+    return any(line.get("kind") == "chain" and line.get("route_id") == route_id for line in read_journal(path))
 
 
 def _journal_route_and_date(path: Path) -> tuple[str | None, str | None, dict | None]:

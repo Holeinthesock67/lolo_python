@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .chain import legs_of
 from .journal import GAME_KINDS, TIMER_EVENTS, read_journal
 
 
@@ -42,6 +43,14 @@ class ResumeState:
     distance: float | None = None     # distance parcourue (m), None : la position `s` (aucun demi-tour)
     direction: int = 1                # sens du dernier événement `u_turn` (lot N17), 1 sans demi-tour
     race: dict | None = None          # dernier instantané `race_snapshot` d'une course (lot RC1)
+    # parcours roulés de la séance (lot PE1b, `chain.legs_of`) : [(route_id, ts de début)], le premier étant
+    # celui de l'en-tête ; plus d'un après un enchaînement, la reprise se fait sur le dernier
+    chain_legs: list = field(default_factory=list)
+
+    @property
+    def current_route_id(self) -> str | None:
+        """Parcours roulé au moment du plantage : le dernier enchaîné, sinon celui de l'en-tête."""
+        return self.chain_legs[-1][0] if len(self.chain_legs) > 1 else self.route_id
 
 
 def _timer_events(lines: list[dict]) -> list[dict]:
@@ -89,7 +98,8 @@ def load_resume_state(path: Path) -> ResumeState:
         t=0.0, s=0.0, gear=None, mode="SIM", block=None,
         last_ts=float(events[-1]["ts"]), running=events[-1]["event"] in ("start", "resume"),
         lines=lines, rogue=next((ln for ln in reversed(lines) if ln.get("kind") == "rogue_snapshot"), None),
-        race=next((ln for ln in reversed(lines) if ln.get("kind") == "race_snapshot"), None))
+        race=next((ln for ln in reversed(lines) if ln.get("kind") == "race_snapshot"), None),
+        chain_legs=legs_of(lines, header.get("route_id")))
     if not records:
         return state
     last = records[-1]
@@ -97,7 +107,10 @@ def load_resume_state(path: Path) -> ResumeState:
     state.s = float(last.get("distance") or 0.0)
     if last.get("pos") is not None:   # après un demi-tour (lot N17) : position et distance distinctes
         state.distance, state.s = state.s, float(last["pos"])
-    turn = next((ln for ln in reversed(lines) if ln.get("kind") == "event" and ln.get("event") == "u_turn"), None)
+    # sens du dernier demi-tour, sur le parcours en cours seulement (un parcours enchaîné repart dans son sens)
+    since = state.chain_legs[-1][1] if len(state.chain_legs) > 1 else None
+    turn = next((ln for ln in reversed(lines) if ln.get("kind") == "event" and ln.get("event") == "u_turn"
+                 and (since is None or float(ln.get("ts") or 0.0) >= since)), None)
     if turn is not None:
         state.direction = -1 if int(turn.get("dir") or 1) < 0 else 1
     state.gear = last.get("gear")
