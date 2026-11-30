@@ -1949,7 +1949,7 @@ func _on_test_message(msg: Dictionary) -> void:
 		"key":
 			_test_key(str(msg.get("key", "")), bool(msg.get("shift", false)), int(msg.get("hold_ms", 100)))
 		"mouse":
-			_test_mouse(str(msg.get("kind", "click")), str(msg.get("item", "")), msg.get("at", []))
+			_test_mouse(str(msg.get("kind", "click")), str(msg.get("item", "")), msg.get("at", []), int(msg.get("hold_ms", 0)))
 		"menu_state":
 			ipc.test_log("menu_state " + JSON.stringify(_test_menu_state(str(msg.get("req", "")))))
 		"camera_view":   # vue de caméra imposée, sans transition (tour visuel, lot X21)
@@ -2021,8 +2021,9 @@ func _test_key(key_name: String, shift: bool, hold_ms: int) -> void:
 ## Souris simulée : `kind` click (bouton gauche), right, wheel_up, wheel_down ou move ; sur la rangée de l'élément
 ## `item` du menu, sinon au point `at` ([x, y] en pixels de la fenêtre), sinon au centre de la fenêtre. Déplacement,
 ## appui puis relâchement à l'image suivante (rangées mises en page), par Input.parse_input_event (même chemin que la
-## vraie souris), traités tout de suite.
-func _test_mouse(kind: String, item: String, at) -> void:
+## vraie souris), traités tout de suite. `hold_ms` > 0 : bouton tenu ce temps avant le relâchement (appui long à la
+## souris du banc des menus, audit du 30/11 : un bouton tenu ne valide ni ne revient qu'une fois).
+func _test_mouse(kind: String, item: String, at, hold_ms: int = 0) -> void:
 	await get_tree().process_frame   # mise en page des rangées tout juste affichées faite (conteneurs triés en différé)
 	var to_pixels := get_viewport().get_final_transform()
 	var pos := get_viewport().get_visible_rect().get_center() * to_pixels.get_scale()
@@ -2050,12 +2051,14 @@ func _test_mouse(kind: String, item: String, at) -> void:
 		press.pressed = true
 		Input.parse_input_event(press)
 		Input.flush_buffered_events()
+		if hold_ms > 0:
+			await get_tree().create_timer(hold_ms / 1000.0).timeout
 		var release: InputEventMouseButton = press.duplicate()
 		release.pressed = false
 		release.button_mask = 0
 		Input.parse_input_event(release)
 		Input.flush_buffered_events()
-	ipc.test_log("mouse done=%s item=%s at=%d,%d" % [kind, item, int(pos.x), int(pos.y)])
+	ipc.test_log("mouse done=%s item=%s at=%d,%d hold_ms=%d" % [kind, item, int(pos.x), int(pos.y), hold_ms])
 
 
 ## État des menus pour le banc (`req` : numéro de la demande, rendu tel quel) : écran, titre, focus, éléments,
