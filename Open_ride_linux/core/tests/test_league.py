@@ -424,3 +424,47 @@ def test_status_with_history_fits_the_datagram(tmp_path):
     assert len(msg["history"]) == league.HISTORY_MAX
     assert len(encode(msg)) <= 4096, len(encode(msg))
     assert "history" not in league.status(s, _week(0), 3)
+
+
+# --- écriture sûre de ligue.json (endurance du 29 novembre : « ligue.json.tmp introuvable ») ----------
+
+def test_save_concurrent_writers_never_lose_the_file(tmp_path):
+    """Deux fils qui écrivent `ligue.json` en même temps ne partagent plus le temporaire : aucune `OSError`,
+    un fichier lisible à la fin et aucun temporaire laissé."""
+    import threading
+
+    path = tmp_path / league.FILE_NAME
+    season = _season()
+    errors: list[BaseException] = []
+
+    def writer() -> None:
+        for _ in range(40):
+            try:
+                league.save(path, season)
+            except BaseException as exc:   # noqa: BLE001 - le test compte toute erreur
+                errors.append(exc)
+
+    threads = [threading.Thread(target=writer) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert league.load(path).to_dict() == season.to_dict()
+    assert sorted(p.name for p in tmp_path.iterdir()) == [league.FILE_NAME]
+
+
+def test_save_failure_keeps_previous_file_and_leaves_no_temp(tmp_path, monkeypatch):
+    path = tmp_path / league.FILE_NAME
+    season = _season()
+    league.save(path, season)
+    before = path.read_bytes()
+
+    def boom(src, dst):
+        raise OSError("disque plein (fictif)")
+
+    monkeypatch.setattr(league.os, "replace", boom)
+    with pytest.raises(OSError):
+        league.save(path, _season(seed=8))
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == [league.FILE_NAME]

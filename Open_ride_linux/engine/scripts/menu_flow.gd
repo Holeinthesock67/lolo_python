@@ -199,6 +199,14 @@ var summary: Dictionary = {}
 ## « Voir le bilan détaillé » : blocs ERG en plus des lignes.
 var show_details := false
 var _lists_requested := false
+## Listes restées sans réponse (« routes », « workouts ») : redemandées toutes les LIST_RETRY_S secondes tant que
+## le core envoie ses trames (core occupé au démarrage, puis de nouveau joignable : sans cela l'écran Parcours
+## gardait « Liste des parcours indisponible » jusqu'à la relance du jeu, répétition du 28 novembre).
+const LIST_RETRY_S := 5.0
+var _lists_unavailable: Dictionary = {}
+## Heure (s, horloge de on_state) de la prochaine relance ; -1 : aucune prévue (demande en cours).
+var _list_retry_at := -1.0
+var _now_s := -1.0
 var devices_model = DevicesViewModel.new()
 var pairing = PairingViewModel.new()
 var settings = SettingsViewModel.new()
@@ -215,6 +223,15 @@ var ride_mode := ""
 ## ERG en cours (`state.erg` présent : entraînement, ERG libre, ERG cadence) : la Difficulté de la pause est alors
 ## sans effet et cachée (lot NI2, R4, même règle que les lignes sans effet des Réglages).
 var erg_active := false
+## Zoom de la mini-carte du monde ouvert (lot W24), texte de MinimapModel.ZOOM_TEXTS ; vide hors monde ouvert :
+## pas de ligne « Zoom de la carte » à la pause. main.gd le pose à chaque trame et relit le choix enregistré.
+## Le changer recalcule les lignes de la pause (sans cela, la ligne n'apparaissait jamais : banc PC du 25/11).
+var minimap_zoom := "":
+	set(value):
+		if value == minimap_zoom:
+			return
+		minimap_zoom = value
+		_refresh_pause_rows()
 var erg_target_w := 0
 var cadence_target_rpm := 0
 ## Dernier objet `devices` reçu (une trame sur 30 le porte, contrat §3) : gardé jusqu'au suivant.
@@ -270,7 +287,10 @@ var last_launch := ""
 var ready_message := ""
 ## Codes d'erreur d'un `start` refusé, affichés sur l'écran Prêt avec leur raison et quoi faire (lot RT4).
 ## Les erreurs de parcours (`route_*`) et du trainer (`trainer_control_refused`, séance en ERROR) gardent leur bandeau.
-const READY_REFUSALS := ["bot_invalid", "bad_args", "workout_invalid", "plan_invalid", "busy"]
+## Pas `busy` (lot ME2) : le core ne refuse jamais `start` par `busy` ; un `busy` arrivé sur l'écran Prêt répond à une
+## autre commande (list_garage d'un hello_ack, séance déjà partie) et affichait à tort « Départ impossible : une
+## autre action est en cours » au Cyber-Rogue, alors que la run démarrait (répétition de l'essai du 28 novembre).
+const READY_REFUSALS := ["bot_invalid", "bad_args", "workout_invalid", "plan_invalid"]
 var _ftp_pending := false
 ## Records (lot T10) : fichier relu à chaque ouverture ; segment et table affichés.
 var records = RecordsViewModel.new()
@@ -447,6 +467,7 @@ func _track_run(st: String, state: Dictionary) -> void:
 
 func on_state(state: Dictionary, now_s := -1.0) -> Array:
 	var out: Array = []
+	_now_s = now_s
 	var st := str(state.get("session_state", ""))
 	pause_reason = "" if state.get("pause_reason") == null else str(state["pause_reason"])
 	race_active = state.get("gp") is Dictionary or state.get("survivor") is Dictionary
@@ -528,6 +549,7 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 			_error_summary = false
 		if st == "RUNNING":
 			_run_prepared = false
+			ready_message = ""   # séance partie : aucun refus du départ à garder pour un prochain écran Prêt (lot ME2)
 		if st != "FINISHED":
 			xp_result = {}
 			_xp_announced = false
@@ -539,7 +561,13 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 		menu.open_screen(MenuModel.READY)
 	if st != "" and not _lists_requested:
 		_lists_requested = true
+		_list_retry_at = -1.0   # toutes les listes repartent : la relance attend leur nouvel échec
 		out.append({"action": "list"})
+	elif st != "" and not _lists_unavailable.is_empty() and _list_retry_at >= 0.0 and now_s >= _list_retry_at:
+		_list_retry_at = -1.0
+		var names: Array = _lists_unavailable.keys()
+		names.sort()
+		out.append({"action": "relist", "lists": names})
 	return out
 
 
@@ -709,7 +737,7 @@ func on_error(code: String, text: String) -> void:
 		contents.on_error(code, text)
 		_refresh_contents()
 		return
-	if menu.current_screen() == MenuModel.READY and code in READY_REFUSALS:
+	if explains_error(code):   # écran Prêt affiché seulement (lot ME2) : pas pendant l'attente du départ ni en route
 		# Départ refusé (lot RT4) : pourquoi et quoi faire, sur tous les écrans Prêt (séance libre comprise :
 		# un entraînement ou un plan refusés ne laissaient aucune trace)
 		ready_message = RefusalModel.launch_text(code, text)
@@ -755,6 +783,7 @@ func lists_needed() -> void:
 
 func set_routes(raw: Array) -> void:
 	routes_raw = raw
+	_lists_unavailable.erase("routes")
 	for r in raw:
 		if r is Dictionary and str(r.get("id", "")) != "":
 			route_names[str(r["id"])] = str(r.get("name", r["id"]))
@@ -791,6 +820,7 @@ func set_routes(raw: Array) -> void:
 
 func set_workouts(raw: Array) -> void:
 	_workouts_raw = raw
+	_lists_unavailable.erase("workouts")
 	menu.set_items(MenuModel.WORKOUTS, catalog.workout_items(raw, _ftp_w()))
 	_refresh_plan_builder()
 	if _focus_workout != "" and menu.current_screen() == MenuModel.WORKOUTS:
@@ -1310,14 +1340,34 @@ func list_failed(list_name: String) -> void:
 		menu.set_screen_items(ROUTE_IMPORT, [{"id": "none", "label": "Traces à importer indisponibles",
 			"enabled": false, "detail": "core sans réponse"}])
 		return
+	if list_name in ["routes", "workouts"]:
+		_lists_unavailable[list_name] = true
+		if _now_s >= 0.0:   # horloge connue (main.gd) : nouvelle demande dans LIST_RETRY_S secondes
+			_list_retry_at = _now_s + LIST_RETRY_S
 	var screen := MenuModel.ROUTES if list_name == "routes" else MenuModel.WORKOUTS
 	var label := "Liste des parcours indisponible" if list_name == "routes" else "Liste des entraînements indisponible"
 	menu.set_items(screen, [{"id": "unavailable", "label": label, "enabled": false, "detail": "core sans réponse"}])
 
 
 ## Événement du Click ou du clavier (PLUS_SHORT…) ; renvoie l'action à exécuter ({} sinon).
+## Bilan protégé (retours du 28 novembre, Cyber-Rogue) : « Terminer et enregistrer » validé par A maintenu, le
+## Click renvoie parfois un second A maintenu 0,8 s plus tard (bouton encore tenu, ou appui répété faute de
+## réponse visible) ; il tombait sur le bilan à peine ouvert et validait « Menu principal » : bilan jamais vu,
+## séance pourtant enregistrée. Les appuis de validation arrivés moins de SUMMARY_GUARD_S après cette commande
+## sont ignorés sur le bilan. `now_ms` : horloge en millisecondes (remplaçable par les essais).
+const SUMMARY_GUARD_S := 1.5   # le second appui est arrivé 0,79 s après la commande (journal du 28/11)
+const SUMMARY_GUARD_EVENTS := ["A_LONG", "A_SHORT", "Y_SHORT", "Y_LONG", "Z_SHORT", "Z_LONG"]
+var now_ms: Callable = func() -> int: return Time.get_ticks_msec()
+var _end_sent_ms := -1
+
+
 func handle(event: String) -> Dictionary:
+	if menu.current_screen() == SUMMARY and event in SUMMARY_GUARD_EVENTS and _end_sent_ms >= 0 \
+			and int(now_ms.call()) - _end_sent_ms < int(SUMMARY_GUARD_S * 1000.0):
+		return {}   # appui de la fin de séance qui déborde sur le bilan
 	var act := _handle_event(event)
+	if act.get("action", "") == "end_session":   # enregistrée : le bilan suit ; abandon : l'accueil, sans garde
+		_end_sent_ms = int(now_ms.call()) if bool(act.get("save", true)) else -1
 	if menu.routes_mode != _routes_mode_shown and not routes_raw.is_empty():
 		set_routes(routes_raw)   # liste d'un mode, ou liste générale (lot GP13)
 	var pick := menu.take_pending_route()
@@ -2717,6 +2767,8 @@ func _pause_value(key: String):
 		return erg_target_w
 	if key == SettingsViewModel.PAUSE_CADENCE:
 		return cadence_target_rpm
+	if key == SettingsViewModel.PAUSE_MINIMAP_ZOOM:
+		return minimap_zoom
 	return difficulty_pct
 
 
@@ -2730,6 +2782,8 @@ func _refresh_pause_rows() -> void:
 		keys.append(SettingsViewModel.PAUSE_TARGET_W)
 	elif ride_mode == "cadence":
 		keys.append(SettingsViewModel.PAUSE_CADENCE)
+	if minimap_zoom != "":   # monde ouvert : largeur de la mini-carte (lot W24)
+		keys.append(SettingsViewModel.PAUSE_MINIMAP_ZOOM)
 	var rows: Array = []
 	for key in keys:
 		var it: Dictionary = SettingsViewModel.pause_item(key, _pause_value(key))
@@ -2771,6 +2825,10 @@ func _handle_edit(event: String) -> Dictionary:
 				menu.handle("Y_SHORT")
 			if act.get("action", "") == "set_difficulty":
 				difficulty_pct = int(act["pct"])
+			if act.get("action", "") == "set_minimap_zoom":   # réglage de l'engine seul : main.gd le relit et l'enregistre
+				minimap_zoom = str(act["zoom"])
+				_refresh_edit()
+				return {}
 			if act.get("action", "") == "set_ride_mode":   # affiché tout de suite, la trame suivante confirme
 				ride_mode = str(act["args"]["mode"])
 				erg_active = ride_mode != "sim"

@@ -67,7 +67,11 @@ class SessionRecorder:
         self.profile = profile           # `profile_id` et `profile_type` de l'en-tête (série MJ, lot MJ2)
         self.on_failure = on_failure
         self.fit_dir = fit_dir
-        self.lines: list[dict] = list(lines or [])   # séance complète, dans l'ordre : événements et relevés
+        # Séance complète, dans l'ordre : événements et relevés ; des instantanés `race_snapshot`, seul le
+        # dernier reste en mémoire (il est tous au fichier) : la reprise ne lit que le dernier (`resume.py`).
+        self.lines: list[dict] = _last_snapshot_only(list(lines or []))
+        self._snapshot_at: int | None = next((i for i in range(len(self.lines) - 1, -1, -1)
+                                              if self.lines[i].get("kind") == "race_snapshot"), None)
         self.failed = False
         self.path: Path | None = None
         self._writer: JournalWriter | None = None
@@ -184,7 +188,15 @@ class SessionRecorder:
         self._write(line)
 
     def game(self, line: dict) -> None:
-        """Ligne de jeu de la série T (`powerup`, `segment`, `jersey`, lot T7) ; absente du FIT."""
+        """Ligne de jeu de la série T (`powerup`, `segment`, `jersey`, lot T7) ; absente du FIT.
+
+        Un instantané `race_snapshot` (toutes les 5 s, quelques Ko) remplace le précédent en mémoire : gardés
+        tous, ils faisaient grossir le core de plusieurs dizaines de Mo sur une course de 2 h."""
+        if line.get("kind") == "race_snapshot":
+            i = self._snapshot_at
+            if i is not None and i < len(self.lines) and self.lines[i].get("kind") == "race_snapshot":
+                del self.lines[i]   # une seule en mémoire : pas de parcours de la liste à 50 Hz
+            self._snapshot_at = len(self.lines)
         self.lines.append(line)
         self._write(line)
 
@@ -290,6 +302,14 @@ class FitJob:
             if was_enabled:
                 gc.enable()
             release_heap()
+
+
+def _last_snapshot_only(lines: list[dict]) -> list[dict]:
+    """Les lignes sans les instantanés `race_snapshot`, sauf le dernier (à sa place)."""
+    last = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].get("kind") == "race_snapshot"), None)
+    if last is None:
+        return lines
+    return [ln for i, ln in enumerate(lines) if i == last or ln.get("kind") != "race_snapshot"]
 
 
 class FitExporter:

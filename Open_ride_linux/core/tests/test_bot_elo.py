@@ -114,3 +114,28 @@ def test_convergence_simulee_juste_part(true_strength):
     assert abs(book.rating - target) < 60
     assert 3.5 <= statistics.mean(places) <= 5.5   # milieu d'un peloton de 8
     assert all(abs(v) <= E.OFFSET_MAX for v in book.offsets.values())
+
+
+def test_save_ecritures_simultanees_sans_temporaire_commun(tmp_path):
+    """`elo.json` écrit par deux fils à la fois : temporaires distincts, fichier lisible, aucun reste."""
+    import threading
+
+    path = tmp_path / E.FILE_NAME
+    book = E.EloBook()
+    errors: list[BaseException] = []
+
+    def writer() -> None:
+        for _ in range(40):
+            try:
+                E.save(path, book)
+            except BaseException as exc:   # noqa: BLE001
+                errors.append(exc)
+
+    threads = [threading.Thread(target=writer) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert E.load(path).to_dict() == book.to_dict()
+    assert sorted(p.name for p in tmp_path.iterdir()) == [E.FILE_NAME]

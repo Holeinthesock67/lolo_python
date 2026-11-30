@@ -35,6 +35,7 @@ import json
 import math
 import os
 import random
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -594,12 +595,30 @@ def history(path: Path, current: Season | None = None) -> list[dict[str, Any]]:
     return [history_row(seasons[n]) for n in sorted(seasons, reverse=True)[:HISTORY_MAX]]
 
 
-def save(path: Path, season: Season) -> None:
-    """Écriture sûre (fichier temporaire puis remplacement) ; lève `OSError`."""
+def write_atomic(path: Path, text: str) -> None:
+    """Écrit `path` d'un coup : fichier temporaire au nom unique à côté (`.<nom>.<hasard>.tmp`), vidé sur le
+    disque, puis renommé ; lève `OSError`. Deux écritures en même temps (fil de `league_status` et fin de manche,
+    endurance du 29 novembre : « ligue.json.tmp introuvable ») ne partagent plus le même temporaire ; un échec
+    ne laisse aucun temporaire et ne touche jamais au fichier en place."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(season.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def save(path: Path, season: Season) -> None:
+    """Écriture sûre (`write_atomic`) ; lève `OSError`."""
+    write_atomic(path, json.dumps(season.to_dict(), ensure_ascii=False, indent=1) + "\n")
 
 
 # --- calibrage à 10 % de victoire (lot CH2) -------------------------------------------------------
