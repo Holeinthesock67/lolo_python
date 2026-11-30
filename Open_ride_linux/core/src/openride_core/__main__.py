@@ -464,32 +464,6 @@ def _profil_players(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_open_world_save(args: argparse.Namespace) -> int:
-    from . import config as config_mod
-    from .config import GPX_DIR
-    from .open_world_save import MIN_SAVE_M, save_from_folder
-    from .privacy_zone import radius_m
-    from .route import WorldError
-
-    cfg = config_mod.load(args.config)
-    try:
-        path, s_end = save_from_folder(args.ride_id, cfg.open_world, args.gpx_dir or GPX_DIR,
-                                       args.journal_dir,
-                                       args.km * 1000.0 if args.km else None,
-                                       private_start_m=radius_m(cfg))
-    except WorldError as exc:
-        print(f"openride-core open-world-save : {exc}", file=sys.stderr)
-        return 1
-    if path is None and s_end > MIN_SAVE_M:
-        print("Balade restée dans la zone privée du départ (500 m) : rien n'est enregistré.")
-        return 0
-    if path is None:
-        print(f"Balade de {s_end:.0f} m : au plus {MIN_SAVE_M:.0f} m, rien n'est enregistré.")
-        return 0
-    print(f"Balade enregistrée : {path} ({s_end / 1000.0:.1f} km). Elle sera compilée au prochain lancement.")
-    return 0
-
-
 def cmd_demo_biomes(args: argparse.Namespace) -> int:
     from . import config as config_mod
     from .demo_world import write_biome_demo_worlds
@@ -677,12 +651,6 @@ def build_parser() -> argparse.ArgumentParser:
     ftp.add_argument("--config", type=Path, help="config.toml (défaut : ~/OpenRide/config.toml)")
     ftp.add_argument("--dir", type=Path, dest="directory",
                      help="dossier des journaux (défaut : ~/OpenRide/Activities/.journal)")
-    ows = sub.add_parser("open-world-save", help="enregistre une balade du monde ouvert comme parcours (GPX)")
-    ows.add_argument("ride_id", metavar="ID", help="identifiant de la séance (ow-AAAAMMJJ-HHMMSS)")
-    ows.add_argument("--km", type=float, help="distance parcourue en km (défaut : celle du journal, sinon toute la route)")
-    ows.add_argument("--config", type=Path, help="config.toml (défaut : ~/OpenRide/config.toml)")
-    ows.add_argument("--gpx-dir", type=Path, help="dossier des traces (défaut : ~/OpenRide/GPX)")
-    ows.add_argument("--journal-dir", type=Path, help="journaux (défaut : ~/OpenRide/Activities/.journal)")
     dmb = sub.add_parser("demo-biomes", help="parcours de démonstration des biomes et circuit dans le dossier des "
                                              "parcours (lots U19 et O38, compilateur requis)")
     dmb.add_argument("--out", type=Path, help="dossier de sortie (défaut : ~/.local/share/openride/routes)")
@@ -751,7 +719,7 @@ def main(argv: list[str] | None = None) -> int:
             "fit-check": cmd_fit_check,
             "history": cmd_history, "coach": cmd_coach, "devices": cmd_devices,
             "plan": cmd_plan, "settings": cmd_settings, "ftp-test": cmd_ftp_test,
-            "open-world-save": cmd_open_world_save, "demo-biomes": cmd_demo_biomes, "velodromes": cmd_velodromes,
+            "demo-biomes": cmd_demo_biomes, "velodromes": cmd_velodromes,
             "profil": cmd_profil, "diagnostic": cmd_diagnostic}[args.command](args)
 
 

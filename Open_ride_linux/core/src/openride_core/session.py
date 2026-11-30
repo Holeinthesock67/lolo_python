@@ -47,10 +47,6 @@ from .journal import Record
 from .progression import journal_source
 from .mock_driver import MockDriver
 from .garage import GarageError, ProgressionService, estimate_w_prime, workout_duration_finder
-from .open_world import CHOICE_EVENTS, OpenWorld, OpenWorldError
-from .open_world_save import save_ride
-from . import open_world_segments as ow_segments
-from .open_world_segments import LiveSegments, OwIndex
 from .physics import PhysicsParams, RiderPhysics, draft_saving_w, equilibrium_speed, resistive_force
 from . import surface_physics, velodrome
 from . import chain as chain_mod
@@ -99,10 +95,9 @@ log = logging.getLogger("core")
 DT_PHYSICS = 0.02        # 50 Hz
 SCAN_ATTEMPTS = 3        # recherche du menu Appareils : essais si BlueZ répond « InProgress »
 DT_STATE = 1.0 / 30.0    # 30 Hz
-OW_SEGMENTS_PERIOD_S = 2.0   # monde ouvert : montées et sprints recherchés sur la route connue (lot W20)
 STATS_PERIOD_S = 60.0
 # Commandes qui annulent un départ au pédalage en attente (lot O36) ; un nouveau `start` le remplace.
-START_CANCEL_COMMANDS = ("pause", "end_session", "select_workout", "start_run", "start_open_world",
+START_CANCEL_COMMANDS = ("pause", "end_session", "select_workout", "start_run",
                          "select_profile")
 SHUTDOWN_GRACE_S = 5.0   # délai laissé aux pilotes pour relâcher le trainer et se déconnecter
 # Attente du FIT en cours à l'arrêt (revue S1-02), sous les 10 s que le lanceur laisse au core (`stop_timeout_s`) ;
@@ -524,15 +519,8 @@ class CoreSession:
         self.route_compiler_cmd: list[str] | None = None   # préfixe du compilateur (essais)
         self._scanning = False
         self._identify: dict[str, Any] | None = None
-        # Monde ouvert (lot W9) : générateur et route engagée ; `worldgen_cmd` remplace la commande (essais).
-        self.openworld: OpenWorld | None = None
-        self._ow_segments: LiveSegments | None = None   # montées et sprints du monde ouvert (lot W20)
-        self._ow_seg_at = -1e9
-        self.worldgen_cmd: list[str] | None = None
         self.worldmenu: Any = None                 # WorldMenu du lot W11, créé à la première demande ; remplaçable (essais)
-        self.worldgen_args: list[str] = []
         self.gpx_dir: Path | None = None        # traces : balades, import du menu (défaut ~/OpenRide/GPX ; essais)
-        self._ow_previous = "IDLE"
         # Mode Cyber-Rogue (lot R8) : run en cours ; `rogue_provider()` rend (table des châssis, statistiques,
         # vies) d'après la progression de la série V (lot R9) ; progression coupée : seul le châssis standard.
         self.rogue: rogue_mode.RogueMode | None = None
@@ -630,13 +618,6 @@ class CoreSession:
             else:
                 log.warning("Entraînement « %s » refusé : séance %s.", args.get("workout_id"), st)
                 self.server.send_error("busy", "Choix de l'entraînement impossible pendant une séance.")
-        elif name == "start_open_world":
-            self._start_open_world(args, st, cmd_id)
-        elif name == "choose_branch":
-            if self.openworld is None:
-                self.server.send_error("unknown_junction", "Pas de monde ouvert en cours.")
-            else:
-                self.openworld.choose_branch(str(args.get("junction_id") or ""), args.get("branch"), self.physics.s)
         elif name == "list_wtf_rules":
             self._send_wtf_rules()
         elif name == "set_wtf_rule":
@@ -1555,8 +1536,6 @@ class CoreSession:
             log.warning("start_run refusé : %s", exc)
             self.server.send_error(exc.code, str(exc))
             return
-        self._close_open_world()
-        self.state.open_world = None
         self._set_state("LOADING")
         # L'équipement de la série V ne s'applique pas dans ce mode : les châssis en tiennent lieu (lot V5).
         plain = PhysicsParams.from_config(self.cfg)
@@ -2493,155 +2472,6 @@ class CoreSession:
         except Exception:
             log.exception("Erreur du menu du monde ouvert (%s, cmd_id=%d)", name, cmd_id)
 
-    # --- monde ouvert (lot W9, contrat IPC révision 1.5) ------------------------------------------
-
-    def _start_open_world(self, args: Any, st: str, cmd_id: int = 0) -> None:
-        if st not in ("IDLE", "READY", "FINISHED", "ERROR"):
-            self.server.send_error("busy", "Monde ouvert impossible pendant une séance.")
-            return
-        self._close_open_world()
-        ow = OpenWorld(self.cfg.open_world, self.config_path, self.worldgen_cmd, list(self.worldgen_args),
-                       send_status=self.server.send_world_status, send_error=self.server.send_error,
-                       journal=lambda line: self._rec.junction(line) if self._rec else None)
-        self._ow_previous = "IDLE" if st in ("FINISHED", "ERROR") else st
-        self._set_state("LOADING")
-        try:
-            ow.begin(args)
-        except OpenWorldError as exc:
-            log.error("Monde ouvert refusé : %s", exc)
-            self.server.send_error(exc.code, str(exc))
-            ow.close()
-            self._set_state(self._ow_previous)
-            return
-        self.openworld = ow
-        log.info("Monde ouvert : préparation de %s.", ow.folder)
-        self._remember("open_world", args, cmd_id)
-
-    def _close_open_world(self, wait: bool = False) -> None:
-        """Fin du générateur ; en séance, dans un fil pour ne pas retenir la boucle à 50 Hz."""
-        ow, self.openworld = self.openworld, None
-        if ow is None:
-            return
-        if wait:
-            ow.close()
-        else:
-            threading.Thread(target=ow.close, name="worldgen-close", daemon=True).start()
-
-    def _open_world_tick(self, now_mono: float) -> None:
-        ow = self.openworld
-        if ow is None:
-            return
-        st = self.state.session_state
-        ow.tick(self.physics.s, self.physics.v, st == "RUNNING", now_mono)
-        if st == "LOADING":
-            if ow.failed:
-                self._close_open_world()
-                self._set_state(self._ow_previous)
-            elif ow.ready and ow.route is not None and ow.route.ready:
-                self.route = ow.route
-                if self._track is not None:   # monde ouvert : plus de piste, vent de la configuration
-                    self._track = None
-                    self._build_wind()
-                self.erg = None
-                self._sync_erg_state()
-                self.state.route_id = f"ow:{ow.id}"
-                self.state.route_length_m = ow.route.length_m
-                # lot W20 : plus aucun segment du parcours chargé avant ; ceux du monde ouvert viennent en roulant
-                self._segments = ()
-                self._ow_segments = LiveSegments(index=OwIndex.load(self._ow_index_path()))
-                self._ow_seg_at = -1e9
-                self.physics.place(0.0)
-                self.state.dir = None
-                self._set_session_clock(0.0)
-                log.info("Monde ouvert prêt : %.0f m de route engagée.", ow.route.length_m)
-                self._set_state("READY")
-            return
-        if st not in ("READY", "RUNNING", "PAUSED"):
-            return
-        if ow.route is not None and ow.route.ready:
-            self.route = ow.route            # générateur relancé : sa route remplace l'ancienne
-            self.state.route_length_m = ow.route.length_m
-        s = self.physics.s
-        self.state.open_world = ow.state_field(s)
-        self._ow_segments_tick(ow, s, now_mono)
-        if st == "RUNNING" and ow.should_pause(s):
-            log.warning("Plus de route connue devant (%.0f m) : pause.", ow.known_ahead(s))
-            self._set_state("PAUSED", "world_data")
-        elif st == "PAUSED" and self.state.pause_reason == "world_data" and ow.can_resume(s):
-            log.info("Route de nouveau connue (%.0f m) : reprise.", ow.known_ahead(s))
-            self._set_state("RUNNING")
-
-    def _ow_index_path(self) -> Path:
-        """Index des segments du monde ouvert du profil, à côté de ses records (lot W20)."""
-        return Path(self.records_path).with_name(ow_segments.INDEX_NAME)
-
-    def _ow_segments_tick(self, ow: OpenWorld, s: float, now_mono: float) -> None:
-        """Montées et sprints du monde ouvert (lot W20) : détectés sur la route connue toutes les
-        `OW_SEGMENTS_PERIOD_S` secondes, ajoutés au mode classique, retirés si la route change sous eux."""
-        live = self._ow_segments
-        if live is None or ow.route is None or not ow.route.ready or now_mono - self._ow_seg_at < OW_SEGMENTS_PERIOD_S:
-            return
-        self._ow_seg_at = now_mono
-        try:
-            win = ow_segments.route_window(ow.route, s - ow_segments.BEHIND_M)
-        except WorldError:
-            return
-        added, removed = live.update(win, s)
-        if not added and not removed:
-            return
-        if self.race is not None:
-            self.race.drop_segments(removed)
-            self.race.add_segments(added)
-        self._segments = tuple(live.accepted)
-        self._write_ow_segments(ow, s)
-        for seg in added:
-            log.info("Monde ouvert : %s « %s » retenue de %.0f à %.0f m.",
-                     "montée" if seg.type == "climb" else "sprint", seg.name, seg.s_start, seg.s_end)
-        if removed:
-            log.info("Monde ouvert : %d segment(s) retiré(s), route changée après un carrefour.", len(removed))
-
-    def _write_ow_segments(self, ow: OpenWorld, s: float) -> None:
-        """Lot W21 : `segments.json` du monde vivant, que l'engine relit pour poser portiques et panneaux ;
-        écrit hors de la boucle à 50 Hz."""
-        if ow.folder is None or ow.route is None or self._ow_segments is None:
-            return
-        layer = ow_segments.live_layer(self._ow_segments.accepted, ow.route.base_m, s)
-        folder = ow.folder
-
-        def write() -> None:
-            try:
-                ow_segments.write_live_layer(folder, layer)
-            except OSError as exc:
-                log.warning("Segments du monde ouvert non écrits pour l'engine : %s", exc)
-
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            write()
-            return
-        self._spawn(asyncio.to_thread(write))
-
-    def _save_ow_index(self) -> None:
-        """Index des segments du monde ouvert écrit hors de la boucle à 50 Hz, avec les records."""
-        live = self._ow_segments
-        if live is None or not live.index.dirty or not self._records_writable:
-            return
-        snapshot, path = copy.deepcopy(live.index), self._ow_index_path()
-        live.index.dirty = False
-
-        def save() -> None:
-            try:
-                snapshot.save(path)
-            except OSError as exc:
-                log.error("Index des segments du monde ouvert non écrit (%s) : %s", path, exc)
-
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            save()
-            return
-        self._spawn(asyncio.to_thread(save))
-
     def _set_session_clock(self, t: float) -> None:
         """Remet le temps de séance (nouveau parcours, reprise d'un journal) ; la fenêtre de la puissance 3 s
         repart de zéro : gardée, ses relevés datés de l'ancienne séance ne sortaient plus jamais (endurance 7bi)."""
@@ -2658,8 +2488,6 @@ class CoreSession:
 
     def _select_route(self, route_id: str, previous: str) -> None:
         """LOADING, lecture de la couche route du .world, puis READY (contrat §7, étape 6)."""
-        self._close_open_world()
-        self.state.open_world = None
         self._set_state("LOADING")
         try:
             if route_id == "demo":
@@ -2808,8 +2636,6 @@ class CoreSession:
                     else "Demi-tour seulement en roulant.")
         if self.rogue is not None or self.route is None:
             return "Pas de demi-tour pendant une run Cyber-Rogue."
-        if self.openworld is not None:
-            return "Pas de demi-tour en monde ouvert : la route se choisit aux carrefours."
         if (self.survivor is not None or self.grandprix is not None) and self.state.arrival is None:
             # lot RT2 : une fois l'arrivée passée, la course est finie pour le cycliste, il repart au calme
             return "Pas de demi-tour pendant une course à élimination ou un Grand Prix."
@@ -2901,7 +2727,7 @@ class CoreSession:
         if ch is None or self.state.session_state != "RUNNING":
             return "not_free"
         why = chain_mod.refusal(chain_mod.ChainContext(
-            start_mode=self._chain_mode or "", rogue=self.rogue is not None, open_world=self.openworld is not None,
+            start_mode=self._chain_mode or "", rogue=self.rogue is not None,
             league=self._league_run is not None, workout_running=isinstance(self.erg, ErgController),
             route_is_loop=bool(self.route is not None and self.route.is_loop), bots=bool(self.bots)))
         if why is None and ch.phase is None and (self.state.arrival or {}).get("kind") != "route":
@@ -3234,15 +3060,6 @@ class CoreSession:
         self.state.summary = summary
         if fit_job is not None and fit_path is not None and self.fit_in_background:
             self.fit_exports.submit(fit_job, lambda path, error, bilan=summary: self._fit_done(bilan, path, error))
-        ow = self.openworld
-        if ow is not None and save and ow.route is not None and ow.route.ready:
-            try:   # lot W14 : la route parcourue devient un parcours de la bibliothèque
-                save_ride(ow.route, self.physics.s, ow.id, self.gpx_dir or GPX_DIR,
-                          private_start_m=privacy_zone.radius_m(self.cfg))
-            except (OSError, WorldError) as exc:
-                log.warning("Balade du monde ouvert non enregistrée : %s", exc)
-        self._close_open_world()
-        self.state.open_world = None
         self.erg = None
         self._ramp_watch = None
         if self.rogue is not None:
@@ -3319,7 +3136,7 @@ class CoreSession:
 
     def _survivor_course(self) -> tuple[float | None, bool]:
         """Longueur du parcours et boucle, pour placer les arches (None : monde ouvert, sans fin)."""
-        if self.openworld is not None or self.route is None:
+        if self.route is None:
             return None, False
         return self.route.length_m, self.route.is_loop
 
@@ -3691,7 +3508,7 @@ class CoreSession:
             self.server.send_error("bad_args", "Ligue d'hiver : la manche compose elle-même ses adversaires, sans ERG.")
             return None
         route = self.route
-        if self.openworld is not None or route is None or (rnd.terrain == "boucle" and not route.is_loop):
+        if route is None or (rnd.terrain == "boucle" and not route.is_loop):
             self.server.send_error("bad_args", f"Ligue d'hiver : la manche {index + 1} se court sur une boucle.")
             return None
         if rnd.terrain == "piste" and self._track is None:   # lot CH3b : l'élimination, au vélodrome seul
@@ -4098,8 +3915,8 @@ class CoreSession:
         `MIN_COURSE_M` au moins."""
         gc = self.cfg.race if mode == "race" else self.cfg.grandprix
         route = self.route
-        if self.openworld is not None or route is None:
-            raise GrandPrixError("le monde ouvert n'a pas de distance de course")
+        if route is None:
+            raise GrandPrixError("pas de parcours chargé pour la course")
         if route.is_loop:
             laps = self._league_run["laps"] if self._league_run is not None else gc.laps   # manche : tours de la ligue
             return laps * route.length_m, route.length_m
@@ -4423,10 +4240,9 @@ class CoreSession:
         plain = PhysicsParams.from_config(self.cfg)
         gain_mode = "off" if header is None else ("zero" if self._base_params == plain else "compute")
         if classic:
-            ow = self.openworld is not None   # lot W20 : records communs à toutes les balades, segments en roulant
             self.race = ClassicRace(
-                route_id=ow_segments.RECORDS_ROUTE_ID if ow else (self.state.route_id or "demo"),
-                segments=self._segments, length_m=route.length_m, open_ended=ow,
+                route_id=self.state.route_id or "demo",
+                segments=self._segments, length_m=route.length_m,
                 loop=route.is_loop, rider_mass_kg=self.cfg.rider.mass_kg, book=book, table=table,
                 powerups_on=self.cfg.powerups.mode != "off",
                 powerup_set=self.cfg.powerups.mode if self.cfg.powerups.mode != "off" else "classiques",
@@ -4471,7 +4287,6 @@ class CoreSession:
         if race.book_dirty:
             race.book_dirty = False
             self._save_records(race.book)
-            self._save_ow_index()   # lot W20 : identifiants des segments du monde ouvert qui ont un record
 
     def _segment_gain(self, job: GainJob) -> None:
         """`equipment_gain_s` d'un passage (lot V5) : simulation hors de la boucle à 50 Hz."""
@@ -4618,9 +4433,6 @@ class CoreSession:
             return
         # Relayé à l'engine : menus hors séance, retour sonore (bips) et explications pendant la séance.
         self.server.send_input_event(ev.value)
-        if self.openworld is not None and ev.value in CHOICE_EVENTS and self.state.session_state == "RUNNING":
-            if self.openworld.on_input(ev.value, self.physics.s):   # carrefour proposé : choix de la branche
-                return
         if self.rogue is not None:
             # Mode Cyber-Rogue (R8, plan de boutons §7.1) : Z et A vers le moteur de run (sélection en couloir
             # ou relais à l'engine pour la vue de caméra), + et B vers le braquet ; Y est la pause, plus haut.
@@ -4718,7 +4530,6 @@ class CoreSession:
                 self._set_state("ERROR")
             return
 
-        self._open_world_tick(now_mono)
         if self._autoresume and self.state.session_state == "PAUSED":
             reason = self.state.pause_reason
             if (reason == "trainer_lost" and m.connected) or \
@@ -5002,16 +4813,12 @@ class CoreSession:
 
         self._chain_tick()   # lot PE1b : fin de l'hyperespace, objet `chain` de la trame
         # hyperespace (lot PE1b) : ni arrivée ni demi-tour avant le parcours suivant
-        if not warp and route and not route.is_loop and self.openworld is None and \
-                (st.s >= route.length_m if d > 0 else st.s <= 0.0):   # ni une boucle, ni le monde ouvert
+        if not warp and route and not route.is_loop and \
+                (st.s >= route.length_m if d > 0 else st.s <= 0.0):   # pas une boucle
             if not self._u_turn_at_end(route):
                 # à rebours (lot N17), le départ du parcours est l'arrivée
                 log.info("Arrivée atteinte%s.", "" if d > 0 else " (retour au départ après un demi-tour)")
                 self._finish(True)
-        elif self.openworld is not None and self.openworld.finish_s is not None and st.s >= self.openworld.finish_s:
-            # lot W19 : destination atteinte, ou boucle revenue au départ
-            log.info("Monde ouvert : arrivée atteinte (%s, %.0f m).", self.openworld.nav, st.s)
-            self._finish(True)
         elif self._survivor_end_pending:   # éliminé, réglage « terminer la séance » (lot DS2)
             self._survivor_end_pending = False
             self._finish(True)
@@ -5801,8 +5608,7 @@ class CoreSession:
     def _active_mode(self) -> str:
         """Nom du mode en cours, pour le journal : le plus particulier d'abord."""
         for name, obj in (("rogue", self.rogue), ("grandprix", self.grandprix), ("survivor", self.survivor),
-                          ("wtf", self.wtf), ("track", self.track_event), ("race", self.race),
-                          ("open_world", self.openworld)):
+                          ("wtf", self.wtf), ("track", self.track_event), ("race", self.race)):
             if obj is not None:
                 return name
         return "erg" if self.erg is not None else "sim"
@@ -5844,7 +5650,7 @@ class CoreSession:
             else:
                 if isinstance(self.state.summary, dict):
                     self.state.summary["mode_error"] = {"mode": mode, "error": info["error"]}
-        elif self.openworld is not None or self.state.session_state in ("READY", "RUNNING", "PAUSED"):
+        elif self.state.session_state in ("READY", "RUNNING", "PAUSED"):
             self._drop_modes()
         if first:
             self.server.send_error("mode_failed", MODE_FAILED_SAVED if saved else MODE_FAILED_TEXT)
@@ -5862,12 +5668,6 @@ class CoreSession:
         self.erg = None
         self._ramp_watch = None
         self._start_gate = None
-        try:
-            self._close_open_world()
-        except Exception:
-            log.exception("Monde ouvert non fermé après l'erreur de mode.")
-        self.openworld = None
-        self.state.open_world = None
         self.physics.p = self._base_params
         self._set_state("ERROR")
 
@@ -5941,7 +5741,6 @@ class CoreSession:
         try:
             if self._rec:
                 self._finish(True)   # la séance n'est jamais perdue
-            self._close_open_world(wait=True)
         except Exception:
             # Une panne du journal ou du FIT ne doit pas empêcher de relâcher le trainer.
             log.exception("Fin de séance incomplète")
