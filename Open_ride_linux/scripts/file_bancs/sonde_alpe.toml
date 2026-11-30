@@ -29,5 +29,5 @@ fumee_delai_min = 8
 
 [[pr.etape]]
 id = "medium-chaud"
-commande = """G=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64; W={sortie}/../mondes/alpe-d-huez.world; python engine/tests/sim_bench.py --godot $G --native --probe --muet --shaders chaud --shader-cache-dir {sortie}/../shaders --quality medium --scenario nominal --world "$W" --speed-kmh 30 --duration 180 --out {sortie}/remplissage; python engine/tests/sim_bench.py --godot $G --native --probe --muet --shaders chaud --shader-cache-dir {sortie}/../shaders --quality medium --scenario nominal --world "$W" --speed-kmh 30 --duration 420 --at-m 15,1000,3000 --out {sortie}/alpe"""
+commande = """G=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64; W={sortie}/../mondes/alpe-d-huez.world; python engine/tests/sim_bench.py --godot $G --native --probe --muet --shaders chaud --shader-cache-dir {sortie}/../shaders --quality medium --scenario nominal --world "$W" --speed-kmh 30 --duration 180 --out {sortie}/remplissage; python engine/tests/sim_bench.py --godot $G --native --probe --muet --shaders chaud --shader-cache-dir {sortie}/../shaders --quality medium --scenario nominal --world "$W" --speed-kmh 30 --duration 420 --at-m 1000,3000 --out {sortie}/alpe"""
 delai_min = 25
