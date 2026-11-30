@@ -213,7 +213,6 @@ python3 engine/tests/menu_bench.py --scenario quitter --voies souris --native --
 | `plans_ftp` | trois | Plans de référence : liste, fiche, démarrage, arrêt confirmé ; test de FTP par rampe jusqu'à « Prêt » |
 | `records` | trois | Records depuis « Prêt » (temps fictifs posés dans `records.json`) : segment sans temps désactivé, table, A court bascule « sans bonus » / « avec bonus », retours |
 | `garage` | trois | Garage : vélo et tenue (catalogue du core), avatar modifié, annulé, puis enregistré dans `profile.json` |
-| `monde_ouvert` | click, clavier | Menu du monde ouvert : globe, recherche ouverte par une lettre (les lettres y sont du texte), Échap ou Y revient puis ferme |
 | `cyber_rogue` | trois | Départ du Cyber-Rogue : objectif et durée, avertissement du premier lancement, run composée jusqu'à « Prêt », « Changer les choix » et run recomposée, départ, pause, abandon |
 | `clavier_synonymes` | clavier | Entrée, Maj+A, Page haut et bas, Échap, `=` et pavé +, flèches gauche et droite ; appui ambigu de 0,7 s ignoré ; flèches haut et bas sans effet en menu |
 | `souris_gestes` | souris | Clic sur un élément sans focus, molette, clic droit, clic hors des éléments et survol sans effet |
