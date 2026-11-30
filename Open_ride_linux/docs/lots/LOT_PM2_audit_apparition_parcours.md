@@ -1,5 +1,10 @@
 # Lot PM2 : autres à-coups à l'apparition du parcours, relevé (EN ATTENTE)
 
+<!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
+| Titre | Langage | Dépend de | Taille | Statut |
+| --- | --- | --- | --- | --- |
+| Relevé des à-coups à l'apparition du parcours | GDScript | AC6, PG1 | Petite | En attente (cahier seul, feu vert du propriétaire) |
+
 Statut : cahier seul, **en attente du feu vert du propriétaire (pas avant le 1er décembre)**. Aucun code, aucun banc.
 
 ## Pourquoi
@@ -12,7 +17,7 @@ vivant, cyclistes du décor, faune, spectateurs, bots.
 
 ## Méthode
 
-- Même sonde que PM1 (`scripts/file_bancs/sonde_alpe.toml` : sim_bench medium à chaud, un passage pour remplir les
+- Même sonde que PM1 (recette `sonde_alpe.toml` de la branche `claude/project-thread-gn65yi-sonde-alpe` : sim_bench medium à chaud, un passage pour remplir les
   caches puis un passage lu), étendue à plusieurs parcours et biomes : Alpe d'Huez, DB1 « Tour des nouveaux
   paysages », Tour du lac d'Annecy, Ballon d'Alsace, une démo par biome, un départ en monde ouvert (cache séparé).
 - Pour chaque parcours, lire saccades.csv :
