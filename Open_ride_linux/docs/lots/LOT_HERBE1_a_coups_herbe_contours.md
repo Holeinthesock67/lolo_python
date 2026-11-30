@@ -35,7 +35,7 @@ Avant, en medium et high, la fenêtre d'herbe n'était jamais remplie (6 et 8 tr
 
 ## 5. Recette PC
 
-File `scripts/file_bancs/herbe_high.toml` (outil `file_bancs.py`) : `w23_mer` en medium, high puis low avec la sonde, sur la branche avec #907 assemblée (cache séparé : #907 change le schéma du cache) et sur #907 seule (même cache séparé) ; puis non-régression `w17_cap` (monde ouvert sans mer, cache réel) en low, medium et high, contre main. Juger : saccades « herbe », images de plus de 50 et 100 ms, budgets GPU (8, 13, 16 ms), captures de l'herbe au bord de la mer et en ville validées par le propriétaire.
+File `herbe_high.toml` (file retirée au lot MO1) (outil `file_bancs.py`) : `w23_mer` en medium, high puis low avec la sonde, sur la branche avec #907 assemblée (cache séparé : #907 change le schéma du cache) et sur #907 seule (même cache séparé) ; puis non-régression `w17_cap` (monde ouvert sans mer, cache réel) en low, medium et high, contre main. Juger : saccades « herbe », images de plus de 50 et 100 ms, budgets GPU (8, 13, 16 ms), captures de l'herbe au bord de la mer et en ville validées par le propriétaire.
 
 ## 6. Livraison
 
