@@ -1,15 +1,16 @@
-# Banc de la pile « routes générées » (#984 ponts, #1026 bornes, #1120 couches OSM, #1073 relief IGN/FABDEM, #1119
-# rivières), demandé le 28/11 : UN seul banc pour les 5 PR, créneau ~20h50-22h50, avant toute fusion. Règle : pas de
-# nouvel échec de controle_sol_route par rapport à main (les échecs déjà sur main sont notés sans bloquer).
+# Banc de la pile « routes générées », mise à jour du 30/11 : il ne reste que #984 (ponts au relief ×2,5, engine) et
+# #1120 (RC27, couches OSM des parcours compilés, compilateur) ; #943, #1026, #1119 et #1073 sont déjà dans main, donc
+# du côté main comme du côté pile. Demandé par le propriétaire le 30/11 7h32 (« lance les bancs dans la journée ») ; le
+# banc des parcours de référence décide de la fusion (carte du 28/11 15h53, pas rZONES). Règle : pas de nouvel échec de
+# controle_sol_route par rapport à main (les échecs déjà sur main sont notés sans bloquer).
 # Périmètre de non-régression validé le 28/11 (statut/ANALYSE_IMPACT_OW_2026-11-28.md §2), circuit de la manche 1 retiré
 # par le propriétaire (28/11 14h00) : Alpe d'Huez, Tour du lac d'Annecy, démo DB1, Ballon d'Alsace, en medium, paire
-# main/pile le même soir sur le même PC.
-# Trois des cinq PR changent le COMPILATEUR : les parcours sont donc RECOMPILÉS de chaque côté (routes_mondes.sh, avec
+# main/pile le même jour sur le même PC.
+# #1120 change le COMPILATEUR : les parcours sont donc RECOMPILÉS de chaque côté (routes_mondes.sh, avec
 # le compilateur du worktree), hors ligne, depuis les mêmes traces et les mêmes caches OSM / relief, préparés une fois
 # par la fumée (routes_sources.sh, réseau) dans ~/mesures-2026-11-01-auto/routes-pile. Couches données en toutes
 # lettres, identiques des deux côtés (eau, maisons, végétation, routes, ponts). Aucun monde ouvert : ni
-# ~/OpenRide/Cache/monde, ni ~/OpenRide, ni les parcours installés ne sont lus ou écrits. #1073 ne change que le relief du
-# monde ouvert (parcours compilés inchangés, lot RL4) : ce banc vérifie seulement qu'elle ne casse rien.
+# ~/OpenRide/Cache/monde, ni ~/OpenRide, ni les parcours installés ne sont lus ou écrits.
 # Les traces sont aussi préparées par l'étape « mondes » de chaque côté si la fumée n'a pas encore tourné (idempotent).
 # Étapes : mondes (compilation), sol (controle_sol_route sur les 4 mondes), puis 4 parcours (captures aux points tirés
 # du parcours + 5 min en roulant, scénario nominal explicite, sonde), côté main d'abord, puis côté pile.
