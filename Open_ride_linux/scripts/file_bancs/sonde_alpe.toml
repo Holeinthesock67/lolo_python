@@ -1,0 +1,33 @@
+# Sonde Alpe d'Huez (30/11) : petit à-coup vu par le propriétaire au panneau blanc « Montée hors catégorie » à gauche
+# de la route, 15 m après la ligne de départ (segment_markers_model FOOT_PANEL_AFTER_M). Question : est-ce le
+# panneau (étape « arches » de saccades.csv) ou les à-coups du départ (tuiles, tronçons OSM, cyclistes) ?
+# Rien n'est jugé de neuf : on lit saccades.csv (étapes de chaque image lente des 3 premiers km).
+#
+# Main tel quel, medium, à chaud comme au quotidien : un passage de 3 min remplit les caches de shaders du banc, le
+# second (7 min à 30 km/h, environ 3,5 km de montée) est celui qu'on lit. Environ 15 min de banc en tout.
+# Parcours : copie en lecture seule du parcours installé (~/.local/share/openride/routes/alpe-d-huez.world), comme
+# cd1_mondes.sh ; rien n'est recompilé. Aucun monde ouvert : ~/OpenRide/Cache/monde n'est pas touché.
+#
+# Lancement sur le PC, depuis ~/Games/lolo_python/Open_ride_linux :
+#   python3 scripts/file_bancs.py lancer scripts/file_bancs/sonde_alpe.toml
+
+[file]
+depot = "~/Games/lolo_python"
+sortie = "~/mesures-2026-11-01-auto/file/rSONDE-alpe"
+avant_etape = "bash ~/Games/lolo_python/Open_ride_linux/scripts/file_bancs/portail_pc.sh"
+apres_etape = "~/mesures-2026-11-01-auto/pousse_auto.sh rSONDEalpe-{pr}-{etape} {dossier}"
+attente_s = 60
+
+[[pr]]
+id = "rSONDEalpe"
+branche = "claude/project-thread-gn65yi-sonde-alpe"   # main + cette recette seule
+categorie = "logique"
+cache = "separe"
+risque = 1
+fumee = """G=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64; (cd engine && timeout 300 $G --headless --path . --import >/dev/null 2>&1); M={sortie}/../mondes; mkdir -p $M; [ -d $M/alpe-d-huez.world ] || cp -a ~/.local/share/openride/routes/alpe-d-huez.world $M/ || {{ echo "ENVIRONNEMENT : parcours alpe-d-huez non installé"; exit 2; }}; ls $M"""
+fumee_delai_min = 8
+
+[[pr.etape]]
+id = "medium-chaud"
+commande = """G=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64; W={sortie}/../mondes/alpe-d-huez.world; python engine/tests/sim_bench.py --godot $G --native --probe --muet --shaders chaud --shader-cache-dir {sortie}/../shaders --quality medium --scenario nominal --world "$W" --speed-kmh 30 --duration 180 --out {sortie}/remplissage; python engine/tests/sim_bench.py --godot $G --native --probe --muet --shaders chaud --shader-cache-dir {sortie}/../shaders --quality medium --scenario nominal --world "$W" --speed-kmh 30 --duration 420 --at-m 15,1000,3000 --out {sortie}/alpe"""
+delai_min = 25
