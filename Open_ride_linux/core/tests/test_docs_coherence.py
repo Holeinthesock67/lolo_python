@@ -579,7 +579,12 @@ CITED_PATH_EXCEPTIONS.update({p: "séance en monde ouvert retirée au lot MO2 (m
     "core/src/openride_core/open_world.py", "core/src/openride_core/open_world_save.py",
     "core/src/openride_core/open_world_segments.py", "core/src/openride_core/worldgen_client.py",
     "core/tests/test_open_world_session.py", "core/tests/test_open_world_save.py",
-    "core/tests/test_open_world_segments.py", "core/tests/data/stub_worldgen.py")})
+    "core/tests/test_open_world_segments.py", "core/tests/data/stub_worldgen.py",
+    # carrefours et mini-carte de la balade retirés de l'engine (lot MO2b)
+    "engine/scripts/junction_view.gd", "engine/scripts/junction_view_model.gd",
+    "engine/scripts/minimap_model.gd", "engine/scripts/minimap_view.gd",
+    "engine/tests/unit/test_junction_view_model.gd", "engine/tests/unit/test_minimap_model.gd",
+    "engine/tests/menu_scenarios/ow_minicarte.json")})
 
 
 def _cited_exception(path: str) -> bool:
