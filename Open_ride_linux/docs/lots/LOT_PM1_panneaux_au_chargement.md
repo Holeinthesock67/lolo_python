@@ -1,5 +1,10 @@
 # Lot PM1 : panneaux et portiques posés sans à-coup au chargement (EN ATTENTE)
 
+<!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
+| Titre | Langage | Dépend de | Taille | Statut |
+| --- | --- | --- | --- | --- |
+| Panneaux et portiques posés sans à-coup au chargement | GDScript | AC6, PG1 | Petite | En attente (cahier seul, feu vert du propriétaire) |
+
 Statut : cahier seul, **en attente du feu vert du propriétaire (pas avant le 1er décembre)**. Aucun code.
 
 ## Constat (sonde Alpe d'Huez du 30/11, main, medium à chaud, archive `sonde_alpe_30.tgz`)
@@ -23,7 +28,7 @@ Statut : cahier seul, **en attente du feu vert du propriétaire (pas avant le 1e
 
 ## Critère de réussite
 
-Même sonde (`scripts/file_bancs/sonde_alpe.toml`, branche `claude/project-thread-gn65yi-sonde-alpe`), sur la
+Même sonde (recette `sonde_alpe.toml` de la branche `claude/project-thread-gn65yi-sonde-alpe`), sur la
 branche du lot : plus aucune image de cause « arches » au-dessus de 50 ms au chargement, aucune image de plus de
 100 ms entre l'apparition du parcours et le départ, rien de changé en roulant (pire image des 300 premiers mètres
 sous 50 ms).
