@@ -12,8 +12,31 @@ export OPENRIDE_OSM_CACHE="$BASE/cache/osm" OPENRIDE_DEM_CACHE="$BASE/cache/dem"
 mkdir -p "$BASE/gpx" "$OPENRIDE_OSM_CACHE" "$OPENRIDE_DEM_CACHE"
 PY="${PYTHON:-python}"
 rc=0
+# Mêmes couches que routes_mondes.sh : la requête Overpass (et donc le nom du fichier en cache) dépend des couches.
+LAYERS="route,terrain,biome,segments,water,buildings,vegetation,roads,bridges"
+
+# Cache OSM et relief rempli avec les couches EXACTES des compilations (banc j30a du 30/11 : route-pack-build ne
+# demande que les couches du pack, d'où « réponse Overpass absente du cache » en --offline sur les trois traces).
+# Une compilation en ligne par trace, une seule fois (repère .cache-rempli-<trace>), monde jeté.
+remplir_cache() {
+  local g n r=0
+  for g in "$BASE"/gpx/*.gpx; do
+    n=$(basename "$g" .gpx)
+    [ -f "$BASE/cache/.cache-rempli-$n" ] && { echo "cache déjà rempli : $n"; continue; }
+    if "$PY" -m openride_compiler build "$g" --out "$BASE/build/remplissage" --force --layers "$LAYERS" \
+         > "$BASE/build/remplissage-$n.log" 2>&1; then
+      touch "$BASE/cache/.cache-rempli-$n"; echo "cache rempli : $n"
+    else
+      echo "ENVIRONNEMENT : cache non rempli pour $n : $(tail -n 1 "$BASE/build/remplissage-$n.log")"; r=2
+    fi
+  done
+  rm -rf "$BASE/build/remplissage"
+  return $r
+}
+
 if ls "$BASE"/gpx/*.gpx >/dev/null 2>&1 && [ "$(ls "$BASE"/gpx/*.gpx | wc -l)" -ge 3 ]; then
-  echo "traces déjà prêtes : $(ls "$BASE"/gpx | tr '\n' ' ')"; exit 0
+  echo "traces déjà prêtes : $(ls "$BASE"/gpx | tr '\n' ' ')"
+  mkdir -p "$BASE/build"; remplir_cache; exit $?
 fi
 # Cols célèbres : Alpe d'Huez et Ballon d'Alsace
 "$PY" -m openride_compiler route-pack-build cols_celebres --only alpe_d_huez,ballon_d_alsace --out "$BASE/build/cols" || rc=2
@@ -32,4 +55,5 @@ fi
 find "$BASE/build" -name '*.gpx' -exec cp {} "$BASE/gpx/" \;
 echo "traces : $(ls "$BASE"/gpx 2>/dev/null | tr '\n' ' ')"
 [ "$(ls "$BASE"/gpx/*.gpx 2>/dev/null | wc -l)" -ge 3 ] || { echo "ENVIRONNEMENT : moins de 3 traces construites"; exit 2; }
+remplir_cache || rc=2
 exit $rc
