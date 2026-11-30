@@ -1,0 +1,73 @@
+{
+  "description": "Historique, écran « Tests de FTP » (lots O10 et O28, audit du banc des menus du 30/11 : écran jamais ouvert jusque-là) : deux tests de rampe d'un cycliste fictif dans les journaux du profil, ligne « Tests de FTP » active avec le dernier résultat, liste du plus récent au plus ancien avec la FTP d'avant et l'avertissement en mots, retour sur la ligne.",
+  "fichiers": {
+    "OpenRide/Profils/.migration": "fini\n",
+    "OpenRide/Profils/cycliste-1/profil.toml": "[profil]\nid = \"cycliste-1\"\nnom = \"Cycliste 1\"\ntype = \"joueur\"\n\n[rider]\nftp_w = 250\n",
+    "OpenRide/Profils/cycliste-1/Activities/.journal/2026-11-06_10-00_demo_rampe.jsonl": "{\"kind\": \"header\", \"version\": 1, \"route_id\": \"demo\", \"workout_id\": \"ftp_test:ramp\", \"source\": \"live\", \"ftp_w\": 240}\n{\"kind\": \"event\", \"event\": \"start\", \"ts\": 1793959200.0}\n{\"kind\": \"record\", \"ts\": 1793959200.0, \"t\": 0.0, \"power\": 150.0, \"cadence\": 90, \"speed\": 8.0, \"distance\": 0.0, \"mode\": \"ERG\", \"target_w\": 150.0}\n{\"kind\": \"record\", \"ts\": 1793959201.0, \"t\": 1.0, \"power\": 150.0, \"cadence\": 90, \"speed\": 8.0, \"distance\": 0.0, \"mode\": \"ERG\", \"target_w\": 150.0}\n{\"kind\": \"record\", \"ts\": 1793959202.0, \"t\": 2.0, \"power\": 150.0, \"cadence\": 90, \"speed\": 8.0, \"distance\": 0.0, \"mode\": \"ERG\", \"target_w\": 150.0}\n{\"kind\": \"event\", \"event\": \"stop\", \"ts\": 1793959203.0}\n{\"kind\": \"ftp_test\", \"ts\": 1793959203.0, \"test\": \"ramp\", \"ftp_w\": null, \"method\": \"75 % de la meilleure minute\", \"ref_power_w\": null, \"held_s\": 240, \"step_w\": null, \"warnings\": [\"too_short\"], \"previous_ftp_w\": 240}\n",
+    "OpenRide/Profils/cycliste-1/Activities/.journal/2026-11-20_10-00_demo_rampe.jsonl": "{\"kind\": \"header\", \"version\": 1, \"route_id\": \"demo\", \"workout_id\": \"ftp_test:ramp\", \"source\": \"live\", \"ftp_w\": 250}\n{\"kind\": \"event\", \"event\": \"start\", \"ts\": 1795168800.0}\n{\"kind\": \"record\", \"ts\": 1795168800.0, \"t\": 0.0, \"power\": 150.0, \"cadence\": 90, \"speed\": 8.0, \"distance\": 0.0, \"mode\": \"ERG\", \"target_w\": 150.0}\n{\"kind\": \"record\", \"ts\": 1795168801.0, \"t\": 1.0, \"power\": 150.0, \"cadence\": 90, \"speed\": 8.0, \"distance\": 0.0, \"mode\": \"ERG\", \"target_w\": 150.0}\n{\"kind\": \"record\", \"ts\": 1795168802.0, \"t\": 2.0, \"power\": 150.0, \"cadence\": 90, \"speed\": 8.0, \"distance\": 0.0, \"mode\": \"ERG\", \"target_w\": 150.0}\n{\"kind\": \"event\", \"event\": \"stop\", \"ts\": 1795168803.0}\n{\"kind\": \"ftp_test\", \"ts\": 1795168803.0, \"test\": \"ramp\", \"ftp_w\": 262, \"method\": \"75 % de la meilleure minute\", \"ref_power_w\": 349, \"held_s\": 1140, \"step_w\": null, \"warnings\": [], \"previous_ftp_w\": 250}\n"
+  },
+  "etapes": [
+    {
+      "ecran": "home",
+      "contient": [
+        "Profil : Cycliste 1"
+      ],
+      "delai": 20
+    },
+    {
+      "choisir": "history"
+    },
+    {
+      "ecran": "history",
+      "titre": "Historique",
+      "elements": [
+        "weeks",
+        "ftp"
+      ],
+      "contient": [
+        "Tests de FTP — dernier : 262 W le "
+      ],
+      "delai": 10
+    },
+    {
+      "choisir": "ftp"
+    },
+    {
+      "ecran": "history_ftp",
+      "titre": "Tests de FTP",
+      "elements": [
+        "test:0",
+        "test:1"
+      ],
+      "contient": [
+        "FTP 262 W — FTP d'avant 250 W",
+        "FTP non calculée — FTP d'avant 240 W · test trop court"
+      ],
+      "focus": "test:0"
+    },
+    {
+      "capture": "historique_tests_ftp"
+    },
+    {
+      "appui": "PLUS_SHORT"
+    },
+    {
+      "ecran": "history_ftp",
+      "focus": "test:1"
+    },
+    {
+      "appui": "Y_SHORT"
+    },
+    {
+      "ecran": "history",
+      "focus": "ftp"
+    },
+    {
+      "appui": "Y_SHORT"
+    },
+    {
+      "ecran": "home",
+      "focus": "history"
+    }
+  ]
+}
