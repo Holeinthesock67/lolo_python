@@ -1,0 +1,86 @@
+{
+  "description": "Séance conseillée, écran « Autre séance » (lot CO5, audit du banc des menus du 30/11 : écran jamais ouvert jusque-là) : deux entraînements d'endurance dans la bibliothèque d'un profil neuf, besoin du jour « aérobie léger », ligne « Autre séance — 1 de plus », liste avec l'entraînement conseillé en premier puis l'autre, retour, puis choix de l'autre entraînement qui mène au choix du parcours puis à l'écran Prêt de la session ERG (entraînement demandé au core).",
+  "fichiers": {
+    "OpenRide/Workouts/endurance_45.zwo": "<workout_file><name>Endurance douce</name><workout><SteadyState Duration=\"2700\" Power=\"0.6\"/></workout></workout_file>",
+    "OpenRide/Workouts/endurance_75.zwo": "<workout_file><name>Endurance longue</name><workout><SteadyState Duration=\"4500\" Power=\"0.62\"/></workout></workout_file>"
+  },
+  "etapes": [
+    {
+      "ecran": "home",
+      "elements": [
+        "coach"
+      ],
+      "delai": 20
+    },
+    {
+      "choisir": "coach"
+    },
+    {
+      "ecran": "coach",
+      "elements": [
+        "coach_workout",
+        "coach_other"
+      ],
+      "contient": [
+        "Autre séance — 1 de plus"
+      ],
+      "delai": 10
+    },
+    {
+      "choisir": "coach_other"
+    },
+    {
+      "ecran": "coach_other",
+      "titre": "Autre séance",
+      "elements": [
+        "w:endurance_45",
+        "w:endurance_75"
+      ],
+      "contient": [
+        "Endurance douce — 45 min",
+        "Endurance longue — 75 min"
+      ],
+      "focus": "w:endurance_45"
+    },
+    {
+      "capture": "conseil_autre_seance"
+    },
+    {
+      "appui": "Y_SHORT"
+    },
+    {
+      "ecran": "coach",
+      "focus": "coach_other"
+    },
+    {
+      "choisir": "coach_other"
+    },
+    {
+      "ecran": "coach_other",
+      "focus": "w:endurance_45"
+    },
+    {
+      "choisir": "w:endurance_75"
+    },
+    {
+      "ecran": "routes",
+      "delai": 10
+    },
+    {
+      "choisir": "demo"
+    },
+    {
+      "ecran": "ready",
+      "titre": "Prêt : session ERG — Col du lacet",
+      "delai": 10
+    },
+    {
+      "journal": "core",
+      "motif": "select_workout \\{'workout_id': 'endurance_75'\\}",
+      "delai": 10
+    },
+    {
+      "capture": "conseil_autre_seance_pret"
+    }
+  ]
+}

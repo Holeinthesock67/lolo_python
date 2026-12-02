@@ -122,6 +122,9 @@ Vrai core sur Bluetooth simulé, démarré sans `--autostart` comme depuis l'ic�
 | `cyber_rogue` | Objectif, durée, avertissement, run composée jusqu'à « Prêt » |
 | `clavier_synonymes` | Touches synonymes ; appui ambigu de 0,7 s ignoré |
 | `souris_gestes` | Clic, molette, clic droit ; clic hors des éléments sans effet |
+| `souris_appuis` | Boutons de la souris tenus 1,1 s : une seule validation, un seul retour ; survols sans effet ; molette partie du focus |
+| `historique_ftp` | Historique, écran « Tests de FTP » : deux tests de rampe, FTP d'avant, avertissement en mots |
+| `conseil_autre_seance` | Séance conseillée, écran « Autre séance » : entraînement conseillé puis l'autre, choix jusqu'à « Prêt » |
 | `persistance` | Réglages de quatre sous-écrans et difficulté de la pause relus après relance |
 
 Lancement : `python3 engine/tests/menu_bench.py --scenario erg_libre --voies clavier` (un cas), `--native` (fenêtre visible), `--captures ecrans` (capture de chaque écran vérifié). Rapport : `rapport.html`, `resultats.json`, `resume.txt`, journaux par passage, capture à chaque échec. Code 0 si tout passe, 1 sinon, 2 si Godot ou `xvfb-run` manque.

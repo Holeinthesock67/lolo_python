@@ -1,0 +1,33 @@
+{
+  "description": "Souris, appuis longs et survols (audit du banc des menus du 30/11 : la voie souris ne tenait jamais un bouton et ne survolait qu'une fois) : bouton gauche tenu 1,1 s sur un élément = une seule validation, bouton droit tenu 1,1 s = un seul retour ; survol de plusieurs éléments de l'accueil, d'un sous-menu et d'une liste sans changer le focus ni rien valider, molette ensuite partie du focus et non de l'élément survolé ; clic hors des éléments d'un sous-menu sans effet. A court, Z et les appuis longs sur + et − n'ont pas de geste de souris dans le jeu (menu_view.gd) : ils restent joués au clavier et comptés au rapport.",
+  "voies": ["souris"],
+  "etapes": [
+    {"ecran": "home", "elements": ["coach"], "delai": 20},
+    {"aller": "world"},
+    {"ecran": "home", "focus": "world"},
+    {"note": "survols sur l'accueil : le focus reste sur « Parcours », rien n'est validé", "souris": "move", "element": "erg"},
+    {"souris": "move", "element": "league"},
+    {"souris": "move", "element": "coach"},
+    {"ecran": "home", "focus": "world"},
+    {"journal": "engine", "motif": "Souris : ", "nombre": 0, "delai": 1},
+    {"note": "molette après un survol : part du focus (« Parcours »), pas de l'élément survolé", "souris": "wheel_down"},
+    {"ecran": "home", "focus": "ride"},
+    {"note": "bouton gauche tenu 1,1 s : une seule validation", "souris": "click", "element": "settings", "duree_ms": 1100},
+    {"ecran": "settings", "focus": "devices"},
+    {"journal": "engine", "motif": "Souris : clic sur ", "nombre": 1, "delai": 2},
+    {"souris": "move", "element": "group:sound"},
+    {"ecran": "settings", "focus": "devices"},
+    {"note": "clic hors des éléments d'un sous-menu : sans effet", "souris": "click", "point": [1270, 10]},
+    {"ecran": "settings", "focus": "devices"},
+    {"note": "bouton droit tenu 1,1 s : un seul retour (deux iraient au-delà de l'accueil)", "souris": "right", "duree_ms": 1100},
+    {"ecran": "home", "focus": "settings"},
+    {"journal": "engine", "motif": "Souris : Y_SHORT", "nombre": 1, "delai": 2},
+    {"souris": "click", "element": "erg", "duree_ms": 1100},
+    {"ecran": "workouts"},
+    {"journal": "engine", "motif": "Souris : clic sur ", "nombre": 1, "delai": 2},
+    {"capture": "souris_liste_entrainements"},
+    {"souris": "right", "duree_ms": 1100},
+    {"ecran": "home", "focus": "erg"},
+    {"journal": "engine", "motif": "Souris : Y_SHORT", "nombre": 1, "delai": 2}
+  ]
+}
