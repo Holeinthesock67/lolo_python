@@ -25,6 +25,10 @@ for g in "$BASE"/gpx/*.gpx; do
   fi
 done
 "$PY" -m openride_compiler.demo_biomes --out "$OUT" --paysages > "$OUT/demo-biomes-paysages.log" 2>&1 || { echo "ÉCHEC : démo DB1"; rc=1; }
-for w in "$OUT"/*.world; do "$PY" -m openride_compiler verify "$w" > /dev/null 2>&1 || { echo "verify en échec : $w"; rc=1; }; done
+# Sortie de verify gardée (j30e du 2/12 : Annecy rejeté des deux côtés sans motif visible).
+for w in "$OUT"/*.world; do
+  v="$OUT/verify-$(basename "$w" .world).log"
+  "$PY" -m openride_compiler verify "$w" > "$v" 2>&1 || { echo "verify en échec : $w"; tail -n 15 "$v" | sed 's/^/    /'; rc=1; }
+done
 ls -d "$OUT"/*.world
 exit $rc
