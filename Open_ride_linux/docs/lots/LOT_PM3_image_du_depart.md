@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En cours** (PR #1240, sonde ; correctif à trouver) |
+| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En cours** (PR #1240, correctif en contrôle au banc) |
 
 Statut : feu vert du propriétaire le 2/12 (choix « l'image après le préchauffage » du relevé PM2). Sonde livrée ;
 deux essais de correctif sans effet au banc, retirés ; cause encore à nommer.
@@ -49,8 +49,15 @@ Troisième pas : la sonde nomme la **sorte** du pipeline compilé (étape « pip
 L'évènement « HUD affiché » reste dans la sonde. Banc du 2/12 (tête f58ae2f0) : image du départ 59,2 ms,
 **« pipelines canevas 1 »** : c'est un dessin 2D, alors que le HUD réduit pendant l'attente n'a rien changé.
 
-Quatrième pas (en cours) : après chaque évènement, la sonde compare les CanvasItem visibles à ceux d'avant et nomme
-les nouveaux (étapes « visible <objet> »), pour désigner le 2D qui se montre au départ.
+Quatrième pas : après chaque évènement, la sonde compare les CanvasItem visibles à ceux d'avant et nomme les nouveaux
+(étapes « visible <objet> »). Banc du 2/12 (tête ace4405a) : dans l'image des feux verts (43,1 ms cette fois,
+« pipelines canevas 1 »), deviennent visibles le **bandeau des messages** (`Banner`, couche des menus, hors du HUD)
+puis le HUD : FeedbackView, WorkoutChart, SegmentPanel, ProfilePanel et 31 autres. L'essai 2 réduisait le HUD
+mais pas le bandeau, qui n'est pas dans le HUD.
+
+Correctif (en contrôle) : pendant les 4 premières trames de chaque attente, le HUD, ses courbes **et le bandeau**
+(doublure « Préparation » au style d'information, `banner.warm`, sans message ni signal) sont montrés réduits à
+0,004, puis cachés jusqu'au départ.
 
 ## Partie 2 : choix d'origine
 
