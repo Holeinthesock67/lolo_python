@@ -265,7 +265,9 @@ func _pm3(csv: String, dir: String) -> void:
 	_check(not PerfProbe.describe(anon).contains("@"), "nœud sans nom : pas de numéro de Godot (%s, nom %s)" % [PerfProbe.describe(anon), anon_name])
 	var probe = PerfProbe.new()
 	_check(probe.open(csv, null, "low"), "sonde rouverte (lot PM3)")
-	PerfProbe.note_added(Node.new())   # pas dessiné : ignoré
+	var plain := Node.new()
+	PerfProbe.note_added(plain)   # pas dessiné : ignoré
+	plain.free()
 	for i in 5:
 		PerfProbe.note_added(mesh)
 	PerfProbe.event("feux verts")
