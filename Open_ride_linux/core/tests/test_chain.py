@@ -47,7 +47,6 @@ CATALOG = [
     (ChainContext("wtf"), "not_free"),
     (ChainContext("ride", rogue=True), "not_free"),
     (ChainContext("ride", league=True), "not_free"),
-    (ChainContext("ride", open_world=True), "open_world"),
     (ChainContext("ride", workout_running=True), "workout"),
     (ChainContext("ride", route_is_loop=True), "loop"),
 ])

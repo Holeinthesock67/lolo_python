@@ -88,7 +88,7 @@ Le core annonce les modes qu'il sait jouer dans `hello_ack.config.modes` ; l'acc
 | --- | --- | --- | --- | --- | --- |
 | Parcours (classique) | `ride` | SIM, résistance calculée ou ERG de session libre | 1.0 | SRS | Livré |
 | Entraînement ERG | `erg` | ERG | 1.0 | SRS §6 | Livré |
-| Monde ouvert | `open_world` | SIM ou ERG | 2.0 | [PLAN_SERIE_W.md](2.0/PLAN_SERIE_W.md) | Livré ; recette W16 à faire |
+| Monde ouvert | `open_world` | SIM ou ERG | 2.0 | [PLAN_SERIE_W.md](2.0/PLAN_SERIE_W.md) | Livré, puis abandonné le 27 novembre (plus de recette ni de banc) ; retrait à décider |
 | Cyber-Rogue | `rogue` | Frein par décalage de pente (SIM) | 2.0 | [PLAN_SERIE_R.md](2.0/PLAN_SERIE_R.md) | Livré ; recette R14 à faire |
 | « What the fuck » | `wtf` | SIM seulement, pente bornée −6 / +10 % | 2.0 | [PLAN_SERIE_WTF.md](2.0/PLAN_SERIE_WTF.md) | Livré ; recette WTF8 à faire |
 | Dernier survivant | `survivor` | SIM | 2.0 (11 adversaires en 3.0) | [PLAN_SERIE_DS.md](2.0/PLAN_SERIE_DS.md) | Livré ; recette DS9 à faire |
@@ -255,6 +255,8 @@ Les cahiers V2 à V11 sont sur `main` et les questions V-Q1 à V-Q13 sont tranch
 | 2.0-PRF-4 | Migration du profil actuel vers `principal` sans perte (contrôle X39), séances simulées et rejouées rangées dans `_essai` | MJ5, MJ10 | Livré (MJ5) ; recette MJ10 sur le PC à faire |
 
 **Monde ouvert (série W)** — détail : [PLAN_SERIE_W.md](2.0/PLAN_SERIE_W.md)
+
+> **Abandonné le 27 novembre 2026** (confirmé le 30 novembre) : exigences gardées pour l'historique ; plus de développement, de recette ni de banc. La 6.0.0 vise le pack « Routes du monde ». Son code est encore dans `main` au 30 novembre (core `open_world.py`, `open_world_segments.py`, `open_world_save.py`, `live_route.py`, `worldgen_client.py`, `world_menu.py` ; générateur `openride-worldgen` ; engine `live_world.gd` et menu du globe) avec l'entrée « Monde ouvert » de l'accueil ; son retrait est un lot à part, pas encore décidé (le compilateur partage des modules de `worldgen/`, à trier).
 
 | Id | Exigence | Lots | Statut |
 | --- | --- | --- | --- |

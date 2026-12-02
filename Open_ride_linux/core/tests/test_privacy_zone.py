@@ -17,13 +17,11 @@ from openride_core.config import Config
 from openride_core.demo_world import build_route
 from openride_core.fit_export import iter_records, journal_to_fit, write_fit
 from openride_core.journal import JournalWriter, Record
-from openride_core.open_world_save import save_ride
 from openride_core.privacy_zone import (
     RADIUS_M,
     distance_m,
     mask_records,
     radius_m,
-    trim_points,
 )
 from openride_core.route import Route
 from openride_core.tools import fit_check
@@ -141,28 +139,3 @@ def test_configured_radius_keeps_positions_if_the_config_is_broken(monkeypatch):
         raise config_mod.ConfigError("illisible")
     monkeypatch.setattr(config_mod, "load", broken)
     assert fit_export.configured_private_start_m() == 0.0
-
-
-def test_trim_points_cuts_the_start_and_the_end_only():
-    pts = [(LAT0 + k * STEP_M * DEG_PER_M, LON0, 0.0) for k in list(range(101)) + list(range(99, -1, -1))]
-    got = trim_points(pts, RADIUS_M)
-    assert got == pts[50:-50]
-    assert all(distance_m(LAT0, LON0, la, lo) >= RADIUS_M for la, lo, _ in got[:1] + got[-1:])
-    assert trim_points(pts[:40], RADIUS_M) == []           # jamais sorti de la zone
-    assert trim_points(pts, 0.0) == pts
-
-
-def test_open_world_gpx_starts_outside_the_zone(tmp_path):
-    route = Route(build_route(3000.0, origin_lat=LAT0, origin_lon=LON0))
-    path = save_ride(route, 2000.0, "ow-prive", tmp_path, ts=T0, private_start_m=RADIUS_M)
-    root = ET.parse(path).getroot()
-    pts = [(float(p.get("lat")), float(p.get("lon"))) for p in root.iter(NS + "trkpt")]
-    start = route.sample(0.0)
-    assert distance_m(start.lat, start.lon, *pts[0]) >= RADIUS_M
-    assert all(distance_m(start.lat, start.lon, la, lo) >= RADIUS_M for la, lo in pts[:5])
-    plain = save_ride(route, 2000.0, "ow-plain", tmp_path, ts=T0)
-    assert len(list(ET.parse(plain).getroot().iter(NS + "trkpt"))) > len(pts)
-    # Balade restée près du départ : rien d'enregistré
-    assert save_ride(route, 600.0, "ow-court", tmp_path, ts=T0, private_start_m=5000.0) is None
-    assert not (tmp_path / "ow-court.gpx").exists()
-    assert math.isfinite(pts[-1][0])
