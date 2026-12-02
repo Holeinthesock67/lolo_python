@@ -128,6 +128,7 @@ PROFILE_COMMANDS = ("list_profiles", "select_profile", "create_profile", "rename
                     "clear_trial_profile", "restore_profile",   # lots MJ7 et O33
                     "reset_profile_stats", "undo_profile_reset",   # lot RZ1 (révision 1.31)
                     "list_profile_backups", "restore_profile_backup")   # lot SV1 (copies du profil)
+GARAGE_STATES = ("IDLE", "READY", "FINISHED", "ERROR")   # Garage accepté hors séance (contrat §370, lot GB1)
 XP_RESULT_REPEATS = 10      # `xp_result` répété tant que la séance reste FINISHED (contrat 1.4, D7)
 SURVIVOR_RETIRED_MPS = 15.0 / 3.6   # bot éliminé : il se range à 15 km/h (lot DS2)
 SURVIVOR_RETIRED_DECEL = 1.0       # m/s² : freinage du bot éliminé
@@ -1437,7 +1438,10 @@ class CoreSession:
 
     def _on_garage_command(self, name: str, args: dict, cmd_id: int) -> None:
         svc = self.progress_svc
-        if self.state.session_state not in ("IDLE", "READY"):
+        # Séance finie (FINISHED, ERROR) : hors séance aussi (lot GB1). Le message `progression` envoyé avec le bilan
+        # fait redemander le catalogue par l'engine pendant que le core reste FINISHED ; le refus `busy` s'affichait
+        # au bilan (« Erreur du core [busy] garage ») et le bouton « Garage » du bilan ne marchait pas.
+        if self.state.session_state not in GARAGE_STATES:
             self.server.send_error("busy", "Garage impossible pendant une séance (terminer d'abord).")
             return
         if not svc.enabled:
