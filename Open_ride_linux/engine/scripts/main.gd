@@ -2290,6 +2290,8 @@ func _on_progression(msg: Dictionary) -> void:
 	_configure_avatar()
 	_apply_equipment()
 	menu_flow.on_progression(msg)
+	# Toujours redemandé : la réponse donne aussi l'apparence (`look`) des pièces équipées. Le core n'envoie
+	# `progression` qu'hors séance (Garage, bilan) ; au bilan (`FINISHED`), il accepte le Garage (lot GB1).
 	ipc.request_garage()
 	_refresh_menu()
 
@@ -2310,7 +2312,7 @@ func _on_hello_ack(_ack: Dictionary) -> void:
 	var eq = prog.get("equipped") if prog is Dictionary else null
 	_equipped_ids = eq if eq is Dictionary else {}
 	_apply_equipment()
-	if not menu_flow.session_state in ["RUNNING", "PAUSED"]:
+	if menu_flow.garage_listable():
 		# Garage refusé en séance (`busy`) : nouvelle poignée de main en roulant (core gelé puis revenu), le core
 		# répondait « Garage impossible pendant une séance » (lot ME2) ; l'écran Garage le redemande à l'ouverture.
 		ipc.request_garage()
