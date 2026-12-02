@@ -2490,6 +2490,13 @@ func on_garage(list: Array) -> void:
 	_refresh_garage()
 
 
+## Catalogue du Garage demandable au core (lot GB1) : le core le refuse en séance (`busy`, chargement compris) ;
+## après la séance (`FINISHED`, `ERROR`), il l'accepte. Sert au catalogue redemandé sans geste du joueur
+## (poignée de main, message `progression` du bilan) : un refus y affichait « Erreur du core [busy] garage ».
+func garage_listable() -> bool:
+	return not session_state in ["LOADING", "RUNNING", "PAUSED"]
+
+
 func on_progression(msg: Dictionary) -> void:
 	garage.on_progression(msg)
 	if garage.message == "Enregistrement…":
