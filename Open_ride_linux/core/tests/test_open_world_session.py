@@ -133,9 +133,9 @@ def test_parse_start_validates_arguments():
         assert err.value.code == "bad_args"
 
 
-def test_hello_ack_announces_modes_and_world_dir(session):
+def test_hello_ack_hides_open_world_but_keeps_world_dir(session):
     s = session(7010)
-    assert "open_world" in s.server.hello_config.get("modes", ["open_world"])
+    assert "open_world" not in s.server.hello_config.get("modes", [])   # masqué à l'accueil (lot MO1), le core le lance encore
     assert s.server.hello_config["open_world_dir"].endswith("seances")
 
 

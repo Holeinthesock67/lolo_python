@@ -8,8 +8,8 @@ chaussée) tourne ici sur ce que le joueur roule vraiment :
 
 - tous les parcours installés (`~/.local/share/openride/routes/*.world` : démonstrations, contenus de départ, pack
   des cols, traces importées), vélodrome excepté (piste couverte, sans terrain) ;
-- les dernières balades du monde ouvert (`<cache>/seances/ow-*.world`, la plus récente d'abord) : le monde vivant
-  écrit par le générateur, avec la route engagée et les carrés liés, tel que l'engine l'a affiché.
+- sur demande seulement (`--dernieres N`, défaut 0 depuis le lot MO1 : monde ouvert abandonné), les dernières
+  balades du monde ouvert (`<cache>/seances/ow-*.world`, la plus récente d'abord).
 
     python3 scripts/controle_sol_route.py --out DOSSIER [--godot BINAIRE] [--routes DOSSIER]
         [--seances DOSSIER] [--dernieres N] [--balades-seules] [MONDE.world ...]
@@ -70,7 +70,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--godot", type=Path, default=Path(os.environ.get("GODOT", DEFAULT_GODOT)))
     ap.add_argument("--routes", type=Path, default=DEFAULT_ROUTES)
     ap.add_argument("--seances", type=Path, default=DEFAULT_SEANCES)
-    ap.add_argument("--dernieres", type=int, default=3, help="balades du monde ouvert contrôlées (défaut 3)")
+    ap.add_argument("--dernieres", type=int, default=0,
+                    help="balades du monde ouvert contrôlées (défaut 0 : mode abandonné, lot MO1)")
     ap.add_argument("--balades-seules", action="store_true",
                     help="seulement les dernières balades du monde ouvert (pas les parcours installés)")
     ap.add_argument("--delai-s", type=int, default=1800)

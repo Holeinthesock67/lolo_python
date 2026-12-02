@@ -32,12 +32,13 @@ CONTRACT_REV = revisions_ipc.revision_courante()
 # Modes de jeu proposés au joueur (hello_ack.config.modes, révision 1.3) : l'accueil de l'engine n'affiche que
 # ceux-là. Monde ouvert : révision 1.5, lot W9 ; rogue : lot R8 ; wtf : lot WTF2 ; survivor : lot DS2 ; track : révision 1.7,
 # lot VD6, proposé par l'écran Prêt du vélodrome (lot VD10, pas d'entrée à l'accueil) ; grandprix : révision 1.7,
-# lot GP2, annoncé au lot GP9 avec son entrée à l'accueil.
-CORE_MODES = ("ride", "erg", "open_world", "rogue", "wtf", "survivor", "track", "grandprix", "race")
+# lot GP2, annoncé au lot GP9 avec son entrée à l'accueil. Monde ouvert : plus annoncé depuis le lot MO1 (30 novembre,
+# mode abandonné le 27 novembre) : son entrée disparaît de l'accueil, le core sait encore le lancer.
+CORE_MODES = ("ride", "erg", "rogue", "wtf", "survivor", "track", "grandprix", "race")
 # Modes que le core sait lancer (`start` avec `mode`) mais pas encore annoncés, avec le lot qui les annoncera
 # en même temps que leur entrée à l'accueil (même règle que `config.PENDING_KEYS`) ; ce lot les passe dans
-# CORE_MODES. Aucun depuis le lot GP9 (Grand Prix des objets annoncé).
-PENDING_MODES: dict[str, str] = {}
+# CORE_MODES. Monde ouvert : masqué (lot MO1, abandonné), retrait du code à décider.
+PENDING_MODES: dict[str, str] = {"open_world": "MO1"}
 MAX_LIST_DATAGRAM_SIZE = 60000
 # Messages en parties (`part`, `parts`), `plans` et `settings` : 60 000 octets au plus par datagramme (contrat §2,
 # même liste que le contrat ; `garage` et `room` depuis la révision 1.4, le monde ouvert depuis la 1.5,
