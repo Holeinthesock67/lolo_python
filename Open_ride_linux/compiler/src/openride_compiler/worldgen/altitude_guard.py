@@ -33,7 +33,7 @@ cassures de pente au passage d'une arête à l'autre.
    différence d'altitude de ses nœuds) est compté (`left`), jamais faussé aux bouts.
 
 Tout en numpy, sans entrée-sortie ; le contrôle (`check`) sert aux tests de la CI et à
-`scripts/controle_profil_altitude.py` sur le PC.
+`scripts/controle_profil_altitude.py` sur le PC (retiré au lot MO1 : monde ouvert abandonné).
 """
 
 from __future__ import annotations
