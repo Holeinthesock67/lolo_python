@@ -190,6 +190,7 @@ var sound_player = null
 var _quality_name: String = "low"
 ## Style graphique (lot CS1, réglage `render.style`) : `realistic` tant que le core n'a rien envoyé.
 var _style_name: String = GraphicStyle.DEFAULT_STYLE
+var _style_pending: Array = []   # objets 3D entrés en scène, à passer en dessin animé en fin d'image (lot CS2)
 var _visual_grade_scale: float = 1.0   # exagération visuelle du relief (--visual-grade, lots Q2 et Y15)
 var _base_fov := 65.0                  # champ de vision de la scène, avant la respiration selon la pente (lot Y15)
 var _theme_name: String = "default"
@@ -681,6 +682,38 @@ func _apply_style() -> void:
 	GraphicStyle.apply(_style_name, world_env.environment, RenderQuality.look_saturation())
 
 
+## Ombrage à paliers (lot CS2) : au changement du style, tous les matériaux de la scène passent dans le nouveau
+## style (Cyber-Rogue exclu, SKIP_META). En dessin animé, chaque objet 3D qui entre ensuite en scène (tuiles,
+## décor, bots, véhicules) est repris en fin d'image, une fois ses matériaux posés par son script. En réaliste,
+## rien n'est suivi : le chemin par défaut ne change pas.
+func _restyle_scene() -> void:
+	var toon := _style_name == GraphicStyle.TOON
+	var watched := get_tree().node_added.is_connected(_on_node_added_style)
+	if toon and not watched:
+		get_tree().node_added.connect(_on_node_added_style)
+	elif not toon and watched:
+		get_tree().node_added.disconnect(_on_node_added_style)
+	_style_pending.clear()
+	var seen := GraphicStyle.restyle_tree(get_tree().root, _style_name)
+	ipc.test_log("style restyled=%s objets=%d" % [_style_name, seen])
+
+
+func _on_node_added_style(node: Node) -> void:
+	if not node is GeometryInstance3D:
+		return
+	if _style_pending.is_empty():
+		_flush_style_pending.call_deferred()
+	_style_pending.append(node)
+
+
+func _flush_style_pending() -> void:
+	var nodes := _style_pending
+	_style_pending = []
+	for node in nodes:
+		if is_instance_valid(node) and node.is_inside_tree() and not GraphicStyle.is_skipped(node):
+			GraphicStyle.restyle_node(node, _style_name)
+
+
 func _on_settings(msg: Dictionary) -> void:
 	menu_flow.on_settings(msg)
 	_run_menu_action(menu_flow.take_power_refresh())   # FTP acceptée dans « Ma puissance » : courbe redemandée (lot PP3)
@@ -695,6 +728,7 @@ func _on_settings(msg: Dictionary) -> void:
 		print("Style graphique : ", _style_name)
 		ipc.test_log("style applied=%s" % _style_name)
 		_apply_style()
+		_restyle_scene()
 	var q := str(menu_flow.settings.item("render.quality").get("value", _quality_name))
 	if q != _quality_name and q in EngineArgs.VALID_QUALITIES:
 		_quality_name = q
