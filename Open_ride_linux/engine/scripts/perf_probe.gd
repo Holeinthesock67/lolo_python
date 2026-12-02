@@ -46,6 +46,9 @@ const SACCADE_COLUMNS := ["t_s", "unix_s", "frame_ms", "distance_m", "cause", "s
 const PIPELINE_MONITORS := [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH,
 	Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW,
 	Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]
+## Lot PM3 : nom de chaque compteur de PIPELINE_MONITORS, pour l'étape « pipelines <sorte> <n> » d'une image qui en
+## compile (2D du HUD et des menus, ou 3D : maillage, surface, dessin, spécialisation).
+const PIPELINE_KINDS := ["canevas", "maillage", "surface", "dessin", "spécialisation"]
 const TASK_COLUMNS := ["t_s", "kind", "id", "ms"]
 
 ## Sonde ouverte : seule condition pour que `mark` et `task` retiennent quelque chose.
@@ -91,6 +94,7 @@ var _good_run_start_ms := 0
 var _prev_frame_us := 0        # heure de l'image précédente (temps réel de l'image)
 var _pipelines_total := -1     # total des pipelines compilés à l'image précédente (-1 : pas encore lu)
 var _pipelines_sec := 0        # pipelines compilés depuis la dernière ligne
+var _pipelines_by: Array = []  # dernier total de chaque compteur de PIPELINE_MONITORS (lot PM3)
 
 
 ## Ouvre le fichier et active la mesure du temps de rendu de la vue. Renvoie false si le fichier ne
@@ -339,6 +343,24 @@ static func pipeline_total() -> int:
 	return n
 
 
+## Totaux de chaque compteur de PIPELINE_MONITORS (lot PM3).
+static func pipeline_counts() -> Array:
+	var out: Array = []
+	for m in PIPELINE_MONITORS:
+		out.append(int(Performance.get_monitor(m)))
+	return out
+
+
+## Sortes de pipelines compilés entre deux relevés de pipeline_counts : [« canevas 1 », …], sortes à zéro omises.
+static func pipeline_kinds(before: Array, after: Array) -> Array:
+	var out: Array = []
+	for i in mini(mini(before.size(), after.size()), PIPELINE_KINDS.size()):
+		var d := int(after[i]) - int(before[i])
+		if d > 0:
+			out.append("%s %d" % [PIPELINE_KINDS[i], d])
+	return out
+
+
 ## À appeler à chaque image. `streamer` : world_streamer.gd (ou null).
 func frame(delta: float, streamer = null) -> void:
 	if _file == null:
@@ -348,6 +370,11 @@ func frame(delta: float, streamer = null) -> void:
 	_prev_frame_us = t_us
 	var total := pipeline_total()
 	var pipelines := maxi(total - _pipelines_total, 0) if _pipelines_total >= 0 else 0
+	var by := pipeline_counts()
+	if pipelines > 0 and _pipelines_by.size() == by.size():
+		for kind in pipeline_kinds(_pipelines_by, by):
+			mark("pipelines", kind, 0.0)
+	_pipelines_by = by
 	_pipelines_total = total
 	_pipelines_sec += pipelines
 	# Image d'une capture : son coût mesuré en est retiré, le reste compte comme toute image.

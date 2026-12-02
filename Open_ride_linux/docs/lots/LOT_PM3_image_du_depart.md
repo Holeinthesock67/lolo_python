@@ -3,10 +3,10 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En revue** (PR #1240, banc de contrôle à passer) |
+| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En cours** (PR #1240, sonde ; correctif à trouver) |
 
-Statut : feu vert du propriétaire le 2/12 (choix « l'image après le préchauffage » du relevé PM2). Sonde et
-correctif livrés ; banc de contrôle (même recette) à passer.
+Statut : feu vert du propriétaire le 2/12 (choix « l'image après le préchauffage » du relevé PM2). Sonde livrée ;
+deux essais de correctif sans effet au banc, retirés ; cause encore à nommer.
 
 ## Constat (relevé PM2, cause E)
 
@@ -40,13 +40,13 @@ l'écran, police du titre en taille 132) et le cadre du bandeau du rappel des co
 Premier essai (tête 18ec814a, retiré) : doublure minuscule de l'écran « GO ! » et du cadre du bandeau pendant
 l'attente. Banc de contrôle du 2/12 : l'image est restée (56,6 ms, 1 pipeline) ; ce n'était donc pas eux.
 
-Cause retenue : **le HUD entier** est caché pendant toute l'attente (`main.gd` `_sync_hud` : `start_wait` non vide)
-et ne se montre qu'au départ, courbes comprises (`_feed_chart` : visibles en RUNNING seulement). Son premier dessin
-tombe dans l'image des feux verts, sans aucun objet ajouté (il était déjà en scène).
+Deuxième essai (tête a0fac9fd, retiré) : HUD et courbes dessinés réduits pendant l'attente (le HUD est caché
+pendant toute l'attente et ne s'affiche qu'au départ). Banc du 2/12 : image toujours là (51,0 ms, 1 pipeline), avec
+« évènement HUD affiché » dans la même image ; ce n'était donc pas le HUD non plus.
 
-Correctif : pendant les HUD_WARM_CALLS (4) premières trames de chaque attente, le HUD et ses courbes sont montrés
-réduits à l'échelle 0,004 (`CanvasLayer.scale`, quelques pixels dans le coin, sous l'écran d'attente), puis cachés
-jusqu'au départ. La sonde note « évènement HUD affiché » au vrai affichage, pour le banc de contrôle.
+Troisième pas (en cours) : la sonde nomme la **sorte** du pipeline compilé (étape « pipelines canevas 1 »,
+« … maillage », « surface », « dessin », « spécialisation », d'après les compteurs de Godot) : 2D (canevas) ou 3D.
+L'évènement « HUD affiché » reste dans la sonde.
 
 ## Partie 2 : choix d'origine
 

@@ -214,6 +214,7 @@ func _init() -> void:
 	_check(proc_ac.size() == 3 and proc_ac[1] == "20.0",
 		"image après la capture : process_ms de sa propre lecture, pas celui de la capture (%s)" % ",".join(proc_ac))
 	_pm3(csv, dir)
+	_pm3_kinds()
 	for f in ["saccades.csv", "taches.csv", "demarrage.txt"]:
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(csv)
@@ -221,6 +222,14 @@ func _init() -> void:
 
 	print("test_perf_probe : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(0 if _failures == 0 else 1)
+
+
+## Lot PM3 : sortes de pipelines compilés, nommées.
+func _pm3_kinds() -> void:
+	_check(PerfProbe.pipeline_kinds([3, 5, 0, 0, 1], [4, 5, 2, 0, 1]) == ["canevas 1", "surface 2"],
+		"sortes de pipelines : canevas et surface (%s)" % str(PerfProbe.pipeline_kinds([3, 5, 0, 0, 1], [4, 5, 2, 0, 1])))
+	_check(PerfProbe.pipeline_kinds([1, 1, 1, 1, 1], [1, 1, 1, 1, 1]).is_empty(), "rien de compilé : aucune sorte")
+	_check(PerfProbe.pipeline_counts().size() == PerfProbe.PIPELINE_KINDS.size(), "un nom par compteur")
 
 
 ## Lot PM3 : objets entrés dans la scène et évènements nommés dans les étapes de l'image lente.
