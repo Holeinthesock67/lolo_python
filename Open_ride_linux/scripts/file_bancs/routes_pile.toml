@@ -40,14 +40,14 @@ GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_bridge_mes
 GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_road_skirt bash engine/tests/run_engine_tests.sh && \
 GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_roadside_ground bash engine/tests/run_engine_tests.sh && \
 bash scripts/file_bancs/routes_sources.sh"""
-fumee_delai_min = 30
+fumee_delai_min = 75                     # remplissage du cache OSM avec reprises (502 le 30/11)
 
 # ---- côté main ----
 [[pr.etape]]
 id = "main-mondes"
 sur = "main"
 commande = "mkdir -p {sortie} && for s in routes_sources.sh routes_mondes.sh; do git show origin/claude/project-thread-indjeh:Open_ride_linux/scripts/file_bancs/$s > {sortie}/$s; done && bash {sortie}/routes_sources.sh && bash {sortie}/routes_mondes.sh main"
-delai_min = 30
+delai_min = 75
 
 [[pr.etape]]
 id = "main-sol"
@@ -84,7 +84,7 @@ delai_min = 20
 id = "mondes"
 sur = "branche"
 commande = "bash scripts/file_bancs/routes_sources.sh && bash scripts/file_bancs/routes_mondes.sh pile"
-delai_min = 30
+delai_min = 75
 
 [[pr.etape]]
 id = "sol"

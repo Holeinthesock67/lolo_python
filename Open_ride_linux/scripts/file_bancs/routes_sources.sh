@@ -23,8 +23,18 @@ remplir_cache() {
   for g in "$BASE"/gpx/*.gpx; do
     n=$(basename "$g" .gpx)
     [ -f "$BASE/cache/.cache-rempli-$n" ] && { echo "cache déjà rempli : $n"; continue; }
-    if "$PY" -m openride_compiler build "$g" --out "$BASE/build/remplissage" --force --layers "$LAYERS" \
-         > "$BASE/build/remplissage-$n.log" 2>&1; then
+    # Overpass en 502 le 30/11 (j30e) : jusqu'à 3 essais espacés de 5 min ; les parties déjà reçues restent en cache,
+    # chaque essai ne redemande que ce qui manque.
+    local essai ok=0
+    for essai in 1 2 3; do
+      if "$PY" -m openride_compiler build "$g" --out "$BASE/build/remplissage" --force --layers "$LAYERS" \
+           > "$BASE/build/remplissage-$n.log" 2>&1; then
+        ok=1; break
+      fi
+      echo "cache de $n : essai $essai en échec : $(tail -n 1 "$BASE/build/remplissage-$n.log")"
+      [ $essai -lt 3 ] && sleep "${ROUTES_PAUSE_S:-300}"
+    done
+    if [ $ok -eq 1 ]; then
       touch "$BASE/cache/.cache-rempli-$n"; echo "cache rempli : $n"
     else
       echo "ENVIRONNEMENT : cache non rempli pour $n : $(tail -n 1 "$BASE/build/remplissage-$n.log")"; r=2
