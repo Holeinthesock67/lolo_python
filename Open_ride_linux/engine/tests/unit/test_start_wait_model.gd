@@ -160,32 +160,7 @@ func _test_setting_text() -> void:
 		and SettingsViewModel.CHOICE_TEXTS["depart.mode"]["immediat"] == "immédiat", "réglage « Départ » affiché en français")
 
 
-## Lot PM3 : l'attente dessine GO_WARM_FRAMES fois la doublure du « GO ! », puis plus ; pas pendant le « GO ! ».
-func _test_go_warm() -> void:
-	var sc = StartScreen.new()
-	sc.size = StartScreen.BASE
-	root.add_child(sc)
-	sc.set_route({})
-	sc.show_wait({"phase": "decor"}, 0.0)
-	for i in StartScreen.GO_WARM_FRAMES + 4:
-		await process_frame
-	_check(sc.go_warm_draws == StartScreen.GO_WARM_FRAMES,
-		"doublure du départ dessinée %d fois pendant l'attente (%d)" % [StartScreen.GO_WARM_FRAMES, sc.go_warm_draws])
-	_check(not sc.test_info()["go"], "doublure : l'écran reste celui de l'attente")
-	sc.show_wait({"phase": "decor"}, 0.0)
-	await process_frame
-	await process_frame
-	_check(sc.go_warm_draws == StartScreen.GO_WARM_FRAMES, "plus de doublure ensuite dans la même attente")
-	sc.set_route({})
-	sc.show_go()
-	await process_frame
-	await process_frame
-	_check(sc.go_warm_draws == StartScreen.GO_WARM_FRAMES, "pas de doublure pendant le « GO ! » lui-même")
-	sc.queue_free()
-
-
 func _run() -> void:
-	await _test_go_warm()
 	_test_scene_ready()
 	_test_texts()
 	_test_lights()

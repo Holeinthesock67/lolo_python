@@ -35,12 +35,18 @@ Image du départ : t = 13,058 s, **50,1 ms, cause « shaders », 1 pipeline**, �
 scène : l'écran « GO ! » (`start_screen._draw_go` : éclair plein écran, feux verts et halos, seul texte à contour de
 l'écran, police du titre en taille 132) et le cadre du bandeau du rappel des commandes (`banner.gd`, montré au départ).
 
-## Partie 2 : correctif (livré)
+## Partie 2 : correctif
 
-`start_screen.gd` : pendant les GO_WARM_FRAMES (3) premières images de chaque attente, l'écran dessine aussi une
-doublure de l'écran « GO ! » et un cadre du bandeau, à l'échelle 0,004 dans le coin haut gauche (quelques pixels) :
-mêmes polices, tailles et formes, donc mêmes pipelines et glyphes, prêts avant le départ. Rien ne change à l'écran.
-Test : `test_start_wait_model.gd` (`_test_go_warm`).
+Premier essai (tête 18ec814a, retiré) : doublure minuscule de l'écran « GO ! » et du cadre du bandeau pendant
+l'attente. Banc de contrôle du 2/12 : l'image est restée (56,6 ms, 1 pipeline) ; ce n'était donc pas eux.
+
+Cause retenue : **le HUD entier** est caché pendant toute l'attente (`main.gd` `_sync_hud` : `start_wait` non vide)
+et ne se montre qu'au départ, courbes comprises (`_feed_chart` : visibles en RUNNING seulement). Son premier dessin
+tombe dans l'image des feux verts, sans aucun objet ajouté (il était déjà en scène).
+
+Correctif : pendant les HUD_WARM_CALLS (4) premières trames de chaque attente, le HUD et ses courbes sont montrés
+réduits à l'échelle 0,004 (`CanvasLayer.scale`, quelques pixels dans le coin, sous l'écran d'attente), puis cachés
+jusqu'au départ. La sonde note « évènement HUD affiché » au vrai affichage, pour le banc de contrôle.
 
 ## Partie 2 : choix d'origine
 
