@@ -55,6 +55,10 @@ FINAL = {   # identifiant de fichier → nom au menu
     "demo-altiplano": "Route de l'Altiplano",
     "demo-steppes": "Route des Steppes",
     "demo-toundra": "Route de la Toundra",
+    # lot DPB1c (2 décembre) : prairie, méditerranéen et terres agricoles en parcours libre
+    "demo-prairies": "Route des Prairies",
+    "demo-oliviers": "Route des Oliviers",
+    "demo-moissons": "Route des Moissons",
     "velodrome-250": "Vélodrome 250 m",
 }
 RETIRED = ("demo-biomes-tour", "demo-biomes-gravel", "demo-biomes-cote", "demo-biomes-alpin")
