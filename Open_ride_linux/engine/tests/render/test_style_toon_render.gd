@@ -1,9 +1,8 @@
 extends SceneTree
 
 ## Ombrage à paliers du style « dessin animé » (lot CS2, shaders/style_toon.gdshaderinc, graphic_style.gd).
-## 1. Chaque shader éclairé qui inclut style_toon.gdshaderinc compile dans sa variante dessin animé : une sphère
-##    éclairée par un soleil, sur fond rouge, couvre autant de l'image qu'en réaliste (un shader refusé ne dessine
-##    rien).
+## 1. Chaque shader éclairé qui inclut style_toon.gdshaderinc compile dans sa variante dessin animé (lu sans
+##    dessiner : un shader refusé n'a aucun uniforme).
 ## 2. Sphère grise vue de face, soleil de biais, sans ambiance : en réaliste, la luminosité descend en dégradé
 ##    (beaucoup de valeurs) ; en dessin animé, elle tient en peu de paliers (ombre, demi-ton, lumière), les seuls
 ##    autres pixels étant ceux des deux bords nets.
@@ -66,6 +65,15 @@ func _scene(material: Material) -> SubViewport:
 	return vp
 
 
+func _compiles(code: String) -> bool:
+	var probe := Shader.new()
+	probe.code = code + "\nuniform float style_toon_probe;\n"
+	for u in probe.get_shader_uniform_list():
+		if str(u["name"]) == "style_toon_probe":
+			return true
+	return false
+
+
 func _distinct_levels(img: Image) -> int:
 	var seen := {}
 	var y := SIZE / 2
@@ -78,31 +86,21 @@ func _distinct_levels(img: Image) -> int:
 
 
 func _run() -> void:
+	# 1. Compilation des variantes, sans dessin (une compilation de pipeline par shader et par style prenait
+	#    80 s sur le Vulkan logiciel de la CI) : un shader refusé n'a aucun uniforme. Un uniforme témoin
+	#    ajouté à la fin dit si le code passe, même pour un shader sans uniforme. Méthode vérifiée à la main sur
+	#    un shader refusé (uniforme « light ») : liste vide. Pas de témoin ici, son erreur ferait échouer
+	#    run_engine_tests.sh, qui refuse toute erreur Godot.
+	var n := 0
 	for f in DirAccess.get_files_at("res://shaders"):
 		if not f.ends_with(".gdshader"):
 			continue
 		var sh: Shader = load("res://shaders/" + f)
 		if not GraphicStyle.has_toon_light(sh):
 			continue
-		var drawn := {}
-		for style in [GraphicStyle.REALISTIC, GraphicStyle.TOON]:
-			var mat := ShaderMaterial.new()
-			mat.shader = GraphicStyle.variant(sh, style)
-			var vp := _scene(mat)
-			for i in range(4):
-				await process_frame
-			var img := vp.get_texture().get_image()
-			var n := 0
-			for y in range(0, SIZE, 4):
-				for x in range(0, SIZE, 4):
-					if not img.get_pixel(x, y).is_equal_approx(BG):
-						n += 1
-			drawn[style] = n
-			vp.queue_free()
-		# Sans ses textures ni ses paramètres, un shader peut ne rien dessiner (feuillage découpé) : on compare
-		# au réaliste, qui compile toujours.
-		_check(drawn["toon"] >= drawn["realistic"] * 0.9 and (drawn["realistic"] == 0 or drawn["toon"] > 0),
-			"%s : variante dessin animé compilée et dessinée (%d pixels contre %d)" % [f, drawn["toon"], drawn["realistic"]])
+		n += 1
+		_check(_compiles(GraphicStyle.variant(sh, GraphicStyle.TOON).code), "%s : variante dessin animé compilée" % f)
+	_check(n >= 16, "%d shaders à paliers vérifiés" % n)
 
 	var grey := Shader.new()
 	grey.code = GREY_SHADER
