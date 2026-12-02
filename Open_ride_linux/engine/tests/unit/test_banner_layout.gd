@@ -64,19 +64,3 @@ func _run() -> void:
 	b.clear_message("core_lost")
 	_check(not b.is_alert(), "alerte effacée : retour au bandeau d'information")
 	b.free()
-	# Lot PM3 : doublure du départ, réduite, sans signal ; un vrai message la remplace.
-	var w = Banner.new()
-	var said: Array = []
-	w.changed.connect(func(t: String) -> void: said.append(t))
-	w.warm(true, 0.004)
-	var ws: StyleBoxFlat = w.get_theme_stylebox("normal")
-	_check(w.visible and w.is_warming() and w.scale.x < 0.01 and ws.bg_color == Banner.UiTheme.PANEL_BG and said.is_empty(),
-		"doublure : bandeau d'information réduit, sans signal")
-	w.warm(false, 0.004)
-	_check(not w.visible and not w.is_warming() and w.scale == Vector2.ONE and said.is_empty(), "doublure retirée : caché, échelle 1")
-	w.warm(true, 0.004)
-	w.show_message("controls", "Click : Y = pause")
-	_check(w.visible and not w.is_warming() and w.scale == Vector2.ONE and w.text == "Click : Y = pause", "vrai message : doublure remplacée")
-	w.warm(true, 0.004)
-	_check(not w.is_warming() and w.scale == Vector2.ONE, "message affiché : pas de doublure")
-	w.free()

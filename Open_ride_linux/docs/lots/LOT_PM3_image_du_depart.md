@@ -3,10 +3,10 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En cours** (PR #1240, correctif en contrôle au banc) |
+| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En revue** (PR #1240 : sonde livrée ; correctif non trouvé) |
 
 Statut : feu vert du propriétaire le 2/12 (choix « l'image après le préchauffage » du relevé PM2). Sonde livrée ;
-deux essais de correctif sans effet au banc, retirés ; cause encore à nommer.
+trois essais de correctif sans effet au banc, retirés (voir « État au 2/12 au soir »).
 
 ## Constat (relevé PM2, cause E)
 
@@ -55,9 +55,18 @@ Quatrième pas : après chaque évènement, la sonde compare les CanvasItem visi
 puis le HUD : FeedbackView, WorkoutChart, SegmentPanel, ProfilePanel et 31 autres. L'essai 2 réduisait le HUD
 mais pas le bandeau, qui n'est pas dans le HUD.
 
-Correctif (en contrôle) : pendant les 4 premières trames de chaque attente, le HUD, ses courbes **et le bandeau**
-(doublure « Préparation » au style d'information, `banner.warm`, sans message ni signal) sont montrés réduits à
-0,004, puis cachés jusqu'au départ.
+Troisième essai (tête 6d72e8c0, retiré) : HUD, courbes et bandeau montrés réduits à 0,004 pendant 4 trames de
+l'attente. Banc de contrôle du 2/12 : image des feux verts 41,2 ms, **toujours « pipelines canevas 1 »**, mêmes
+« visible ». Le dessin réduit ne fait pas compiler ce pipeline-là (hypothèse : la variante dépend de ce qui se
+dessine en vraie taille, ou d'un autre 2D qui change sans devenir visible).
+
+## État au 2/12 au soir
+
+- Livré : la sonde (objets ajoutés, évènements, sorte des pipelines, 2D devenu visible), utile à tout banc d'à-coups.
+- Pas trouvé : le correctif. L'image du départ fait 41 à 59 ms selon les passages (40 à 48 ms pour ses voisines),
+  avec un pipeline « canevas » ; trois essais sans effet, retirés.
+- Piste suivante, si le propriétaire le veut : laisser HUD et bandeau **en vraie taille** derrière l'écran d'attente
+  (couvrant à 94 %) une image, ou compiler la variante par le catalogue des graphismes (PG1) côté 2D.
 
 ## Partie 2 : choix d'origine
 

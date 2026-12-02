@@ -15,7 +15,6 @@ signal changed(text: String)
 ## clé -> {text, until_us} ; until_us = 0 pour un message sans échéance.
 var _messages: Dictionary = {}
 var _order: Array[String] = []
-var _warming := false   # lot PM3 : doublure réduite montrée pendant l'attente du départ
 
 
 func _ready() -> void:
@@ -69,9 +68,6 @@ func set_sticky(key: String, sticky: bool) -> void:
 
 
 func _refresh() -> void:
-	if _warming:   # un vrai message remplace la doublure
-		_warming = false
-		scale = Vector2.ONE
 	var lines: Array[String] = []
 	for key in _order:
 		lines.append(_messages[key]["text"])
@@ -93,29 +89,6 @@ func _style(alert: bool) -> StyleBoxFlat:
 		s.border_color = UiTheme.BANNER_INFO_BORDER
 		s.set_border_width_all(1)
 	return s
-
-
-## Doublure du départ (lot PM3) : bandeau d'information réduit à `scale_to` tant que `on`, sans message ni signal
-## `changed` (journal des bancs inchangé) ; rien si un vrai message est affiché. `on` faux : doublure retirée.
-func warm(on: bool, scale_to: float) -> void:
-	if on:
-		if not _messages.is_empty() or _warming:
-			return
-		_warming = true
-		text = "Préparation"
-		add_theme_stylebox_override("normal", _style(false))
-		scale = Vector2.ONE * scale_to
-		visible = true
-	elif _warming:
-		_warming = false
-		scale = Vector2.ONE
-		text = ""
-		visible = false
-
-
-## Vrai pendant la doublure du départ (tests).
-func is_warming() -> bool:
-	return _warming
 
 
 ## Alerte affichée (bandeau rouge) : au moins un message hors INFO_KEYS (tests).

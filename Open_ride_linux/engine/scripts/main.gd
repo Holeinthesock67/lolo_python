@@ -282,10 +282,6 @@ var _avatar_cam := ""
 ## Courbes de la séance (lot O14) : un modèle, deux vues (bandeau ERG, panneau SIM), taille par réglage.
 var chart_model = WorkoutChartModel.new()
 var chart_sim = null
-const HUD_WARM_CALLS := 4        # lot PM3 : trames de l'attente où le HUD et le bandeau sont dessinés réduits
-const HUD_WARM_SCALE := 0.004
-var _hud_warm_left := HUD_WARM_CALLS
-var _hud_warming := false
 var chart_mode := "hidden"   # jusqu'au hello_ack (core sans le champ : histogramme ERG de N7)
 var _chart_workout := ""
 var _chart_points := 0
@@ -1140,24 +1136,11 @@ func _set_trial_badge(on: bool) -> void:
 ## dessiné. Run Cyber-Rogue : la scène du mode a son HUD diégétique (lot R11), le HUD classique (panneaux,
 ## profil, courbes) est caché ; le compteur d'images/s reste. Attente du départ (écran « Start your engines »
 ## de la 3.0) : HUD caché aussi, l'écran montre lui-même la cadence (ses panneaux passaient sous le titre).
-## Lot PM3 (bancs du 2/12) : le HUD et le bandeau des messages, cachés pendant toute l'attente, se dessinaient pour la
-## première fois au départ (image de 50 à 59 ms, un pipeline « canevas », sonde : HUD, courbes et bandeau devenus
-## visibles). Pendant les HUD_WARM_CALLS premières trames de chaque attente, ils sont montrés réduits à
-## HUD_WARM_SCALE (quelques pixels, sous l'écran d'attente), courbes comprises : leurs pipelines sont prêts au départ.
 func _sync_hud(menu_shown: bool) -> void:
-	var waiting: bool = not menu_flow.start_wait.is_empty()
-	var hud_allowed: bool = not menu_shown and not rogue_host.is_active()
-	if not waiting:
-		_hud_warm_left = HUD_WARM_CALLS
-	_hud_warming = waiting and hud_allowed and _hud_warm_left > 0
-	if _hud_warming:
-		_hud_warm_left -= 1
-	var was_shown: bool = hud.visible and hud.scale == Vector2.ONE
-	hud.visible = (hud_allowed and not waiting) or _hud_warming
-	hud.scale = Vector2.ONE * HUD_WARM_SCALE if _hud_warming else Vector2.ONE
-	banner.warm(_hud_warming, HUD_WARM_SCALE)
-	if hud.visible and not _hud_warming and not was_shown:
-		PerfProbe.event("HUD affiché")
+	var was_shown: bool = hud.visible
+	hud.visible = not menu_shown and not rogue_host.is_active() and menu_flow.start_wait.is_empty()
+	if hud.visible and not was_shown:
+		PerfProbe.event("HUD affiché")   # lot PM3
 	if overlay_layer != null:
 		overlay_layer.visible = not menu_shown
 	if segment_markers != null:
@@ -2702,8 +2685,7 @@ func _feed_chart(state: Dictionary, running: bool, previous_state: String) -> vo
 			target = erg.get("target_w", null)
 		chart_model.push(float(state.get("t", -1.0)), state.get("power", null), state.get("hr", null), state.get("cadence", null), target)
 	var n: int = chart_model.point_count()
-	var shown: bool = chart_mode != "hidden" and not in_erg and not menu_flow.is_visible() \
-		and (running or session_state == "PAUSED" or _hud_warming)   # lot PM3 : courbes préparées avec le HUD
+	var shown: bool = chart_mode != "hidden" and not in_erg and not menu_flow.is_visible() and (running or session_state == "PAUSED")
 	if chart_sim != null:
 		chart_sim.visible = shown
 	if n != _chart_points:
