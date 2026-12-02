@@ -1,11 +1,11 @@
-# Lot PM1 : panneaux et portiques posés sans à-coup au chargement (EN ATTENTE)
+# Lot PM1 : panneaux et portiques posés sans à-coup au chargement
 
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Panneaux et portiques posés sans à-coup au chargement | GDScript | AC6, PG1 | Petite | En attente (cahier seul, feu vert du propriétaire) |
+| Panneaux et portiques posés sans à-coup au chargement | GDScript | AC6, PG1 | Petite | **En revue** (PR #1233) |
 
-Statut : cahier seul, **en attente du feu vert du propriétaire (pas avant le 1er décembre)**. Aucun code.
+Statut : feu vert du propriétaire le 2/12 ; code livré (points 1 et 2), banc PC de la sonde Alpe à passer.
 
 ## Constat (sonde Alpe d'Huez du 30/11, main, medium à chaud, archive `sonde_alpe_30.tgz`)
 
@@ -25,6 +25,7 @@ Statut : cahier seul, **en attente du feu vert du propriétaire (pas avant le 1e
 2. Au chargement, poser les marques de la fenêtre **une par image** (au lieu de toutes dans la même image) ; en
    roulant, rien ne change (une marque entre à 400 m, déjà une par image en pratique).
 3. Monde ouvert : les montées trouvées en roulant (`refresh`) font préchauffer leurs sortes de marques nouvelles.
+   **Sans objet** : le monde ouvert libre est abandonné (décision du propriétaire du 30/11), point non fait.
 
 ## Critère de réussite
 
@@ -32,3 +33,13 @@ Même sonde (recette `sonde_alpe.toml` de la branche `claude/project-thread-gn65
 branche du lot : plus aucune image de cause « arches » au-dessus de 50 ms au chargement, aucune image de plus de
 100 ms entre l'apparition du parcours et le départ, rien de changé en roulant (pire image des 300 premiers mètres
 sous 50 ms).
+
+## Ce qui est fait (2/12)
+
+- `segment_markers.gd` : nouveau mode `paced` (activé par `main.gd`). Après `set_route`, aucune marque n'est posée
+  tant que `warm_up` n'est pas passé (filet : 600 images au plus). Ensuite une marque par image ; une sorte de marque
+  jamais vue (sorte/style) reçoit d'abord sa doublure minuscule sous la caméra, puis la vraie marque une fois la
+  doublure retirée (3 images).
+- Sans `paced` (outils, tests anciens), le comportement d'avant est gardé.
+- Test : `test_segment_markers_model.gd` (`_paced`) vérifie l'attente, une marque par image, la doublure d'une sorte
+  nouvelle et le filet.
