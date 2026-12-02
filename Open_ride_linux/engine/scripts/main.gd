@@ -2375,8 +2375,9 @@ func _on_progression(msg: Dictionary) -> void:
 	_configure_avatar()
 	_apply_equipment()
 	menu_flow.on_progression(msg)
-	if menu_flow.garage_listable():   # `progression` du bilan d'une run quittée : séance suivante peut-être partie (lot GB1)
-		ipc.request_garage()
+	# Toujours redemandé : la réponse donne aussi l'apparence (`look`) des pièces équipées. Le core n'envoie
+	# `progression` qu'hors séance (Garage, bilan) ; au bilan (`FINISHED`), il accepte le Garage (lot GB1).
+	ipc.request_garage()
 	_refresh_menu()
 
 

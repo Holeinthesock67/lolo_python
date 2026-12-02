@@ -1,9 +1,9 @@
 extends SceneTree
 
 ## Bandeau « Erreur du core [busy] garage » au bilan (lot GB1, essai guidé du 2 décembre) : le message `progression`
-## envoyé avec le bilan fait redemander le catalogue du Garage. L'engine ne le redemande plus de lui-même pendant une
-## séance (chargement, route, pause), où le core répond `busy` ; après la séance (`FINISHED`, `ERROR`), il le
-## redemande, et le core l'accepte désormais.
+## envoyé avec le bilan fait redemander le catalogue du Garage, que le core accepte désormais après la séance
+## (`FINISHED`, `ERROR`). À une nouvelle poignée de main, l'engine ne le redemande pas pendant une séance
+## (chargement, route, pause), où le core répond `busy`.
 ## Lancement : godot --headless --path engine --script res://tests/unit/test_garage_bilan_busy.gd
 
 const MenuFlow := preload("res://scripts/menu_flow.gd")

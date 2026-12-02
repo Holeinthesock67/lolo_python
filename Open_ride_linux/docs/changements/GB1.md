@@ -4,4 +4,4 @@
 - CHANGELOG (section « Corrigé ») :
   - Fin de séance : le bilan n'affiche plus « Erreur du core [busy] garage », et le bouton « Garage » du bilan ouvre bien le catalogue.
 - SUIVI :
-  - [ ] GB1 : Garage accepté par le core après la séance (`FINISHED`, `ERROR`) ; l'engine ne redemande plus le catalogue pendant une séance (chargement, route, pause).
+  - [ ] GB1 : Garage accepté par le core après la séance (`FINISHED`, `ERROR`) ; l'engine ne redemande plus le catalogue à une poignée de main pendant une séance (chargement compris).
