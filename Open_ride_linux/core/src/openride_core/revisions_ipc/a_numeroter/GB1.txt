@@ -1,0 +1,1 @@
+Ajout compatible (lot GB1, bandeau « Erreur du core [busy] garage » au bilan, essai guidé du 2 décembre) : les commandes du Garage (`list_garage`, `equip`, `buy`, `buy_life`, `set_avatar`) sont aussi acceptées en `FINISHED` et `ERROR` (séance finie), où le core répondait `busy`. Un engine plus ancien reste conforme : il reçoit le catalogue au lieu d'un refus.
