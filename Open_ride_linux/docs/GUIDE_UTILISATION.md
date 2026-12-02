@@ -80,7 +80,9 @@ Lancez OpenRide avec son icône. Au premier démarrage, il crée le dossier `~/O
 
 En course, le bandeau du haut donne l'épreuve et la prochaine échéance (sprint, élimination, derny), le bloc de droite les tours, la liste de gauche les points ou l'ordre de course (« Toi » sur fond or). Le bandeau passe au doré avec deux cloches au dernier tour, au rouge à l'élimination ; « DERNIER ! » s'affiche au milieu quand c'est vous qui sortiriez. Le bloc **ÉCARTS** sous les tours donne l'écart en secondes avec le coureur juste devant (« +1,2 s ») et juste derrière (« −0,8 s »). Quand l'épreuve est finie, « VICTOIRE ! » (en or, avec l'arpège et le public) ou votre place s'affiche au milieu pendant 6 secondes, puis vous continuez à rouler. La poursuite montre l'anneau de la piste et l'écart sur l'adversaire, les contre-la-montre un grand chrono, le keirin le derny et le moment où il s'écarte. La cloche, le pistolet du départ et le public se font entendre (**Volume bips et événements**). Votre hauteur sur la piste suit le placement automatique (à la corde, dans les roues). Le bilan donne la place, le temps, le meilleur tour et les records de la piste.
 
-## 4 bis. Monde ouvert
+## 4 bis. Monde ouvert (abandonné)
+
+> **Mode abandonné le 27 novembre 2026.** Il n'est plus développé ni testé et sera retiré ; l'entrée « Monde ouvert » de l'accueil existe encore dans cette version. Les routes réelles arrivent avec le pack « Routes du monde » (version 6.0.0), roulées comme les autres parcours. La description ci-dessous reste valable pour la version actuelle.
 
 Le **Monde ouvert** de l'accueil crée la route en roulant, d'après les cartes OpenStreetMap et le relief au sol de l'IGN en France, FABDEM ailleurs (Copernicus sans les bâtiments ni les arbres ; Copernicus là où les deux manquent), sans trace à préparer. Il faut Internet la première fois dans une région ; ensuite, la région est en cache (`~/OpenRide/Cache/monde/`, 5 Go au plus) et rien n'est retéléchargé au même endroit.
 

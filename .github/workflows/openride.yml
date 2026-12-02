@@ -303,11 +303,16 @@ jobs:
       - name: Xvfb et Vulkan logiciel (Forward+ comme le jeu, rendu_jeu.py)
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends xvfb xauth mesa-vulkan-drivers
 
-      - name: Banc des menus (Click simulé, clavier, souris ; une voie par scénario ; partie ${{ matrix.partie }}/3)
+      # Demandes de fusion et main : une voie par scénario (--rotation), à tour de rôle. Run du lundi et run lancé
+      # à la main : les trois voies de chaque scénario (audit du banc des menus, 30 novembre : sans ce passage,
+      # le Garage, la Collection et les Réglages, par exemple, n'étaient joués en CI que sur une seule voie).
+      - name: Banc des menus (Click simulé, clavier, souris ; partie ${{ matrix.partie }}/3)
+        env:
+          ROTATION: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '' || '--rotation' }}
         run: |
           chmod +x ~/.cache/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64
           python3 engine/tests/menu_bench.py --godot "$HOME/.cache/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64" \
-            --rotation --partie ${{ matrix.partie }}/3 --out "$RUNNER_TEMP/menu_bench"
+            $ROTATION --partie ${{ matrix.partie }}/3 --out "$RUNNER_TEMP/menu_bench"
 
       - name: Rapport du banc des menus
         if: failure()
