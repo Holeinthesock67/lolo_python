@@ -61,6 +61,15 @@ static var _tasks: Array = []    # [type, id, ms] des tâches de fond depuis la 
 ## une image lente de cause « shaders » nomme alors ce qui vient d'apparaître (pipeline compilé au premier dessin).
 const ADDED_PER_FRAME := 3
 static var _added := 0
+## Lot PM3 : 2D devenu visible. Un évènement fait comparer, sur VISIBLE_DIFF_FRAMES images, les CanvasItem visibles à
+## la photo prise avant (toutes les VISIBLE_SNAPSHOT_FRAMES images) : les VISIBLE_NAMED premiers nouveaux sont notés
+## en étapes « visible <objet> 0.0 » (un pipeline « canevas » sans objet ajouté vient d'un 2D qui se montre).
+const VISIBLE_DIFF_FRAMES := 2
+const VISIBLE_SNAPSHOT_FRAMES := 30
+const VISIBLE_NAMED := 8
+static var _diff_left := 0
+var _visible_before: Dictionary = {}
+var _snapshot_left := 0
 
 var path := ""
 var _tree: SceneTree = null
@@ -168,6 +177,8 @@ static func mark_since(kind: String, id: String, t0_us: int) -> void:
 ## « évènement <nom> 0.0 » de l'image, pour qu'une image lente qui le suit le nomme.
 static func event(name: String) -> void:
 	mark("évènement", name, 0.0)
+	if active:
+		_diff_left = VISIBLE_DIFF_FRAMES
 
 
 ## Nom court d'un objet entré dans la scène (lot PM3) : classe, nom et parent, sans les numéros que Godot donne
@@ -205,6 +216,55 @@ func watch_tree(tree: SceneTree) -> void:
 	_tree = tree
 	if not _tree.node_added.is_connected(_on_node_added):
 		_tree.node_added.connect(_on_node_added)
+
+
+## CanvasItem visibles sous `root` : identifiant -> nom court (describe).
+static func visible_canvas(root: Node) -> Dictionary:
+	var out := {}
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is CanvasItem and not (n as CanvasItem).visible:
+			continue   # caché : ses enfants aussi
+		if n is CanvasLayer and not (n as CanvasLayer).visible:
+			continue
+		if n is CanvasItem:
+			out[n.get_instance_id()] = describe(n)
+		stack.append_array(n.get_children())
+	return out
+
+
+## Nouveaux visibles depuis `before` (au plus `limit` noms, puis « +n »).
+static func newly_visible(before: Dictionary, now: Dictionary, limit: int) -> Array:
+	var out: Array = []
+	var extra := 0
+	for id in now:
+		if before.has(id):
+			continue
+		if out.size() < limit:
+			out.append(now[id])
+		else:
+			extra += 1
+	if extra > 0:
+		out.append("+%d" % extra)
+	return out
+
+
+func _watch_visible() -> void:
+	if _tree == null or _tree.root == null:
+		return
+	if _diff_left > 0:
+		_diff_left -= 1
+		var now := visible_canvas(_tree.root)
+		for d in newly_visible(_visible_before, now, VISIBLE_NAMED):
+			mark("visible", d, 0.0)
+		_visible_before = now
+		_snapshot_left = VISIBLE_SNAPSHOT_FRAMES
+	elif _snapshot_left <= 0:
+		_visible_before = visible_canvas(_tree.root)
+		_snapshot_left = VISIBLE_SNAPSHOT_FRAMES
+	else:
+		_snapshot_left -= 1
 
 
 func _on_node_added(n: Node) -> void:
@@ -388,6 +448,7 @@ func frame(delta: float, streamer = null) -> void:
 	_frames.append(own)
 	# Temps des `_process` publié par Godot (voir `_write_pending`).
 	var process_ms := float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0
+	_watch_visible()   # lot PM3 : avant _frame_x15, pour que ses étapes « visible » tombent dans cette image
 	_frame_x15(frame_ms, delta * 1000.0, pipelines, process_ms)
 	if _viewport_rid.is_valid():
 		_cpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(_viewport_rid) \

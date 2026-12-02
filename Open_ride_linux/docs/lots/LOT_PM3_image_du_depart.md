@@ -44,9 +44,13 @@ Deuxième essai (tête a0fac9fd, retiré) : HUD et courbes dessinés réduits pe
 pendant toute l'attente et ne s'affiche qu'au départ). Banc du 2/12 : image toujours là (51,0 ms, 1 pipeline), avec
 « évènement HUD affiché » dans la même image ; ce n'était donc pas le HUD non plus.
 
-Troisième pas (en cours) : la sonde nomme la **sorte** du pipeline compilé (étape « pipelines canevas 1 »,
+Troisième pas : la sonde nomme la **sorte** du pipeline compilé (étape « pipelines canevas 1 »,
 « … maillage », « surface », « dessin », « spécialisation », d'après les compteurs de Godot) : 2D (canevas) ou 3D.
-L'évènement « HUD affiché » reste dans la sonde.
+L'évènement « HUD affiché » reste dans la sonde. Banc du 2/12 (tête f58ae2f0) : image du départ 59,2 ms,
+**« pipelines canevas 1 »** : c'est un dessin 2D, alors que le HUD réduit pendant l'attente n'a rien changé.
+
+Quatrième pas (en cours) : après chaque évènement, la sonde compare les CanvasItem visibles à ceux d'avant et nomme
+les nouveaux (étapes « visible <objet> »), pour désigner le 2D qui se montre au départ.
 
 ## Partie 2 : choix d'origine
 

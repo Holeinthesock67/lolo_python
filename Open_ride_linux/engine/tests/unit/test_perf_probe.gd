@@ -224,8 +224,27 @@ func _init() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-## Lot PM3 : sortes de pipelines compilés, nommées.
+## Lot PM3 : sortes de pipelines compilés, nommées ; 2D devenu visible.
 func _pm3_kinds() -> void:
+	var layer := Control.new()
+	layer.name = "Hud"
+	var a := Label.new()
+	a.name = "Vitesse"
+	var b := Label.new()
+	b.name = "Courbes"
+	b.visible = false
+	layer.add_child(a)
+	layer.add_child(b)
+	var before: Dictionary = PerfProbe.visible_canvas(layer)
+	_check(before.size() == 2, "visibles : le parent et l'étiquette montrée, pas la cachée (%d)" % before.size())
+	b.visible = true
+	var now: Dictionary = PerfProbe.visible_canvas(layer)
+	_check(PerfProbe.newly_visible(before, now, 8) == ["Label Courbes <Hud"], "nouveau visible nommé (%s)" % str(PerfProbe.newly_visible(before, now, 8)))
+	_check(PerfProbe.newly_visible({}, now, 1).size() == 2 and PerfProbe.newly_visible({}, now, 1)[1] == "+2",
+		"au-delà de la limite : compté (%s)" % str(PerfProbe.newly_visible({}, now, 1)))
+	layer.visible = false
+	_check(PerfProbe.visible_canvas(layer).is_empty(), "parent caché : rien de visible")
+	layer.free()
 	_check(PerfProbe.pipeline_kinds([3, 5, 0, 0, 1], [4, 5, 2, 0, 1]) == ["canevas 1", "surface 2"],
 		"sortes de pipelines : canevas et surface (%s)" % str(PerfProbe.pipeline_kinds([3, 5, 0, 0, 1], [4, 5, 2, 0, 1])))
 	_check(PerfProbe.pipeline_kinds([1, 1, 1, 1, 1], [1, 1, 1, 1, 1]).is_empty(), "rien de compilé : aucune sorte")
