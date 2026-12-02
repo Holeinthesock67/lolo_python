@@ -3,10 +3,10 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En cours** (sonde livrée, banc PC à passer, correctif ensuite) |
+| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En revue** (PR #1240, banc de contrôle à passer) |
 
-Statut : feu vert du propriétaire le 2/12 (choix « l'image après le préchauffage » du relevé PM2). Première partie
-livrée : la sonde. Le correctif suit le banc.
+Statut : feu vert du propriétaire le 2/12 (choix « l'image après le préchauffage » du relevé PM2). Sonde et
+correctif livrés ; banc de contrôle (même recette) à passer.
 
 ## Constat (relevé PM2, cause E)
 
@@ -28,7 +28,21 @@ livrée : la sonde. Le correctif suit le banc.
 - Sans sonde ouverte, rien ne change (un test de booléen).
 - Banc : recette `scripts/file_bancs/sonde_depart.toml` (Alpe d'Huez, medium à chaud, environ 10 min).
 
-## Partie 2 : corriger (après le banc)
+## Banc de la sonde (PC, 2/12 22h, recette sonde_depart.toml, tête 426fe7d8)
+
+Image du départ : t = 13,058 s, **50,1 ms, cause « shaders », 1 pipeline**, étapes « évènement feux verts » et
+« évènement séance RUNNING », **aucun objet ajouté**. Le coupable est donc dans un dessin neuf d'un objet déjà en
+scène : l'écran « GO ! » (`start_screen._draw_go` : éclair plein écran, feux verts et halos, seul texte à contour de
+l'écran, police du titre en taille 132) et le cadre du bandeau du rappel des commandes (`banner.gd`, montré au départ).
+
+## Partie 2 : correctif (livré)
+
+`start_screen.gd` : pendant les GO_WARM_FRAMES (3) premières images de chaque attente, l'écran dessine aussi une
+doublure de l'écran « GO ! » et un cadre du bandeau, à l'échelle 0,004 dans le coin haut gauche (quelques pixels) :
+mêmes polices, tailles et formes, donc mêmes pipelines et glyphes, prêts avant le départ. Rien ne change à l'écran.
+Test : `test_start_wait_model.gd` (`_test_go_warm`).
+
+## Partie 2 : choix d'origine
 
 Selon ce que la sonde nomme : préchauffer l'objet sous l'écran d'attente (une étape de `_warmup_steps`), ou
 l'ajouter au catalogue des graphismes (PG1). Le changement d'un objet déjà en scène (visibilité, `_draw` des feux

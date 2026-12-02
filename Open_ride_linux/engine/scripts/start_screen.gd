@@ -56,6 +56,11 @@ const RING_W := 14.0
 const CADENCE_SMOOTH := 8.0   # 1/s : la cadence affichée rejoint la mesure en ~0,3 s
 const GO_SIZE := 132
 const GO_FLASH_S := 0.2
+## Lot PM3 : images de l'attente qui dessinent aussi, en minuscule dans le coin, l'écran « GO ! » et un cadre du
+## bandeau. Sonde du 2/12 : au départ (feux verts, séance RUNNING), une image de 50 ms compilait un pipeline sans
+## aucun objet ajouté ; le « GO ! » à contour et le bandeau du rappel des commandes en sont les seuls dessins neufs.
+const GO_WARM_FRAMES := 3
+const GO_WARM_SCALE := 0.004
 
 var _wait = null          # objet start_wait de la dernière trame, null hors attente
 var _phase := ""          # étape de l'attente en cours, et depuis quand (aide du lot RT4)
@@ -72,6 +77,8 @@ var _tag_font: FontVariation = null
 var _bold_font: FontVariation = null
 var _styles := {}         # StyleBoxFlat des cadres, par couleurs, rayon et épaisseur
 var _texts: Array = []    # textes de l'image en cours, dessinés après toutes les formes (_flush_texts)
+var _go_warm_left := 0    # images de l'attente qui dessinent encore la doublure du « GO ! » (lot PM3)
+var go_warm_draws := 0    # doublures dessinées (tests)
 
 
 func _ready() -> void:
@@ -95,6 +102,7 @@ func _ready() -> void:
 ## Parcours qui va être roulé (StartWaitModel.route_card) ; {} : pas de carte.
 func set_route(card: Dictionary) -> void:
 	_route = card
+	_go_warm_left = GO_WARM_FRAMES   # nouvelle attente : doublure du départ redessinée (lot PM3)
 	queue_redraw()
 
 
@@ -209,6 +217,31 @@ func _draw() -> void:
 			_draw_keycap(Vector2(500.0, 642.0), "Z", "passer")
 			_draw_keycap(Vector2(640.0, 642.0), "Y", "annuler")
 	_flush_texts()
+	if _go_left_s <= 0.0 and _go_warm_left > 0:
+		_go_warm_left -= 1
+		_draw_go_warm(k)
+		if _go_warm_left > 0:
+			queue_redraw.call_deferred()   # écran de chargement figé : redessiné pour les images suivantes
+
+
+## Doublure du départ (lot PM3) : l'écran « GO ! » (halo, feux verts, texte à contour) et un cadre du bandeau des
+## messages, à l'échelle GO_WARM_SCALE dans le coin haut gauche (quelques pixels) : leurs pipelines et les glyphes du
+## « GO ! » sont prêts avant le départ. Polices et tailles réelles : seule la transformation les réduit.
+func _draw_go_warm(k: Vector2) -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, k * GO_WARM_SCALE)
+	var left := _go_left_s
+	_go_left_s = StartWaitModel.GO_S   # premier instant du départ : éclair compris
+	_draw_go()
+	_go_left_s = left
+	_flush_texts()
+	var banner_box := StyleBoxFlat.new()   # même genre de cadre que banner.gd (_style, message d'information)
+	banner_box.set_corner_radius_all(8)
+	banner_box.bg_color = UiTheme.PANEL_BG
+	banner_box.border_color = UiTheme.BANNER_INFO_BORDER
+	banner_box.set_border_width_all(1)
+	draw_style_box(banner_box, Rect2(0.0, 0.0, 400.0, 60.0))
+	draw_set_transform(Vector2.ZERO, 0.0, k)
+	go_warm_draws += 1
 
 
 ## Texte à dessiner après les formes : [police, position, texte, largeur, taille, couleur, contour, rang].
