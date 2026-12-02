@@ -6,8 +6,6 @@ Réglage `privacy.hide_start` (« Zone privée au départ », coupé par défaut
   latitude et sa longitude, y compris quand une boucle repasse près du départ ; temps, distance, vitesse,
   puissance, cadence, FC et altitude restent, donc les totaux, le coach, l'historique et le fantôme ne
   changent pas ;
-- GPX du monde ouvert (`open_world_save.save_ride`) : le début et la fin de la trace sont coupés tant
-  qu'ils restent dans la zone ; pas de trou au milieu, que le compilateur relierait d'un trait droit.
 
 Module pur, sans entrées-sorties.
 """
@@ -59,18 +57,3 @@ def mask_records(records: Sequence[dict], radius: float) -> tuple[list[dict], in
         else:
             out.append(r)
     return out, n
-
-
-def trim_points(points: Sequence[tuple[float, float, float]], radius: float) -> list[tuple[float, float, float]]:
-    """Points `(lat, lon, altitude)` d'une trace sans le début ni la fin situés dans la zone du départ
-    (premier point). Une trace qui ne sort jamais de la zone devient vide."""
-    pts = list(points)
-    if radius <= 0 or not pts:
-        return pts
-    lat0, lon0 = pts[0][0], pts[0][1]
-    inside = [distance_m(lat0, lon0, p[0], p[1]) < radius for p in pts]
-    if all(inside):
-        return []
-    first = inside.index(False)
-    last = len(pts) - 1 - inside[::-1].index(False)
-    return pts[first:last + 1]

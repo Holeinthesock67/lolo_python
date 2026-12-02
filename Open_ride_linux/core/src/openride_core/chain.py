@@ -33,7 +33,6 @@ PHASES = (PHASE_CHOOSE, PHASE_WARP)
 REFUSALS: dict[str, str] = {
     "not_free": "Enchaîner un parcours n'existe qu'en session libre.",
     "workout": "Entraînement en cours : il continue sur ce parcours jusqu'à la fin.",
-    "open_world": "Le monde ouvert a sa propre route : pas d'enchaînement.",
     "loop": "Ce parcours est une boucle : il ne finit pas, rien à enchaîner.",
     "bots": "Des bots roulent avec toi : ils restent sur ce parcours, pas d'enchaînement avec eux.",
     "no_route": "Aucun autre parcours prêt à rouler.",
@@ -49,7 +48,6 @@ class ChainContext:
     """Ce que la séance sait au moment de l'arrivée (lu par `session.py`, aucun objet de la séance ici)."""
     start_mode: str              # `start.mode` : « ride » = session libre
     rogue: bool = False          # run Cyber-Rogue
-    open_world: bool = False
     league: bool = False         # manche de ligue (Course de la ligue d'hiver)
     workout_running: bool = False   # entraînement ERG ou test de FTP pas fini (`workout_done` absent)
     route_is_loop: bool = False
@@ -61,8 +59,6 @@ def refusal(ctx: ChainContext) -> str | None:
     """Code du refus (clé de `REFUSALS`), ou None si la séance peut enchaîner à son arrivée."""
     if not ctx.enabled or ctx.start_mode != "ride" or ctx.rogue or ctx.league:
         return "not_free"
-    if ctx.open_world:
-        return "open_world"
     if ctx.workout_running:
         return "workout"
     if ctx.route_is_loop:
