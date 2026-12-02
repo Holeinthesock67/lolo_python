@@ -88,12 +88,24 @@ var _mats: Dictionary = {}
 var _panel_meshes: Dictionary = {}  # plaques et poteaux des panneaux, par dimensions (roadside_props.gd)
 var _warm: Node3D = null            # exemplaires du préchauffage, retirés après WARM_FRAMES appels à update
 var _warm_frames := 0
+var paced := false                  # lot PM1 : posé par main.gd ; faux pour les tests et les vitrines (tout d'un coup)
+var _held := -1                     # paced : appels à update depuis set_route en attendant le préchauffage ; -1 : libre
+var _warmed := {}                   # sortes de marques (« kind/style ») déjà passées au préchauffage
+var _warming := {}                  # sortes de l'exemplaire en cours : leurs vraies marques attendent qu'il parte
+var _camera: Node3D = null          # caméra du dernier préchauffage (exemplaires des sortes nouvelles)
 var _elim: Array = []               # portiques d'élimination du Dernier survivant : [{s (dans le tour), arch, lines}]
 var _elim_nodes: Dictionary = {}    # arche -> Node3D
 
 const WARM_FRAMES := 3
 const WARM_SCALE := 0.0005          # un portique de 8 m tient dans 4 mm : rien de visible à l'écran
 const WARM_DIST_M := 2.0
+# Lot PM1 (sonde Alpe d'Huez du 30/11 : image de 156 ms à l'apparition du parcours, panneau et portiques construits
+# d'un coup, 65 ms, puis 10 shaders compilés à leur premier dessin, le préchauffage passant 3 s plus tard) : avec
+# `paced`, rien n'est posé avant la fin du préchauffage (au plus HOLD_MAX_FRAMES appels à update, garde-fou), puis
+# au plus BUILDS_PER_FRAME marque par image ; une sorte de marque jamais dessinée (monde ouvert : montée trouvée en
+# roulant) passe d'abord en exemplaire minuscule devant la caméra.
+const HOLD_MAX_FRAMES := 600
+const BUILDS_PER_FRAME := 1
 
 
 func _init() -> void:
@@ -224,6 +236,7 @@ func set_route(route, arch_every_m: float = Model.DEFAULT_ARCH_EVERY_M, p_road_w
 			segs = []
 		marks = Model.items(route, segs, arch_every_m, route_gates)
 	_starts = Model.starts(marks)
+	_held = 0 if paced else -1
 
 
 ## Monde ouvert (lot W21) : route prolongée ou réécrite depuis `from_s`, ou segments trouvés en roulant.
@@ -270,7 +283,13 @@ func update(cam_s: float, arches_on: bool) -> void:
 		_warm_frames -= 1
 		if _warm_frames <= 0:
 			_drop_warm()
+			_held = -1   # préchauffage dessiné : les marques peuvent venir
 	_update_elim(cam_s)
+	if _held >= 0:
+		_held += 1
+		if _held < HOLD_MAX_FRAMES:
+			return
+		_held = -1   # garde-fou : préchauffage jamais demandé
 	if _route == null or marks.is_empty():
 		return
 	var want := {}
@@ -287,12 +306,43 @@ func update(cam_s: float, arches_on: bool) -> void:
 		if not want.has(i):
 			(_nodes[i] as Node3D).queue_free()
 			_nodes.erase(i)
+	var built := 0
 	for i in want:
 		if not _nodes.has(i):
+			if paced:
+				var key := kind_key(marks[i])
+				if _warming.has(key):
+					continue   # son exemplaire est encore devant la caméra
+				if not _warmed.has(key) and _camera != null and is_instance_valid(_camera):
+					_warm_one(marks[i])   # sorte nouvelle (monde ouvert) : exemplaire d'abord
+					return
+				if built >= BUILDS_PER_FRAME:
+					return
 			var node := build_mark(marks[i])
 			_place(node, marks[i])
 			add_child(node)
 			_nodes[i] = node
+			built += 1
+
+
+## Sorte d'une marque pour le préchauffage : panneau, ou portique d'un style donné.
+static func kind_key(m: Dictionary) -> String:
+	return "%s/%s" % [m["kind"], m.get("style", "")]
+
+
+## Lot PM1 : exemplaire minuscule d'une sorte jamais dessinée, ajouté au préchauffage en cours (ou à un nouveau).
+func _warm_one(m: Dictionary) -> void:
+	if _warm == null:
+		_warm = Node3D.new()
+		_warm.name = "SegmentMarkersWarm"
+		_warm.position = Vector3(0.0, 0.0, -WARM_DIST_M)
+		_warm.scale = Vector3.ONE * WARM_SCALE
+		_camera.add_child(_warm)
+	var key := kind_key(m)
+	_warm.add_child(build_mark(m))
+	_warmed[key] = true
+	_warming[key] = true
+	_warm_frames = WARM_FRAMES
 
 
 ## Portiques d'élimination du Dernier survivant (lot DS5) : `arches` = [{s (cumulé), arch, lines}] de
@@ -379,7 +429,11 @@ func _update_elim(cam_s: float) -> void:
 ## marque : rien. Retourne le nombre d'exemplaires.
 func warm_up(camera: Node3D, survivor := false) -> int:
 	_drop_warm()
-	if camera == null or marks.is_empty():
+	if camera == null:
+		return 0
+	_camera = camera
+	if marks.is_empty():
+		_held = -1   # rien à préchauffer (monde ouvert au départ) : les marques trouvées en roulant passent par _warm_one
 		return 0
 	var seen := {}
 	_warm = Node3D.new()
@@ -387,10 +441,12 @@ func warm_up(camera: Node3D, survivor := false) -> int:
 	_warm.position = Vector3(0.0, 0.0, -WARM_DIST_M)
 	_warm.scale = Vector3.ONE * WARM_SCALE
 	for m in marks:
-		var key := "%s/%s" % [m["kind"], m.get("style", "")]
+		var key := kind_key(m)
 		if seen.has(key):
 			continue
 		seen[key] = true
+		_warmed[key] = true
+		_warming[key] = true
 		_warm.add_child(build_mark(m))
 	if survivor:   # séance du Dernier survivant préparée : le portique d'élimination aussi (lot DS5)
 		seen["elim/elim"] = true
@@ -411,6 +467,7 @@ func _drop_warm() -> void:
 		_warm.queue_free()
 	_warm = null
 	_warm_frames = 0
+	_warming.clear()
 
 
 ## Marques en scène (tests).

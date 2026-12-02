@@ -454,6 +454,7 @@ func _ready() -> void:
 	_configure_avatar()
 	segment_markers = SegmentMarkers.new()
 	segment_markers.name = "SegmentMarkers"
+	segment_markers.paced = true   # lot PM1 : préchauffage avant les marques, puis une marque par image
 	add_child(segment_markers)
 	gp_scene = GpScene.new()
 	gp_scene.set_quality(_quality_name)
