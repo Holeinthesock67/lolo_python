@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Construire les routes
+Comment=Construit, contrôle et capture les routes de la liste « à construire » du pack « Mes routes » (lot MR1)
+Exec=@PYTHON@ @MES_ROUTES@ --dossier @DOSSIER@ construire
+Icon=openride
+Terminal=false
+Categories=Game;Sports;
+Actions=installer;liste;
+
+[Desktop Action installer]
+Name=Installer seulement les routes validées
+Exec=@PYTHON@ @MES_ROUTES@ --dossier @DOSSIER@ installer
+
+[Desktop Action liste]
+Name=Ouvrir le dossier « Mes routes »
+Exec=xdg-open @DOSSIER@

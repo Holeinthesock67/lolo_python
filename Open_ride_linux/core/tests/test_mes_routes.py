@@ -1,0 +1,321 @@
+"""Pack local « Mes routes » et programme de l'icône « Construire les routes » (scripts/mes_routes.py, lot MR1)."""
+
+import datetime as dt
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("mes_routes", ROOT / "scripts" / "mes_routes.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["mes_routes"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+mr = _load()
+PARIS = dt.timezone(dt.timedelta(hours=1))
+
+
+@pytest.fixture(autouse=True)
+def _silence(monkeypatch):
+    monkeypatch.setenv("MES_ROUTES_SILENCE", "1")
+
+
+def _pack(tmp_path: Path, ids=("crete_a", "crete_b")) -> "mr.Pack":
+    pack = mr.Pack(tmp_path / "MesRoutes")
+    mr.init_pack(pack)
+    for rid in ids:
+        (pack.recettes / f"{rid}.toml").write_text('name = "x"\n', encoding="utf-8")
+    mr.write_list(pack.a_construire, list(ids), mr.LIST_HEADER)
+    return pack
+
+
+def _no_proc() -> str:
+    return ""
+
+
+# -------------------------------------------------------------------------------------------- liste et pack
+
+
+def test_init_never_overwrites(tmp_path):
+    pack = mr.Pack(tmp_path / "p")
+    assert mr.init_pack(pack)
+    (pack.recettes / "pack.toml").write_text('name = "à moi"\n', encoding="utf-8")
+    mr.write_list(pack.a_construire, ["a"], mr.LIST_HEADER)
+    assert mr.init_pack(pack) == []
+    assert "à moi" in (pack.recettes / "pack.toml").read_text(encoding="utf-8")
+    assert mr.read_list(pack.a_construire) == ["a"]
+
+
+def test_read_list_comments_blank_and_duplicates(tmp_path):
+    f = tmp_path / "l.txt"
+    f.write_text("# titre\n\nb  # crêtes\na\nb\n   \n", encoding="utf-8")
+    assert mr.read_list(f) == ["b", "a"]
+    assert mr.read_list(tmp_path / "absent.txt") == []
+
+
+# -------------------------------------------------------------------------------------------- garde-fous
+
+
+@pytest.mark.parametrize("when, minutes, refused", [
+    (dt.datetime(2026, 12, 5, 10, 0, tzinfo=PARIS), 0, True),      # samedi 10 h : manche
+    (dt.datetime(2026, 12, 5, 9, 0, tzinfo=PARIS), 0, True),       # samedi 9 h pile
+    (dt.datetime(2026, 12, 5, 12, 0, tzinfo=PARIS), 60, False),    # samedi midi : fini
+    (dt.datetime(2026, 12, 5, 8, 30, tzinfo=PARIS), 60, True),     # déborderait sur 9 h
+    (dt.datetime(2026, 12, 5, 7, 30, tzinfo=PARIS), 60, False),    # fini à 8 h 30
+    (dt.datetime(2026, 12, 4, 23, 0, tzinfo=PARIS), 660, True),    # vendredi soir, 11 h de travail
+    (dt.datetime(2026, 12, 4, 23, 0, tzinfo=PARIS), 120, False),
+    (dt.datetime(2026, 12, 6, 10, 0, tzinfo=PARIS), 0, False),     # dimanche
+])
+def test_saturday_window(when, minutes, refused):
+    assert (mr.saturday_reason(when, minutes) is not None) == refused
+
+
+@pytest.mark.parametrize("line, busy", [
+    ("4242 /home/u/.local/bin/openride --trainer ftms", True),
+    ("4243 /home/u/Games/build/engine/openride.x86_64 --main-pack x", True),
+    ("4244 /home/u/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 --headless", True),
+    ("4245 Xvfb :99", True),
+    ("4246 python3 scripts/file_bancs.py lancer plan_c_final.toml", True),
+    ("4247 /usr/bin/python3 /x/core/.venv/bin/openride-core run", True),
+    ("4248 python3 scripts/mes_routes.py construire", False),     # lui-même
+    ("4249 vim notes_openride.txt", False),
+])
+def test_busy_processes(line, busy):
+    assert bool(mr.busy_processes(lambda: line + "\n")) == busy
+
+
+def test_guard_reason_in_words():
+    now = dt.datetime(2026, 12, 3, 21, 0, tzinfo=PARIS)
+    assert mr.guard(now, 60, _no_proc) is None
+    r = mr.guard(now, 60, lambda: "77 Xvfb :99\n")
+    assert r and "tourne" in r
+
+
+# -------------------------------------------------------------------------------------------- passage
+
+
+class FakeBuilder:
+    """Construit sans outil : une route par résultat donné, et note l'ordre."""
+
+    def __init__(self, outcomes):
+        self.outcomes, self.seen = outcomes, []
+
+    def __call__(self, pack, out):
+        self.pack, self.out = pack, out
+        return self
+
+    def build_route(self, rid):
+        self.seen.append(rid)
+        etat = self.outcomes.get(rid, "À RELIRE")
+        return mr.RouteResult(rid, etat=etat, raison="" if etat == "À RELIRE" else "pente 31 %",
+                              etapes=[mr.StepResult("construction", etat == "À RELIRE", "", 60.0)])
+
+
+def _clock(*times):
+    it = iter(times)
+    last = [times[-1]]
+
+    def now():
+        try:
+            last[0] = next(it)
+        except StopIteration:
+            pass
+        return last[0]
+    return now
+
+
+def test_construire_one_failure_does_not_stop_others(tmp_path):
+    pack = _pack(tmp_path, ("a", "b", "c"))
+    fb = FakeBuilder({"b": "ÉCHEC"})
+    t0 = dt.datetime(2026, 12, 3, 21, 0, tzinfo=PARIS)
+    code = mr.cmd_construire(pack, now=_clock(t0), builder_factory=fb, pgrep=_no_proc, do_push=False)
+    assert code == 1
+    assert fb.seen == ["a", "b", "c"]
+    assert mr.read_list(pack.a_construire) == []
+    st = mr.load_status(pack)
+    assert st["a"]["etat"] == "À RELIRE" and st["b"]["etat"] == "ÉCHEC" and st["c"]["etat"] == "À RELIRE"
+    passage = next(pack.passages.iterdir())
+    bilan = (passage / "bilan.md").read_text(encoding="utf-8")
+    assert "Routes faites, à relire : **2**" in bilan and "pente 31 %" in bilan
+    data = json.loads((passage / "bilan.json").read_text(encoding="utf-8"))
+    assert [r["id"] for r in data["routes"]] == ["a", "b", "c"]
+
+
+def test_network_failure_stays_in_list(tmp_path):
+    pack = _pack(tmp_path, ("a", "b"))
+    t0 = dt.datetime(2026, 12, 3, 21, 0, tzinfo=PARIS)
+    mr.cmd_construire(pack, now=_clock(t0), builder_factory=FakeBuilder({"a": "RÉSEAU"}), pgrep=_no_proc,
+                      do_push=False)
+    assert mr.read_list(pack.a_construire) == ["a"]
+
+
+def test_refuses_to_start_when_game_runs(tmp_path):
+    pack = _pack(tmp_path)
+    fb = FakeBuilder({})
+    code = mr.cmd_construire(pack, now=_clock(dt.datetime(2026, 12, 3, 21, 0, tzinfo=PARIS)), builder_factory=fb,
+                             pgrep=lambda: "12 /home/u/.local/bin/openride\n", do_push=False)
+    assert code == 1 and fb.seen == [] and not any(pack.passages.iterdir())
+    assert mr.read_list(pack.a_construire) == ["crete_a", "crete_b"]
+
+
+def test_refuses_saturday_morning(tmp_path):
+    pack = _pack(tmp_path)
+    fb = FakeBuilder({})
+    code = mr.cmd_construire(pack, now=_clock(dt.datetime(2026, 12, 5, 9, 30, tzinfo=PARIS)), builder_factory=fb,
+                             pgrep=_no_proc, do_push=False)
+    assert code == 1 and fb.seen == []
+
+
+def test_stops_between_routes_before_saturday_window(tmp_path):
+    pack = _pack(tmp_path, ("a", "b", "c"))
+    fb = FakeBuilder({})
+    # 1er contrôle 7 h 00, puis le 2e contrôle tombe à 8 h 30 : une route de 60 min déborderait sur 9 h.
+    times = [dt.datetime(2026, 12, 5, 7, 0, tzinfo=PARIS), dt.datetime(2026, 12, 5, 7, 0, tzinfo=PARIS),
+             dt.datetime(2026, 12, 5, 8, 30, tzinfo=PARIS)]
+    code = mr.cmd_construire(pack, now=_clock(*times), builder_factory=fb, pgrep=_no_proc, do_push=False)
+    assert code == 1 and fb.seen == ["a"]
+    assert mr.read_list(pack.a_construire) == ["b", "c"]
+    passage = next(pack.passages.iterdir())
+    assert "Arrêt avant la fin" in (passage / "bilan.md").read_text(encoding="utf-8")
+
+
+def test_essai_runs_nothing(tmp_path):
+    pack = _pack(tmp_path)
+    fb = FakeBuilder({})
+    assert mr.cmd_construire(pack, essai=True, now=_clock(dt.datetime(2026, 12, 3, 21, 0, tzinfo=PARIS)),
+                             builder_factory=fb, pgrep=_no_proc) == 0
+    assert fb.seen == [] and not any(pack.passages.iterdir())
+
+
+def test_second_run_is_locked(tmp_path):
+    pack = _pack(tmp_path)
+    with mr.Lock(pack.root / ".verrou") as ok:
+        assert ok
+        code = mr.cmd_construire(pack, now=_clock(dt.datetime(2026, 12, 3, 21, 0, tzinfo=PARIS)),
+                                 builder_factory=FakeBuilder({}), pgrep=_no_proc, do_push=False)
+    assert code == 1
+
+
+# -------------------------------------------------------------------------------------------- étapes réelles
+
+
+def _fake_runner(tmp_path, fail=()):
+    """Joue chaque outil : écrit ce que le vrai outil laisserait (paquet construit, trace, monde compilé)."""
+    calls = []
+
+    def run(cmd, log, timeout_s, env):
+        calls.append(cmd)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        name = next((c for c in cmd if c in ("route-pack-build", "route-pack-install", "build", "pack-check")),
+                    Path(cmd[1] if cmd[1] != "-I" else cmd[2]).name)
+        if name in fail:
+            log.write_text("erreur : Overpass 502\n" if name == "route-pack-build" else "refusé\n", encoding="utf-8")
+            return 1, False
+        if name == "route-pack-build":
+            d = Path(cmd[cmd.index("--out") + 1]) / "mes-routes"
+            d.mkdir(parents=True)
+            (d / "crete.gpx").write_text("<gpx/>", encoding="utf-8")
+        elif name == "route-pack-install":
+            d = Path(cmd[cmd.index("--gpx-dir") + 1]) / "Mes routes"
+            d.mkdir(parents=True)
+            (d / "crete.gpx").write_text("<gpx/>", encoding="utf-8")
+            (d / "pack.toml").write_text('name = "Mes routes"\n', encoding="utf-8")
+            (d / "crete.toml").write_text('name = "Crête"\n', encoding="utf-8")
+        elif name == "build":
+            w = Path(cmd[cmd.index("--out") + 1]) / "crete.world"
+            w.mkdir(parents=True)
+            (w / "manifest.json").write_text("{}", encoding="utf-8")
+            (w / "route.json").write_text(json.dumps({"length_m": 12000}), encoding="utf-8")
+        return 0, False
+    return run, calls
+
+
+def test_builder_runs_every_step_and_stores_route(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    run, calls = _fake_runner(tmp_path)
+    b = mr.Builder(pack, tmp_path / "passage", runner=run, env={}, has_precheck=False, has_prefetch=False)
+    res = b.build_route("crete")
+    assert res.etat == "À RELIRE", res.raison
+    assert [s.etape for s in res.etapes] == ["construction", "installation de travail", "compilation", "pack-check",
+                                             "sol", "points du tour", "route à l'image", "verdict du tour",
+                                             "captures"]
+    assert (pack.paquet / "routes" / "crete.world" / "manifest.json").is_file()
+    assert (pack.paquet / "gpx" / "Mes routes" / "crete.toml").is_file()
+    cap = next(c for c in calls if any("sim_bench" in x for x in c))
+    assert cap[cap.index("--at-m") + 1] == "3000,6000,9000"
+    assert all("Cache/monde" not in " ".join(c) for c in calls)
+
+
+def test_builder_network_failure_is_network_state(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    run, _ = _fake_runner(tmp_path, fail=("route-pack-build",))
+    res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=False, has_prefetch=False
+                     ).build_route("crete")
+    assert res.etat == "RÉSEAU"
+
+
+def test_builder_check_failure_keeps_going(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    run, _ = _fake_runner(tmp_path, fail=("pack-check",))
+    res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=False, has_prefetch=False
+                     ).build_route("crete")
+    assert res.etat == "ÉCHEC" and "pack-check" in res.raison
+    assert res.etapes[-1].etape == "captures"
+
+
+def test_builder_precheck_refusal_stops_before_pc_work(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    calls = []
+
+    def run(cmd, log, timeout_s, env):
+        calls.append(cmd)
+        d = Path(cmd[cmd.index("--out") + 1]) / "crete"
+        d.mkdir(parents=True)
+        (d / "precheck.json").write_text(json.dumps({"id": "crete", "statut": "refus", "controles": [
+            {"code": "pente", "etat": "refus", "raison": "pente 63 % sur 100 m"}]}), encoding="utf-8")
+        return 1, False
+    res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=True, has_prefetch=False
+                     ).build_route("crete")
+    assert res.etat == "REFUSÉE" and "63 %" in res.raison and len(calls) == 1
+
+
+def test_builder_precheck_network_code_3(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    res = mr.Builder(pack, tmp_path / "p", runner=lambda *a: (3, False), env={}, has_precheck=True,
+                     has_prefetch=False).build_route("crete")
+    assert res.etat == "RÉSEAU"
+
+
+def test_missing_recipe(tmp_path):
+    pack = _pack(tmp_path, ())
+    res = mr.Builder(pack, tmp_path / "p", runner=lambda *a: (0, False), env={}, has_precheck=False,
+                     has_prefetch=False).build_route("absente")
+    assert res.etat == "ÉCHEC" and "recette absente" in res.raison
+
+
+# -------------------------------------------------------------------------------------------- installation
+
+
+def test_install_routes(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    run, _ = _fake_runner(tmp_path)
+    mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=False, has_prefetch=False).build_route("crete")
+    gpx, routes = tmp_path / "GPX", tmp_path / "routes"
+    done, missing = mr.install_routes(pack, ["crete", "pas_faite"], gpx, routes)
+    assert done == ["crete"] and missing == ["pas_faite"]
+    assert (routes / "crete.world" / "manifest.json").is_file()
+    assert (gpx / "Mes routes" / "crete.gpx").is_file() and (gpx / "Mes routes" / "pack.toml").is_file()
+
+
+def test_capture_formula_matches_plan_c():
+    # plan_c_final.sh : 90 + 1,3 × (dernier point + 200) / (60 / 3,6)
+    assert mr.capture_points(29200) == [7300, 14600, 21900]
+    assert mr.capture_duration_s(29200) == round(90 + 1.3 * (21900 + 200) / (60 / 3.6))

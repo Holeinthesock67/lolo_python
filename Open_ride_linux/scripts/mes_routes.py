@@ -1,0 +1,735 @@
+#!/usr/bin/env python3
+"""Pack local « Mes routes » et programme de l'icône « Construire les routes » (lot MR1).
+
+Les nouvelles routes vivent hors du dépôt, dans ~/OpenRide/MesRoutes/ (ou MES_ROUTES_DOSSIER) :
+
+    recettes/pack.toml, recettes/<id>.toml   recettes écrites par le skill « nouvelle-route »
+    a_construire.txt                          une recette par ligne (identifiant), « # » pour un commentaire
+    a_installer.txt                           routes acceptées par le skill « revue-captures »
+    statut.json                               état de chaque route (À FAIRE, À RELIRE, ÉCHEC, RÉSEAU, REFUSÉE…)
+    passages/<AAAA-MM-JJ_HHMM>/               un dossier par clic : journaux, contrôles, images, bilan.md
+    paquet/packs/mes_routes/                  dernière construction de chaque route (routes/ et gpx/)
+
+Commandes :
+
+    mes_routes.py init                 crée le pack vide (sans rien écraser)
+    mes_routes.py liste                liste « à construire », « à installer » et l'état de chaque route
+    mes_routes.py garde                dit si un passage peut démarrer maintenant (code 0) ou pourquoi pas (code 1)
+    mes_routes.py construire [--essai] le programme de l'icône : installe les routes acceptées, puis construit,
+                                       contrôle et capture chaque route de la liste, une à une
+    mes_routes.py installer            installe seulement les routes de a_installer.txt dans le jeu
+
+Reprend les étapes de scripts/file_bancs/plan_c_final.sh (construction, pack-check, sol sous la chaussée, route
+à l'image, captures en roulant), mais une route à la fois : un échec ou un délai n'arrête que cette route.
+Garde-fous : ne démarre pas si le jeu, Godot, Xvfb ou la file des bancs tourne, ni le samedi de 9 h à 12 h
+(manche du championnat), et s'arrête entre deux routes si l'un d'eux arrive. Pas de minuteur : lancé à la main.
+Fin signalée par une notification du bureau, un son et une fenêtre de bilan. Ne lit ni n'écrit
+~/OpenRide/Cache/monde. Bibliothèque standard seulement.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+OPENRIDE_HOME = Path.home() / "OpenRide"
+PACK_ID = "mes_routes"
+PACK_TOML = '''name = "Mes routes"
+description = "Routes ajoutées par le propriétaire (pack local, hors du dépôt, lot MR1)"
+license = "ODbL 1.0 (OpenStreetMap) ; relief Copernicus GLO-30"
+credits = "© contributeurs OpenStreetMap, ODbL ; altitude Copernicus GLO-30"
+layers = ["route", "terrain", "biome", "segments", "water", "coast", "buildings", "vegetation", "roads", "bridges", "tunnels"]
+'''
+# Processus qui interdisent un passage : jeu installé (core, engine exporté), Godot ou Xvfb (banc), file des bancs.
+BUSY_PATTERN = r"(openride\.x86_64|Godot_v|Xvfb|openride-core|/openride( |$)|file_bancs\.py)"
+SATURDAY_START_H, SATURDAY_END_H = 9, 12      # manche du championnat, samedi 10 h : PC libre de 9 h à 12 h
+DEFAULT_ROUTE_MIN = 60                        # estimation d'une route (construction, contrôles, captures)
+SPEED_KMH = 60.0
+ETATS = ("À FAIRE", "EN COURS", "RÉSEAU", "REFUSÉE", "ÉCHEC", "À RELIRE", "BLOQUÉE", "DOUTE", "PRÊTE", "INSTALLÉE")
+
+
+# ---------------------------------------------------------------------------------------------------- pack local
+
+
+@dataclass
+class Pack:
+    root: Path
+
+    @property
+    def recettes(self) -> Path:
+        return self.root / "recettes"
+
+    @property
+    def a_construire(self) -> Path:
+        return self.root / "a_construire.txt"
+
+    @property
+    def a_installer(self) -> Path:
+        return self.root / "a_installer.txt"
+
+    @property
+    def statut(self) -> Path:
+        return self.root / "statut.json"
+
+    @property
+    def passages(self) -> Path:
+        return self.root / "passages"
+
+    @property
+    def paquet(self) -> Path:
+        return self.root / "paquet" / "packs" / PACK_ID
+
+
+def default_root() -> Path:
+    env = os.environ.get("MES_ROUTES_DOSSIER")
+    return Path(env).expanduser() if env else OPENRIDE_HOME / "MesRoutes"
+
+
+def read_list(path: Path) -> list[str]:
+    """Identifiants d'une liste (un par ligne, « # » pour un commentaire, doublons retirés, ordre gardé)."""
+    if not path.is_file():
+        return []
+    ids: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        rid = line.split("#", 1)[0].strip()
+        if rid and rid not in ids:
+            ids.append(rid)
+    return ids
+
+
+def write_list(path: Path, ids: list[str], header: str) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(header + "".join(f"{i}\n" for i in ids), encoding="utf-8")
+    tmp.replace(path)
+
+
+LIST_HEADER = ("# Routes à construire au prochain clic sur « Construire les routes » : un identifiant de recette par\n"
+               "# ligne (nom du fichier recettes/<id>.toml sans .toml). Écrit par les skills ; modifiable à la main.\n")
+INSTALL_HEADER = ("# Routes acceptées par la revue des captures, installées dans le jeu au prochain clic.\n")
+
+
+def load_status(pack: Pack) -> dict[str, dict]:
+    if not pack.statut.is_file():
+        return {}
+    try:
+        data = json.loads(pack.statut.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_status(pack: Pack, status: dict[str, dict]) -> None:
+    tmp = pack.statut.with_suffix(".tmp")
+    tmp.write_text(json.dumps(status, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(pack.statut)
+
+
+def init_pack(pack: Pack) -> list[str]:
+    """Crée ce qui manque du pack, sans rien écraser ; renvoie ce qui a été créé."""
+    made = []
+    for d in (pack.recettes, pack.passages):
+        if not d.is_dir():
+            d.mkdir(parents=True)
+            made.append(str(d))
+    if not (pack.recettes / "pack.toml").is_file():
+        (pack.recettes / "pack.toml").write_text(PACK_TOML, encoding="utf-8")
+        made.append(str(pack.recettes / "pack.toml"))
+    for f, h in ((pack.a_construire, LIST_HEADER), (pack.a_installer, INSTALL_HEADER)):
+        if not f.is_file():
+            write_list(f, [], h)
+            made.append(str(f))
+    if not pack.statut.is_file():
+        save_status(pack, {})
+        made.append(str(pack.statut))
+    return made
+
+
+# ---------------------------------------------------------------------------------------------------- garde-fous
+
+
+def busy_processes(pgrep: Callable[[], str] | None = None) -> list[str]:
+    """Lignes « pid commande » des processus qui interdisent un passage (jeu, Godot, Xvfb, file des bancs)."""
+    if pgrep is None:
+        def pgrep() -> str:
+            r = subprocess.run(["pgrep", "-a", "-f", BUSY_PATTERN], capture_output=True, text=True)
+            return r.stdout
+    me = {str(os.getpid()), str(os.getppid())}
+    out = []
+    for line in pgrep().splitlines():
+        pid, _, cmd = line.strip().partition(" ")
+        if not pid or pid in me or "mes_routes.py" in cmd or "pgrep" in cmd:
+            continue
+        if re.search(BUSY_PATTERN, cmd):
+            out.append(f"{pid} {cmd[:90]}")
+    return out
+
+
+def saturday_reason(now: dt.datetime, minutes_needed: float = 0) -> str | None:
+    """Raison de ne pas démarrer à cause de la manche du samedi (9 h à 12 h), ou None.
+
+    `minutes_needed` : un travail qui déborderait sur la fenêtre est aussi refusé.
+    """
+    end = now + dt.timedelta(minutes=minutes_needed)
+    day = now.date()
+    while day <= end.date():
+        if day.weekday() == 5:
+            w0 = dt.datetime.combine(day, dt.time(SATURDAY_START_H), tzinfo=now.tzinfo)
+            w1 = dt.datetime.combine(day, dt.time(SATURDAY_END_H), tzinfo=now.tzinfo)
+            if now < w1 and (end > w0 or now >= w0):
+                if now >= w0:
+                    return "samedi de 9 h à 12 h : le PC est gardé pour la manche du championnat"
+                return (f"la route suivante (~{minutes_needed:.0f} min) déborderait sur samedi 9 h, "
+                        "réservé à la manche du championnat")
+        day += dt.timedelta(days=1)
+    return None
+
+
+def guard(now: dt.datetime, minutes_needed: float = 0, pgrep: Callable[[], str] | None = None) -> str | None:
+    """Raison écrite de ne pas lancer de travail maintenant, ou None si le PC est libre."""
+    reason = saturday_reason(now, minutes_needed)
+    if reason:
+        return reason
+    busy = busy_processes(pgrep)
+    if busy:
+        return "le jeu, un banc ou la file des bancs tourne (" + busy[0] + ")"
+    return None
+
+
+# ---------------------------------------------------------------------------------------------------- étapes
+
+
+@dataclass
+class StepResult:
+    etape: str
+    ok: bool
+    detail: str = ""
+    duree_s: float = 0.0
+    delai: bool = False
+
+
+@dataclass
+class RouteResult:
+    rid: str
+    etat: str = "À RELIRE"
+    etapes: list[StepResult] = field(default_factory=list)
+    world: str = ""
+    longueur_m: float = 0.0
+    raison: str = ""
+
+    @property
+    def duree_s(self) -> float:
+        return sum(s.duree_s for s in self.etapes)
+
+
+Runner = Callable[[list[str], Path, float, dict], "tuple[int, bool]"]
+
+
+def run_logged(cmd: list[str], log: Path, timeout_s: float, env: dict) -> tuple[int, bool]:
+    """Lance `cmd` (sortie dans `log`), avec un délai ; renvoie (code, délai dépassé)."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a", encoding="utf-8") as fd:
+        fd.write(f"$ {' '.join(cmd)}\n")
+        fd.flush()
+        try:
+            p = subprocess.run(cmd, stdout=fd, stderr=subprocess.STDOUT, cwd=PROJECT_DIR, env=env, timeout=timeout_s)
+            return p.returncode, False
+        except subprocess.TimeoutExpired:
+            fd.write(f"\n[délai de {timeout_s / 60:.0f} min dépassé]\n")
+            return 124, True
+        except OSError as exc:
+            fd.write(f"\n[lancement impossible : {exc}]\n")
+            return 127, False
+
+
+def last_line(log: Path, pattern: str = r".") -> str:
+    if not log.is_file():
+        return ""
+    lines = [ln for ln in log.read_text(encoding="utf-8", errors="replace").splitlines() if re.search(pattern, ln)]
+    return lines[-1].strip()[:240] if lines else ""
+
+
+def tool_env() -> dict:
+    env = dict(os.environ)
+    src = f"{PROJECT_DIR / 'compiler' / 'src'}{os.pathsep}{PROJECT_DIR / 'core' / 'src'}"
+    env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    return env
+
+
+def python_bin() -> str:
+    venv = PROJECT_DIR / "core" / ".venv" / "bin" / "python"
+    return str(venv) if venv.is_file() else sys.executable
+
+
+def compiler_has(command: str, env: dict) -> bool:
+    """Vrai si le compilateur de ce dépôt offre la sous-commande (route-precheck et route-prefetch arrivent avec A1)."""
+    try:
+        r = subprocess.run([python_bin(), "-m", "openride_compiler", command, "--help"], capture_output=True,
+                           cwd=PROJECT_DIR, env=env, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
+def capture_points(length_m: float) -> list[int]:
+    return [int(length_m * f) for f in (0.25, 0.5, 0.75)]
+
+
+def capture_duration_s(length_m: float, speed_kmh: float = SPEED_KMH) -> int:
+    """Même formule que plan_c_final.sh : 90 s + 1,3 × (dernier point + 200 m) / vitesse."""
+    last = capture_points(length_m)[-1]
+    return round(90 + 1.3 * (last + 200) / (speed_kmh / 3.6))
+
+
+class Builder:
+    """Une route de la liste : pré-contrôle (si disponible), construction, contrôles, images."""
+
+    def __init__(self, pack: Pack, out: Path, runner: Runner = run_logged, env: dict | None = None,
+                 has_precheck: bool | None = None, has_prefetch: bool | None = None):
+        self.pack, self.out, self.run = pack, out, runner
+        self.env = env if env is not None else tool_env()
+        self.py = python_bin()
+        self.has_precheck = compiler_has("route-precheck", self.env) if has_precheck is None else has_precheck
+        self.has_prefetch = compiler_has("route-prefetch", self.env) if has_prefetch is None else has_prefetch
+
+    def _step(self, res: RouteResult, name: str, cmd: list[str], timeout_min: float, log: Path) -> tuple[int, bool]:
+        t = time.monotonic()
+        code, late = self.run(cmd, log, timeout_min * 60, self.env)
+        ok = code == 0
+        detail = "délai dépassé" if late else ("" if ok else last_line(log) or f"code {code}")
+        res.etapes.append(StepResult(name, ok, detail, time.monotonic() - t, late))
+        return code, late
+
+    def build_route(self, rid: str) -> RouteResult:
+        res = RouteResult(rid)
+        d = self.out / rid
+        d.mkdir(parents=True, exist_ok=True)
+        comp = [self.py, "-m", "openride_compiler"]
+        rec = str(self.pack.recettes)
+        if not (self.pack.recettes / f"{rid}.toml").is_file():
+            res.etat, res.raison = "ÉCHEC", f"recette absente : recettes/{rid}.toml"
+            return res
+
+        if self.has_prefetch:   # A2 : cache OSM et MNT rempli d'abord, une panne réseau = RÉSEAU tout de suite
+            code, _ = self._step(res, "réseau", comp + ["route-prefetch", rec, "--only", rid], 30, d / "reseau.log")
+            if code != 0:
+                res.etat, res.raison = "RÉSEAU", res.etapes[-1].detail
+                return res
+        if self.has_precheck:   # A1 : 0 accepté, 1 refusé, 3 réseau, autre = erreur
+            code, _ = self._step(res, "pré-contrôle", comp + ["route-precheck", rec, "--only", rid, "--out",
+                                                              str(d / "precheck")], 20, d / "precheck.log")
+            if code == 1:
+                res.etat = "REFUSÉE"
+                res.raison = precheck_reason(d / "precheck" / rid / "precheck.json") or res.etapes[-1].detail
+                return res
+            if code == 3:
+                res.etat, res.raison = "RÉSEAU", res.etapes[-1].detail
+                return res
+            if code != 0:
+                res.etat, res.raison = "ÉCHEC", "pré-contrôle : " + res.etapes[-1].detail
+                return res
+
+        # Construction : trace, installation dans un dossier de travail, compilation (comme build_pack_base.sh).
+        work = d / "travail"
+        shutil.rmtree(work, ignore_errors=True)
+        code, _ = self._step(res, "construction", comp + ["route-pack-build", rec, "--only", rid, "--out",
+                                                         str(work / "build")], 40, d / "construction.log")
+        built = sorted(p for p in (work / "build").glob("*") if p.is_dir()) if code == 0 else []
+        if code != 0 or not built:
+            res.etat = "RÉSEAU" if network_failure(d / "construction.log") else "ÉCHEC"
+            res.raison = "construction : " + (res.etapes[-1].detail or "aucun parcours écrit")
+            return res
+        code, _ = self._step(res, "installation de travail", comp + ["route-pack-install", str(built[0]), "--gpx-dir",
+                                                                    str(work / "gpx"), "--force"], 5,
+                             d / "construction.log")
+        gpx = sorted((work / "gpx").glob("*/*.gpx"))
+        if code != 0 or not gpx:
+            res.etat, res.raison = "ÉCHEC", "installation de travail : " + res.etapes[-1].detail
+            return res
+        code, _ = self._step(res, "compilation", comp + ["build", str(gpx[0]), "--out", str(work / "routes"),
+                                                        "--force"], 40, d / "construction.log")
+        worlds = sorted((work / "routes").glob("*.world"))
+        if code != 0 or not worlds:
+            res.etat = "RÉSEAU" if network_failure(d / "construction.log") else "ÉCHEC"
+            res.raison = "compilation : " + res.etapes[-1].detail
+            return res
+        world = self._store(worlds[0], gpx[0])
+        res.world = world.name
+        try:
+            res.longueur_m = float(json.loads((world / "route.json").read_text(encoding="utf-8"))["length_m"])
+        except (OSError, ValueError, KeyError, TypeError):
+            res.etat, res.raison = "ÉCHEC", "longueur illisible dans route.json"
+            return res
+        km = res.longueur_m / 1000
+
+        # Contrôles et images : chaque étape tourne même si la précédente échoue (le bilan dit tout d'un coup).
+        self._step(res, "pack-check", comp + ["pack-check", rec, str(self.pack.paquet), "--out", str(d / "controle"),
+                                              "--only", rid], 10, d / "controle.log")
+        self._step(res, "sol", [self.py, "scripts/controle_sol_route.py", "--out", str(d / "sol"), str(world)], 30,
+                   d / "controle.log")
+        pres = d / "presence"
+        pres.mkdir(exist_ok=True)
+        code, _ = self._step(res, "points du tour", [self.py, "-I", "scripts/file_bancs/plan_c_tour.py", "points",
+                                                     str(world), str(pres / "tour.json")], 2, d / "presence.log")
+        if code == 0:
+            self._step(res, "route à l'image", [self.py, "engine/tests/tour_visuel.py", "--native", "--world",
+                                                str(world), "--auto", "--tour", str(pres / "tour.json"), "--quality",
+                                                "medium", "--size", "1280x720", "--out", str(pres)],
+                       15 + 1.5 * km, d / "presence.log")
+            self._step(res, "verdict du tour", [self.py, "-I", "scripts/file_bancs/plan_c_tour.py", "verdict",
+                                                str(pres / "points.json")], 2, d / "presence.log")
+        at = capture_points(res.longueur_m)
+        dur = capture_duration_s(res.longueur_m)
+        self._step(res, "captures", [self.py, "engine/tests/sim_bench.py", "--native", "--scenario", "nominal",
+                                     "--world", str(world), "--quality", "medium", "--speed-kmh", f"{SPEED_KMH:g}",
+                                     "--duration", str(dur), "--size", "1920x1080", "--at-m",
+                                     ",".join(str(a) for a in at), "--out", str(d / "captures")],
+                   dur / 60 + 15, d / "captures.log")
+        failed = [s for s in res.etapes if not s.ok]
+        if failed:
+            res.etat = "ÉCHEC"
+            res.raison = "; ".join(f"{s.etape} : {s.detail}" for s in failed)
+        else:
+            res.etat, res.raison = "À RELIRE", "contrôles chiffrés passés, images à relire (skill revue-captures)"
+        return res
+
+    def _store(self, world: Path, gpx: Path) -> Path:
+        """Range la route construite dans paquet/packs/mes_routes/ (routes/ et gpx/Mes routes/), en remplaçant
+        l'ancienne version de la même route seulement."""
+        routes = self.pack.paquet / "routes"
+        folder = self.pack.paquet / "gpx" / gpx.parent.name
+        routes.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = routes / world.name
+        shutil.rmtree(dest, ignore_errors=True)
+        shutil.copytree(world, dest)
+        shutil.copy2(gpx, folder / gpx.name)
+        for side in gpx.parent.iterdir():   # pack.toml et fiche .toml de la route, à côté de la trace
+            if side.suffix == ".toml" and (side.name == "pack.toml" or side.stem == gpx.stem):
+                shutil.copy2(side, folder / side.name)
+        return dest
+
+
+def precheck_reason(path: Path) -> str:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    bad = [c for c in data.get("controles", []) if c.get("etat") == "refus"]
+    return "; ".join(f"{c.get('code', '?')} : {c.get('raison', '')}" for c in bad)[:300]
+
+
+def network_failure(log: Path) -> bool:
+    """Échec dû au réseau (Overpass 429/502/503/504, délai, connexion) plutôt qu'à la recette."""
+    if not log.is_file():
+        return False
+    text = log.read_text(encoding="utf-8", errors="replace")
+    return bool(re.search(r"\b(429|502|503|504)\b|Timeout|timed out|Connection|réseau|Temporary failure", text))
+
+
+# ---------------------------------------------------------------------------------------------------- installation
+
+
+def install_routes(pack: Pack, ids: list[str], gpx_dir: Path | None = None, routes_dir: Path | None = None
+                   ) -> tuple[list[str], list[str]]:
+    """Copie dans le jeu les routes acceptées : trace et fiche dans ~/OpenRide/GPX/<pack>/, monde compilé dans le
+    dossier des parcours. Renvoie (installées, absentes). Ne touche jamais à ~/OpenRide/Cache/monde."""
+    gpx_dir = gpx_dir or OPENRIDE_HOME / "GPX"
+    routes_dir = routes_dir or Path.home() / ".local" / "share" / "openride" / "routes"
+    done, missing = [], []
+    for rid in ids:
+        world = find_world(pack, rid)
+        traces = sorted(pack.paquet.glob(f"gpx/*/{world.stem}.gpx")) if world else []
+        if not world or not traces:
+            missing.append(rid)
+            continue
+        folder = gpx_dir / traces[0].parent.name
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(traces[0], folder / traces[0].name)
+        for side in traces[0].parent.glob("*.toml"):
+            if side.name == "pack.toml" or side.stem == world.stem:
+                shutil.copy2(side, folder / side.name)
+        routes_dir.mkdir(parents=True, exist_ok=True)
+        tmp = routes_dir / f".{world.name}.installation"
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(world, tmp)
+        shutil.rmtree(routes_dir / world.name, ignore_errors=True)
+        tmp.rename(routes_dir / world.name)
+        done.append(rid)
+    return done, missing
+
+
+def find_world(pack: Pack, rid: str) -> Path | None:
+    for name in (rid, rid.replace("_", "-")):
+        w = pack.paquet / "routes" / f"{name}.world"
+        if (w / "manifest.json").is_file():
+            return w
+    return None
+
+
+# ---------------------------------------------------------------------------------------------------- bilan
+
+
+def fmt_duration(s: float) -> str:
+    m = int(round(s / 60))
+    return f"{m // 60} h {m % 60:02d}" if m >= 60 else f"{m} min"
+
+
+def bilan_markdown(results: list[RouteResult], started: dt.datetime, ended: dt.datetime, installed: list[str],
+                   stopped: str | None, left: list[str]) -> str:
+    ok = [r for r in results if r.etat == "À RELIRE"]
+    lines = [f"# Construire les routes : bilan du {started:%d/%m/%Y à %H:%M}", "",
+             f"- Routes faites, à relire : **{len(ok)}**",
+             f"- Routes en échec, refusées ou en panne réseau : **{len(results) - len(ok)}**",
+             f"- Durée : **{fmt_duration((ended - started).total_seconds())}** (fin à {ended:%H:%M})"]
+    if installed:
+        lines.append(f"- Installées dans le jeu avant le passage : {', '.join(installed)}")
+    if stopped:
+        lines.append(f"- **Arrêt avant la fin** : {stopped}. Restent dans la liste : {', '.join(left) or 'aucune'}")
+    lines += ["", "| Route | État | Durée | Raison |", "| --- | --- | --- | --- |"]
+    for r in results:
+        lines.append(f"| {r.rid} | {r.etat} | {fmt_duration(r.duree_s)} | {r.raison.replace('|', '/')} |")
+    lines += ["", "Suite : dans un fil Claude, « relis les captures » (skill revue-captures).", ""]
+    return "\n".join(lines)
+
+
+def notify(title: str, body: str, bilan: Path | None = None, sound: bool = True, warning: bool = False) -> None:
+    """Notification du bureau, son et fenêtre de bilan ; chaque outil absent est simplement sauté."""
+    if os.environ.get("MES_ROUTES_SILENCE") == "1":
+        return
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", "OpenRide", "-i", "openride", "-u", "normal", title, body], check=False)
+    if sound:
+        for cmd in (["paplay", "/usr/share/sounds/freedesktop/stereo/complete.oga"],
+                    ["canberra-gtk-play", "-i", "complete"]):
+            if shutil.which(cmd[0]) and (len(cmd) < 2 or not cmd[1].startswith("/") or Path(cmd[1]).is_file()):
+                subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                break
+    if shutil.which("zenity"):
+        if bilan is not None:
+            subprocess.Popen(["zenity", "--text-info", "--title", title, "--filename", str(bilan), "--width", "760",
+                              "--height", "520"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif warning:
+            subprocess.Popen(["zenity", "--warning", "--title", title, "--text", body, "--width", "420"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif bilan is not None and shutil.which("xdg-open"):
+        subprocess.Popen(["xdg-open", str(bilan)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def push(out: Path, label: str) -> str:
+    """Archive le passage (rapports et images, sans recettes ni traces) et le pousse dans les fichiers du projet par
+    la commande MES_ROUTES_POUSSE (« {etiquette} {dossier} ») ou ~/mesures-2026-11-01-auto/pousse_auto.sh."""
+    archive = out / f"{label}.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for p in sorted(out.rglob("*")):
+            rel = p.relative_to(out)
+            if p.is_file() and p != archive and "travail" not in rel.parts and p.suffix not in (".gpx", ".toml"):
+                tar.add(p, arcname=str(Path(label) / rel))
+    cmd = os.environ.get("MES_ROUTES_POUSSE")
+    default = Path.home() / "mesures-2026-11-01-auto" / "pousse_auto.sh"
+    if not cmd and default.is_file() and os.access(default, os.X_OK):
+        cmd = f"{default} {{etiquette}} {{dossier}}"
+    if not cmd:
+        return f"archive prête, pas de commande de poussage : {archive}"
+    argv = [a.replace("{etiquette}", label).replace("{dossier}", str(out)) for a in cmd.split()]
+    r = subprocess.run(argv, capture_output=True, text=True, check=False)
+    return f"poussé ({label})" if r.returncode == 0 else f"poussage en échec (code {r.returncode}), archive : {archive}"
+
+
+# ---------------------------------------------------------------------------------------------------- commandes
+
+
+def estimate_minutes(pack: Pack, rid: str) -> float:
+    """Estimation d'une route : base 20 min + 1,5 min par km de la dernière construction, sinon 60 min."""
+    w = find_world(pack, rid)
+    try:
+        km = float(json.loads((w / "route.json").read_text(encoding="utf-8"))["length_m"]) / 1000 if w else 0
+    except (OSError, ValueError, KeyError, TypeError):
+        km = 0
+    return 20 + 1.5 * km if km else DEFAULT_ROUTE_MIN
+
+
+class Lock:
+    def __init__(self, path: Path):
+        self.path = path
+        self.fd = None
+
+    def __enter__(self) -> bool:
+        self.fd = self.path.open("w")
+        try:
+            fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            return False
+
+    def __exit__(self, *exc) -> None:
+        if self.fd:
+            self.fd.close()
+
+
+def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetime] | None = None,
+                   builder_factory: Callable[[Pack, Path], Builder] | None = None,
+                   pgrep: Callable[[], str] | None = None, do_push: bool = True) -> int:
+    now = now or (lambda: dt.datetime.now().astimezone())
+    title = "Construire les routes"
+    if not pack.recettes.is_dir():
+        init_pack(pack)
+    todo = read_list(pack.a_construire)
+    to_install = read_list(pack.a_installer)
+    first = estimate_minutes(pack, todo[0]) if todo else 0
+    reason = guard(now(), first, pgrep)
+    if reason:
+        print(f"{title} : pas de démarrage, {reason}")
+        notify(title, f"Pas de démarrage : {reason}.", warning=True)
+        return 1
+    if not todo and not to_install:
+        print(f"{title} : la liste « à construire » est vide ({pack.a_construire})")
+        notify(title, "La liste « à construire » est vide : rien à faire.", sound=False, warning=True)
+        return 0
+    if essai:
+        print(f"{title} (essai) : à installer {to_install or 'aucune'} ; à construire {todo or 'aucune'} ; "
+              f"~{sum(estimate_minutes(pack, r) for r in todo):.0f} min estimées")
+        return 0
+    pack.passages.mkdir(parents=True, exist_ok=True)
+    with Lock(pack.root / ".verrou") as locked:
+        if not locked:
+            print(f"{title} : un passage est déjà en cours")
+            notify(title, "Un passage est déjà en cours.", warning=True)
+            return 1
+        started = now()
+        out = pack.passages / started.strftime("%Y-%m-%d_%H%M")
+        out.mkdir(parents=True, exist_ok=True)
+        status = load_status(pack)
+
+        installed: list[str] = []
+        if to_install:
+            installed, missing = install_routes(pack, to_install)
+            for rid in installed:
+                status.setdefault(rid, {}).update(etat="INSTALLÉE", installee_le=started.isoformat(timespec="minutes"))
+            write_list(pack.a_installer, missing, INSTALL_HEADER)
+            save_status(pack, status)
+        notify(title, f"Démarré : {len(todo)} route(s). Les bancs ouvrent des fenêtres : ne pas toucher l'écran.",
+               sound=False)
+
+        builder = (builder_factory or Builder)(pack, out)
+        results: list[RouteResult] = []
+        stopped: str | None = None
+        left = list(todo)
+        for i, rid in enumerate(todo):
+            if i:
+                reason = guard(now(), estimate_minutes(pack, rid), pgrep)
+                if reason:
+                    stopped = reason
+                    break
+            status.setdefault(rid, {}).update(etat="EN COURS", passage=out.name)
+            save_status(pack, status)
+            res = builder.build_route(rid)
+            results.append(res)
+            st = status.setdefault(rid, {})
+            st.update(etat=res.etat, raison=res.raison, passage=out.name,
+                      etapes={s.etape: ("ok" if s.ok else ("délai" if s.delai else "échec")) for s in res.etapes})
+            st.setdefault("tours", 0)
+            save_status(pack, status)
+            # Une route passée (même en échec : la revue corrige) sort de la liste ; RÉSEAU reste pour le clic suivant.
+            left = [r for r in left if r != rid or res.etat == "RÉSEAU"]
+            write_list(pack.a_construire, left + [r for r in read_list(pack.a_construire) if r not in todo],
+                       LIST_HEADER)
+        ended = now()
+        left = [r for r in todo if r not in {x.rid for x in results}] + [x.rid for x in results if x.etat == "RÉSEAU"]
+        text = bilan_markdown(results, started, ended, installed, stopped, left)
+        bilan = out / "bilan.md"
+        bilan.write_text(text, encoding="utf-8")
+        (out / "bilan.json").write_text(json.dumps({
+            "debut": started.isoformat(timespec="seconds"), "fin": ended.isoformat(timespec="seconds"),
+            "arret": stopped, "installees": installed, "restent": left,
+            "routes": [{"id": r.rid, "etat": r.etat, "raison": r.raison, "world": r.world,
+                        "longueur_m": r.longueur_m, "duree_s": round(r.duree_s),
+                        "etapes": [s.__dict__ for s in r.etapes]} for r in results]},
+            ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        pushed = push(out, f"mes-routes-{out.name}") if do_push else "non poussé"
+        with bilan.open("a", encoding="utf-8") as fd:
+            fd.write(f"Résultats : {pushed}.\n")
+        n_ok = sum(1 for r in results if r.etat == "À RELIRE")
+        notify(title, f"Fini : {n_ok} route(s) à relire, {len(results) - n_ok} en échec, "
+                      f"durée {fmt_duration((ended - started).total_seconds())}.", bilan=bilan)
+        print(text)
+        return 0 if n_ok == len(results) and not stopped else 1
+
+
+def cmd_installer(pack: Pack, pgrep: Callable[[], str] | None = None) -> int:
+    ids = read_list(pack.a_installer)
+    if not ids:
+        print("aucune route à installer")
+        return 0
+    busy = busy_processes(pgrep)
+    if busy:
+        print(f"pas d'installation pendant que le jeu ou un banc tourne ({busy[0]})")
+        return 1
+    done, missing = install_routes(pack, ids)
+    status = load_status(pack)
+    for rid in done:
+        status.setdefault(rid, {}).update(etat="INSTALLÉE",
+                                          installee_le=dt.datetime.now().astimezone().isoformat(timespec="minutes"))
+    save_status(pack, status)
+    write_list(pack.a_installer, missing, INSTALL_HEADER)
+    print(f"installées : {', '.join(done) or 'aucune'}" + (f" ; pas encore construites : {', '.join(missing)}"
+                                                         if missing else ""))
+    return 0 if not missing else 1
+
+
+def cmd_liste(pack: Pack) -> int:
+    print(f"Pack local : {pack.root}")
+    print(f"À construire : {', '.join(read_list(pack.a_construire)) or 'aucune'}")
+    print(f"À installer : {', '.join(read_list(pack.a_installer)) or 'aucune'}")
+    for rid, st in sorted(load_status(pack).items()):
+        print(f"  {rid} : {st.get('etat', '?')} (tours {st.get('tours', 0)}) {st.get('raison', '')}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description="Pack local « Mes routes » et programme « Construire les routes »")
+    ap.add_argument("--dossier", type=Path, default=None, help="pack local (défaut : ~/OpenRide/MesRoutes)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init", help="crée le pack local vide, sans rien écraser")
+    sub.add_parser("liste", help="routes à construire, à installer et état de chacune")
+    sub.add_parser("garde", help="dit si un passage peut démarrer maintenant")
+    c = sub.add_parser("construire", help="programme de l'icône : installe, construit, contrôle et capture")
+    c.add_argument("--essai", action="store_true", help="garde-fous et liste seulement, rien n'est lancé")
+    c.add_argument("--sans-poussage", action="store_true", help="ne pousse pas les résultats")
+    sub.add_parser("installer", help="installe dans le jeu les routes de a_installer.txt")
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = build_parser().parse_args(argv)
+    pack = Pack((a.dossier or default_root()).expanduser())
+    if a.cmd == "init":
+        made = init_pack(pack)
+        print("créé : " + (", ".join(made) if made else "rien (pack déjà en place)"))
+        return 0
+    if a.cmd == "liste":
+        return cmd_liste(pack)
+    if a.cmd == "garde":
+        todo = read_list(pack.a_construire)
+        reason = guard(dt.datetime.now().astimezone(), estimate_minutes(pack, todo[0]) if todo else 0)
+        print(f"pas maintenant : {reason}" if reason else "PC libre : un passage peut démarrer")
+        return 1 if reason else 0
+    if a.cmd == "installer":
+        return cmd_installer(pack)
+    return cmd_construire(pack, essai=a.essai, do_push=not a.sans_poussage)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
