@@ -38,7 +38,7 @@ Demande du propriétaire du 3 décembre 2026 : pouvoir réinstaller OpenRide pro
 ### 5.1 Un seul programme « Réinstaller OpenRide »
 
 - Un programme unique, **« Réinstaller OpenRide »**, lancé par une icône du bureau (et une entrée du menu des applications), **sans terminal**.
-- **Où il se trouve** (proposé le 3 décembre 2026) : en **trois endroits**, pour rester utilisable même si le PC a tout perdu :
+- **Où il se trouve** (validé par le propriétaire le 3 décembre 2026) : en **trois endroits**, pour rester utilisable même si le PC a tout perdu :
   1. sur le PC, avec l'icône du bureau et l'entrée du menu (`~/OpenRide/Outils/Reinstaller-OpenRide`) ;
   2. **à la racine du disque externe**, recopié à chaque grosse sauvegarde (double-clic depuis le gestionnaire de fichiers) ;
   3. **sur GitHub**, en téléchargement avec chaque version publiée (un seul fichier).
@@ -122,6 +122,23 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 - **Deux niveaux, aucun service en ligne** (décision du propriétaire du 3 décembre 2026, 21 h 40 : « une grosse sauvegarde sur disque externe, on oublie Google Drive ») :
   1. **Sauvegardes rapides sur le PC** : à chaque lancement et à chaque mise à jour, 10 versions, incrémentales (§5.3).
   2. **Grosse sauvegarde complète sur disque externe** : **profils + jeu + routes + tout le reste**, c'est-à-dire tout `~/OpenRide` (règle ci-dessus), plus le jeu installé et les archives datées de ses versions (§5.2). Lancée par un bouton « Sauvegarder tout sur le disque externe » (dans le jeu et dans « Réinstaller OpenRide »), et proposée avant chaque mise à jour quand le disque est branché. Le disque est choisi une fois ; incrémentale (seuls les fichiers changés sont recopiés) ; taille affichée avant ; bilan en mots à la fin (« Tout est sauvegardé » ou ce qui a échoué). Plusieurs versions datées gardées tant que le disque a de la place.
+- **Contenu du disque externe** (proposé le 3 décembre 2026) : un seul dossier lisible à l'œil, sans format propriétaire (les fichiers restent des fichiers ordinaires, ouvrables sans le jeu) :
+
+```
+OpenRide-Sauvegarde/
+├── Reinstaller-OpenRide          le programme, à double-cliquer
+├── LISEZMOI.txt                  quoi faire après un crash, en français, 10 lignes
+├── derniere-sauvegarde.txt       date, version du jeu, taille, « Tout est sauvegardé » ou ce qui a échoué
+├── Jeu/
+│   ├── 6.0.0_2026-12-14/          le jeu de cette version (archive datée, §5.2) et ses versions figées (§5.4)
+│   └── 6.0.1_2026-12-20/
+└── Donnees/
+    ├── 2026-12-14_21h00/          copie complète de ~/OpenRide à cette date
+    ├── 2026-12-20_08h30/          les fichiers inchangés ne prennent pas de place en plus (liens durs)
+    └── derniere -> 2026-12-20_08h30
+```
+
+  Dans chaque copie de `Donnees/` on retrouve exactement les dossiers de `~/OpenRide` (`Profils/`, `GPX/`, `Parcours/`, `Themes/`, `Paquet/`, `Cache/`…). Les plus anciennes copies datées sont effacées seulement quand le disque manque de place, jamais la dernière ; le programme le dit avant.
 - `Cache/monde` est copié **en lecture seule** : jamais modifié, jamais déplacé ; remis seulement s'il est absent.
 - « Réinstaller OpenRide » sait tout remettre depuis le disque externe, **sans réseau** (le jeu, ses dépendances figées et toutes les données).
 - Inventaire des tailles réelles sur le PC (lecture seule) au début de J9, montré au propriétaire, pour choisir un disque assez grand.
