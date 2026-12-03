@@ -1,5 +1,6 @@
 {
-  "description": "Lot SP1, sélecteur de parcours du globe : « Choisir sur le globe » dans la liste des parcours, épingle du Col du lacet choisie et nommée (« ▶ », lieu écrit, « A : Lancer ce parcours »), Y revient à la liste, puis « Lancer ce parcours » (A maintenu, Entrée) choisit le parcours et revient à l'accueil. Captures du globe pour la validation du propriétaire. Aucun réseau.",
+  "description": "Lot SP1, sélecteur de parcours du globe : « Choisir sur le globe » dans la liste des parcours, épingle du Col du lacet choisie et nommée (« ▶ », lieu écrit, « A : Lancer ce parcours »), Y revient à la liste, puis « Lancer ce parcours » (A maintenu, Entrée) choisit le parcours et revient à l'accueil. Captures du globe pour la validation du propriétaire. Aucun réseau. Voies clavier et Click : le globe ne reçoit pas la souris (comme le menu du monde ouvert avant lui).",
+  "voies": ["clavier", "click"],
   "demo_jeu": true,
   "etapes": [
     {"ecran": "home", "delai": 60},
