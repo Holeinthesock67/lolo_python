@@ -2,11 +2,11 @@
 # Plan C « Routes du monde » : passage final, une seule entrée de file (nuit du 10 au 11/12 visée).
 # Lancé par plan_c_final.toml dans le worktree de la branche (Open_ride_linux/), PYTHONPATH sur ses sources.
 # Ne touche ni au jeu installé, ni aux profils, ni à ~/OpenRide/Cache/monde : tout va dans ~/mesures-plan-c.
-#   plan_c_final.sh construire SORTIE   # 28 routes : 21 cols, Tour du lac d'Annecy, 6 routes du monde (réseau)
+#   plan_c_final.sh construire SORTIE   # 26 routes : 21 cols, Tour du lac d'Annecy, 4 routes du monde (réseau)
 #   plan_c_final.sh controler SORTIE    # pack-check des 3 packs (lot PC1) puis sol sous la chaussée (Godot)
-#   plan_c_final.sh presence SORTIE     # route à l'image sur les 28 routes : tour visuel medium tous les 2 km,
+#   plan_c_final.sh presence SORTIE     # route à l'image sur les 26 routes : tour visuel medium tous les 2 km,
 #                                         # aux ponts et aux points du paysage (dont Annecy 07 village, 09 arrivée)
-#   plan_c_final.sh captures SORTIE     # captures medium des 7 routes (Annecy + 6) en roulant, à 25, 50 et 75 %
+#   plan_c_final.sh captures SORTIE     # captures medium des 5 routes (Annecy + 4) en roulant, à 25, 50 et 75 %
 set -uo pipefail
 shopt -s nullglob   # pack absent (fumée) : aucune route, pas un motif laissé tel quel
 ETAPE=$1; SORTIE=$2
