@@ -129,6 +129,9 @@ OpenRide-Sauvegarde/
 ├── Reinstaller-OpenRide          le programme, à double-cliquer
 ├── LISEZMOI.txt                  quoi faire après un crash, en français, 10 lignes
 ├── derniere-sauvegarde.txt       date, version du jeu, taille, « Tout est sauvegardé » ou ce qui a échoué
+├── Outils/                       outils de création de parcours (§5.6)
+│   ├── depot/                    copie du dépôt à l'étiquette du jeu : compilateur, recettes, bancs, icône « Construire les routes »
+│   └── skills/                   copie des skills nouvelle-route et revue-captures (SKILL.md et fichiers joints)
 ├── Jeu/
 │   ├── 6.0.0_2026-12-14/          le jeu de cette version (archive datée, §5.2) et ses versions figées (§5.4)
 │   └── 6.0.1_2026-12-20/
@@ -137,6 +140,8 @@ OpenRide-Sauvegarde/
     ├── 2026-12-20_08h30/          les fichiers inchangés ne prennent pas de place en plus (liens durs)
     └── derniere -> 2026-12-20_08h30
 ```
+
+  **Skills et outils de parcours :** les skills `nouvelle-route` et `revue-captures` vivent dans le compte Claude du propriétaire, pas dans le dépôt. Pour ne pas les perdre : (a) une copie de leurs fichiers est versée dans le dépôt (`docs/skills/`, avec la fiche de procédure prévue au chantier A8 des routes automatiques), donc gardée par GitHub ; (b) une copie va dans `Outils/skills/` à chaque grosse sauvegarde. Le pack local « Mes routes » est dans `~/OpenRide`, donc dans `Donnees/`. « Réinstaller OpenRide » remet `Outils/depot/` quand la case « Remettre aussi les outils de développement » est cochée (§5.6), et rappelle en mots comment réimporter les skills dans Claude si le compte les a perdus.
 
   Dans chaque copie de `Donnees/` on retrouve exactement les dossiers de `~/OpenRide` (`Profils/`, `GPX/`, `Parcours/`, `Themes/`, `Paquet/`, `Cache/`…). Les plus anciennes copies datées sont effacées seulement quand le disque manque de place, jamais la dernière ; le programme le dit avant.
 - `Cache/monde` est copié **en lecture seule** : jamais modifié, jamais déplacé ; remis seulement s'il est absent.
