@@ -23,6 +23,7 @@ attente_s = 60
 
 [[pr]]
 id = "rCS3"
+pr = 1245
 branche = "claude/project-thread-sgmd1j"
 cache = "separe"
 risque = 2
