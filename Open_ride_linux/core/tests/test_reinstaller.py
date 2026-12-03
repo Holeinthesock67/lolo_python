@@ -295,7 +295,11 @@ def test_reinstall_from_github_keeps_the_old_folder_and_restores_quick_backups(r
     assert "Tout est bon, vous pouvez rouler" in out
     jeu = home / "Games" / "lolo_python"
     assert (jeu / "Open_ride_linux" / "VERSION").read_text(encoding="utf-8").strip() == "9.0.0"
-    assert git(jeu, "rev-parse", "--abbrev-ref", "main@{u}") == "origin/main"   # update.sh avance ensuite
+    assert git(jeu, "rev-parse", "--is-shallow-repository") == "true"   # le seul commit voulu, pas des Go
+    git(jeu, "fetch", "--quiet")                                          # comme scripts/update.sh
+    assert git(jeu, "rev-parse", "--abbrev-ref", "main@{u}") == "origin/main"
+    assert subprocess.run(["git", "-C", str(jeu), "merge-base", "--is-ancestor", "HEAD", "origin/main"]).returncode == 0
+    assert git(jeu, "rev-list", "--count", "HEAD..origin/main") == "1"   # update.sh avancera d'un commit
     [ancien] = list(jeu.parent.glob("lolo_python.avant-reinstallation-*"))
     assert (ancien / "Open_ride_linux" / "paquet" / "p.toml").is_file()       # jamais effacé
     assert (jeu / "Open_ride_linux" / "paquet" / "p.toml").is_file()         # paquet/ hors git repris

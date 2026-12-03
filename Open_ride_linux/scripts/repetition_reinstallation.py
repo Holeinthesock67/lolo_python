@@ -105,13 +105,16 @@ def main() -> int:
 
     etape("0. Dépôt d'origine à deux versions (HEAD de ce dépôt)")
     head = git(REPO, "rev-parse", "HEAD")
-    origine = tmp / "origine.git"
-    git(tmp, "clone", "-q", "--bare", str(REPO), str(origine))
-    git(origine, "update-ref", "refs/heads/main", head)
-    git(origine, "symbolic-ref", "HEAD", "refs/heads/main")
+    origine = tmp / "origine.git"   # historique court : le dépôt complet pèse des Go
+    git(tmp, "init", "-q", "--bare", "-b", "main", str(origine))
+    git(REPO, "update-ref", "refs/openride/repetition", head)
+    try:
+        git(origine, "fetch", "-q", "--depth", "20", REPO.as_uri(), "refs/openride/repetition:refs/heads/main")
+    finally:
+        git(REPO, "update-ref", "-d", "refs/openride/repetition")
     git(origine, "tag", "v9.0.0", head)
     travail = tmp / "travail"
-    git(tmp, "clone", "-q", str(origine), str(travail))
+    git(tmp, "clone", "-q", origine.as_uri(), str(travail))
     (travail / "Open_ride_linux" / "docs" / "REPETITION_TEMOIN.md").write_text("version 9.0.1\n", encoding="utf-8")
     git(travail, "add", "-A")
     git(travail, "commit", "-q", "-m", "Témoin de la version 9.0.1")

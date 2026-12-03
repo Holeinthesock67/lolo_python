@@ -571,12 +571,28 @@ def copier_plan(plan: Plan, dest: Path, precedente: Path | None,
     return rates
 
 
+def url_git(url: str) -> str:
+    """Adresse git pour un clonage superficiel : un chemin local devient file:// (sinon --depth est ignoré)."""
+    return url if re.match(r"^[a-z+]+://", url) else Path(url).resolve().as_uri()
+
+
+def recuperer_superficiel(dest: Path, url: str, ref: str, journal: Journal) -> bool:
+    """Dépôt réduit au seul commit voulu (--depth 1) dans `dest` : le dépôt complet pèse des Go (photos et
+    autres projets dans son historique), la version d'OpenRide quelques dizaines de Mo. La branche main
+    suivra origin/main, pour que scripts/update.sh avance ensuite."""
+    journal.lancer(["git", "init", "--quiet", dest])
+    journal.lancer(["git", "-C", dest, "remote", "add", "origin", depot_url()])
+    journal.lancer(["git", "-C", dest, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"])
+    return journal.lancer(["git", "-C", dest, "fetch", "--quiet", "--depth", "1", url_git(url),
+                           f"{ref}:refs/remotes/archive/version"], timeout=1800).returncode == 0
+
+
 # --- archives datées des versions (cahier §5.2) ----------------------------------------------------------
 
 def lire_archive(dossier: Path) -> dict[str, Any] | None:
     try:
         meta = json.loads((dossier / FICHIER_ARCHIVE).read_text(encoding="utf-8"))
-        return meta if isinstance(meta, dict) and (dossier / "depot.bundle").is_file() else None
+        return meta if isinstance(meta, dict) and (dossier / "depot.git.tar").is_file() else None
     except (OSError, json.JSONDecodeError):
         return None
 
@@ -592,7 +608,7 @@ def archives(parent: Path) -> list[tuple[Path, dict[str, Any]]]:
 
 def creer_archive(proj: Path, journal: Journal, ui: Fenetres | None = None,
                   parent: Path | None = None, roues: bool = True) -> Path | None:
-    """Archive datée de la version installée dans `proj` : dépôt (git bundle), paquet/ (hors git),
+    """Archive datée de la version installée dans `proj` : dépôt réduit à ce commit (`depot.git.tar`), paquet/ (hors git),
     versions figées, roues Python (si le réseau le permet) et Godot. Rien si la même version (même
     commit) est déjà archivée. Renvoie le dossier, ou None si déjà fait."""
     parent = parent or archives_pc()
@@ -622,18 +638,13 @@ def creer_archive(proj: Path, journal: Journal, ui: Fenetres | None = None,
             ui.etape(f"Archive de la version {version} : copie du code")
         ref = "refs/openride/archive"
         journal.lancer(["git", "-C", jeu, "update-ref", ref, commit])
-        r = journal.lancer(["git", "-C", jeu, "bundle", "create", tmp / "depot.bundle", ref], timeout=600)
-        journal.lancer(["git", "-C", jeu, "update-ref", "-d", ref])
-        if r.returncode != 0:
-            raise Echec("la copie du code (git bundle) a échoué : voir le journal.")
-        # un dépôt cloné « superficiel » (--depth) donne une copie incomplète : refusée plutôt que gardée
-        with tempfile.TemporaryDirectory(prefix="openride-bundle-") as essai:
-            journal.lancer(["git", "init", "--quiet", essai])
-            relu = journal.lancer(["git", "-C", essai, "fetch", "--quiet", tmp / "depot.bundle",
-                                   f"{ref}:refs/heads/essai"], timeout=600).returncode == 0
-        if not relu:
-            raise Echec(f"la copie du code est incomplète (dépôt {jeu} cloné sans tout son historique ?). "
-                        f"Dans un terminal : « git -C {jeu} fetch --unshallow », puis relancez.")
+        with tempfile.TemporaryDirectory(prefix="openride-archive-") as t:
+            ok = recuperer_superficiel(Path(t), str(jeu), ref, journal)
+            journal.lancer(["git", "-C", jeu, "update-ref", "-d", ref])
+            if not ok:
+                raise Echec("la copie du code (git fetch --depth 1) a échoué : voir le journal.")
+            with tarfile.open(tmp / "depot.git.tar", "w") as tar:
+                tar.add(Path(t) / ".git", arcname=".git")
         paquet = proj / "paquet"
         if paquet.is_dir():
             if ui:
@@ -932,26 +943,29 @@ def recuperer(choix: Choix, journal: Journal, ui: Fenetres, stamp: str) -> tuple
     shutil.rmtree(neuf, ignore_errors=True)
     url = depot_url()
     if choix.source == "github":
-        ui.etape("Récupération du jeu depuis GitHub (quelques minutes)")
-        r = journal.lancer(["git", "clone", "--quiet", url, neuf], timeout=1800)
-        if r.returncode != 0:
+        ui.etape("Récupération du jeu depuis GitHub")
+        neuf.mkdir(parents=True)
+        ref = "refs/heads/main" if choix.ref == "main" else f"refs/tags/{choix.ref}"
+        if not recuperer_superficiel(neuf, url, ref, journal):
             shutil.rmtree(neuf, ignore_errors=True)
             raise Echec("le téléchargement du jeu depuis GitHub a échoué (réseau coupé ?). Rien n'a été changé. "
                         "Relancez, ou choisissez le disque externe.")
-        branche = "main"
-        cible = "origin/main" if choix.ref == "main" else f"refs/tags/{choix.ref}"
+        branche, cible = "main", "refs/remotes/archive/version"
     else:
         assert choix.archive is not None
         ui.etape(f"Récupération du jeu depuis {'le disque externe' if choix.source == 'disque' else 'l’archive'}")
         neuf.mkdir(parents=True)
-        journal.lancer(["git", "-C", neuf, "init", "--quiet"])
-        r = journal.lancer(["git", "-C", neuf, "fetch", "--quiet", choix.archive / "depot.bundle",
-                            "refs/openride/archive:refs/remotes/archive/version"], timeout=1800)
-        if r.returncode != 0:
+        try:
+            with tarfile.open(choix.archive / "depot.git.tar") as tar:
+                if hasattr(tarfile, "data_filter"):
+                    tar.extractall(neuf, filter="data")
+                else:
+                    tar.extractall(neuf)
+        except (OSError, tarfile.TarError) as exc:
             shutil.rmtree(neuf, ignore_errors=True)
-            raise Echec(f"la copie du jeu de {choix.archive} est illisible : choisissez une autre version ou "
-                        "GitHub. Rien n'a été changé.")
-        journal.lancer(["git", "-C", neuf, "remote", "add", "origin", url])
+            raise Echec(f"la copie du jeu de {choix.archive} est illisible ({exc}) : choisissez une autre version "
+                        "ou GitHub. Rien n'a été changé.") from None
+        journal.lancer(["git", "-C", neuf, "remote", "set-url", "origin", url])
         branche, cible = "main", "refs/remotes/archive/version"
     if journal.lancer(["git", "-C", neuf, "checkout", "--quiet", "-B", branche, cible]).returncode != 0:
         shutil.rmtree(neuf, ignore_errors=True)
