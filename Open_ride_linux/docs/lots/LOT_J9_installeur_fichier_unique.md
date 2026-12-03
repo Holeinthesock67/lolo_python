@@ -106,9 +106,10 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 | `Parcours/` | parcours compilés, démos comprises (aujourd'hui `~/.local/share/openride/routes`) | Non : reconstruit depuis le paquet et le compilateur |
 | `Paquet/` | packs livrés construits sur le PC (aujourd'hui `Open_ride_linux/paquet/`, hors git) | Non : gardé dans l'archive datée de la version (§5.2) |
 | `Cache/` | caches du compilateur (aujourd'hui `~/.cache/openride`) et `Cache/monde` | Non. **`Cache/monde` reste où il est et n'est jamais touché** |
+| `Sauvegardes/` | sauvegardes locales des profils (lot SV1, déjà dans `main` : `~/OpenRide/Sauvegardes/profils/<id>/`), à porter à 10 versions (§5.3) | Ce sont elles qu'on copie sur Google Drive |
 | `Logs/`, `Journaux/` | journaux | Non |
 
-- **Règle de sauvegarde unique :** copier `~/OpenRide` **sauf** `Parcours/`, `Paquet/`, `Cache/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
+- **Règle de sauvegarde unique :** copier `~/OpenRide` **sauf** `Parcours/`, `Paquet/`, `Cache/`, `Sauvegardes/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
 - `Themes/` (jusqu'à 5 Go, lot U15) : à classer pendant J9 (sauvegardé si un thème ne peut pas être réinstallé, sinon exclu), décision à montrer au propriétaire.
 - **Déménagement automatique, une seule fois**, au premier lancement de la version J9 : sauvegarde des profils d'abord (§5.3), puis déplacement (même disque, donc rapide), contrôle « même nombre de fichiers et même taille avant et après », message en mots. Si quelque chose échoue, rien n'est supprimé de l'ancien emplacement et le jeu le dit.
 - Tous les chemins passent par un seul module (`install_paths.py`, prévu par J9a) ; un test vérifie qu'aucun autre fichier du code n'écrit hors de `~/OpenRide`.
