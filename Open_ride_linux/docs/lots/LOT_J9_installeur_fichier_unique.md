@@ -87,7 +87,7 @@ Avant de déclarer J9 terminé, une **répétition de réinstallation sur un dos
 
 **Critère d'acceptation de la répétition :**
 
-1. lancée depuis l'icône, sans terminal, et terminée sans aide ;
+1. lancée depuis l'icône, sans terminal, et terminée sans autre aide que le LISEZMOI (§5.8) ;
 2. le bilan écrit dit « Tout est bon » ;
 3. les profils remis sont identiques à la sauvegarde (même bilan de séances, même saison de ligue) ;
 4. les versions du jeu, de Godot et de Python installées sont celles du fichier de versions ;
@@ -127,7 +127,7 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 ```
 OpenRide-Sauvegarde/
 ├── Reinstaller-OpenRide          le programme, à double-cliquer
-├── LISEZMOI.txt                  quoi faire après un crash, en français, 10 lignes
+├── LISEZMOI.txt                  le mode d'emploi complet (ci-dessous)
 ├── derniere-sauvegarde.txt       date, version du jeu, taille, « Tout est sauvegardé » ou ce qui a échoué
 ├── Outils/                       outils de création de parcours (§5.6)
 │   ├── depot/                    copie du dépôt à l'étiquette du jeu : compilateur, recettes, bancs, icône « Construire les routes »
@@ -151,6 +151,26 @@ OpenRide-Sauvegarde/
 - **Déménagement automatique, une seule fois**, au premier lancement de la version J9 : sauvegarde des profils d'abord (§5.3), puis déplacement (même disque, donc rapide), contrôle « même nombre de fichiers et même taille avant et après », message en mots. Si quelque chose échoue, rien n'est supprimé de l'ancien emplacement et le jeu le dit.
 - Tous les chemins passent par un seul module (`install_paths.py`, prévu par J9a) ; un test vérifie qu'aucun autre fichier du code n'écrit hors de `~/OpenRide`.
 - Ajout au critère d'acceptation (§5.5) : après la répétition, plus rien du jeu dans `~/.local/share/openride` ni `~/.cache/openride`, et une sauvegarde faite par la règle unique remet tout, parcours compilés, paquet, thèmes et caches compris, sans rien reconstruire.
+
+### 5.8 Un LISEZMOI complet (demande du propriétaire du 3 décembre 2026)
+
+Un seul mode d'emploi **complet**, en français, en phrases simples, qui explique tout sans avoir besoin d'autre document. Il existe en trois copies identiques : `docs/INSTALLATION.md` dans le dépôt (donc sur GitHub), `LISEZMOI.txt` à la racine du disque externe, et la page « Aide » du jeu. Il est mis à jour à chaque version (contrôle dans la CI : la version écrite dans le LISEZMOI est celle du jeu).
+
+Chapitres obligatoires :
+
+1. **Ce qui est où** : le dossier `~/OpenRide` et chacun de ses sous-dossiers, le disque externe (`OpenRide-Sauvegarde/` et chacun de ses dossiers), GitHub ; ce qui est sauvegardé et ce qui ne l'est pas (journaux).
+2. **Installer le jeu pour la première fois.**
+3. **Mettre à jour** : dans le jeu ; revenir à une version précédente.
+4. **Sauvegarder** : sauvegardes rapides automatiques sur le PC ; grosse sauvegarde sur disque externe (choisir le disque, lancer, lire le bilan, place disque).
+5. **Après un crash : réinstaller** pas à pas, avec les deux façons (jeu de base depuis GitHub, ensemble depuis le disque externe), où trouver « Réinstaller OpenRide » (PC, disque externe, GitHub) et quoi faire si le programme lui-même ne démarre pas.
+6. **Restaurer seulement un profil** depuis une sauvegarde rapide ou depuis le disque externe.
+7. **Outils de création de parcours** : remettre les outils de développement, réimporter les skills `nouvelle-route` et `revue-captures` dans Claude, retrouver le pack « Mes routes ».
+8. **Dépannage** : Bluetooth et trainer, banc perf, secours si l'icône ne marche pas, messages d'erreur courants et leur sens.
+9. **Versions figées** : quelle version du jeu, de Godot et de Python va avec quoi.
+10. **Ce qu'il ne faut jamais faire** : supprimer ou modifier `~/OpenRide/Cache/monde`, débrancher le disque pendant une sauvegarde, mettre des données personnelles dans le dépôt.
+11. **Crédits** (OSM, Copernicus, WorldCover…).
+
+Critère d'acceptation ajouté au §5.5 : la répétition de réinstallation se fait **en suivant seulement le LISEZMOI**, sans autre aide.
 
 ## 6. Fichiers touchés
 
