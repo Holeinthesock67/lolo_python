@@ -31,6 +31,7 @@ compilé) pour une construction de nuit en `--offline`, et peut en archiver les 
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import os
@@ -47,7 +48,7 @@ from . import constants as C
 from . import route_recipe as rr
 from .cache import Log, stderr_log
 from .elevation import ElevationProvider
-from .errors import CacheMissError, CompileError, NetworkError
+from .errors import EXIT_INPUT, EXIT_NETWORK, EXIT_OK, CacheMissError, CompileError, NetworkError
 from .pipeline import _smooth_altitude
 from .route_stats import GAIN_THRESHOLD_M, gain_loss
 from .writer import normalize_name
@@ -608,3 +609,104 @@ def prefetch_route(res: PrecheckResult, source: Path, build: Callable[[Path, Pat
                 shutil.copyfile(p, dest / p.name)
         (archive / res.id / REPORT_JSON).write_text(json.dumps(res.as_dict(), indent=2, ensure_ascii=False) + "\n",
                                                     encoding="utf-8")
+
+
+# --- commandes `route-precheck` et `route-prefetch` (branchées par cli.py) ------------------------------------
+
+def add_parsers(sub: Any) -> None:
+    for cmd, helptext in (("route-precheck", "pré-contrôle des recettes sans le jeu : proximité, source d'altitude, "
+                                              "longueur, dénivelé, pente, tunnels, voies, vie privée (lot NR1)"),
+                          ("route-prefetch", "pré-contrôle puis remplissage du cache (routes, MNT, couches) pour une "
+                                              "construction de nuit en --offline (lot NR2)")):
+        rpc = sub.add_parser(cmd, help=helptext)
+        rpc.add_argument("pack", help="pack livré (cols_celebres) ou dossier de recettes .toml")
+        rpc.add_argument("--only", help="seulement ces routes, séparées par des virgules (identifiants des recettes)")
+        rpc.add_argument("--reprises-differees", default=None, metavar="MIN,MIN,…",
+                         help="route en panne de réseau rejouée après ces minutes (défaut : 10,30,90 ; 0 : jamais)")
+        rpc.add_argument("--longueur-km", default=None, metavar="MIN,MAX",
+                         help="plage de longueur du pack : alerte en dehors")
+        if cmd == "route-precheck":
+            rpc.add_argument("--out", type=Path, default=None,
+                             help="dossier des rapports : precheck.json et precheck.md du lot et de chaque route")
+            rpc.add_argument("--offline", action="store_true",
+                             help="interdit le réseau : routes OSM et tuiles d'altitude doivent être en cache")
+        else:
+            rpc.add_argument("--archive", type=Path, default=None,
+                             help="copie les réponses OpenStreetMap et le rapport de chaque route dans "
+                                  "DOSSIER/<id>/ (rejouer une route ailleurs, sans réseau)")
+
+
+def _precheck_run(args: argparse.Namespace, offline: bool, after=None) -> tuple[list, int]:
+    """Pré-contrôle des recettes avec reprises différées ; `after(res)` sur chaque route acceptée."""
+    from . import cli
+    from . import osm as OSM
+    from .route_recipe import pack_dir
+    source = pack_dir(args.pack)
+    only = [o.strip() for o in args.only.split(",") if o.strip()] if args.only else None
+    recipes = {r.id: r for r in select_recipes(source, only)}
+    delays = parse_delays(args.reprises_differees)
+    length_km = parse_length_range(args.longueur_km)
+    client = cli.make_osm_client(offline)
+    # Relief du pack (clé `relief` du pack.toml, lot RL4, plan C) quand ce compilateur le connaît : la bascule sur
+    # le MNT se juge contre le relief que la construction prendra.
+    from . import route_pack
+    relief = route_pack.pack_relief(source) if hasattr(route_pack, "pack_relief") else None
+    if relief not in (None, "copernicus") and hasattr(cli, "make_relief_provider"):
+        provider = cli.make_relief_provider(offline, relief)
+    else:
+        provider = cli.make_provider(offline)
+    zones = private_zones()
+
+    def work(rid: str, attempt: int):
+        with OSM.record_used() as used:
+            res = precheck_safe(recipes[rid], client.fetch_query, provider, length_km=length_km, zones=zones)
+            if after is not None and res.statut in (STATUS_OK, STATUS_ALERT):
+                try:
+                    after(res, source, used)
+                except CompileError as exc:
+                    if isinstance(exc, (NetworkError, CacheMissError)):
+                        return network_result(recipes[rid], exc)
+                    res.add("prechargement", REFUSE, f"construction d'essai refusée : {exc}")
+                    res.settle()
+                except Exception as exc:  # noqa: BLE001 - une route n'arrête jamais les autres
+                    res.add("prechargement", REFUSE, f"erreur interne de la construction d'essai : "
+                                                        f"{type(exc).__name__}: {exc}")
+                    res.settle()
+        return res
+
+    results = list(run_queue(list(recipes), work, delays).values())
+    for r in results:
+        print(r.summary())
+    statuses = {r.statut for r in results}
+    code = (EXIT_INPUT if STATUS_REFUSED in statuses else EXIT_NETWORK if STATUS_NETWORK in statuses
+            else EXIT_OK)
+    return results, code
+
+
+def cmd_route_precheck(args: argparse.Namespace) -> int:
+    results, code = _precheck_run(args, args.offline)
+    if args.out:
+        out = Path(args.out).expanduser()
+        write_reports(out, results, str(args.pack))
+        print(f"Rapports écrits dans {out}")
+    return code
+
+
+def cmd_route_prefetch(args: argparse.Namespace) -> int:
+    from . import cli
+    archive = Path(args.archive).expanduser() if args.archive else None
+
+    def compile_gpx(gpx: Path, routes_dir: Path) -> None:
+        cli.cmd_build(argparse.Namespace(gpx=gpx, name=None, out=routes_dir, out_and_back=False, force=True,
+                                         layers=None, offline=False, no_surface=False, no_horizon=False, biome=None,
+                                         variant=None))
+
+    def after(res, source, used) -> None:
+        prefetch_route(res, source, compile_gpx, archive, used)
+        print(f"{res.id} : cache rempli (construction possible en --offline)")
+
+    _, code = _precheck_run(args, False, after=after)
+    return code
+
+
+COMMANDS = {"route-precheck": cmd_route_precheck, "route-prefetch": cmd_route_prefetch}
