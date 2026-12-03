@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Plan C « Routes du monde » : passage final, une seule entrée de file (nuit du 10 au 11/12 visée).
+# Lancé par plan_c_final.toml dans le worktree de la branche (Open_ride_linux/), PYTHONPATH sur ses sources.
+# Ne touche ni au jeu installé, ni aux profils, ni à ~/OpenRide/Cache/monde : tout va dans ~/mesures-plan-c.
+#   plan_c_final.sh construire SORTIE   # 28 routes : 21 cols, Tour du lac d'Annecy, 6 routes du monde (réseau)
+#   plan_c_final.sh controler SORTIE    # pack-check des 3 packs (lot PC1) puis sol sous la chaussée (Godot)
+#   plan_c_final.sh captures SORTIE     # captures medium des 7 routes (Annecy + 6) à 25, 50 et 75 % du parcours
+set -uo pipefail
+ETAPE=$1; SORTIE=$2
+BASE=~/mesures-plan-c
+PAQUET=$BASE/paquet
+PACKS_C="cols_celebres tours_celebres routes_du_monde"
+SPEED=${PLANC_SPEED_KMH:-60}
+mkdir -p "$BASE" "$SORTIE"
+
+construire() {
+  # Paquet complet reconstruit hors du jeu ; un parcours refusé est listé, les autres continuent.
+  # Compilateur et core de la branche (PYTHONPATH posé par file_bancs), jamais ceux du jeu installé.
+  PACKS="$PACKS_C" OPENRIDE_COMPILER="python3 -m openride_compiler" OPENRIDE_PYTHON="$(command -v python3)" bash scripts/build_pack_base.sh "$PAQUET" \
+    >"$SORTIE/construction.log" 2>&1
+  local rc=$?
+  grep -E "REFUSÉ|ÉCHEC|refusé|rangé dans|durée totale" "$SORTIE/construction.log" | tee -a "$SORTIE/resume.txt"
+  return $rc
+}
+
+controler() {
+  local rc=0 p
+  for p in $PACKS_C; do
+    [ -d "$PAQUET/packs/$p" ] || { echo "$p : pack absent du paquet" | tee -a "$SORTIE/resume.txt"; rc=1; continue; }
+    python3 -m openride_compiler pack-check "$p" "$PAQUET/packs/$p" --out "$SORTIE/controle/$p" \
+      >>"$SORTIE/controle.log" 2>&1 || rc=1
+    tail -n 1 "$SORTIE/controle.log" | sed "s/^/$p : /" | tee -a "$SORTIE/resume.txt"
+  done
+  local worlds=()
+  for p in $PACKS_C; do worlds+=("$PAQUET"/packs/"$p"/routes/*.world); done
+  python3 scripts/controle_sol_route.py --out "$SORTIE/sol" "${worlds[@]}" >>"$SORTIE/controle.log" 2>&1 || rc=1
+  tail -n 3 "$SORTIE/sol/resume.txt" 2>/dev/null | sed 's/^/sol : /' | tee -a "$SORTIE/resume.txt"
+  return $rc
+}
+
+captures() {
+  local rc=0 w
+  for w in "$PAQUET"/packs/tours_celebres/routes/*.world "$PAQUET"/packs/routes_du_monde/routes/*.world; do
+    [ -f "$w/manifest.json" ] || continue
+    local name; name=$(basename "$w" .world)
+    local at; at=$(python3 -I -c "import json,sys; L=json.load(open(sys.argv[1]+'/route.json'))['length_m']; \
+print(','.join(str(int(L*f)) for f in (0.25,0.5,0.75)))" "$w")
+    if ! [[ "$at" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
+      echo "$name : longueur illisible, parcours sauté" | tee -a "$SORTIE/resume.txt"; rc=1; continue
+    fi
+    local last=${at##*,}
+    local dur; dur=$(python3 -c "print(round(90 + 1.3 * ($last + 200) / ($SPEED / 3.6)))")
+    echo "$name : captures à $at m, $dur s" | tee -a "$SORTIE/resume.txt"
+    python3 engine/tests/sim_bench.py --native --scenario nominal --world "$w" --quality medium \
+      --speed-kmh "$SPEED" --duration "$dur" --size 1920x1080 --at-m "$at" --out "$SORTIE/captures/$name" \
+      >>"$SORTIE/bancs.log" 2>&1 || { rc=1; echo "captures $name en échec" | tee -a "$SORTIE/resume.txt"; }
+  done
+  return $rc
+}
+
+case "$ETAPE" in
+  construire) construire ;;
+  controler) controler ;;
+  captures) captures ;;
+  *) echo "étape inconnue : $ETAPE" >&2; exit 2 ;;
+esac
