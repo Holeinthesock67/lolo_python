@@ -1,3 +1,7 @@
+# 3/12 : banc élargi à TOUS les parcours sur relief réel (packs Cols et Tours célèbres, 22 parcours) à la demande du
+# propriétaire (« revérifie toutes les routes générées à partir d'une topographie réelle »), après la route absente
+# du Tour du lac d'Annecy (lac entier dans un tronçon, corrigé dans #1120). Étapes « autres » : captures seules.
+# Durée PC estimée : 5 à 6 h (cache OSM des 19 nouveaux parcours ~1 h 30, 2 × 22 compilations, sol, captures).
 # Banc de la pile « routes générées », mise à jour du 30/11 : il ne reste que #984 (ponts au relief ×2,5, engine) et
 # #1120 (RC27, couches OSM des parcours compilés, compilateur) ; #943, #1026, #1119 et #1073 sont déjà dans main, donc
 # du côté main comme du côté pile. Demandé par le propriétaire le 30/11 7h32 (« lance les bancs dans la journée ») ; le
@@ -23,7 +27,7 @@
 
 [file]
 depot = "~/Games/lolo_python"
-sortie = "~/mesures-2026-11-01-auto/file/rROUTES"
+sortie = "~/mesures-2026-11-01-auto/file/rROUTES4"   # 3/12 : sortie neuve, rien d'acquis des bancs précédents
 avant_etape = "bash ~/Games/lolo_python/Open_ride_linux/scripts/file_bancs/portail_pc.sh"
 apres_etape = "~/mesures-2026-11-01-auto/pousse_auto.sh rROUTES-{pr}-{etape} {dossier}"
 attente_s = 60
@@ -40,20 +44,20 @@ GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_bridge_mes
 GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_road_skirt bash engine/tests/run_engine_tests.sh && \
 GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_roadside_ground bash engine/tests/run_engine_tests.sh && \
 bash scripts/file_bancs/routes_sources.sh"""
-fumee_delai_min = 75                     # remplissage du cache OSM avec reprises (502 le 30/11)
+fumee_delai_min = 180                    # remplissage du cache OSM avec reprises (502 le 30/11)
 
 # ---- côté main ----
 [[pr.etape]]
 id = "main-mondes"
 sur = "main"
 commande = "mkdir -p {sortie} && for s in routes_sources.sh routes_mondes.sh; do git show origin/claude/project-thread-indjeh:Open_ride_linux/scripts/file_bancs/$s > {sortie}/$s; done && bash {sortie}/routes_sources.sh && bash {sortie}/routes_mondes.sh main"
-delai_min = 75
+delai_min = 150
 
 [[pr.etape]]
 id = "main-sol"
 sur = "main"
 commande = "python3 scripts/controle_sol_route.py --out {sortie} ~/mesures-2026-11-01-auto/routes-pile/mondes-main/*.world"
-delai_min = 20
+delai_min = 40
 
 [[pr.etape]]
 id = "main-alpe"                     # R1 Alpe d'Huez : lacets et épingles
@@ -79,18 +83,24 @@ sur = "main"
 commande = "mkdir -p {sortie} && git show origin/claude/project-thread-indjeh:Open_ride_linux/scripts/file_bancs/routes_etape.sh > {sortie}/routes_etape.sh && bash {sortie}/routes_etape.sh main ballon {sortie}"
 delai_min = 20
 
+[[pr.etape]]
+id = "main-autres"                     # 3/12 : tous les autres parcours sur relief réel (captures seules)
+sur = "main"
+commande = "mkdir -p {sortie} && git show origin/claude/project-thread-indjeh:Open_ride_linux/scripts/file_bancs/routes_autres.sh > {sortie}/routes_autres.sh && bash {sortie}/routes_autres.sh main {sortie}"
+delai_min = 120
+
 # ---- côté pile ----
 [[pr.etape]]
 id = "mondes"
 sur = "branche"
 commande = "bash scripts/file_bancs/routes_sources.sh && bash scripts/file_bancs/routes_mondes.sh pile"
-delai_min = 75
+delai_min = 150
 
 [[pr.etape]]
 id = "sol"
 sur = "branche"
 commande = "python3 scripts/controle_sol_route.py --out {sortie} ~/mesures-2026-11-01-auto/routes-pile/mondes-pile/*.world"
-delai_min = 20
+delai_min = 40
 
 [[pr.etape]]
 id = "alpe"                     # R1 Alpe d'Huez : lacets et épingles
@@ -115,3 +125,9 @@ id = "ballon"                     # R5 Ballon d'Alsace
 sur = "branche"
 commande = "bash scripts/file_bancs/routes_etape.sh pile ballon {sortie}"
 delai_min = 20
+
+[[pr.etape]]
+id = "autres"                     # 3/12 : tous les autres parcours sur relief réel (captures seules)
+sur = "branche"
+commande = "bash scripts/file_bancs/routes_autres.sh pile {sortie}"
+delai_min = 120

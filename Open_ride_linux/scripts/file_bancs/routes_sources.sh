@@ -44,12 +44,16 @@ remplir_cache() {
   return $r
 }
 
-if ls "$BASE"/gpx/*.gpx >/dev/null 2>&1 && [ "$(ls "$BASE"/gpx/*.gpx | wc -l)" -ge 3 ]; then
-  echo "traces déjà prêtes : $(ls "$BASE"/gpx | tr '\n' ' ')"
+# 3/12, demande du propriétaire « revérifie toutes les routes générées à partir d'une topographie réelle » :
+# TOUS les parcours des packs Cols célèbres et Tours célèbres (plus seulement Alpe d'Huez et Ballon d'Alsace).
+COLS=compiler/src/openride_compiler/route_packs/cols_celebres
+ATTENDUES=$(( $(ls "$COLS"/*.toml | grep -vc '/pack.toml$') + 1 ))
+if [ "$(ls "$BASE"/gpx/*.gpx 2>/dev/null | wc -l)" -ge "$ATTENDUES" ]; then
+  echo "traces déjà prêtes ($ATTENDUES) : $(ls "$BASE"/gpx | tr '\n' ' ')"
   mkdir -p "$BASE/build"; remplir_cache; exit $?
 fi
-# Cols célèbres : Alpe d'Huez et Ballon d'Alsace
-"$PY" -m openride_compiler route-pack-build cols_celebres --only alpe_d_huez,ballon_d_alsace --out "$BASE/build/cols" || rc=2
+# Cols célèbres : tout le pack (une recette en échec n'arrête pas les autres)
+"$PY" -m openride_compiler route-pack-build cols_celebres --out "$BASE/build/cols" || rc=2
 # Tours célèbres (#943) : recette de main si présente, sinon de la branche de #943
 REC="$BASE/recettes/tours_celebres"
 mkdir -p "$REC"
@@ -64,6 +68,9 @@ fi
 "$PY" -m openride_compiler route-pack-build "$REC" --out "$BASE/build/tours" || rc=2
 find "$BASE/build" -name '*.gpx' -exec cp {} "$BASE/gpx/" \;
 echo "traces : $(ls "$BASE"/gpx 2>/dev/null | tr '\n' ' ')"
-[ "$(ls "$BASE"/gpx/*.gpx 2>/dev/null | wc -l)" -ge 3 ] || { echo "ENVIRONNEMENT : moins de 3 traces construites"; exit 2; }
+echo "traces construites : $(ls "$BASE"/gpx/*.gpx 2>/dev/null | wc -l) sur $ATTENDUES"
+for ref in alpe-d-huez ballon-d-alsace tour-du-lac-d-annecy; do
+  [ -f "$BASE/gpx/$ref.gpx" ] || { echo "ENVIRONNEMENT : trace de référence $ref absente"; exit 2; }
+done
 remplir_cache || rc=2
 exit $rc
