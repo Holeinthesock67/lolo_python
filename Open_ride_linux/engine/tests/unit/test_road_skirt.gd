@@ -23,6 +23,7 @@ func _init() -> void:
 	else:
 		_test_skirt(route)
 		_test_bridge(route)
+		_test_to_ground(route)
 	print("test_road_skirt : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -109,3 +110,33 @@ func _test_bridge(route) -> void:
 	_check(RoadBuilder.build_skirt_arrays(road, PackedByteArray()).size() > 0 \
 			and (RoadBuilder.build_skirt_arrays(road)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() == full,
 		"sans pont : talus complet")
+
+
+## Talus prolongé jusqu'au sol (3 décembre 2026, route qui flotte de 8,5 m à l'Alpe d'Huez) : avec `ground_at`, le
+## pied reste à SKIRT_OUT_M du bord et descend jusqu'à SKIRT_GROUND_MARGIN_M sous le sol quand le sol est plus bas
+## que le talus ordinaire, jamais moins de SKIRT_DROP_M, jamais plus de SKIRT_DROP_MAX_M.
+func _test_to_ground(route) -> void:
+	var road := RoadBuilder.build_chunk_arrays(route, 0)
+	var rv: PackedVector3Array = road[Mesh.ARRAY_VERTEX]
+	var cuts := rv.size() / RoadBuilder.VERTS_PER_SECTION
+	for case in [[12.0, "sol 12 m sous la route"], [1.0, "sol 1 m sous la route"], [100.0, "sol 100 m sous la route"]]:
+		var below: float = case[0]
+		var ref_y: float = rv[0].y
+		var ground := func(_x: float, _z: float) -> float: return ref_y - below
+		var skirt := RoadBuilder.build_skirt_arrays(road, PackedByteArray(), ground)
+		var sv: PackedVector3Array = skirt[Mesh.ARRAY_VERTEX]
+		var bad := 0
+		for c in range(cuts):
+			for side in range(2):
+				var top: Vector3 = sv[c * 4 + side * 2]
+				var bottom: Vector3 = sv[c * 4 + side * 2 + 1]
+				var want := clampf(top.y - (ref_y - below) + RoadBuilder.SKIRT_GROUND_MARGIN_M,
+					RoadBuilder.SKIRT_DROP_M, RoadBuilder.SKIRT_DROP_MAX_M)
+				var out := Vector2(bottom.x - top.x, bottom.z - top.z)
+				if absf(top.y - bottom.y - want) > 1e-3 or absf(out.length() - RoadBuilder.SKIRT_OUT_M) > 1e-3:
+					bad += 1
+		_check(bad == 0, "talus prolongé, %s : pied à %.1f m du bord, jusqu'au sol (%d écarts)" % [
+			case[1], RoadBuilder.SKIRT_OUT_M, bad])
+	_check(is_equal_approx(RoadBuilder.skirt_drop(10.0, NAN), RoadBuilder.SKIRT_DROP_M),
+		"sol inconnu (NaN) : talus ordinaire")
+

@@ -794,7 +794,10 @@ func _build_job(job: Dictionary) -> void:
 			if not RoadBuilder.is_track(r) and k_road >= 0 and k_road < RoadBuilder.chunk_count(r):
 				on_deck = BridgeMesh.cuts_on_deck(job["arrays"], OsmLayers.route_bridges(job["world_dir"], r, k_road), r,
 					RoadBuilder.VERTS_PER_SECTION)
-			job["skirt_arrays"] = [] if RoadBuilder.is_track(r) else RoadBuilder.build_skirt_arrays(job["arrays"], on_deck)
+			# talus prolongé jusqu'au sol (3 décembre 2026) : sol proche affiché, au relief de la séance
+			var skirt_ground := _display_height_fn(job["world_dir"], r) if has_terrain else Callable()
+			job["skirt_arrays"] = [] if RoadBuilder.is_track(r) else RoadBuilder.build_skirt_arrays(job["arrays"], on_deck,
+				skirt_ground)
 		"near", "far":
 			var t: Vector2i = spec["tile"]
 			if spec["kind"] == "near":   # avant la lecture : un fichier remplacé entre les deux sera refait
