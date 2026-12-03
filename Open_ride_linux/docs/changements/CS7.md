@@ -1,6 +1,6 @@
 # CS7 : contours du dessin animé allégés dans le feuillage
 
-- PR : #PR (posée sur CS5, #1255, elle-même sur CS4, #1247) ; suite du banc rCS4 du 3 décembre (forêt la plus chère du dessin animé) ; version : 6.0
+- PR : #1261 (posée sur CS5, #1255, elle-même sur CS4, #1247) ; suite du banc rCS4 du 3 décembre (forêt la plus chère du dessin animé) ; version : 6.0
 - CHANGELOG (section « Modifié ») :
   - Style graphique « dessin animé », qualités moyenne et haute : le feuillage des arbres, l'herbe et les forêts lointaines ne sont plus hachurés de traits (arêtes des houppiers, touffes d'herbe cernées). Les silhouettes des arbres et les troncs gardent leur trait, qui s'efface plus tôt sur le feuillage (150 m). Image plus calme en forêt, et moins de travail pour la carte graphique. Qualité basse et style « réaliste » inchangés.
 - SUIVI :

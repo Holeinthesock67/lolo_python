@@ -1,4 +1,4 @@
-# Lot CS7 (contours du dessin animé allégés dans le feuillage). Au banc rCS4 (3 décembre, tête 97b39f26), le dessin
+# Lot CS7, PR #1261 (contours du dessin animé allégés dans le feuillage). Au banc rCS4 (3 décembre, tête 97b39f26), le dessin
 # animé passait sous le budget en moyenne (7,28 / 13,20 / 15,22 ms en low / medium / high), mais la forêt restait la
 # zone la plus chère : 13,66 ms en medium et 16,30 ms en high (budgets 13 et 16), sans gain sur le réaliste alors que
 # les cultures gagnaient 3 ms ; p99 du temps d'image à 30,2 ms en medium contre 22,8 en réaliste (un seul passage).
@@ -36,7 +36,7 @@ attente_s = 60
 
 [[pr]]
 id = "rCS7"
-pr = 0                                 # numéro de la PR CS7, posé à son ouverture
+pr = 1261
 branche = "claude/project-thread-pn6g78"
 cache = "separe"
 risque = 2
