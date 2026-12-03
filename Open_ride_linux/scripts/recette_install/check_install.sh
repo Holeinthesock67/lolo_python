@@ -37,8 +37,8 @@ check() {   # check <0 si réussi> <libellé> [mesure]
 
 step() { echo; echo "== $*"; }
 
-fingerprint() {   # empreinte des données de l'utilisateur (hors journaux, caches et copies des profils, lot SV1)
-    (cd "${HOME}/OpenRide" && find . -type f ! -path './Logs/*' ! -path './Sauvegardes/profils/*' ! -name '*.log' \
+fingerprint() {   # empreinte des données de l'utilisateur (hors journaux, caches et sauvegardes, lots SV1 et J9-R2)
+    (cd "${HOME}/OpenRide" && find . -type f ! -path './Logs/*' ! -path './Journaux/*' ! -path './Sauvegardes/*' ! -name '*.log' \
         ! -name '.update.lock' -print0 | sort -z \
         | xargs -0 sha256sum)
 }
@@ -133,6 +133,8 @@ if [[ -d "${HOME}/OpenRide/Profils" ]]; then   # lot SV1 : profils copiés avant
     ls -d "${HOME}"/OpenRide/Sauvegardes/profils/*/*_mise-a-jour > /dev/null 2>&1
     check $? "profils copiés avant la mise à jour" "~/OpenRide/Sauvegardes/profils/"
 fi
+ls -d "${HOME}"/OpenRide/Sauvegardes/rapides/*_mise-a-jour > /dev/null 2>&1   # lot J9-R2
+check $? "sauvegarde rapide des données avant la mise à jour" "~/OpenRide/Sauvegardes/rapides/"
 bash "${PROJECT}/scripts/install.sh" </dev/null > "${HOME}/install2.log" 2>&1
 check $? "install.sh relancé sur une installation existante"
 after_fp="$(fingerprint)"
