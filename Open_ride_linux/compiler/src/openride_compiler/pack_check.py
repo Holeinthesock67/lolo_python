@@ -11,9 +11,12 @@ pourquoi :
 4. format : `verify_world` (contrat `.world`, couches comprises) sans problème ;
 5. profil : pente maximale sur 100 m sous `pente_max` (25 % par défaut), aucune marche (pente de plus de 40 %
    entre deux points voisins) ; des points bornés par le compilateur sont signalés sans refus ;
-6. vie privée : aucun point de la trace ni l'origine dans une zone de la liste privée (`zone:` de
+6. présence de la route (demande du 3/12, Annecy 07 et 09 « route sous l'herbe ») : chaussée continue (aucun trou
+   de plus de 1,5 pas entre deux points), route jamais sous la surface d'un lac, d'une rivière en surface ou de la
+   mer hors des ponts, tablier de chaque pont à l'altitude de la route et sur toute sa portion ;
+7. vie privée : aucun point de la trace ni l'origine dans une zone de la liste privée (`zone:` de
    `PRIVACY_DENYLIST` ou de `~/OpenRide/privacy_denylist.txt`, jamais dans le dépôt) ;
-7. paquet : tailles et empreintes du manifeste (`openride_core.pack_bundle`, si le core est installé).
+8. paquet : tailles et empreintes du manifeste (`openride_core.pack_bundle`, si le core est installé).
 
 Ce qui demande Godot ou le PC (sol sous la chaussée `controle_sol_route.py`, rendu et gels en trois qualités,
 herbe sur la route, captures) est listé « à faire au banc PC » dans le rapport, sans refus ici.
@@ -27,6 +30,8 @@ from __future__ import annotations
 import json
 import os
 import re
+
+import numpy as np
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -39,8 +44,11 @@ DEFAULT_MAX_GRADE_PCT = 25.0
 STEP_GRADE_PCT = 40.0            # pente entre deux points voisins au-delà de laquelle le profil a une « marche »
 STEP_MIN_DS_M = 1.0
 DENYLIST_FILE = Path.home() / "OpenRide" / "privacy_denylist.txt"
-PC_STEPS = ("sol sous la chaussée (scripts/controle_sol_route.py)", "rendu et gels en low, medium et high",
-            "herbe, maisons et arbres hors de la chaussée", "captures medium validées par le propriétaire")
+PC_STEPS = ("sol sous la chaussée, talus et route qui flotte, herbe, arbres et objets hors de la chaussée, au "
+            "relief réel et au relief de séance (scripts/controle_sol_route.py)",
+            "tronçons chargés et route à l'image tous les 2 km, aux ponts, au départ, à l'arrivée, au village, à l'eau "
+            "(tour visuel en medium, tuiles en attente = 0)",
+            "captures medium validées par le propriétaire")
 _GPX_PT = re.compile(r'<trkpt lat="(-?\d+(?:\.\d+)?)" lon="(-?\d+(?:\.\d+)?)"')
 
 
@@ -91,6 +99,96 @@ def private_zones(text: str | None = None) -> list[tuple[float, float, float]]:
 
 def _in_zone(lat: float, lon: float, zones: list[tuple[float, float, float]]) -> bool:
     return any(rr.haversine_m(lat, lon, zl, zo) <= zr * 1000.0 for zl, zo, zr in zones)
+
+
+# --- présence de la route : continuité, eau, ponts --------------------------------------------------------
+
+WATER_CLEAR_M = 0.3              # chaussée au moins 30 cm au-dessus de la surface d'une eau qu'elle traverse
+GAP_FACTOR = 1.5                 # trou de chaussée : deux points voisins à plus de 1,5 pas
+DECK_TOL_M = 0.5                 # tablier d'un pont à 50 cm au plus de la route
+
+
+def _chunks(world: Path, layer: str, key: str) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for f in sorted((world / layer).glob("chunk_*.json")) if (world / layer).is_dir() else []:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out += [o for o in data.get(key, []) if isinstance(o, dict)]
+    return out
+
+
+def _inside(px: np.ndarray, pz: np.ndarray, poly: list) -> np.ndarray:
+    """Points (px, pz) dans le polygone (règle du rayon), vectorisé."""
+    v = np.asarray(poly, dtype=float)[:, :2]
+    inside = np.zeros(px.shape, dtype=bool)
+    if len(v) < 3:
+        return inside
+    x0, z0 = v[:, 0], v[:, 1]
+    x1, z1 = np.roll(x0, -1), np.roll(z0, -1)
+    for a, b, c, d in zip(x0, z0, x1, z1):
+        cross = (b > pz) != (d > pz)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xi = a + (pz - b) * (c - a) / (d - b)
+        inside ^= cross & (px < xi)
+    return inside
+
+
+def road_presence(world: Path, route: dict[str, Any]) -> list[tuple[str, bool, str]]:
+    """Contrôles « la route est là » sur tout le tracé : (nom, ok, détail)."""
+    x, z = np.asarray(route["x"], dtype=float), np.asarray(route["z"], dtype=float)
+    alt = np.asarray(route["alt_m"], dtype=float)
+    n, ds, length = int(route["n"]), float(route["ds_m"]), float(route["length_m"])
+    s = np.array([i * ds for i in range(n - 1)] + [length])
+    out: list[tuple[str, bool, str]] = []
+    step = np.hypot(np.diff(x), np.diff(z))
+    holes = np.flatnonzero((step > GAP_FACTOR * ds) | (step < 1e-6))
+    out.append(("continuité", holes.size == 0, "" if holes.size == 0 else
+                f"{holes.size} trou(s) de chaussée, le premier à s = {s[holes[0]]:.0f} m ({step[holes[0]]:.1f} m)"))
+    bridges = _chunks(world, "bridges", "bridges")
+    on_bridge = np.zeros(n, dtype=bool)
+    for b in bridges:
+        if isinstance(b.get("s0_m"), (int, float)) and isinstance(b.get("s1_m"), (int, float)):
+            on_bridge |= (s >= float(b["s0_m"]) - 10.0) & (s <= float(b["s1_m"]) + 10.0)
+    wet: list[str] = []
+    for a in _chunks(world, "water", "areas"):
+        outer = a.get("outer") or []
+        level = a.get("level_y")
+        if len(outer) < 3 or not isinstance(level, (int, float)):
+            continue
+        ox, oz = np.asarray(outer, dtype=float)[:, 0], np.asarray(outer, dtype=float)[:, 1]
+        cand = ~on_bridge & (x >= ox.min()) & (x <= ox.max()) & (z >= oz.min()) & (z <= oz.max())
+        if not cand.any():
+            continue
+        idx = np.flatnonzero(cand)
+        inside = _inside(x[idx], z[idx], outer)
+        for hole in a.get("holes") or []:
+            if len(hole) >= 3:
+                inside &= ~_inside(x[idx], z[idx], hole)
+        under = idx[inside & (alt[idx] < float(level) + WATER_CLEAR_M)]
+        if under.size:
+            wet.append(f"{a.get('kind', 'eau')} {a.get('id', '?')} : {under.size} point(s), dès s = {s[under[0]]:.0f} m")
+    out.append(("eau", not wet, " ; ".join(wet[:3]) + (f" (+{len(wet) - 3})" if len(wet) > 3 else "")))
+    bad: list[str] = []
+    for b in bridges:
+        pts = b.get("points") or []
+        s0, s1 = b.get("s0_m"), b.get("s1_m")
+        if not pts or not isinstance(s0, (int, float)) or not isinstance(s1, (int, float)):
+            continue   # pont du monde vivant (sans portion) : hors des parcours compilés
+        deck = np.asarray(pts, dtype=float)
+        i = np.clip(np.searchsorted(s, [float(s0), float(s1)]), 0, n - 1)
+        seg = slice(int(i[0]), int(i[1]) + 1)
+        d = np.hypot(x[seg, None] - deck[None, :, 0], z[seg, None] - deck[None, :, 1])
+        j = d.argmin(axis=1)
+        gap_xz = d[np.arange(d.shape[0]), j]
+        gap_y = np.abs(alt[seg] - deck[j, 2])
+        if gap_xz.size and (gap_xz.max() > 3.0 or gap_y.max() > DECK_TOL_M):
+            bad.append(f"pont {b.get('id', '?')} (s = {float(s0):.0f} m) : tablier à {gap_y.max():.2f} m de la route, "
+                       f"{gap_xz.max():.1f} m de l'axe")
+    out.append(("ponts", not bad, (f"{len(bridges)} pont(s) conformes" if bridges else "aucun pont")
+                if not bad else " ; ".join(bad[:3])))
+    return out
 
 
 # --- contrôles d'une route ---------------------------------------------------------------------------------
@@ -146,6 +244,11 @@ def check_route(recipe: rr.Recipe | None, rid: str, pack_dir: Path, folder: Path
     ok, detail, extra = _profile(route, max_grade_pct)
     rep.measures.update(extra)
     rep.add("profil", ok, detail)
+    try:
+        for name, ok, detail in road_presence(world, route):
+            rep.add(name, ok, detail)
+    except (KeyError, TypeError, ValueError) as exc:
+        rep.add("continuité", False, f"route illisible pour le contrôle de présence : {exc}")
     clamped = int(manifest.get("route", {}).get("grade_clamped_points", 0) or 0)
     if clamped:
         rep.add("pentes bornées", False, f"{clamped} point(s) bornés par le compilateur", blocking=False)

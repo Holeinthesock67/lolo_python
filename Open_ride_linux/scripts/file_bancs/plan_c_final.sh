@@ -4,7 +4,9 @@
 # Ne touche ni au jeu installé, ni aux profils, ni à ~/OpenRide/Cache/monde : tout va dans ~/mesures-plan-c.
 #   plan_c_final.sh construire SORTIE   # 28 routes : 21 cols, Tour du lac d'Annecy, 6 routes du monde (réseau)
 #   plan_c_final.sh controler SORTIE    # pack-check des 3 packs (lot PC1) puis sol sous la chaussée (Godot)
-#   plan_c_final.sh captures SORTIE     # captures medium des 7 routes (Annecy + 6) à 25, 50 et 75 % du parcours
+#   plan_c_final.sh presence SORTIE     # route à l'image sur les 28 routes : tour visuel medium tous les 2 km,
+#                                         # aux ponts et aux points du paysage (dont Annecy 07 village, 09 arrivée)
+#   plan_c_final.sh captures SORTIE     # captures medium des 7 routes (Annecy + 6) en roulant, à 25, 50 et 75 %
 set -uo pipefail
 ETAPE=$1; SORTIE=$2
 BASE=~/mesures-plan-c
@@ -47,6 +49,24 @@ controler() {
   return $rc
 }
 
+presence() {
+  # Tronçons chargés et route devant la caméra, sur tout le tracé de chaque route (Annecy 07 et 09 du 3/12).
+  local rc=0 w p
+  for p in $PACKS_C; do
+    for w in "$PAQUET"/packs/"$p"/routes/*.world; do
+      [ -f "$w/manifest.json" ] || continue
+      local name; name=$(basename "$w" .world)
+      local dir="$SORTIE/presence/$name"; mkdir -p "$dir"
+      python3 -I scripts/file_bancs/plan_c_tour.py points "$w" "$dir/tour.json" >/dev/null || { rc=1; continue; }
+      python3 engine/tests/tour_visuel.py --native --world "$w" --auto --tour "$dir/tour.json" --quality medium \
+        --size 1280x720 --out "$dir" >>"$SORTIE/presence.log" 2>&1 || rc=1
+      local v; v=$(python3 -I scripts/file_bancs/plan_c_tour.py verdict "$dir/points.json" 2>&1) || rc=1
+      echo "$name : $v" | tee -a "$SORTIE/resume.txt"
+    done
+  done
+  return $rc
+}
+
 captures() {
   local rc=0 w
   for w in "$PAQUET"/packs/tours_celebres/routes/*.world "$PAQUET"/packs/routes_du_monde/routes/*.world; do
@@ -70,6 +90,7 @@ print(','.join(str(int(L*f)) for f in (0.25,0.5,0.75)))" "$w")
 case "$ETAPE" in
   construire) construire ;;
   controler) controler ;;
+  presence) presence ;;
   captures) captures ;;
   *) echo "étape inconnue : $ETAPE" >&2; exit 2 ;;
 esac

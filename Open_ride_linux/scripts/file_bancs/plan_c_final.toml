@@ -3,7 +3,9 @@
 # Lancement sur le PC, depuis ~/Games/lolo_python/Open_ride_linux :
 #   python3 scripts/file_bancs.py lancer scripts/file_bancs/plan_c_final.toml
 # 28 routes reconstruites dans ~/mesures-plan-c/paquet (21 cols, Annecy, 6 routes du monde ; réseau : Overpass,
-# MNT, IGN et FABDEM), contrôlées par pack-check et le contrôle du sol, puis captures medium des 7 routes.
+# MNT, IGN et FABDEM), contrôlées par pack-check (références, format, profil, continuité, eau, ponts, vie privée)
+# et le contrôle du sol (Godot), puis route à l'image sur les 28 (tour visuel medium tous les 2 km, aux ponts et
+# aux points du paysage), enfin captures medium en roulant des 7 routes (Annecy + 6).
 # Rien n'est installé dans le jeu ; ~/OpenRide/Cache/monde n'est pas lu.
 #
 # Quel code joue (nuit du 4 au 5/12 visée) : il doit contenir la série des routes (#984, #1120, #1244, talus,
@@ -37,6 +39,11 @@ delai_min = 240
 id = "controler"
 commande = "bash scripts/file_bancs/plan_c_final.sh controler {sortie}"
 delai_min = 90
+
+[[pr.etape]]
+id = "presence"
+commande = "bash scripts/file_bancs/plan_c_final.sh presence {sortie}"
+delai_min = 150
 
 [[pr.etape]]
 id = "captures"

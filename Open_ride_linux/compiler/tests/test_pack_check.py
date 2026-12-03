@@ -101,3 +101,67 @@ def test_cli_pack_check_writes_reports(tmp_path: Path, capsys, monkeypatch) -> N
     (src / "a_mesurer.toml").unlink()
     assert cli.main(["pack-check", str(src), str(pack), "--out", str(out)]) == 0
     assert cli.main(["pack-check", str(src), str(tmp_path / "absent"), "--out", str(out)]) == 1
+
+
+# --- présence de la route (demande du 3/12 : « vérifie bien la présence route ») ---------------------------
+
+def _world_route(pack: Path) -> tuple[Path, dict]:
+    world = pack / "routes" / "col-test.world"
+    return world, json.loads((world / "route.json").read_text(encoding="utf-8"))
+
+
+def _verdicts(world: Path, route: dict) -> dict[str, tuple[bool, str]]:
+    return {name: (ok, detail) for name, ok, detail in pc.road_presence(world, route)}
+
+
+def _write(world: Path, layer: str, key: str, objs: list) -> None:
+    (world / layer).mkdir(exist_ok=True)
+    (world / layer / "chunk_0.json").write_text(json.dumps({"version": "1.0", key: objs}), encoding="utf-8")
+
+
+def test_road_presence_clean_route(tmp_path: Path) -> None:
+    _, pack = built_pack(tmp_path)
+    v = _verdicts(*_world_route(pack))
+    assert v["continuité"][0] and v["eau"][0] and v["ponts"] == (True, "aucun pont")
+
+
+def test_gap_in_road_is_refused(tmp_path: Path) -> None:
+    _, pack = built_pack(tmp_path)
+    world, route = _world_route(pack)
+    route["x"][20] += 40.0
+    ok, detail = _verdicts(world, route)["continuité"]
+    assert not ok and "trou" in detail
+
+
+def test_road_under_lake_is_refused_unless_on_island_or_bridge(tmp_path: Path) -> None:
+    _, pack = built_pack(tmp_path)
+    world, route = _world_route(pack)
+    zs = route["z"]
+    z0, z1 = min(zs[30], zs[60]), max(zs[30], zs[60])
+    top = max(route["alt_m"]) + 5.0
+    lake = {"id": "w1", "kind": "lake", "level_y": top, "outer": [[-50, z0], [50, z0], [50, z1], [-50, z1]], "holes": []}
+    _write(world, "water", "areas", [lake])
+    ok, detail = _verdicts(world, route)["eau"]
+    assert not ok and "lake w1" in detail
+    lake["holes"] = [[[-60, z0 - 5], [60, z0 - 5], [60, z1 + 5], [-60, z1 + 5]]]       # île sous toute la portion
+    _write(world, "water", "areas", [lake])
+    assert _verdicts(world, route)["eau"][0]
+    lake["holes"] = []
+    _write(world, "water", "areas", [lake])
+    n, ds = int(route["n"]), float(route["ds_m"])
+    s_lo, s_hi = sorted((30 * ds, 60 * ds))
+    deck = [[route["x"][i], route["z"][i], route["alt_m"][i]] for i in range(18, 73)]
+    _write(world, "bridges", "bridges", [{"id": "b0", "s0_m": s_lo - 60, "s1_m": s_hi + 60, "points": deck}])
+    v = _verdicts(world, route)
+    assert v["eau"][0] and v["ponts"][0]                     # sur le pont, la route passe au-dessus du lac
+    assert n > 73
+
+
+def test_bridge_deck_away_from_road_is_refused(tmp_path: Path) -> None:
+    _, pack = built_pack(tmp_path)
+    world, route = _world_route(pack)
+    ds = float(route["ds_m"])
+    deck = [[route["x"][i], route["z"][i], route["alt_m"][i] + 2.0] for i in range(10, 21)]
+    _write(world, "bridges", "bridges", [{"id": "b0", "s0_m": 10 * ds, "s1_m": 20 * ds, "points": deck}])
+    ok, detail = _verdicts(world, route)["ponts"]
+    assert not ok and "pont b0" in detail and "2.00 m" in detail
