@@ -340,8 +340,20 @@ def test_settings_groups_and_new_entries():
     assert settings.step(cfg, "wind.from_deg", 360, +1) == 360
 
 
+def test_default_relief_is_150_pct_in_core_and_engine():
+    """Lot RP1 (relief perçu, version courte) : relief affiché ×1,5 par défaut, gardé par le propriétaire après
+    l'essai du 2/12 sur Alpe d'Huez. Le core (`config.toml` sans la clé) et l'engine lancé sans `--visual-grade`
+    (bancs, vitrines, contrôles du sol) doivent montrer le même relief que celui roulé."""
+    assert Config().render.visual_grade_scale == 1.5
+    engine_args = Path(__file__).resolve().parents[2] / "engine" / "scripts" / "engine_args.gd"
+    found = re.search(r"^const DEFAULT_VISUAL_GRADE := ([0-9.]+)", engine_args.read_text(encoding="utf-8"), re.M)
+    assert found and float(found.group(1)) == Config().render.visual_grade_scale
+    item = {it["key"]: it for it in settings.current(Config())}["render.visual_grade_scale"]
+    assert item["value"] == 150 and item["label"] == "Relief exagéré"
+
+
 def test_bool_and_scaled_settings_in_the_menu(tmp_path: Path):
-    """Lot O26 : booléen en on / off, relief (2,5 affiché 250 %), ressenti du vent. Lot NI4 : « Décor vivant »
+    """Lot O26 : booléen en on / off, relief (1,5 affiché 150 % depuis le lot RP1), ressenti du vent. Lot NI4 : « Décor vivant »
     retiré du menu (clé gardée pour les bancs), « Son » (booléen `audio.enabled`) en tête du groupe Son."""
     cfg = Config()
     items = {it["key"]: it for it in settings.current(cfg)}
@@ -351,7 +363,7 @@ def test_bool_and_scaled_settings_in_the_menu(tmp_path: Path):
                      "applies": "now", "type": "choice", "choices": ["on", "off"]}
     assert [k for k in items if items[k]["group"] == "sound"][0] == "audio.enabled"
     relief = items["render.visual_grade_scale"]
-    assert (relief["value"], relief["min"], relief["max"], relief["step"], relief["unit"]) == (250, 100, 300, 25, "%")
+    assert (relief["value"], relief["min"], relief["max"], relief["step"], relief["unit"]) == (150, 100, 300, 25, "%")
     assert relief["applies"] == "relaunch"
     assert items["wind.feel"]["choices"] == ["grade", "ftms"] and items["wind.feel"]["group"] == "advanced"
     assert settings.step(cfg, "render.visual_grade_scale", 250, +1) == 275
