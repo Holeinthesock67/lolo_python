@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Passants plus nombreux en ville néon : 8 à 12 personnes par 100 m, sur le trottoir derrière les voitures garées (les voitures garées sont livrées par le lot NV4) | GDScript | NV4, P21 | Petite | **En revue** (26 novembre) |
+| Passants plus nombreux en ville néon : 8 à 12 personnes par 100 m, sur le trottoir derrière les voitures garées (les voitures garées sont livrées par le lot NV4) | GDScript | NV4, P21 | Petite | Livré le 3 décembre 2026 (PR #1089, train #1252) ; banc PC de la Lagune à faire |
 
 Sixième lot du parcours « Avenue de la Lagune ».
 
@@ -27,3 +27,7 @@ Les trottoirs de la ville néon sont animés : promeneurs, coureurs, enfants et 
 - [x] `test_passersby_model.gd` : 35 à 60 personnes sur 500 m de ville, toutes sur le trottoir, placement inchangé ailleurs.
 - [x] Capture au cloud sans erreur de script.
 - [ ] Banc PC avec le lot NV4 (fil de fusion).
+
+## Livraison
+
+Livré le 3 décembre 2026 (PR #1089, train #1252) ; banc PC de la Lagune à faire. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

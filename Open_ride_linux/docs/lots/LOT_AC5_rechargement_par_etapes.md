@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| À-coups du rechargement : chargement d'un parcours en trois étapes (vidage, streamer, suite), une par image, pas d'étape dans une image déjà chargée ; spectateurs et passants préchauffés un MultiMesh par image | GDScript | PI2, AC4 | Petite | En cours (codé le 22 novembre, banc PC à faire) |
+| À-coups du rechargement : chargement d'un parcours en trois étapes (vidage, streamer, suite), une par image, pas d'étape dans une image déjà chargée ; spectateurs et passants préchauffés un MultiMesh par image | GDScript | PI2, AC4 | Petite | Livré le 29 novembre 2026 (PR #985, train #1201) ; banc PC à faire |
 
 Suite du lot AC4 (fil global « Supprimer les à-coups récurrents de main », 22/11).
 
@@ -63,3 +63,7 @@ attendu : aucune image de plus de 150 ms de cause « chargement », « shaders �
 Depuis le 25/11 (avec #953 et #1066) : shaders froids, DB1 low, medium et high, monde ouvert `ea1_lac` medium, cache
 séparé ; attendu : aucune étape « préchauffage spectateurs N » dans une image qui a aussi « tuile », « arbres » ou
 « osm N », et aucune image de plus de 1 s après le chargement.
+
+## Livraison
+
+Livré le 29 novembre 2026 (PR #985, train #1201) ; banc PC à faire. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

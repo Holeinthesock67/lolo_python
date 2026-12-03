@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Route du Cyber-Rogue moins éblouissante : la surface du ruban ne garde que 12 % de l'éclat, les arêtes gardent la couleur de pente | GDScript | R10, R27 | Petite | En revue, **version 2.0** |
+| Route du Cyber-Rogue moins éblouissante : la surface du ruban ne garde que 12 % de l'éclat, les arêtes gardent la couleur de pente | GDScript | R10, R27 | Petite | Livré le 27 novembre 2026 (PR #1133, train #1151), **version 2.0** |
 
 ## 1. Constat
 
@@ -30,3 +30,7 @@ fichiers du projet. Variante recommandée : 12 %.
 
 - `test_ribbon_colors.gd` (20), `test_neon_palette.gd` (179).
 - Galerie du Cyber-Rogue en low, medium et high ; essai vélo de 10 minutes.
+
+## Livraison
+
+Livré le 27 novembre 2026 (PR #1133, train #1151), **version 2.0**. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

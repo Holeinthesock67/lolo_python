@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | **En revue** (PR #1240 : sonde livrée ; correctif non trouvé) |
+| Image lente au départ de la séance : la sonde nomme ce qui apparaît, puis correctif | GDScript | PM2 | Petite | Sonde livrée le 3 décembre 2026 (PR #1240, train #1265) ; correctif de l'image du départ non trouvé |
 
 Statut : feu vert du propriétaire le 2/12 (choix « l'image après le préchauffage » du relevé PM2). Sonde livrée ;
 trois essais de correctif sans effet au banc, retirés (voir « État au 2/12 au soir »).
