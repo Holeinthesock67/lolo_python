@@ -81,3 +81,7 @@ void fragment() {
 	SPECULAR = 0.2;
 	EMISSION = hot * molten * energy * pulse + lava_color * core * 0.25;
 }
+
+// Style dessin animé (lot CS5) : la croûte prend l'éclairage à paliers ; la lueur de la lave (EMISSION) ne change
+// pas. Seulement dans la variante dessin animé de GraphicStyle.
+#include "res://shaders/style_toon.gdshaderinc"

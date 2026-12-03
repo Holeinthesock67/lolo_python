@@ -1,0 +1,7 @@
+# CS5 : modes spéciaux du style « dessin animé »
+
+- PR : #1255 (posée sur CS4, #1247) ; cahier : plans/EXPLORATION_CELL_SHADING_2026-11-22.md (dossier du projet, §3.4, §8 lot CS5) ; version : 6.0
+- CHANGELOG (section « Modifié ») :
+  - Style graphique « dessin animé » : la chaussée passe en aplat (grain de l'enrobé et du gravier retiré, marquage et chiffres inchangés), la croûte de la lave prend l'ombrage à paliers, les contours s'effacent dans le brouillard (fond marin du récif, brume de la météo). Cyber-Rogue garde entièrement son image : ni contours, ni anticrénelage, ni ombres du dessin animé pendant une run, et le changement de style pendant une run ne touche pas son ambiance. Le style « réaliste » ne change pas.
+- SUIVI :
+  - [ ] CS5 : modes spéciaux en dessin animé. Route (`road_markings.gdshader`, gravillons, bosses, gravier coupés derrière `STYLE_TOON`) ; volcan (`lava.gdshader` inclut `style_toon.gdshaderinc`, la lueur ne change pas) ; sous-marin et brume (`StyleOutline.follow_fog` : fondu du trait à 60 % de la fin du brouillard en profondeur, appelé à chaque image après l'atmosphère) ; vélodrome (salle sans brouillard : fondu à 350 m, matériaux déjà en paliers depuis CS2) ; nuit (lampes et façades déjà en paliers, quad dessiné avant les halos depuis CS3) ; Cyber-Rogue (`StyleOutline.view_style`, `rogue_host.classic_environment`, style reposé à l'entrée et à la sortie de la run). Mer et reflets de l'eau gardés réalistes. Captures au cloud à valider ; pas de banc PC propre (coût nul ou en baisse attendu : CS6 mesure les trois qualités).
