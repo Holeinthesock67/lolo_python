@@ -1,0 +1,49 @@
+# Lot CS4 (aplats du style « dessin animé ») : remettre le style du jeu sous le budget GPU de medium et high. Au banc
+# rCS3, le dessin animé de CS3 coûtait 14,58 ms en medium (budget 13) et 17,52 ms en high (budget 16). CS4 coupe
+# l'occlusion ambiante et passe les ombres du soleil à bord net (−2,3 à −3,3 ms au banc rCS0), et met le sol et les
+# feuillages en aplats (moins de bruits calculés par pixel).
+#
+# Banc : engine/tests/cout_rendu.py sur le tronçon cultures → forêt → montagne, deux passages par qualité
+# (`base` et `style_toon`, essai de rendu `style=toon`). 6 passages d'environ 5 min : ~35 min avec la fumée.
+# Mondes fabriqués par le banc dans son dossier de sortie : ~/OpenRide/Cache/monde n'est jamais lu ni écrit.
+# Ne pas toucher l'écran du PC pendant le banc.
+#
+# Lancement sur le PC, depuis ~/Games/lolo_python/Open_ride_linux (le fil de fusion remplit `tete`) :
+#   python3 scripts/file_bancs.py lancer scripts/file_bancs/cs4_aplats.toml
+#
+# Lecture (<sortie>/<étape>/cout/cout.md et cout/planche/) : `style_toon` sous 13 ms en medium et 16 ms en high,
+# toujours sous 8 ms en low ; `base` (réaliste) au niveau de rCS3 (le défaut ne change pas). Planche à montrer au user.
+
+[file]
+depot = "~/Games/lolo_python"
+sortie = "~/mesures-2026-11-01-auto/file/rCS4"
+avant_etape = "bash ~/Games/lolo_python/Open_ride_linux/scripts/file_bancs/portail_pc.sh"
+apres_etape = "~/mesures-2026-11-01-auto/pousse_auto.sh rCS4-{pr}-{etape} {dossier}"
+attente_s = 60
+
+[[pr]]
+id = "rCS4"
+pr = 1247
+branche = "claude/project-thread-me0gwb"
+cache = "separe"
+risque = 2
+# Fumée (~4 min) : import Godot, tests des contours (qualité d'image du style) et du style graphique.
+fumee = """(cd engine && timeout 300 ~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import >/dev/null 2>&1); \
+GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_style_outline bash engine/tests/run_engine_tests.sh && \
+GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_graphic_style bash engine/tests/run_engine_tests.sh"""
+fumee_delai_min = 12
+
+[[pr.etape]]
+id = "medium"                          # la question du lot : medium et high d'abord
+commande = "python engine/tests/cout_rendu.py lancer --out {sortie}/cout --qualites medium --troncon farmland,temperate_forest,alpine --variantes base,style_toon"
+delai_min = 25
+
+[[pr.etape]]
+id = "high"
+commande = "python engine/tests/cout_rendu.py lancer --out {sortie}/cout --qualites high --troncon farmland,temperate_forest,alpine --variantes base,style_toon"
+delai_min = 25
+
+[[pr.etape]]
+id = "low"                             # contrôle : le low reste sous 8 ms
+commande = "python engine/tests/cout_rendu.py lancer --out {sortie}/cout --qualites low --troncon farmland,temperate_forest,alpine --variantes base,style_toon"
+delai_min = 25

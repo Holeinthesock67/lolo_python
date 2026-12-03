@@ -1,16 +1,16 @@
 extends Control
 
-## Affichage du menu « Monde ouvert » (lot W11) : globe en SphereMesh texturée avec côtes, régions du cache
-## en surbrillance et régions épinglées marquées, recherche, carte régionale 2D, réglage du cap, écran de
-## préchargement. Dessine ce que `world_menu_model.gd` décrit ; ne reçoit pas la souris. Lot O22 : chaque
-## état explique ce qu'il fait (STATE_HELP, NAV_HELP) et le bandeau des boutons des autres menus
-## (button_bar.gd, aide de button_help.gd) donne en bas les boutons du Click et les touches du clavier.
-## Pas de class_name (charger par preload).
+## Affichage du sélecteur de parcours du globe (lot SP1, d'après le menu « Monde ouvert » du lot W11, abandonné) :
+## globe en SphereMesh texturée avec côtes et frontières, une épingle par parcours installé avec son nom écrit
+## (jamais la couleur seule : le parcours choisi porte « ▶ » et son nom est toujours écrit), fiche du parcours
+## choisi à gauche, recherche d'un lieu ou d'un parcours. Dessine ce que `world_menu_model.gd` décrit ; ne reçoit
+## pas la souris. Le bandeau des boutons (button_bar.gd, aide de button_help.gd) donne en bas les boutons du Click
+## et les touches du clavier. Pas de class_name (charger par preload).
 
-const SettingsViewModel := preload("res://scripts/settings_view_model.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
 const ButtonBar := preload("res://scripts/button_bar.gd")
 const ButtonHelp := preload("res://scripts/button_help.gd")
+const CatalogModel := preload("res://scripts/catalog_model.gd")
 const Model := preload("res://scripts/world_menu_model.gd")
 
 const GLOBE_DIR := "res://assets/globe/"
@@ -21,12 +21,20 @@ const DIM := UiTheme.GLOBE_DIM
 const ACCENT := UiTheme.PICK
 const COAST_COLOR := UiTheme.COAST
 const BORDER_COLOR := UiTheme.BORDER
-const REGION_COLOR := UiTheme.REGION
-const PINNED_COLOR := UiTheme.PINNED
-const ROAD_COLORS := {"p": UiTheme.ROAD_P, "s": UiTheme.ROAD_S, "t": UiTheme.PALE,
-	"m": UiTheme.ROAD_M, "c": UiTheme.ROAD_C, "k": UiTheme.ROAD_K}
+const PIN_COLOR := UiTheme.REGION
+const LABEL_BG := UiTheme.GLOBE_PANEL
 ## Rotation de la sphère qui amène la longitude 0 face à la caméra (réglée sur le rendu, tests/render).
 const TEXTURE_LON_OFFSET_DEG := 180.0
+## Caméra du globe : distance au centre (rayon 1) et champ vertical (degrés).
+const CAMERA_DISTANCE := 4.2
+const CAMERA_FOV_DEG := 32.0
+## Épingles : rayon du point (px), taille des noms (le choisi plus grand), noms écrits au plus (le choisi toujours,
+## puis les plus proches du centre qui ne chevauchent pas un nom déjà écrit).
+const PIN_RADIUS_PX := 5.0
+const PIN_FOCUS_RADIUS_PX := 8.0
+const PIN_LABEL_SIZE := 15
+const PIN_FOCUS_LABEL_SIZE := 20
+const MAX_PIN_LABELS := 12
 ## Lignes de résultats écrites (revue vague 3, E3-01 : le core en rend jusqu'à 50) : la fenêtre suit le
 ## choix, et « n / total » dit qu'il y en a d'autres. Pendant la saisie à la grille (6 lignes de plus), moins
 ## de lignes, pour que l'explication reste au-dessus du bandeau des boutons.
@@ -36,24 +44,11 @@ const MAX_RESULTS_TYPING := 3
 ## d'OpenStreetMap, jusqu'à 80 caractères, prenaient 3 ou 4 lignes et la liste passait sous le bandeau) :
 ## au-delà de RESULT_NAME_MAX caractères, jusqu'à la deuxième virgule, puis `fit_line` coupe à la largeur.
 const RESULT_NAME_MAX := 30
-## Explication de chaque état, sous ses lignes (lot O22). Textes alignés sur docs/GUIDE_UTILISATION.md
-## §4 bis et sur le plan W (cache, épinglage, Nominatim, carrefours).
+const TITLE := "Choisir un parcours sur le globe"
+## Explication de chaque état, sous ses lignes. Textes alignés sur docs/GUIDE_UTILISATION.md.
 const STATE_HELP := {
-	Model.GLOBE: "Le monde ouvert crée la route en roulant, d'après les cartes OpenStreetMap. Fais tourner le globe jusqu'à ta région, ou cherche un lieu par son nom (Z, ou au clavier). Les régions en cache, déjà téléchargées, sont surlignées ; une région épinglée reste toujours dans le cache.",
-	Model.SEARCH: "Écris le nom avec la grille (ou au clavier). Lieux de la liste fournie avec OpenRide, puis d'OpenStreetMap quand Internet répond.",
-	Model.MAP: "Le curseur reste accroché à la route la plus proche : c'est le point de départ.",
-	Model.SETUP: "En roulant, un panneau annonce chaque carrefour : ◀ ▶ ou A choisissent la branche, A maintenu la valide, jusqu'à 30 m avant ; sinon la navigation choisit.",
-	Model.LOADING: "Le monde se télécharge et se prépare autour du départ. Au même endroit la prochaine fois, rien n'est retéléchargé.",
-}
-## Ligne « Biome » de l'écran du cap (lot W17) : biome automatique ou forcé, ce qui change à l'écran.
-const BIOME_HELP := {
-	"auto": "Biome automatique : le décor suit la région traversée, d'après l'occupation du sol, le climat et l'altitude (forêts, cultures, montagne, désert…). Il change en roulant : sol, arbres, animaux, ciel et sons. Sans données, prairie tempérée.",
-	"forced": "Biome forcé : ce biome habille toute la balade, où que tu roules (sol, arbres, animaux, ciel et sons). Automatique rend la main à la région. Même réglage que Réglages › Graphisme › Biome du décor.",
-}
-const NAV_HELP := {
-	"ride": "Balade : le jeu garde le cap et préfère les petites routes.",
-	"destination": "Destination : la navigation te mène au lieu choisi (A le cherche).",
-	"loop": "Boucle : retour au départ après la longueur choisie.",
+	Model.GLOBE: "Chaque épingle est un parcours installé, son nom écrit à côté. − et + passent d'un parcours à l'autre, les flèches tournent le globe, A lance le parcours choisi. Les parcours inventés (biomes) sont posés dans la région que leur paysage évoque. Aucun téléchargement.",
+	Model.SEARCH: "Écris un parcours, une région ou un lieu (grille ou clavier). Un lieu tourne le globe vers lui.",
 }
 
 var vm := Model.new()
@@ -62,12 +57,10 @@ var globe_root: Node3D
 var globe_view: TextureRect
 var title_label: Label
 var body_label: Label
-var hint_label: Label
 var help_label: Label
 var button_bar: PanelContainer
-var _marker_signature := ""
-var _markers: Node3D
 var _canvas: Control
+var _pins_layer: Control
 
 
 func _init() -> void:
@@ -85,6 +78,12 @@ func _init() -> void:
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_canvas)
 	add_child(_canvas)
+	# Épingles et noms par-dessus le globe (dessinés en 2D d'après la projection de la caméra du globe).
+	_pins_layer = Control.new()
+	_pins_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pins_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pins_layer.draw.connect(_draw_pins)
+	add_child(_pins_layer)
 	title_label = _label(34, TEXT, Vector2(40.0, 24.0))
 	body_label = _label(24, TEXT, Vector2(40.0, 90.0))
 	body_label.custom_minimum_size = Vector2(440.0, 0.0)
@@ -92,12 +91,6 @@ func _init() -> void:
 	help_label = _label(UiTheme.HELP_SIZE, DIM, Vector2(40.0, 0.0))
 	help_label.custom_minimum_size = Vector2(440.0, 0.0)
 	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# Attributions (préchargement), au-dessus du bandeau des boutons.
-	hint_label = _label(UiTheme.SMALL_SIZE, DIM, Vector2(40.0, 0.0))
-	hint_label.anchor_top = 1.0
-	hint_label.anchor_bottom = 1.0
-	hint_label.offset_top = -UiTheme.HELP_H - 40.0
-	hint_label.offset_bottom = -UiTheme.HELP_H - 12.0
 	button_bar = ButtonBar.new()
 	button_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button_bar.anchor_left = 0.0
@@ -126,6 +119,21 @@ static func lonlat_to_vec(lon_deg: float, lat_deg: float, radius: float = 1.0) -
 	return Vector3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)) * radius
 
 
+## Orientation du globe qui amène (lat, lon) face à la caméra.
+static func globe_basis(lat_deg: float, lon_deg: float) -> Basis:
+	return Basis(Vector3.RIGHT, deg_to_rad(lat_deg)) * Basis(Vector3.UP, deg_to_rad(-lon_deg))
+
+
+## Point (lat, lon) du globe orienté sur (centre_lat, centre_lon), en pixels de l'image du globe (côté `px`,
+## origine en haut à gauche) ; `z` : vrai s'il est sur la face visible. Même caméra que `_build_globe`.
+static func project(lat: float, lon: float, centre_lat: float, centre_lon: float, px: float) -> Dictionary:
+	var p: Vector3 = globe_basis(centre_lat, centre_lon) * lonlat_to_vec(lon, lat)
+	var visible_side := p.z > 1.0 / CAMERA_DISTANCE + 0.02   # un peu avant l'horizon : nom lisible
+	var f := px * 0.5 / tan(deg_to_rad(CAMERA_FOV_DEG * 0.5))
+	var depth := CAMERA_DISTANCE - p.z
+	return {"pos": Vector2(px * 0.5, px * 0.5) + Vector2(p.x, -p.y) * f / depth, "visible": visible_side}
+
+
 func _build_globe() -> void:
 	globe_viewport = SubViewport.new()
 	globe_viewport.size = Vector2i(GLOBE_PX, GLOBE_PX)
@@ -135,8 +143,8 @@ func _build_globe() -> void:
 	globe_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible else SubViewport.UPDATE_DISABLED
 	add_child(globe_viewport)
 	var cam := Camera3D.new()
-	cam.position = Vector3(0.0, 0.0, 4.2)
-	cam.fov = 32.0
+	cam.position = Vector3(0.0, 0.0, CAMERA_DISTANCE)
+	cam.fov = CAMERA_FOV_DEG
 	globe_viewport.add_child(cam)
 	globe_root = Node3D.new()
 	globe_viewport.add_child(globe_root)
@@ -158,8 +166,6 @@ func _build_globe() -> void:
 	sphere.material_override = mat
 	globe_root.add_child(sphere)
 	globe_root.add_child(_coast_node())
-	_markers = Node3D.new()
-	globe_root.add_child(_markers)
 	globe_view = TextureRect.new()
 	globe_view.texture = globe_viewport.get_texture()
 	globe_view.custom_minimum_size = Vector2(GLOBE_PX, GLOBE_PX)
@@ -213,37 +219,18 @@ func _coast_node() -> MeshInstance3D:
 	return node
 
 
-func _rebuild_markers() -> void:
-	for c in _markers.get_children():
-		_markers.remove_child(c)
-		c.free()
-	for r in vm.regions:
-		var b = r.get("bbox")
-		if typeof(b) != TYPE_ARRAY or b.size() != 4:
-			continue
-		var pinned := bool(r.get("pinned", false))
-		var dot := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var size := 0.03 if not pinned else 0.045
-		sm.radius = size
-		sm.height = 2.0 * size
-		dot.mesh = sm
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = PINNED_COLOR if pinned else REGION_COLOR
-		dot.material_override = mat
-		dot.position = lonlat_to_vec((float(b[0]) + float(b[2])) * 0.5, (float(b[1]) + float(b[3])) * 0.5, 1.01)
-		_markers.add_child(dot)
-
-
 ## Tourne le globe pour que (lat, lon) fasse face à la caméra.
 func _orient_globe() -> void:
-	globe_root.basis = Basis(Vector3.RIGHT, deg_to_rad(vm.globe_lat)) * Basis(Vector3.UP, deg_to_rad(-vm.globe_lon))
+	globe_root.basis = globe_basis(vm.globe_lat, vm.globe_lon)
 
 
 # --- affichage ---------------------------------------------------------------------------------
 
-func open() -> void:
+## Ouvre le sélecteur : `routes` (éléments de `routes` de la liste affichée par le menu) donnent les épingles ;
+## `current_route` (parcours en cours du menu) est choisi s'il a une épingle.
+func open(routes: Array = [], current_route := "") -> void:
+	vm.current_route = current_route
+	vm.set_pins(routes)
 	vm.reset()
 	visible = true
 	if globe_viewport != null:
@@ -257,71 +244,82 @@ func close() -> void:
 		globe_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
-## Met l'affichage à jour (à chaque événement ou réponse du core, et une fois par image pendant le préchargement).
+## Met l'affichage à jour (à chaque événement ou réponse du core).
 func update_display() -> void:
 	if not visible:
 		return
-	var sig := JSON.stringify(vm.regions)
-	if sig != _marker_signature:
-		_marker_signature = sig
-		_rebuild_markers()
 	_orient_globe()
-	var show_globe: bool = vm.state in [Model.GLOBE, Model.SEARCH]
-	globe_view.visible = show_globe
-	title_label.text = "Monde ouvert"
+	title_label.text = TITLE
 	body_label.text = _body_text()
-	help_label.text = _help_text()
-	hint_label.text = Model.ATTRIBUTIONS if vm.state == Model.LOADING else ""
-	button_bar.update_display(ButtonHelp.WORLD_PREFIX + vm.help_screen())
+	help_label.text = str(STATE_HELP.get(vm.state, ""))
+	button_bar.update_display(ButtonHelp.WORLD_PREFIX + vm.help_screen() + ("" if vm.pin_index >= 0 or vm.state != Model.GLOBE else "_none"))
 	_canvas.queue_redraw()
+	_pins_layer.queue_redraw()
 
 
 func _body_text() -> String:
 	match vm.state:
 		Model.GLOBE:
-			var r := vm.region_at(vm.globe_lat, vm.globe_lon)
-			var lines := ["Centre : %.1f°, %.1f°" % [vm.globe_lat, vm.globe_lon]]
-			if not r.is_empty():
-				lines.append("Région en cache : %s%s" % [r.get("name", r.get("id", "")), "  (épinglée)" if r.get("pinned", false) else ""])
-			return "\n".join(lines)
+			return "\n".join(pin_card_lines())
 		Model.SEARCH:
 			var lines := ["Recherche : " + vm.query + "_"]
 			if vm.typing:
 				lines.append_array(grid_lines())
+			var res: Array = vm.results()
 			var window := results_window()
 			for i in range(window.x, window.y):
-				var p: Dictionary = vm.places[i]
+				var r: Dictionary = res[i]
 				var mark := "▶" if i == vm.place_index and not vm.typing else "  "
-				lines.append(fit_line(mark + " ", short_name(str(p.get("name", "?"))), "  (en cache)" if p.get("cached", false) else ""))
-			if window.y - window.x < vm.places.size():
+				var suffix := "  (parcours)" if r["kind"] == "route" else ""
+				lines.append(fit_line(mark + " ", short_name(str(r["name"])), suffix))
+			if window.y - window.x < res.size():
 				if vm.typing:
-					lines.append("  %d lieux en tout (A maintenu : liste)" % vm.places.size())
+					lines.append("  %d en tout (A maintenu : liste)" % res.size())
 				else:
-					lines.append("  %d / %d" % [vm.place_index + 1, vm.places.size()])
-			if vm.places.is_empty() and vm.query.length() >= 2:
+					lines.append("  %d / %d" % [vm.place_index + 1, res.size()])
+			if res.is_empty() and vm.query.length() >= 2:
 				lines.append("  aucun résultat")
 			return "\n".join(lines)
-		Model.MAP:
-			if vm.map_ready and vm.roads.is_empty():
-				# Carte vide (25 novembre) : le dire en mots plutôt qu'un fond muet.
-				return "Choisis le point de départ\nAucune route sur la carte ici : tuiles pas encore téléchargées (réseau coupé ?). Le départ prendra la route la plus proche."
-			return "Choisis le point de départ sur une route" + ("" if vm.map_ready else "\nChargement de la carte…")
-		Model.SETUP:
-			var rows := ["Cap : %d°" % int(vm.heading_deg), "Navigation : " + Model.NAV_LABELS[vm.nav], _extra_text(), biome_text()]
-			for i in range(rows.size()):
-				rows[i] = ("▶ " if i == vm.field_index else "   ") + rows[i]
-			if vm.last_error != "":
-				rows.append("\n" + vm.last_error)
-			return "\n".join(rows)
-		Model.LOADING:
-			return vm.loading_text()
 	return ""
+
+
+## Fiche du parcours choisi (globe) : nom, lieu, distance et montée, place dans la liste ; sans choix, ce qu'il
+## faut faire, en mots.
+func pin_card_lines() -> Array:
+	if vm.pins.is_empty():
+		return ["Aucun parcours à placer sur le globe.",
+			"Les parcours installés avec un lieu y apparaissent (Réglages › Contenus)."]
+	var p := vm.focused()
+	if p.is_empty():
+		var lines: Array = []
+		if vm.last_place != "":
+			lines.append("Aucun parcours près de « %s »." % short_name(vm.last_place))
+		else:
+			lines.append("Aucun parcours au centre du globe.")
+		lines.append("− et + vont au parcours le plus proche (%d sur le globe)." % vm.pins.size())
+		return lines
+	var lines: Array = ["▶ " + str(p["name"])]
+	if str(p["place"]) != "":
+		lines.append("Lieu : " + str(p["place"]))
+	var r: Dictionary = p["route"]
+	var st = r.get("stats")
+	var length = st.get("distance_m", r.get("length_m")) if st is Dictionary else r.get("length_m")
+	var numbers: Array = []
+	if length is float or length is int:
+		numbers.append(CatalogModel._format_fr_km(float(length)))
+	if st is Dictionary and (st.get("gain_m") is float or st.get("gain_m") is int):
+		numbers.append("%d m de montée" % int(round(float(st["gain_m"]))))
+	if not numbers.is_empty():
+		lines.append(" · ".join(numbers))
+	lines.append("Parcours %d sur %d" % [vm.pin_index + 1, vm.pins.size()])
+	lines.append("A : Lancer ce parcours")
+	return lines
 
 
 ## Résultats écrits : [premier, après le dernier[. La liste a la main : fenêtre de MAX_RESULTS lignes qui
 ## suit le choix (comme les listes longues de menu_view.gd) ; en saisie : les premiers seulement.
 func results_window() -> Vector2i:
-	var n: int = vm.places.size()
+	var n: int = vm.results().size()
 	var shown := mini(n, MAX_RESULTS_TYPING if vm.typing else MAX_RESULTS)
 	var first := 0
 	if not vm.typing and n > shown:
@@ -373,77 +371,112 @@ func grid_lines() -> Array:
 	return lines
 
 
-## Ligne du biome : « Automatique (suit la région) » ou le nom du biome forcé (noms du menu des réglages).
-func biome_text() -> String:
-	if vm.biome == "auto":
-		return "Biome : automatique (suit la région)"
-	var name := str(SettingsViewModel.CHOICE_TEXTS["render.biome"].get(vm.biome, vm.biome))
-	return "Biome : %s (forcé)" % name
-
-
-func _extra_text() -> String:
-	match vm.nav:
-		"loop":
-			return "Longueur : %d km" % int(vm.loop_km)
-		"destination":
-			return "Destination : " + ("à choisir (A)" if vm.target == null else "%.3f°, %.3f°" % [vm.target["lat"], vm.target["lon"]])
-	return "Cap gardé, petites routes"
-
-
-## Explication de l'état affiché, sous les lignes (au réglage du cap, aussi celle de la navigation).
-func _help_text() -> String:
-	var text := str(STATE_HELP.get(vm.state, ""))
-	if vm.state == Model.SETUP and Model.FIELDS[vm.field_index] == "biome":
-		text = str(BIOME_HELP["auto" if vm.biome == "auto" else "forced"])
-	elif vm.state == Model.SETUP:
-		text = str(NAV_HELP.get(vm.nav, "")) + "\n" + text
-	return text
-
-
 ## Aide des boutons en une ligne (tests graphiques, journal).
 func hint_text() -> String:
-	return ButtonHelp.text(ButtonHelp.WORLD_PREFIX + vm.help_screen())
+	return ButtonHelp.text(ButtonHelp.WORLD_PREFIX + vm.help_screen() + ("" if vm.pin_index >= 0 or vm.state != Model.GLOBE else "_none"))
 
 
 func _draw_canvas() -> void:
 	var size := _canvas.size
-	match vm.state:
-		Model.MAP, Model.SETUP:
-			_draw_map(Rect2(size.x * 0.40, 80.0, size.x * 0.56, size.y - 150.0))
-		Model.LOADING:
-			var bar := Rect2(size.x * 0.2, size.y * 0.5, size.x * 0.6, 22.0)
-			_canvas.draw_rect(bar, UiTheme.TRACK_FAINT)
-			_canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * vm.loading_fraction(), bar.size.y)), ACCENT)
-			body_label.position = Vector2(size.x * 0.2, size.y * 0.5 - 48.0)
-	if vm.state != Model.LOADING:
-		body_label.position = Vector2(40.0, 90.0)
-	# Explication sous les lignes, sans déborder sur la carte (qui commence à 40 % de la largeur).
-	var help_w := minf(440.0, size.x * 0.40 - 60.0) if vm.state != Model.LOADING else size.x * 0.6
+	body_label.position = Vector2(40.0, 90.0)
+	# Explication sous les lignes, sans déborder sur le globe (à droite).
+	var help_w := minf(440.0, size.x - GLOBE_PX - 120.0)
+	help_w = maxf(help_w, 260.0)
 	help_label.custom_minimum_size.x = help_w
 	help_label.size.x = help_w
 	help_label.position = body_label.position + Vector2(0.0, body_label.get_combined_minimum_size().y + 18.0)
 
 
-## Carte régionale : routes en mètres depuis le centre (x est, z sud), curseur et flèche du cap.
-func _draw_map(area: Rect2) -> void:
-	_canvas.draw_rect(area, UiTheme.GLOBE_PANEL)
-	var scale_px := minf(area.size.x, area.size.y) * 0.5 / Model.MAP_RADIUS_M
-	var centre := area.get_center()
-	for road in vm.roads:
-		var xz: Array = road.get("xz", [])
-		var color: Color = ROAD_COLORS.get(str(road.get("c", "m")), DIM)
-		var pts := PackedVector2Array()
-		for i in range(0, xz.size() - 1, 2):
-			pts.append(centre + Vector2(xz[i], xz[i + 1]) * scale_px)
-		if pts.size() >= 2:
-			_canvas.draw_polyline(pts, color, 1.5)
-	if vm.map_ready:
-		var c := centre + vm.cursor * scale_px
-		_canvas.draw_circle(c, 7.0, ACCENT)
-		if vm.state == Model.SETUP:
-			var h := deg_to_rad(vm.heading_deg)
-			var d := Vector2(sin(h), -cos(h))
-			_canvas.draw_line(c, c + d * 46.0, ACCENT, 3.0)
-			var side := Vector2(-d.y, d.x)
-			_canvas.draw_colored_polygon(PackedVector2Array([c + d * 56.0, c + d * 40.0 + side * 8.0, c + d * 40.0 - side * 8.0]), ACCENT)
-	_canvas.draw_rect(area, DIM, false, 1.0)
+## Place de l'image du globe dans la vue : celle que ses ancres donnent (à droite, centrée en hauteur), calculée
+## d'après la taille de la vue pour ne pas attendre la mise en page.
+func globe_rect() -> Rect2:
+	var full := _view_size()
+	return Rect2(Vector2(full.x - GLOBE_PX - 40.0, full.y * 0.5 - GLOBE_PX * 0.5), Vector2(GLOBE_PX, GLOBE_PX))
+
+
+func _view_size() -> Vector2:
+	if size.x > 0.0 and size.y > 0.0:
+		return size
+	return Vector2(1280, 720)
+
+
+## Épingles visibles du globe, en pixels de l'écran : [{index, pos, focused}], la choisie en premier, puis les
+## plus proches du centre du globe.
+func visible_pins() -> Array:
+	var out: Array = []
+	var area := globe_rect()
+	var origin := area.position
+	var scale := area.size.x / float(GLOBE_PX)
+	for i in range(vm.pins.size()):
+		var p: Dictionary = vm.pins[i]
+		var pr := project(float(p["lat"]), float(p["lon"]), vm.globe_lat, vm.globe_lon, float(GLOBE_PX))
+		if not pr["visible"]:
+			continue
+		out.append({"index": i, "pos": origin + pr["pos"] * scale, "focused": i == vm.pin_index,
+			"d": Model.angular_distance_deg(vm.globe_lat, vm.globe_lon, float(p["lat"]), float(p["lon"]))})
+	out.sort_custom(func(a, b):
+		if a["focused"] != b["focused"]:
+			return a["focused"]
+		return a["d"] < b["d"])
+	return out
+
+
+## Noms écrits à côté des épingles : [{index, text, rect}] ; le choisi toujours (« ▶ nom »), puis les autres sans
+## chevauchement, MAX_PIN_LABELS au plus.
+func pin_labels() -> Array:
+	var font: Font = ThemeDB.fallback_font
+	var placed: Array = []
+	if vm.state != Model.GLOBE:
+		return placed
+	var screen := Rect2(Vector2.ZERO, _view_size()).grow(-4.0)
+	for v in visible_pins():
+		if placed.size() >= MAX_PIN_LABELS:
+			break
+		var p: Dictionary = vm.pins[v["index"]]
+		var fsize := PIN_FOCUS_LABEL_SIZE if v["focused"] else PIN_LABEL_SIZE
+		var text := ("▶ " if v["focused"] else "") + str(p["name"])
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x + 10.0
+		var h := float(fsize) + 8.0
+		var gap := PIN_FOCUS_RADIUS_PX + 4.0
+		# À droite de l'épingle, sinon à gauche, au-dessus ou au-dessous : la première place libre dans l'écran.
+		var rect := Rect2()
+		var found := false
+		for off in [Vector2(gap, -h * 0.5), Vector2(-gap - w, -h * 0.5), Vector2(-w * 0.5, -gap - h), Vector2(-w * 0.5, gap)]:
+			var cand := Rect2(v["pos"] + off, Vector2(w, h))
+			if not screen.encloses(cand):
+				continue
+			if placed.all(func(o): return not (o["rect"] as Rect2).grow(2.0).intersects(cand)):
+				rect = cand
+				found = true
+				break
+		if not found and v["focused"]:   # le choisi est toujours écrit, rentré dans l'écran
+			rect = Rect2(v["pos"] + Vector2(gap, -h * 0.5), Vector2(w, h))
+			rect.position.x = clampf(rect.position.x, screen.position.x, screen.end.x - w)
+			found = true
+		if found:
+			placed.append({"index": v["index"], "text": text, "rect": rect, "focused": v["focused"], "size": fsize})
+	return placed
+
+
+func _draw_pins() -> void:
+	if not visible or vm.state != Model.GLOBE:
+		return
+	var font: Font = ThemeDB.fallback_font
+	for v in visible_pins():
+		var r := PIN_FOCUS_RADIUS_PX if v["focused"] else PIN_RADIUS_PX
+		_pins_layer.draw_circle(v["pos"], r + 1.5, UiTheme.INK_EDGE)
+		_pins_layer.draw_circle(v["pos"], r, ACCENT if v["focused"] else PIN_COLOR)
+	var pins_at := {}
+	for v in visible_pins():
+		pins_at[v["index"]] = v["pos"]
+	for l in pin_labels():
+		var rect: Rect2 = l["rect"]
+		# Trait de l'épingle à son nom : un nom posé à gauche, au-dessus ou au-dessous reste lié à la sienne.
+		var at: Vector2 = pins_at.get(l["index"], rect.position)
+		var edge := Vector2(clampf(at.x, rect.position.x, rect.end.x), clampf(at.y, rect.position.y, rect.end.y))
+		_pins_layer.draw_line(at, edge, TEXT, 1.0)
+		_pins_layer.draw_rect(rect, LABEL_BG)
+		if l["focused"]:
+			_pins_layer.draw_rect(rect, ACCENT, false, 2.0)
+		_pins_layer.draw_string(font, rect.position + Vector2(5.0, rect.size.y * 0.5 + float(l["size"]) * 0.35), l["text"],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, l["size"], TEXT)
