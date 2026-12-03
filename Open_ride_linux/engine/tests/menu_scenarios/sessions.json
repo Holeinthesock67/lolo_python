@@ -6,7 +6,7 @@
     {"choisir": "world"},
     {"ecran": "routes", "titre": "Parcours", "elements": ["demo", "_add_route", "_route_help"]},
     {"choisir": "_route_help"},
-    {"ecran": "route_help", "titre": "Aide parcours", "contient": ["Ajouter une trace", "Fiche d'un parcours (.toml)", "Sans trace : le monde ouvert"]},
+    {"ecran": "route_help", "titre": "Aide parcours", "contient": ["Ajouter une trace", "Fiche d'un parcours (.toml)", "Choisir sur le globe"]},
     {"appui": "Y_SHORT"},
     {"ecran": "routes"},
     {"choisir": "demo"},

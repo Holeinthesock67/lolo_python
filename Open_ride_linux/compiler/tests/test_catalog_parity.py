@@ -138,6 +138,8 @@ def _rows(entries) -> list[dict]:
     for e in entries:
         row = dataclasses.asdict(e)
         row["error"] = row["error"] is not None
+        # Épingle du globe (lot SP1) : champ du menu du core, que la liste du compilateur n'affiche pas.
+        row.pop("pin", None)
         rows.append(row)
     return rows
 

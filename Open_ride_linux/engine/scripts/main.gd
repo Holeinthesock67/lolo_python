@@ -581,7 +581,6 @@ func _ready() -> void:
 	wtf_scene = WtfScene.new()
 	add_child(wtf_scene)
 	ipc.world_menu_received.connect(_on_world_menu_received)
-	ipc.world_status_received.connect(func(msg: Dictionary) -> void: _world_menu_status(msg))
 	menu_layer = CanvasLayer.new()
 	menu_layer.name = "MenuLayer"
 	menu_layer.layer = hud.layer + 1
@@ -1061,10 +1060,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("u_turn", {})
 		"start_run":
 			ipc.start_run(act.get("args", {}))
-		"open_world_menu":
-			world_menu_view.open()
-			world_menu_view.vm.biome = streamer.forced_biome   # ligne « Biome » de l'écran du cap (lot W17)
-			ipc.send_command("world_regions")
+		"open_world_menu", "open_globe":   # sélecteur de parcours du globe (lot SP1) : épingles de la liste affichée
+			world_menu_view.open(menu_flow.globe_routes(), menu_flow.menu.world_id)
 		"list_garage":
 			ipc.request_garage()
 		"equip":
@@ -1106,12 +1103,13 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("rename_profile", {"id": str(act["id"]), "name": str(act["name"])})
 
 
-# --- menu « Monde ouvert » (lot W11) -----------------------------------------------------
+# --- sélecteur de parcours du globe (lot SP1, d'après le menu « Monde ouvert » du lot W11) ----------------
 
-## Événement du menu pendant que le globe est ouvert : le modèle répond par une action à envoyer au core.
+## Événement du menu pendant que le globe est ouvert : le modèle répond par une action.
 func _world_menu_event(event_name: String) -> void:
 	_run_world_action(world_menu_view.vm.handle(event_name))
-	world_menu_view.update_display()
+	if world_menu_view.visible:
+		world_menu_view.update_display()
 
 
 func _run_world_action(act: Dictionary) -> void:
@@ -1119,37 +1117,18 @@ func _run_world_action(act: Dictionary) -> void:
 		"close":
 			world_menu_view.close()
 			_refresh_menu()
-		"cancel_loading":
-			ipc.send_command("end_session", {"save": false})
-			world_menu_view.vm.reset()
 		"world_search":
 			world_menu_view.vm.search_request = ipc.send_command("world_search", {"query": act["query"]})
-		"world_map":
-			world_menu_view.vm.map_request = ipc.send_command("world_map", {"lat": act["lat"], "lon": act["lon"], "radius_m": act["radius_m"]})
-		"world_pin":
-			ipc.send_command("world_pin", {"region_id": act["region_id"], "pinned": act["pinned"]})
-		"start_open_world":   # monde ouvert retiré (lot MO2) : le globe reste pour de futurs parcours
+		"pick_route":   # « Lancer ce parcours » : comme le choix du parcours dans la liste (écran Prêt)
+			ipc.test_log("globe_pick " + str(act["route_id"]))
 			world_menu_view.close()
+			_run_menu_action(menu_flow.pick_route(str(act["route_id"])))
 			_refresh_menu()
-		"set_setting":   # ligne « Biome » de l'écran du cap (lot W17) : même réglage que le menu des réglages
-			ipc.set_setting(str(act["key"]), act["value"])
 
 
 func _on_world_menu_received(kind: String, msg: Dictionary) -> void:
-	var vm = world_menu_view.vm
-	match kind:
-		"places":
-			vm.on_places(msg.get("items", []), int(msg.get("request_cmd_id", -1)))
-		"world_map":
-			vm.on_map(msg, int(msg.get("request_cmd_id", -1)))
-		"world_regions":
-			vm.on_regions(msg.get("items", []))
-	world_menu_view.update_display()
-
-
-func _world_menu_status(msg: Dictionary) -> void:
-	if world_menu_view != null:
-		world_menu_view.vm.on_status(msg)
+	if kind == "places":
+		world_menu_view.vm.on_places(msg.get("items", []), int(msg.get("request_cmd_id", -1)))
 		world_menu_view.update_display()
 
 
@@ -1204,7 +1183,10 @@ func _set_trial_badge(on: bool) -> void:
 ## profil, courbes) est caché ; le compteur d'images/s reste. Attente du départ (écran « Start your engines »
 ## de la 3.0) : HUD caché aussi, l'écran montre lui-même la cadence (ses panneaux passaient sous le titre).
 func _sync_hud(menu_shown: bool) -> void:
+	var was_shown: bool = hud.visible
 	hud.visible = not menu_shown and not rogue_host.is_active() and menu_flow.start_wait.is_empty()
+	if hud.visible and not was_shown:
+		PerfProbe.event("HUD affiché")   # lot PM3
 	if overlay_layer != null:
 		overlay_layer.visible = not menu_shown
 	if segment_markers != null:
@@ -1526,6 +1508,8 @@ func _step_living(delta: float, s_route: float, v: float) -> void:
 	_step_cycle(now_s)
 	if living_world != null and living_world.volcano != null:
 		atmosphere_view.set_fire(living_world.volcano.fire_level, living_world.volcano.glow_color)
+	if living_world != null and living_world.neon != null and (living_world.neon.active() or atmosphere_view.neon_level > 0.0):
+		atmosphere_view.set_neon(living_world.neon.neon_level, living_world.neon.night, living_world.neon.palette)
 	atmosphere_view.step(now_s, s_route, camera, living_decor.weather_eval if living_decor != null else {})
 	StyleOutline.follow_fog(camera, world_env.environment)   # lot CS5 : trait effacé dans le brouillard (sous l'eau)
 	if moon_view != null:
@@ -2367,10 +2351,9 @@ func _on_hello_ack(_ack: Dictionary) -> void:
 		menu_flow.set_routes(menu_flow.routes_raw)   # table reçue après la liste : parcours des modes recalculés
 	menu_flow.on_hello_interrupted(ipc.core_config.get("interrupted"))   # lot O34
 	menu_flow.rogue.configure(ipc.core_config.get("rogue"))
-	# Derniers choix du profil (lot O32) : bot, fantôme, entraînement, départ du monde ouvert.
+	# Derniers choix du profil (lot O32) : bot, fantôme, entraînement.
 	var last = ipc.core_config.get("last_choices")
 	menu_flow.menu.set_last_choices(last)
-	world_menu_view.vm.set_last_start(last.get("open_world") if last is Dictionary else null)
 	menu_flow.set_versions(ipc.engine_version, ipc.core_version)
 
 
@@ -2472,8 +2455,12 @@ func _step_cycle(now_s: float, force: bool = false) -> void:
 	if living_decor != null:
 		living_decor.set_sun_elevation(float(light["sun_elevation_deg"]) if lit else NAN)
 	var glow := NightLights.level(light)
-	if glow != NightLights.current or lit != NightLights.enabled:
-		NightLights.apply(glow, lit)
+	# Ville néon (lot NV3) : fenêtres, vitrines et luminaires allumés dès le coucher du soleil du paysage
+	var neon_k: float = living_world.neon.neon_level if living_world != null and living_world.neon != null else 0.0
+	var lights_on := lit or neon_k > 0.0
+	glow = maxf(glow, neon_k)
+	if glow != NightLights.current or lights_on != NightLights.enabled:
+		NightLights.apply(glow, lights_on)
 	var season: Dictionary = out["season"]
 	var params: Dictionary = season["params"] if bool(season["active"]) else {}
 	# Pas de neige dans un paysage en feu (DB2, volcano_fx.gd `melt_snow`) : la limite ne descend plus l'hiver
@@ -2492,9 +2479,6 @@ func _step_cycle(now_s: float, force: bool = false) -> void:
 
 
 func _on_core_error(code: String, message: String) -> void:
-	if world_menu_view != null and world_menu_view.visible:
-		world_menu_view.vm.on_error(code, message)
-		world_menu_view.update_display()
 	var explained: bool = menu_flow.explains_error(code)   # départ refusé, expliqué sur l'écran Prêt (lot RT4)
 	menu_flow.on_error(code, message)
 	_refresh_menu()
@@ -2559,6 +2543,7 @@ func _on_state_received(state: Dictionary) -> void:
 			_warmup.add("wtf", func(): wtf_scene.warm_up(camera))
 	elif _was_start_waiting and str(state.get("session_state", "")) == "RUNNING":
 		start_screen.show_go()
+		PerfProbe.event("feux verts")   # lot PM3 : image lente du départ nommée dans la sonde
 	else:
 		start_screen.show_wait(null, 0.0)
 		if str(state.get("session_state", "")) != "RUNNING":   # séance finie ou en pause : pas de feux sur le bilan
@@ -2571,6 +2556,7 @@ func _on_state_received(state: Dictionary) -> void:
 	var previous_session_state := session_state
 	if new_session_state != session_state:
 		session_state = new_session_state
+		PerfProbe.event("séance " + session_state)   # lot PM3
 		if streamer.shader_warm != null:   # lot AC6 : rien de caché en séance (une tuile retardée se verrait)
 			streamer.shader_warm.set_active(session_state != "RUNNING")
 		# Rappel des commandes au départ et à la reprise ; effacé hors séance.
@@ -2596,14 +2582,6 @@ func _on_state_received(state: Dictionary) -> void:
 	var route_id = state.get("route_id", null)
 	if live_world.route != null:
 		live_world.on_open_world(ipc.open_world)
-	if world_menu_view != null and world_menu_view.visible:
-		# Le monde est prêt : le menu se ferme et la balade démarre (départ au pédalage, lot W18).
-		var ow_act: Dictionary = world_menu_view.vm.on_session(session_state, str(route_id))
-		if not ow_act.is_empty():
-			world_menu_view.close()
-			if ow_act["action"] == "start":
-				_run_menu_action(ow_act)
-			_refresh_menu()
 	# Aucun parcours choisi : la démo tourne en fond des menus (lot N6). Pendant une run Cyber-Rogue, pause
 	# comprise, le monde classique reste gelé et vide (lot R-gel) : la pause demandait la démo, construite en
 	# entier sous la scène du mode (images de 140 ms vers 104 s, passes PC r842b et r842c du 12 novembre).

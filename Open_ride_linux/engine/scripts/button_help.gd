@@ -28,43 +28,33 @@ const PREV_KEYS := ["−", "B", "←"]
 ## propre), Y = Échap, flèches = flèches.
 const KEYBOARD_KEYS := {"A": ["A"], "A_HOLD": ["Entrée"], "+": ["+"], "−": ["−"], "B": ["−"], "Y": ["Échap"],
 	"→": ["→"], "←": ["←"]}
-## Menu « Monde ouvert » (world_menu_view.gd, lot O22) : une aide par état de world_menu_model.gd, clé
-## WORLD_PREFIX + état. Au clavier, les lettres tapées sur le globe et dans la recherche cherchent un
-## lieu (main._world_menu_key) : A et Y n'y sont donc pas des boutons, d'où des touches données une à
-## une (`kb`). Une entrée sans bouton du Click (`keys` vide) ou sans touche (`kb` vide) n'est montrée que
-## sur l'autre ligne. Mêmes pastilles que les autres menus : flèches ← → du boîtier gauche, − à côté de B.
+## Sélecteur de parcours du globe (world_menu_view.gd, lot SP1, d'après le menu du monde ouvert du lot O22) : une
+## aide par état de world_menu_model.gd, clé WORLD_PREFIX + état (`globe_none` : globe sans parcours choisi, A n'y
+## fait rien). Au clavier, les lettres tapées sur le globe et dans la recherche cherchent un parcours ou un lieu
+## (main._world_menu_key) : A et Y n'y sont donc pas des boutons, d'où des touches données une à une (`kb`). Une
+## entrée sans bouton du Click (`keys` vide) ou sans touche (`kb` vide) n'est montrée que sur l'autre ligne. Mêmes
+## pastilles que les autres menus : flèches ← → du boîtier gauche, − à côté de B.
 const WORLD_PREFIX := "world_"
 const WORLD := {
 	"globe": [
-		{"keys": ["A"], "hold": false, "text": "Carte", "main": true, "kb": []},
+		{"keys": ["A"], "hold": false, "text": "Lancer ce parcours", "main": true, "kb": ["Entrée"]},
+		{"keys": ["+", "−", "B"], "hold": false, "text": "Suivant, précédent", "main": false, "kb": ["+", "−"]},
 		{"keys": ["Z"], "hold": false, "text": "Chercher", "main": true, "kb": ["lettres"]},
 		{"keys": ["←", "→"], "hold": false, "text": "Tourner", "main": false, "kb": ["←", "→"]},
-		{"keys": ["+", "−", "B"], "hold": true, "text": "Incliner", "main": false, "kb": ["Page haut", "Page bas"]},
-		{"keys": ["A"], "hold": true, "text": "Épingler", "main": false, "kb": ["Entrée"]},
-		{"keys": ["Y"], "hold": false, "text": "Quitter", "main": false, "kb": ["Échap"]},
+		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
+	],
+	"globe_none": [
+		{"keys": ["+", "−", "B"], "hold": false, "text": "Parcours suivant, précédent", "main": true, "kb": ["+", "−"]},
+		{"keys": ["Z"], "hold": false, "text": "Chercher", "main": true, "kb": ["lettres"]},
+		{"keys": ["←", "→"], "hold": false, "text": "Tourner", "main": false, "kb": ["←", "→"]},
+		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
 	],
 	"search_results": [
-		{"keys": ["A"], "hold": false, "text": "Choisir le lieu", "main": true, "kb": ["Entrée"]},
-		{"keys": ["+", "−", "B"], "hold": false, "text": "Lieu suivant, précédent", "main": false, "kb": ["+", "−"]},
+		{"keys": ["A"], "hold": false, "text": "Choisir", "main": true, "kb": ["Entrée"]},
+		{"keys": ["+", "−", "B"], "hold": false, "text": "Suivant, précédent", "main": false, "kb": ["+", "−"]},
 		{"keys": ["Z"], "hold": false, "text": "Écrire", "main": false, "kb": ["lettres"]},
 		{"keys": [], "hold": false, "text": "Effacer", "main": false, "kb": ["Retour arrière"]},
-		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
-	],
-	"map": [
-		{"keys": ["A"], "hold": false, "text": "Départ ici", "main": true, "kb": ["Entrée"]},
-		{"keys": ["←", "→"], "hold": false, "text": "Ouest, est", "main": false, "kb": ["←", "→"]},
-		{"keys": ["−", "B", "+"], "hold": false, "text": "Nord, sud", "main": false, "kb": ["−", "+"]},
-		{"keys": ["−", "B", "+"], "hold": true, "text": "Nord, sud 500 m", "main": false, "kb": ["Page bas", "Page haut"]},
-		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
-	],
-	"setup": [
-		{"keys": ["A"], "hold": false, "text": "Démarrer", "main": true, "kb": ["Entrée"]},
-		{"keys": ["+", "−", "B"], "hold": false, "text": "Ligne suivante, précédente", "main": false, "kb": ["+", "−"]},
-		{"keys": ["←", "→"], "hold": false, "text": "Changer la valeur", "main": false, "kb": ["←", "→"]},
-		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
-	],
-	"loading": [
-		{"keys": ["Y"], "hold": false, "text": "Annuler", "main": false, "kb": ["Échap"]},
+		{"keys": ["Y"], "hold": false, "text": "Retour au globe", "main": false, "kb": ["Échap"]},
 	],
 }
 
