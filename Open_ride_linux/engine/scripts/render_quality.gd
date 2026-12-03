@@ -149,10 +149,7 @@ static func apply_image(img: Dictionary, light: DirectionalLight3D, env: Environ
 	viewport.scaling_3d_scale = 1.0
 
 	var half := bool(img["ao_half_size"])
-	var ssao := str(img["ssao"])
-	env.ssao_enabled = forward_plus and AO_QUALITY.has(ssao)
-	if env.ssao_enabled:
-		RenderingServer.environment_set_ssao_quality(AO_QUALITY[ssao], half, 0.5, 2, 50.0, 300.0)
+	apply_ao_shadows(img, env, forward_plus)
 	var ssil := str(img["ssil"])
 	env.ssil_enabled = forward_plus and SSIL_QUALITY.has(ssil)
 	if env.ssil_enabled:
@@ -188,12 +185,21 @@ static func apply_image(img: Dictionary, light: DirectionalLight3D, env: Environ
 	env.adjustment_color_correction = s_curve(LOOK["s_curve"]) if forward_plus else null
 
 	RenderingServer.directional_shadow_atlas_set_size(int(img["shadow_atlas"]), true)
+	light.directional_shadow_mode = (DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(img["shadow_splits"]) == 4
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
+
+
+## Occlusion ambiante et filtre des ombres du soleil de la qualité d'image : partie d'apply_image que le style
+## « dessin animé » repose seule à son changement (style_outline.gd, lot CS4 : occlusion coupée, ombres nettes).
+static func apply_ao_shadows(img: Dictionary, env: Environment, forward_plus: bool) -> void:
+	var ssao := str(img["ssao"])
+	env.ssao_enabled = forward_plus and AO_QUALITY.has(ssao)
+	if env.ssao_enabled:
+		RenderingServer.environment_set_ssao_quality(AO_QUALITY[ssao], bool(img["ao_half_size"]), 0.5, 2, 50.0, 300.0)
 	# Le filtre doux de Compatibility tire un bruit différent à chaque image (grain qui scintille) :
 	# ombres dures sans RenderingDevice, comme pour SSAO et SSIL.
 	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[str(img["shadow_filter"])] if forward_plus
 		else RenderingServer.SHADOW_QUALITY_HARD)
-	light.directional_shadow_mode = (DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(img["shadow_splits"]) == 4
-		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
 
 
 ## Essais de rendu sur le PC (OPENRIDE_RENDER_DIAG, render_diag.gd) : qualité d'image du préréglage modifiée

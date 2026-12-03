@@ -100,7 +100,7 @@ VARIANTS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], str], ...] = (
     ("cs_complet", "contours,paliers=5,msaa=0,screen_aa=smaa,sans_ssao,filtre=hard,saturation=1.5", (), QUALITIES,
      "dessin animé visé : contours, paliers, SMAA, sans occlusion ambiante, ombres nettes, couleurs « vif »"),
     ("style_toon", "style=toon", (), QUALITIES,
-     "AJOUT : style dessin animé du jeu (ombrage à paliers, contours d'écran, coques, SMAA, couleurs « vif »)"),
+     "style dessin animé du jeu (paliers, contours, coques, SMAA, sans occlusion, ombres nettes, aplats, « vif »)"),
     # Ciel
     ("ciel_temps_reel", "ciel=realtime", (), QUALITIES, "COÛT : carte de rayonnement du ciel recalculée à chaque image"),
     ("ciel_128", "ciel_radiance=128", (), QUALITIES, "carte de rayonnement du ciel en 128 au lieu de 256"),

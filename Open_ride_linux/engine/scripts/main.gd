@@ -694,9 +694,14 @@ func _apply_style() -> void:
 	var essai := not ToonEssai.wanted().is_empty()
 	StyleOutline.apply(GraphicStyle.REALISTIC if essai else _style_name, _quality_name, camera, get_viewport(),
 		_forward_plus(), essai)
+	# Occlusion ambiante coupée et ombres à bord net en dessin animé (lot CS4) ; en réaliste, celles du préréglage
+	if not essai:
+		RenderQuality.apply_ao_shadows(RenderQuality.diagnostic_image(_style_image()), world_env.environment,
+			_forward_plus())
 
 
-## Qualité d'image du préréglage en cours, vue par le style (en dessin animé, SMAA à la place du MSAA).
+## Qualité d'image du préréglage en cours, vue par le style (en dessin animé : SMAA à la place du MSAA, sans
+## occlusion ambiante, ombres nettes).
 func _style_image() -> Dictionary:
 	return StyleOutline.image(_style_name, QualityPresets.image(_quality_name))
 

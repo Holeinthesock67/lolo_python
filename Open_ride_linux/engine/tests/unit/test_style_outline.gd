@@ -7,6 +7,7 @@ extends SceneTree
 const GraphicStyle := preload("res://scripts/graphic_style.gd")
 const QualityPresets := preload("res://scripts/quality_presets.gd")
 const StyleOutline := preload("res://scripts/style_outline.gd")
+const RenderQuality := preload("res://scripts/render_quality.gd")
 const AvatarModel := preload("res://scripts/avatar_model.gd")
 const AvatarView := preload("res://scripts/avatar_view.gd")
 
@@ -33,6 +34,18 @@ func _init() -> void:
 		_check(int(t["msaa"]) == 0 and str(t["screen_aa"]) in ["smaa", str(img["screen_aa"])], "dessin animé %s : pas de MSAA" % q)
 		if int(img["msaa"]) > 0:
 			_check(str(t["screen_aa"]) == "smaa" and int(img["msaa"]) > 0, "dessin animé %s : SMAA, préréglage intact" % q)
+		# Lot CS4 : occlusion ambiante coupée, ombres nettes ; le reste de la qualité d'image ne bouge pas
+		_check(str(t["ssao"]) == "off" and str(t["shadow_filter"]) == "hard", "dessin animé %s : sans occlusion, ombres nettes" % q)
+		_check(str(img["shadow_filter"]) != "hard" and QualityPresets.image(q) == img, "%s : préréglage réaliste intact" % q)
+		for key in ["ssil", "glow", "fog_volumetric", "shadow_atlas", "shadow_splits", "anisotropy", "mesh_lod_threshold"]:
+			_check(t[key] == img[key], "dessin animé %s : %s inchangé" % [q, key])
+	# Occlusion ambiante posée par le style (lot CS4) : coupée en dessin animé, celle du préréglage en réaliste
+	var env := Environment.new()
+	var med: Dictionary = QualityPresets.image("medium")
+	RenderQuality.apply_ao_shadows(StyleOutline.image(toon, med), env, true)
+	_check(not env.ssao_enabled, "dessin animé medium : occlusion ambiante coupée")
+	RenderQuality.apply_ao_shadows(StyleOutline.image(real, med), env, true)
+	_check(env.ssao_enabled, "retour au réaliste medium : occlusion ambiante du préréglage")
 	_check(StyleOutline.screen_mode(toon, "low") == StyleOutline.DEPTH, "low : profondeur seule")
 	_check(StyleOutline.screen_mode(toon, "medium") == StyleOutline.FULL and StyleOutline.screen_mode(toon, "high") == StyleOutline.FULL,
 		"medium et high : profondeur et normales")
