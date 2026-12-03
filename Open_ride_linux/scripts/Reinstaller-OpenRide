@@ -194,8 +194,9 @@ class Fenetres:
     """Questions et messages : zenity sans terminal, terminal sinon, réponses fixées en mode automatique
     (OPENRIDE_REPONSES ou OPENRIDE_NO_GUI=1 sans terminal : la réponse par défaut, qui n'efface rien)."""
 
-    def __init__(self, mode: str | None = None) -> None:
+    def __init__(self, mode: str | None = None, etat: Path | None = None) -> None:
         self.mode = mode or self._mode()
+        self.etat = etat   # depuis le jeu : état écrit en JSON, que le core relaie à l'engine (lot J9-R6)
         try:
             self.reponses: dict[str, Any] = json.loads(os.environ.get("OPENRIDE_REPONSES") or "{}")
         except json.JSONDecodeError:
@@ -218,12 +219,25 @@ class Fenetres:
         return subprocess.run(["zenity", f"--title={PROGRAMME}", "--width=620", *args],
                               capture_output=True, text=True)
 
+    def ecrire_etat(self, etat: str, texte: str) -> None:
+        """État lu par le core pendant une sauvegarde lancée depuis le jeu : « en cours », « fini », « echec »."""
+        if self.etat is None:
+            return
+        try:
+            tmp = self.etat.with_name(self.etat.name + ".tmp")
+            tmp.write_text(json.dumps({"etat": etat, "texte": texte[:600]}, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.etat)
+        except OSError:
+            pass
+
     def info(self, texte: str) -> None:
+        self.ecrire_etat("fini", texte)
         print(texte, flush=True)
         if self.mode == "zenity":
             self._zenity("--info", f"--text={texte}")
 
     def erreur(self, texte: str) -> None:
+        self.ecrire_etat("echec", texte)
         print(texte, file=sys.stderr, flush=True)
         if self.mode == "zenity":
             self._zenity("--error", f"--text={texte}")
@@ -270,6 +284,7 @@ class Fenetres:
 
     def etape(self, texte: str) -> None:
         """Étape en cours, dite en mots (fenêtre de progression ou ligne du terminal)."""
+        self.ecrire_etat("en cours", texte)
         print(f"… {texte}", flush=True)
         if self.mode != "zenity":
             return
@@ -1086,7 +1101,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 1   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 2   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
@@ -1415,6 +1430,8 @@ def choisir_disque(ui: Fenetres, journal: Journal, proposer: bool = True) -> Pat
                          [(str(t), str(t)) for t in trouves], str(trouves[0]))
         return Path(cle) if cle else None
     if not proposer:
+        ui.erreur("Le disque de sauvegarde n'est pas branché. Branchez-le et réessayez. La toute première fois, "
+                  "choisissez le disque avec l'icône « OpenRide – Sauvegarder tout sur le disque externe » du bureau.")
         return None
     disques = disques_externes()
     if not disques:
@@ -1453,7 +1470,7 @@ def choisir_disque(ui: Fenetres, journal: Journal, proposer: bool = True) -> Pat
     return racine
 
 
-def sauvegarder(ui: Fenetres, avant_maj: bool = False) -> int:
+def sauvegarder(ui: Fenetres, avant_maj: bool = False, depuis_le_jeu: bool = False) -> int:
     """Grosse sauvegarde complète sur le disque externe. Code 0 : faite (ou rien à faire avant une mise à
     jour) ; 1 : échec ou annulée."""
     if avant_maj:
@@ -1465,7 +1482,7 @@ def sauvegarder(ui: Fenetres, avant_maj: bool = False) -> int:
                            oui="Sauvegarder d'abord", non="Mettre à jour sans"):
             return 0
     journal = Journal("sauvegarde")
-    racine = choisir_disque(ui, journal)
+    racine = choisir_disque(ui, journal, proposer=not depuis_le_jeu)
     if racine is None:
         return 1
     fs = type_fs(racine)
@@ -1486,7 +1503,7 @@ def sauvegarder(ui: Fenetres, avant_maj: bool = False) -> int:
     except (OSError, ImportError):
         pass
     try:
-        if not avant_maj:
+        if not avant_maj and not depuis_le_jeu:   # depuis le menu du jeu : pas de séance en cours (core)
             attendre_jeu_ferme(ui, projet())
         return _sauvegarder(ui, journal, racine)
     except Echec as exc:
@@ -1664,6 +1681,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="propose la grosse sauvegarde si le disque est branché (scripts/update.sh)")
     g.add_argument("--archiver", action="store_true", help="archive datée de la version installée")
     g.add_argument("--verifier", action="store_true", help="vérification courte seule")
+    p.add_argument("--depuis-le-jeu", type=Path, metavar="ETAT",
+                   help="avec --sauvegarder : lancée par le menu du jeu, sans fenêtre ; état écrit dans ETAT (JSON)")
     g.add_argument("--sauvegarde-rapide", choices=["lancement", "mise-a-jour"],
                    help="sauvegarde rapide des données du joueur sur le PC (sans fenêtre)")
     args = p.parse_args(argv)
@@ -1675,10 +1694,14 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"Sauvegarde rapide : {d}" if d else "Sauvegarde rapide : rien à copier.")
         return 0
-    ui = Fenetres()
+    if args.depuis_le_jeu:   # sans fenêtre (le jeu est souvent en plein écran) ; réponses sûres par défaut
+        ui = Fenetres("auto", etat=args.depuis_le_jeu)
+        ui.reponses = {}
+    else:
+        ui = Fenetres()
     try:
         if args.sauvegarder or args.avant_mise_a_jour:
-            return sauvegarder(ui, avant_maj=args.avant_mise_a_jour)
+            return sauvegarder(ui, avant_maj=args.avant_mise_a_jour, depuis_le_jeu=args.depuis_le_jeu is not None)
         if args.archiver:
             journal = Journal("archive")
             try:

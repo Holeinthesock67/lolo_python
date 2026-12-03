@@ -73,6 +73,8 @@ Il faut Python 3.14 sur le PC (paquets `python3.14` et `python3.14-venv`) : s'il
 4. Le programme affiche la taille totale, ce qui est à recopier et la place libre, puis demande « Lancer la sauvegarde ».
 5. À la fin, il écrit « Tout est sauvegardé » ou ce qui a échoué. Le même résultat est écrit dans `derniere-sauvegarde.txt` sur le disque. Éjectez le disque avant de le débrancher.
 
+**Depuis le jeu.** Une fois le disque choisi par l'icône, la même sauvegarde se lance aussi depuis le menu : **Réglages**, **Sauvegarde et réinstallation**, **Sauvegarder tout sur le disque externe** (hors séance). Elle se fait sans fenêtre ; la ligne du bas de l'écran dit où elle en est, puis « Fini : Tout est sauvegardé » ou ce qui a échoué. Depuis le jeu, rien n'est jamais effacé sur le disque : pour faire de la place, lancez la sauvegarde par l'icône. Le même écran a une ligne **Aide : sauvegarder et réinstaller**, qui affiche ce LISEZMOI chapitre par chapitre.
+
 **Place sur le disque.** Seuls les fichiers changés depuis la sauvegarde précédente sont recopiés ; les autres sont partagés entre les copies datées. Au-delà de 10 copies, le programme propose d'effacer les plus anciennes ; si le disque manque de place, il propose d'effacer les plus anciennes copies nécessaires. Rien n'est jamais effacé sans votre « oui », et jamais la dernière copie.
 
 **Format du disque.** Le disque doit être en ext4. S'il est en exFAT ou NTFS (le cas d'un disque neuf), le programme l'explique et ne le reformate jamais seul. Pour le reformater, ce qui efface tout ce qu'il contient : application **Disques**, choisissez le disque externe, menu ⋮ **Formater le disque**, puis **+** pour créer une partition, type **Ext4**, nom « OpenRide ». Si le programme dit ensuite que le disque appartient à l'administrateur, acceptez sa proposition : il demande votre mot de passe une fois pour créer son dossier.
@@ -107,7 +109,7 @@ Le programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester
 
 ## 6. Restaurer seulement un profil
 
-**Depuis le jeu (le plus simple) :** **Profil**, **Gérer** sur le profil en cours, **Restaurer une sauvegarde**, puis choisissez la copie. Votre profil actuel est copié avant, rien n'est perdu.
+**Depuis le jeu (le plus simple) :** **Profil**, **Gérer** sur le profil en cours, **Restaurer une sauvegarde**, puis choisissez la copie : copies du profil (de la semaine, avant une mise à jour…) et les 5 dernières sauvegardes rapides du PC (« Sauvegarde rapide »). Votre profil actuel est copié avant, rien n'est perdu.
 
 **Depuis une sauvegarde rapide :** fermez le jeu. Dans `~/OpenRide/Sauvegardes/rapides/`, ouvrez le dossier à la bonne date, puis `Profils/`. Renommez votre profil actuel dans `~/OpenRide/Profils/` (par exemple `cycliste-1.ancien`), puis copiez le dossier du profil de la sauvegarde à sa place.
 

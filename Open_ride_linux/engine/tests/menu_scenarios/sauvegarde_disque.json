@@ -1,0 +1,26 @@
+{
+  "description": "Réglages › Sauvegarde et réinstallation (lot J9-R6) : « Sauvegarder tout sur le disque externe » lance le vrai programme « Réinstaller OpenRide » sans fenêtre ; sans disque déjà choisi, l'échec est dit en mots sur la ligne d'état. « Aide : sauvegarder et réinstaller » affiche le LISEZMOI chapitre par chapitre.",
+  "etapes": [
+    {"ecran": "home", "delai": 15},
+    {"choisir": "settings"},
+    {"ecran": "settings", "titre": "Réglages", "contient": ["Sauvegarde et réinstallation : disque externe, aide"]},
+    {"choisir": "sauvegarde"},
+    {"ecran": "sauvegarde", "titre": "Sauvegarde et réinstallation", "contient": ["Sauvegarder tout sur le disque externe", "Aide : sauvegarder et réinstaller"]},
+    {"aller": "backup"},
+    {"ecran": "sauvegarde", "contient": ["Rien n'est effacé depuis le jeu."]},
+    {"capture": "sauvegarde_avant"},
+    {"choisir": "backup"},
+    {"ecran": "sauvegarde", "contient": ["Échec", "pas branché"], "delai": 20},
+    {"capture": "sauvegarde_echec"},
+    {"journal": "core", "motif": "Grosse sauvegarde sur disque externe lancée depuis le menu"},
+    {"choisir": "help"},
+    {"ecran": "lisezmoi_help", "titre": "Aide : sauvegarder et réinstaller", "contient": ["4. Sauvegarder", "5. Après un crash : réinstaller"]},
+    {"aller": "lis:4-1"},
+    {"ecran": "lisezmoi_help", "contient": ["Sauvegardes rapides, automatiques, sur le PC."]},
+    {"capture": "sauvegarde_aide"},
+    {"appui": "Y_SHORT"},
+    {"ecran": "sauvegarde", "focus": "help"},
+    {"appui": "Y_SHORT"},
+    {"ecran": "settings", "focus": "sauvegarde"}
+  ]
+}

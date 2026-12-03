@@ -407,3 +407,26 @@ def test_lisezmoi_has_the_eleven_chapters_and_the_game_version():
     assert f"Version du jeu décrite : {version}" in texte   # contrôle de la CI (cahier §5.8)
     for mot in ("Cache/monde", "OpenRide-Sauvegarde", "Réinstaller OpenRide", "ext4", "Copernicus"):
         assert mot in texte
+
+
+def test_backup_from_the_game_writes_its_state_in_words_and_never_deletes(ri, monkeypatch):
+    """Lot J9-R6 : `--sauvegarder --depuis-le-jeu ETAT` : sans fenêtre, disque déjà choisi une fois depuis l'icône,
+    état en JSON lu par le core ; les réponses fixées sont ignorées (rien n'est effacé depuis le jeu)."""
+    donnees_joueur(ri.HOME_TEST)
+    etat = ri.HOME_TEST / "etat.json"
+    monkeypatch.setenv("OPENRIDE_REPONSES", json.dumps({"effacer_anciennes": True}))
+    assert ri.main(["--sauvegarder", "--depuis-le-jeu", str(etat)]) == 1   # jamais choisi : il le dit
+    lu = json.loads(etat.read_text(encoding="utf-8"))
+    assert lu["etat"] == "echec" and "icône" in lu["texte"]
+    assert not (ri.DISQUE_TEST / ri.DOSSIER_DISQUE).exists()
+    for jour in range(1, 12):   # 11 copies depuis l'icône (sans accord)
+        monkeypatch.setattr(ri, "maintenant", lambda j=jour: ri.datetime(2026, 12, j, 9, 0))
+        assert ri.sauvegarder(ri.Fenetres("auto")) == 0
+    avant = len(_copies(ri))
+    monkeypatch.setattr(ri, "maintenant", lambda: ri.datetime(2026, 12, 20, 9, 0))
+    monkeypatch.setattr(ri, "attendre_jeu_ferme", lambda *a: pytest.fail("depuis le jeu : pas d'attente"))
+    assert ri.main(["--sauvegarder", "--depuis-le-jeu", str(etat)]) == 0
+    lu = json.loads(etat.read_text(encoding="utf-8"))
+    assert lu["etat"] == "fini" and lu["texte"].startswith("Tout est sauvegardé")
+    assert len(_copies(ri)) == avant + 1   # rien d'effacé malgré OPENRIDE_REPONSES
+    assert not list(etat.parent.glob("etat.json.tmp"))

@@ -80,6 +80,8 @@ for entry in openride openride-release openride-update openride-reinstaller open
 done
 [[ -x "${HOME}/OpenRide/Outils/Reinstaller-OpenRide" ]]   # lot J9-R1
 check $? "programme « Réinstaller OpenRide » copié" "~/OpenRide/Outils/Reinstaller-OpenRide"
+grep -q "^## 11\. " "${HOME}/OpenRide/Outils/LISEZMOI.txt" 2>/dev/null   # lot J9-R6 : aide du jeu
+check $? "LISEZMOI copié pour l'aide du jeu" "~/OpenRide/Outils/LISEZMOI.txt"
 icon="$(find "${HOME}/.local/share/icons" -name 'openride.svg' 2>/dev/null | head -n 1)"
 [[ -n "${icon}" ]]
 check $? "icône installée" "${icon#"${HOME}"/}"
