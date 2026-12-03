@@ -2703,6 +2703,17 @@ func records_file() -> String:
 	return RecordsViewModel.default_path(profiles.current_id())
 
 
+## Segments du parcours chargé (main.gd, étape « segments » du chargement). Si l'écran des records est déjà
+## ouvert, il est reconstruit : ouvert juste après « Prêt », avant la fin du chargement, il restait vide (banc
+## des menus du train #1266, passage records_profil à la souris, 3 décembre). Le focus est gardé.
+func set_record_segments(segments: Array, seg_profiles: Dictionary = {}) -> void:
+	records.set_segments(segments, seg_profiles)
+	if menu.current_screen() == RECORDS:
+		menu.set_screen_items(RECORDS, records.segment_items(menu.world_id))
+	elif menu.current_screen() == RECORD_TABLE:
+		_refresh_record_table()
+
+
 ## Écrans des records (lot T10) : « Records du parcours » (écran Prêt) relit le fichier et liste les
 ## segments ; un segment ouvre sa table « sans bonus » ; « A : voir les temps avec bonus » bascule.
 func _handle_records(screen: String, item_id: String) -> void:

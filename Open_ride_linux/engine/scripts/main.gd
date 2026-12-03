@@ -1856,7 +1856,7 @@ func _load_segments(job: Dictionary) -> void:
 	for seg in route.segments:
 		seg_profiles[str(seg["id"])] = hud.vm.profile(route, float(seg["s_start"]), 0.0,
 			float(seg["s_end"]) - float(seg["s_start"]), SEGMENT_PROFILE_COLUMNS)
-	menu_flow.records.set_segments(route.segments, seg_profiles)
+	menu_flow.set_record_segments(route.segments, seg_profiles)   # écran des records rafraîchi s'il est ouvert
 	# Fichier des records de remplacement (tests visuels) ; vide : celui du profil en cours (lot EC9).
 	menu_flow.records_path = OS.get_environment("OPENRIDE_RECORDS_FILE")
 	_route_profile = {"id": job["id"], "profile": hud.vm.profile(route, 0.0, 0.0, route.length_m, ROUTE_PROFILE_COLUMNS)}
