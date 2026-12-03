@@ -131,7 +131,9 @@ def test_k3_04_large_areas_along_the_road_are_kept(tmp_path: Path, monkeypatch, 
     ]
     world = build(tmp_path, monkeypatch, "route,terrain,water,vegetation", elements, ways=[])
     _, areas = water_items(world)
-    assert sorted(a["id"] for a in areas) == ["w1", "w3"]
+    # le lac de 2 km est découpé par carré de 1 km du couloir (banc des routes du 3/12), l'étang reste entier
+    assert sorted({a["id"].split("_c")[0] for a in areas}) == ["w1", "w3"]
+    assert [a["id"] for a in areas].count("w3") == 1
     veg = []
     for p in (world / "vegetation").glob("chunk_*.json"):
         veg += json.loads(p.read_text(encoding="utf-8"))["areas"]
@@ -212,3 +214,25 @@ def test_k3_06_large_ring_is_fast() -> None:
     assert L.is_self_intersecting(crossed) is True
     assert time.monotonic() - t0 < 5.0                                   # ~100 s avant RC27
     assert L.clean_and_orient_ring(ring) is not None
+
+
+def test_large_lake_is_cut_into_corridor_squares(tmp_path: Path, monkeypatch, hill_dem) -> None:
+    """Banc des routes du 3/12 (Tour du lac d'Annecy) : le lac entier (150 ko) tombait dans un seul tronçon et
+    l'engine ne chargeait plus la route au-delà. Un plan d'eau plus large que 1 km est découpé par carré de 1 km
+    du couloir, un niveau pour tout le lac, chaque morceau dans son tronçon ; les carrés hors du couloir sont
+    laissés."""
+    lake = area(1, rect(50.0, 4050.0, -2900.0, -100.0), natural="water")   # 4 km × 2,8 km, rive à 50 m
+    world = build(tmp_path, monkeypatch, "route,terrain,water", [lake], ways=[])
+    _, areas = water_items(world)
+    pieces = [a for a in areas if a["id"].startswith("w1_c")]
+    assert len(pieces) >= 3 and len(pieces) == len(areas)
+    assert len({a["level_y"] for a in pieces}) == 1
+    for a in pieces:
+        xs = [p[0] for p in a["outer"]]
+        zs = [p[1] for p in a["outer"]]
+        assert max(xs) - min(xs) <= 1000.0 + 1e-6 and max(zs) - min(zs) <= 1000.0 + 1e-6
+        assert min(xs) < 50.0 + 400.0 + 1000.0   # carrés du couloir seulement (400 m arrondis au carré)
+    chunks = [p.name for p in (world / "water").glob("chunk_*.json")]
+    assert len(chunks) >= 2
+    assert verify_world(world) == []
+
