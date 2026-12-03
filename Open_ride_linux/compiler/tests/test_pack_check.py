@@ -191,3 +191,13 @@ def test_only_restricts_the_report(tmp_path: Path) -> None:
     src, pack = built_pack(tmp_path)
     report = pc.check_pack(src, pack, zones=[], only=["col_test"])
     assert [r["id"] for r in report["routes"]] == ["col-test"] and report["refusees"] == 0
+
+
+def test_held_route_not_built_is_skipped_not_refused(tmp_path: Path) -> None:
+    """Route gardée hors du paquet (`hors_paquet`, 3/12) et donc pas construite : ni refusée ni contrôlée."""
+    src, pack = built_pack(tmp_path)
+    (src / "a_mesurer.toml").unlink()
+    recipe(tmp_path, name="refusee", hors_paquet="sol refusé")
+    report = pc.check_pack(src, pack, zones=[])
+    assert report["hors_paquet"] == ["refusee"] and report["refusees"] == 0
+    assert "Hors du paquet (refusées, à corriger) : refusee" in pc.report_markdown(report)

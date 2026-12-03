@@ -63,7 +63,7 @@ UNPAVED = {"unpaved", "gravel", "fine_gravel", "dirt", "earth", "ground", "grass
            "pebblestone", "rock"}
 PAVED_TRACK = ("asphalt", "paved", "concrete")   # piste ou sentier retenu seulement avec ce revêtement
 RECIPE_KEYS = {"name", "description", "region", "country", "tags", "waypoints", "ref_length_m", "ref_gain_m",
-               "side", "unpaved", "credits"}
+               "side", "unpaved", "credits", "hors_paquet"}
 
 
 @dataclass
@@ -79,6 +79,7 @@ class Recipe:
     description: str = ""
     side: str = ""
     unpaved: bool = False
+    held: str = ""                  # `hors_paquet = "raison"` : route refusée gardée hors du paquet (3/12)
 
 
 def load_recipe(path: Path) -> Recipe:
@@ -116,6 +117,9 @@ def load_recipe(path: Path) -> Recipe:
     for key in present:
         if not isinstance(data[key], (int, float)) or isinstance(data[key], bool) or data[key] <= 0:
             raise bad(f"{key} : nombre positif attendu")
+    held = data.get("hors_paquet", "")
+    if not isinstance(held, str) or ("hors_paquet" in data and not held.strip()):
+        raise bad("hors_paquet : raison écrite attendue (route refusée gardée hors du paquet)")
     tags = data.get("tags", [])
     try:
         check_library({"tags": tags, "region": f"{data['region']}, {data['country']}"})
@@ -126,7 +130,7 @@ def load_recipe(path: Path) -> Recipe:
                   ref_length_m=float(data["ref_length_m"]) if present else None,
                   ref_gain_m=float(data["ref_gain_m"]) if present else None, tags=sorted({t.lower() for t in tags}),
                   description=str(data.get("description", "")).strip(), side=str(data.get("side", "")).strip(),
-                  unpaved=bool(data.get("unpaved", False)))
+                  unpaved=bool(data.get("unpaved", False)), held=held.strip())
 
 
 def pack_dir(name_or_path: str | Path) -> Path:
@@ -493,6 +497,12 @@ def build_pack(source: Path, out_dir: Path, fetch: Callable[[str], dict[str, Any
         if unknown:
             raise CompileError(f"col(s) inconnu(s) dans le pack : {', '.join(sorted(unknown))}")
         recipes = [r for r in recipes if r.id in wanted]
+    else:
+        # Route refusée au contrôle final et pas encore corrigée : hors du paquet, sauf demandée par `--only`.
+        for r in recipes:
+            if r.held:
+                log(f"  {r.id} : hors du paquet ({r.held})")
+        recipes = [r for r in recipes if not r.held]
     if not recipes:
         raise CompileError(f"aucune recette dans {source}")
     target = Path(out_dir) / normalize_name(Path(source).name)

@@ -9,4 +9,5 @@ side = "depuis Funchal"
 waypoints = [[32.6480, -16.9080], [32.6500, -16.8400], [32.6880, -16.7920], [32.7180, -16.7660], [32.7380, -16.7380]]
 ref_length_m = 32500
 ref_gain_m = 880
+hors_paquet = "refusée au contrôle final du 3/12 (sol, décor au km 30), à corriger"
 tags = ["ile", "volcan", "cote", "ligne"]

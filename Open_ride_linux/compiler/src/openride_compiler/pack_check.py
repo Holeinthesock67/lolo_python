@@ -296,7 +296,8 @@ def check_pack(recipes_dir: Path, pack_dir: Path, max_grade_pct: float = DEFAULT
     folder = folders[0] if len(folders) == 1 else None
     built = {p.name[:-len(".world")] for p in (pack_dir / "routes").glob("*.world")} if (pack_dir / "routes").is_dir() else set()
     zones = private_zones() if zones is None else zones
-    ids = sorted(set(recipes) | built)
+    held = sorted(i for i, r in recipes.items() if r.held and i not in built)
+    ids = sorted((set(recipes) - set(held)) | built)   # route gardée hors du paquet et pas construite : sautée
     if wanted is not None:
         ids = [i for i in ids if i in wanted]
     reports = [check_route(recipes.get(rid), rid, pack_dir, folder, zones, max_grade_pct) for rid in ids]
@@ -307,6 +308,7 @@ def check_pack(recipes_dir: Path, pack_dir: Path, max_grade_pct: float = DEFAULT
         "zones_privees": len(zones),
         "paquet": None if bundle is None else {"ok": bundle[0], "detail": bundle[1]},
         "a_faire_au_banc_pc": list(PC_STEPS),
+        "hors_paquet": held,
         "routes": [asdict(r) | {"acceptee": r.accepted} for r in reports],
         "acceptees": sum(r.accepted for r in reports),
         "refusees": sum(not r.accepted for r in reports),
@@ -322,6 +324,8 @@ def report_markdown(report: dict[str, Any]) -> str:
                                 else "manifeste conforme" if paquet["ok"] else f"ÉCART : {paquet['detail']}"))
     if not report["zones_privees"]:
         lines.append("Vie privée : aucune zone privée chargée, contrôle à refaire sur le PC.")
+    if report.get("hors_paquet"):
+        lines.append("Hors du paquet (refusées, à corriger) : " + ", ".join(report["hors_paquet"]))
     lines.append("")
     for r in report["routes"]:
         verdict = "ACCEPTÉE" if r["acceptee"] else "REFUSÉE"

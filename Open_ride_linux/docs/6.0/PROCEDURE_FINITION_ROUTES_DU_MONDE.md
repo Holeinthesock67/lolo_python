@@ -28,10 +28,12 @@ le propriétaire tranche.
    carrefour principal). Jamais un correctif de code propre à un lieu.
 2. **Un tronçon à risque** vu dans la trace : rue de plus de 15 %, voie non revêtue, long tunnel, voie rapide :
    ajouter un point qui fait passer à côté.
-3. **Les références** après une mesure acceptée : recopier `ref_length_m` et `ref_gain_m` affichés par `--mesurer`
+3. **Une route refusée au contrôle final** : ajouter `hors_paquet = "raison"` à sa recette ; elle reste hors du paquet
+   jusqu'à sa correction, puis la clé est retirée dans la même PR que la correction.
+4. **Les références** après une mesure acceptée : recopier `ref_length_m` et `ref_gain_m` affichés par `--mesurer`
    (« mesure à recopier »), arrondis comme imprimés.
-4. **La fiche** : nom, région, description courte, étiquettes (biome, ville, côte, pont, forme `ligne` ou `boucle`).
-5. **La relecture des captures** avant le propriétaire : herbe ou rocher sur la chaussée, maison dans un virage,
+5. **La fiche** : nom, région, description courte, étiquettes (biome, ville, côte, pont, forme `ligne` ou `boucle`).
+6. **La relecture des captures** avant le propriétaire : herbe ou rocher sur la chaussée, maison dans un virage,
    eau mal posée, arbre dans l'eau, pont ou tunnel faux. Signaler, ne pas corriger à la main.
 
 Chaque proposition arrive dans une PR, avec une ligne par point changé :

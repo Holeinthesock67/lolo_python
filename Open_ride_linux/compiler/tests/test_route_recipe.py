@@ -438,3 +438,31 @@ def test_world_routes_measured_on_pc_have_references() -> None:
     recipes = {r.id: r for r in rr.load_recipes(rr.pack_dir("routes_du_monde"))}
     assert (recipes["corniche-basque"].ref_length_m, recipes["corniche-basque"].ref_gain_m) == (29200, 370)
     assert (recipes["tour-de-madere-est"].ref_length_m, recipes["tour-de-madere-est"].ref_gain_m) == (32500, 880)
+
+
+def test_held_recipe_stays_out_of_the_pack_unless_asked(tmp_path: Path) -> None:
+    """Route refusée au contrôle final (3/12) : `hors_paquet = "raison"` la garde hors du paquet jusqu'à sa
+    correction ; `--only` la construit encore, pour la corriger."""
+    path = recipe(tmp_path)
+    src = path.parent
+    (src / "pack.toml").write_text('name = "Essai"\nlicense = "ODbL 1.0"\n', encoding="utf-8")
+    recipe(tmp_path, name="refusee")
+    held = src / "refusee.toml"
+    held.write_text(held.read_text(encoding="utf-8") + 'hors_paquet = "sol refusé au contrôle final"\n',
+                    encoding="utf-8")
+    assert rr.load_recipe(held).held == "sol refusé au contrôle final"
+    logs: list[str] = []
+    _, done, _ = rr.build_pack(src, tmp_path / "travail", fetcher(two_roads()), PROVIDER, log=logs.append)
+    assert done == ["col-test"] and any("refusee : hors du paquet" in m for m in logs)
+    _, done, _ = rr.build_pack(src, tmp_path / "travail2", fetcher(two_roads()), PROVIDER, only=["refusee"],
+                               log=lambda _m: None)
+    assert done == ["refusee"]
+    held.write_text(held.read_text(encoding="utf-8").replace("sol refusé au contrôle final", " "), encoding="utf-8")
+    with pytest.raises(CompileError, match="hors_paquet : raison écrite"):
+        rr.load_recipe(held)
+
+
+def test_world_routes_refused_at_final_check_are_held() -> None:
+    """Contrôle final rPLANC (3/12) : Corniche basque et Madère refusées, hors du paquet jusqu'à leur correction."""
+    recipes = {r.id: r for r in rr.load_recipes(rr.pack_dir("routes_du_monde"))}
+    assert {i for i, r in recipes.items() if r.held} == {"corniche-basque", "tour-de-madere-est"}
