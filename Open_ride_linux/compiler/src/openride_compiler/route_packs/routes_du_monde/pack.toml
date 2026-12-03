@@ -1,0 +1,5 @@
+name = "Routes du monde"
+description = "Routes réelles et publiques construites à l'avance depuis OpenStreetMap, avec leur côte, leurs villes et leurs ponts (plan C, lot PC2a)"
+license = "ODbL 1.0 (données OpenStreetMap)"
+credits = "© contributeurs OpenStreetMap, ODbL ; altitude Copernicus GLO-30"
+layers = ["route", "terrain", "biome", "segments", "water", "coast", "buildings", "vegetation", "roads", "bridges", "tunnels"]

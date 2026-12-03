@@ -73,8 +73,8 @@ class Recipe:
     region: str
     country: str
     waypoints: list[tuple[float, float]]
-    ref_length_m: float
-    ref_gain_m: float
+    ref_length_m: float | None      # None : référence « à mesurer » (lot PC2a, `route-pack-build --mesurer`)
+    ref_gain_m: float | None
     tags: list[str] = field(default_factory=list)
     description: str = ""
     side: str = ""
@@ -109,8 +109,12 @@ def load_recipe(path: Path) -> Recipe:
         if any(round(v, 4) != v for v in wp):
             raise bad(f"waypoints : coordonnées arrondies à 4 décimales attendues, pas {wp!r}")
         points.append((float(wp[0]), float(wp[1])))
-    for key in ("ref_length_m", "ref_gain_m"):
-        if not isinstance(data.get(key), (int, float)) or data[key] <= 0:
+    # Les deux références sont absentes ensemble (route nouvelle, à mesurer sur le PC) ou présentes ensemble.
+    present = [k for k in ("ref_length_m", "ref_gain_m") if k in data]
+    if len(present) == 1:
+        raise bad("ref_length_m et ref_gain_m : les deux ou aucune (aucune = à mesurer)")
+    for key in present:
+        if not isinstance(data[key], (int, float)) or isinstance(data[key], bool) or data[key] <= 0:
             raise bad(f"{key} : nombre positif attendu")
     tags = data.get("tags", [])
     try:
@@ -118,8 +122,9 @@ def load_recipe(path: Path) -> Recipe:
     except LibraryError as exc:
         raise bad(str(exc)) from exc
     return Recipe(id=normalize_name(path.stem), name=data["name"].strip(), region=data["region"].strip(),
-                  country=data["country"].strip(), waypoints=points, ref_length_m=float(data["ref_length_m"]),
-                  ref_gain_m=float(data["ref_gain_m"]), tags=sorted({t.lower() for t in tags}),
+                  country=data["country"].strip(), waypoints=points,
+                  ref_length_m=float(data["ref_length_m"]) if present else None,
+                  ref_gain_m=float(data["ref_gain_m"]) if present else None, tags=sorted({t.lower() for t in tags}),
                   description=str(data.get("description", "")).strip(), side=str(data.get("side", "")).strip(),
                   unpaved=bool(data.get("unpaved", False)))
 
@@ -381,6 +386,9 @@ class BuiltClimb:
 
 
 def check_reference(recipe: Recipe, length_m: float, gain_m: float, tolerance: float = TOLERANCE) -> None:
+    if recipe.ref_length_m is None or recipe.ref_gain_m is None:
+        raise CompileError(f"{recipe.id} : références à mesurer (route-pack-build --mesurer, puis recopier "
+                           "ref_length_m et ref_gain_m dans la recette)")
     problems = []
     for label, got, ref in (("longueur", length_m, recipe.ref_length_m), ("dénivelé", gain_m, recipe.ref_gain_m)):
         if abs(got - ref) > tolerance * ref:
@@ -410,7 +418,9 @@ def checked_gain(alt: list[float], step_m: float = STEP_M, smooth_m: float = GAI
     return gain_loss(smooth_profile(alt, step_m, smooth_m), GAIN_THRESHOLD_M)[0]
 
 
-def build_climb(recipe: Recipe, fetch: Callable[[str], dict[str, Any]], provider: ElevationProvider) -> BuiltClimb:
+def build_climb(recipe: Recipe, fetch: Callable[[str], dict[str, Any]], provider: ElevationProvider,
+                measure: bool = False) -> BuiltClimb:
+    """Trace d'une recette ; `measure` : sans contrôle des références, pour les mesurer (lot PC2a)."""
     g, nodes = _routed_graph(recipe, fetch)
     flags = [(a, b) in g.off_ground for a, b in zip(nodes, nodes[1:])]
     pts, pt_flags = resample_flagged([g.coords[n] for n in nodes], flags)
@@ -421,7 +431,8 @@ def build_climb(recipe: Recipe, fetch: Callable[[str], dict[str, Any]], provider
     alt = smooth_profile(bridge_off_ground(pts, alt, pt_flags))
     length = path_length_m(pts)
     gain = gain_loss(alt, GAIN_THRESHOLD_M)[0]
-    check_reference(recipe, length, gain)
+    if not measure:
+        check_reference(recipe, length, gain)
     return BuiltClimb(recipe, pts, alt, length, gain)
 
 
@@ -452,10 +463,20 @@ def library_toml(recipe: Recipe) -> str:
     return "\n".join(lines) + "\n"
 
 
+def measure_value(metres: float) -> int:
+    """Référence mesurée arrondie (10 m près en dessous de 1 km, 100 m au-delà), comme les recettes à la main."""
+    step = 10 if metres < 1000 else 100
+    return max(step, int(round(metres / step)) * step)
+
+
 def build_pack(source: Path, out_dir: Path, fetch: Callable[[str], dict[str, Any]],
                provider: ElevationProvider, only: list[str] | None = None,
-               log: Log = stderr_log) -> tuple[Path, list[str], list[str]]:
-    """Construit le pack dans `out_dir/<pack>/` ; renvoie son dossier, les cols faits et les refus."""
+               log: Log = stderr_log, measure: bool = False) -> tuple[Path, list[str], list[str]]:
+    """Construit le pack dans `out_dir/<pack>/` ; renvoie son dossier, les cols faits et les refus.
+
+    `measure` (lot PC2a) : les références ne sont pas contrôlées ; chaque parcours construit donne les
+    lignes `ref_length_m` et `ref_gain_m` mesurées, à relire puis recopier dans sa recette.
+    """
     recipes = load_recipes(source)
     if only:
         wanted = {normalize_name(o) for o in only}
@@ -473,7 +494,7 @@ def build_pack(source: Path, out_dir: Path, fetch: Callable[[str], dict[str, Any
     done, refused = [], []
     for r in recipes:
         try:
-            climb = build_climb(r, fetch, provider)
+            climb = build_climb(r, fetch, provider, measure=measure)
         except CompileError as exc:
             refused.append(str(exc))
             log(f"  refusé : {exc}")
@@ -482,4 +503,7 @@ def build_pack(source: Path, out_dir: Path, fetch: Callable[[str], dict[str, Any
         (target / f"{r.id}.toml").write_text(library_toml(r), encoding="utf-8")
         done.append(r.id)
         log(f"  {r.id} : {climb.length_m / 1000:.1f} km, {climb.gain_m:.0f} m de dénivelé positif")
+        if measure:
+            log(f"  {r.id} : mesure à recopier : ref_length_m = {measure_value(climb.length_m)} ; "
+                f"ref_gain_m = {measure_value(climb.gain_m)}")
     return target, done, refused

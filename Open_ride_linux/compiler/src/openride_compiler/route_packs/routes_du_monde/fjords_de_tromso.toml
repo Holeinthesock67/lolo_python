@@ -1,0 +1,10 @@
+# Plan C, vague 1 (lot PC2a) : zone du banc « Tromsø ». Ligne vers l'ouest : centre de Tromsø, pont de
+# Sandnessund, Kvaløysletta, le long du Kaldfjord, Ersfjordbotn. Routes ouvertes aux vélos seulement (pas de
+# tunnel interdit) ; POINTS PROVISOIRES : références à mesurer sur le PC.
+name = "Fjords de Tromsø"
+description = "De Tromsø à Ersfjordbotn : ponts sur le détroit, île de Kvaløya, bord du Kaldfjord et montagnes arctiques."
+region = "Troms, Norvège du Nord"
+country = "Norvège"
+side = "depuis Tromsø"
+waypoints = [[69.6480, 18.9550], [69.6460, 18.8800], [69.6950, 18.8800], [69.7440, 18.7000], [69.6990, 18.6400]]
+tags = ["fjord", "arctique", "pont", "ligne"]

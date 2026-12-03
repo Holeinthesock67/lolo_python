@@ -242,6 +242,9 @@ def build_parser() -> argparse.ArgumentParser:
     rpb.add_argument("--only", help="seulement ces cols, séparés par des virgules (identifiants des recettes)")
     rpb.add_argument("--offline", action="store_true",
                      help="interdit le réseau : routes OSM et tuiles d'altitude doivent être en cache")
+    rpb.add_argument("--mesurer", action="store_true",
+                     help="sans contrôle des références : affiche la longueur et le dénivelé mesurés à recopier "
+                          "dans les recettes (routes nouvelles, lot PC2a) ; rien n'est installé")
     rpb.add_argument("--install", action="store_true",
                      help="installe ensuite le pack dans le dossier des traces (comme route-pack-install --force)")
     rpb.add_argument("--gpx-dir", type=Path, default=default_gpx,
@@ -1047,11 +1050,11 @@ def cmd_route_pack_build(args: argparse.Namespace) -> int:
     client = make_osm_client(args.offline)
     only = [o.strip() for o in args.only.split(",") if o.strip()] if args.only else None
     target, done, refused = build_pack(source, Path(args.out).expanduser(), client.fetch_query,
-                                       make_provider(args.offline), only=only)
+                                       make_provider(args.offline), only=only, measure=args.mesurer)
     print(f"Pack écrit dans {target} : {len(done)} col(s) construit(s), {len(refused)} refusé(s).")
     for msg in refused:
         print(f"openride-compiler : refusé : {msg}", file=sys.stderr)
-    if args.install and done:
+    if args.install and done and not args.mesurer:
         from .route_pack import install_pack
         name, count, folder = install_pack(target, Path(args.gpx_dir).expanduser(), force=True)
         print(f"Pack « {name} » installé : {count} trace(s) dans {folder}. Compiler : openride-compiler build-all")

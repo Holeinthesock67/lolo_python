@@ -1,0 +1,9 @@
+# Plan C, vague 1 (lot PC2a) : zone du banc « Almería ». Ligne vers l'est : Almería, Retamar, San Miguel de Cabo
+# de Gata, les salines, le phare. POINTS PROVISOIRES : références à mesurer sur le PC.
+name = "Route du Cabo de Gata"
+description = "D'Almería au phare du Cabo de Gata : bord de mer, plaine désertique, salines et falaises volcaniques."
+region = "Cabo de Gata, Andalousie"
+country = "Espagne"
+side = "depuis Almería"
+waypoints = [[36.8380, -2.4600], [36.8360, -2.3330], [36.7790, -2.2440], [36.7560, -2.2080], [36.7220, -2.1930]]
+tags = ["cote", "desert", "mediterranee", "ligne"]
