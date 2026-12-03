@@ -853,8 +853,11 @@ commande = {json.dumps(_cmd(0))}
 def test_commun_partage_par_la_fumee_et_les_etapes(tmp_path, depot):
     """Ce que la fumée écrit dans `{commun}` (les mondes construits) est lu par chaque étape de la PR."""
     _, clone = depot
-    ecrire = f"{PY} -c {json.dumps('import pathlib,sys; pathlib.Path(sys.argv[1], \"monde\").write_text(\"ok\")')} {{commun}}"
-    lire = f"{PY} -c {json.dumps('import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1], \"monde\").is_file() else 1)')} {{commun}}"
+    # Scripts hors des f-strings : Python 3.11 n'y accepte ni barre oblique inverse ni guillemet extérieur (ruff).
+    script_ecrire = json.dumps('import pathlib,sys; pathlib.Path(sys.argv[1], "monde").write_text("ok")')
+    script_lire = json.dumps('import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1], "monde").is_file() else 1)')
+    ecrire = f"{PY} -c {script_ecrire} {{commun}}"
+    lire = f"{PY} -c {script_lire} {{commun}}"
     f = _file(tmp_path, clone, f"""
 [[pr]]
 id = "p"

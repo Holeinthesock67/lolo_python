@@ -3262,6 +3262,79 @@
         }
       },
       "additionalProperties": false
+    },
+    "chain": {
+      "type": "object",
+      "description": "Facultatif, lot PE1b (parcours enchaînés, demande du 22 novembre) : session libre sur un parcours en ligne, présent en RUNNING et en PAUSED dès que l'enchaînement peut être proposé (arrivée passée, `can_chain`) ou qu'il est en cours (`phase`), absent sinon. `leg` : numéro du parcours roulé dans la séance (1 au départ). `phase` `choose` : liste « Parcours suivant » (`offer`, ceux pas encore roulés d'abord) ; `warp` : hyperespace vers `target`, au moins 3 s, jusqu'au décor prêt (`scene_ready` de son `route_id`) ; pendant `warp`, pente nulle, ni arrivée ni demi-tour.",
+      "required": [
+        "leg",
+        "can_chain"
+      ],
+      "properties": {
+        "leg": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "can_chain": {
+          "type": "boolean"
+        },
+        "phase": {
+          "enum": [
+            "choose",
+            "warp"
+          ]
+        },
+        "offer": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "length_m": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "ascent_m": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "loop": {
+                "const": true
+              },
+              "ridden": {
+                "const": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "target": {
+          "type": "object",
+          "required": [
+            "id",
+            "name"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {

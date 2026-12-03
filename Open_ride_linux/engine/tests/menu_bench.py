@@ -20,20 +20,23 @@ Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécif
   de test `key`) : même chemin qu'une vraie touche (`_unhandled_input`, `key_map.gd`) ;
 - `souris` : molette (+ et −), clic droit (Y) et clic gauche sur l'élément (A maintenu), message de test
   `mouse` ; un événement sans geste de souris (A court, Z, flèches, appuis longs) passe par le clavier et
-  le rapport le compte (« repli clavier »).
+  le rapport le compte, événement par événement (« repli clavier ») : le jeu n'a pas de geste de souris pour eux
+  (menu_view.gd : clic gauche = A long, clic droit = Y, molette = + et −).
 
 Étapes d'un scénario (liste `etapes`, jouées dans l'ordre ; `voies` sur une étape la réserve à ces voies) :
 - gestes : `appui` (événement ou liste : PLUS_SHORT, A_LONG, Y_SHORT…), `choisir` (identifiant d'un élément
   de l'écran, ou motif avec `*` : le premier élément actif qui y répond ; focus dessus puis A maintenu ; à la souris,
   clic sur sa rangée), `aller` (focus seulement),
-  `touche` (+ `maj`, `duree_ms`), `souris` (+ `element` ou `point`), `click` (+ `duree_s`) : gestes bruts ;
+  `touche` (+ `maj`, `duree_ms`), `souris` (+ `element` ou `point`, `duree_ms` : bouton tenu ce temps), `click`
+  (+ `duree_s`) : gestes bruts ;
 - vérifications, attendues jusqu'à `delai` secondes (5 par défaut) : `ecran` (identifiant, ou liste des
   écrans permis ; + `monde` (menu du monde ouvert affiché ou non, ou son écran : globe, search, map, setup),
   `titre`, `groupe`,
   `contient` et `absent` : textes cherchés dans la ligne d'état, les éléments « libellé — détail », les pastilles
   des appareils et la carte de détail ; `focus`, `elements`, `statut`, `edition` ; `transitoire` : écran d'un instant,
   passé si le menu est déjà sur l'écran de l'étape d'écran suivante), `menu_cache`, `config` ({clé: valeur} de
-  config.toml, `null` : absente), `journal` (`core` ou `engine`) + `motif`, `fichier` (chemin ou motif
+  config.toml, `null` : absente), `journal` (`core` ou `engine`) + `motif` (+ `nombre` : exactement ce nombre de lignes
+  de l'engine depuis le dernier geste brut `souris`, compté après `delai` secondes), `fichier` (chemin ou motif
   glob dans le HOME, ex. OpenRide/Activities/*.fit) + `existe`, `sortie` (code de sortie de l'engine) ; dans `config`, la valeur "*" veut dire « présente », et "≠départ" « présente et différente de la valeur du lancement »
   (qualité changée au menu quand `--qualite` impose celle du départ) ;
 - autres : `commande` (+ `args` ; `end_session` attend d'abord que la séance du dernier départ soit partie,
@@ -49,7 +52,8 @@ Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécif
 En-tête d'un scénario : `description`, `voies` (défaut : les trois), `appareils` (`prets` ou `unilateral`),
 `config` ({clé: valeur} écrite dans config.toml avant le lancement), `entrainement` (vrai : `erg_court.zwo`
 dans ~/OpenRide/Workouts), `telechargements` ({fichier: nom de l'entraînement} dans ~/Téléchargements), `plans`
-(vrai : plans de référence de `core/plans/` installés dans ~/OpenRide/Plans), `velodrome` (vrai : piste du
+(vrai : plans de référence de `core/plans/` installés dans ~/OpenRide/Plans), `demo_jeu` (vrai : le Col du lacet du jeu, 40 km, au lieu de sa variante de recette de 5 km, lot DL1),
+`velodrome` (vrai : piste du
 vélodrome des contenus de départ, lot VD10), `grand_prix_parcours` (vrai : deux parcours d'essai du Grand Prix,
 étiquette « grandprix » : `gp-ligne`, copie de la démo de 5 km, et `gp-boucle`, copie de la piste de 250 m, lot GP13 ;
 depuis le lot GPL1, seule la boucle est un parcours du mode, la ligne étiquetée reste un parcours libre), `fichiers` ({chemin dans le
@@ -200,6 +204,9 @@ ENGINE_READY_ASK_S = 3.0   # délai de chaque demande d'état pendant cette atte
 # --test-mode, il écrit une ligne par trame `state` du core, plusieurs fois par seconde).
 ENGINE_SILENT_S = 60.0
 SILENCE_GAP_S = 1.0
+# Attente de la ligne de l'engine qui accuse un geste de souris, multipliée par `slowdown()` comme les autres attentes
+# (lot PB7, 28 novembre : « choisir demo » à la souris en échec sur un runner lent alors que l'écran Prêt arrivait).
+CLICK_WAIT_S = 10.0
 WAIT_SLICE_S = 0.5
 SESSION_START_S = 120.0   # `end_session` : attente de la séance partie (départ du dernier `start`, décor compris)
 COURT_S, LONG_S, FLOU_S = 0.15, 1.1, 0.7
@@ -269,11 +276,11 @@ def config_matches(got: Any, want: Any, start: Any) -> bool:
 STEP_KEYS = {"appui", "choisir", "aller", "touche", "maj", "duree_ms", "souris", "element", "point", "click",
              "duree_s", "ecran", "monde", "titre", "groupe", "contient", "absent", "focus", "elements", "statut", "edition",
              "menu_cache", "config", "journal", "motif", "fichier", "existe", "sortie", "commande", "args",
-             "attendre", "distance_km", "capture", "relancer", "delai", "voies", "note",
+             "attendre", "distance_km", "capture", "relancer", "delai", "voies", "note", "nombre",
              "depart_monde_ouvert", "transitoire"}
 HEAD_KEYS = {"description", "voies", "appareils", "config", "entrainement", "telechargements", "plans", "fichiers", "archives",
              "compilateur", "velodrome", "grand_prix_parcours", "parcours_copies", "reseau", "caches_reels", "etapes",
-             "course_interrompue", "seances_courbe"}
+             "course_interrompue", "seances_courbe", "demo_jeu"}
 
 
 def descendants(pid: int) -> list[int]:
@@ -537,6 +544,8 @@ class Run:
         self.report = Report()
         self.shots: list[dict[str, Any]] = []
         self.replis = 0
+        self.replis_par: dict[str, int] = {}   # repli clavier de la voie souris, par événement
+        self._geste_t = 0.0                    # début du dernier geste brut `souris` (étape `journal` + `nombre`)
         self.state_port = self.cmd_port = 0
         self.engine: BenchProc | None = None
         self.core: BenchProc | None = None
@@ -672,6 +681,7 @@ class Run:
         if voie == "souris" and (g["souris"] is None or not menu_shown):
             voie = "clavier"
             self.replis += 1
+            self.replis_par[ev] = self.replis_par.get(ev, 0) + 1
         t = now()
         if voie == "click":
             button, hold = g["click"]
@@ -694,7 +704,7 @@ class Run:
                                       f"aucun focus sur l'écran « {self.last.get('screen', '')} » (menu en cours de mise à jour)")
             self._send({"type": "_test", "action": "mouse", "kind": g["souris"], "item": item})
             if g["souris"] == "click":
-                got = self.wait_engine(r"Souris : clic sur|\[test\] mouse hidden", 10.0, t)
+                got = self.wait_engine(r"Souris : clic sur|\[test\] mouse hidden", CLICK_WAIT_S * self.slowdown(), t)
                 self.state()
                 return (got is not None and "clic sur" in got[1].group(0)) or self.check(
                     False, f"A_LONG à la souris : clic sur « {item} »", got[1].group(0) if got else "sans réponse")
@@ -759,7 +769,7 @@ class Run:
         if self.voie == "souris" and any(r["id"] == item for r in st.get("rows", [])):
             t = now()
             self._send({"type": "_test", "action": "mouse", "kind": "click", "item": item})
-            got = self.wait_engine(r"Souris : clic sur " + re.escape(item) + r"$", 10.0, t)
+            got = self.wait_engine(r"Souris : clic sur " + re.escape(item) + r"$", CLICK_WAIT_S * self.slowdown(), t)
             self.state()
             return got is not None
         return self.move_focus(item) and self.gesture("A_LONG")
@@ -936,7 +946,9 @@ class Run:
         self.home = self.tmp / "home"
         self.routes = self.home / ".local" / "share" / "openride" / "routes"
         self.routes.mkdir(parents=True)
-        shutil.copytree(ENGINE_DIR / "demo" / "demo.world", self.routes / "demo.world")
+        # Col du lacet : variante de recette (5 km) des bancs, celle du jeu (40 km) si le scénario le demande (lot DL1)
+        demo_dir = ENGINE_DIR / "demo" / ("jeu" if doc.get("demo_jeu") else "") / "demo.world"
+        shutil.copytree(demo_dir, self.routes / "demo.world")
         if doc.get("entrainement"):
             wdir = self.home / "OpenRide" / "Workouts"
             wdir.mkdir(parents=True)
@@ -1136,9 +1148,11 @@ class Run:
                     self.check(False, f"souris : molette jusqu'à « {item} »", "élément introuvable")
                     return True
             t = now()
+            self._geste_t = t
+            hold_ms = int(step.get("duree_ms", 0))
             self._send({"type": "_test", "action": "mouse", "kind": step["souris"], "item": step.get("element", ""),
-                        "at": step.get("point", [])})
-            got = self.wait_engine(r"\[test\] mouse (done|hidden)", 10.0, t)
+                        "at": step.get("point", []), "hold_ms": hold_ms})
+            got = self.wait_engine(r"\[test\] mouse (done|hidden)", CLICK_WAIT_S * self.slowdown() + hold_ms / 1000.0, t)
             self.check(got is not None and got[1].group(1) == "done", f"souris {step['souris']} "
                        f"{step.get('element', step.get('point', ''))}", got[1].group(0) if got else "sans réponse")
             time.sleep(0.2)
@@ -1151,6 +1165,13 @@ class Run:
             self.wait_screen(step, suivant)
         elif "config" in step:
             self.wait_config(step["config"], delay if "delai" in step else 3.0)
+        elif "journal" in step and "nombre" in step:
+            # Nombre exact de lignes de l'engine depuis le dernier geste brut de souris (bouton tenu : une seule
+            # validation, un seul retour), compté après `delai` secondes pour laisser venir une ligne en trop.
+            time.sleep(delay)
+            n = len([x for x, _ in self.engine.matching(step["motif"]) if x >= self._geste_t])
+            self.check(n == int(step["nombre"]), f"journal de l'engine : « {step['motif']} » × {step['nombre']}",
+                       f"{n} ligne(s) depuis le geste")
         elif "journal" in step:
             got = (self.core.wait_for(step["motif"], delay) if step["journal"] == "core"
                    else self.wait_engine(step["motif"], delay, 0.0))
@@ -1211,7 +1232,8 @@ class Run:
                                           f"étape {i + 1} sur {len(self.doc['etapes'])}")
                         break
                 if self.replis:
-                    self.report.check(None, "souris : gestes joués au clavier (pas de geste de souris)", str(self.replis))
+                    self.report.check(None, "souris : gestes joués au clavier (pas de geste de souris dans le jeu)",
+                                      f"{self.replis} : " + ", ".join(f"{e} × {n}" for e, n in sorted(self.replis_par.items())))
         finally:
             self.stop()
             self.cleanup()

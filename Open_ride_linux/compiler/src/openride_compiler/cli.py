@@ -44,6 +44,7 @@ from .osm import OverpassClient
 from .coast import build_coast, coast_manifest, write_coast_dir
 from .surface import apply_surface, fetch_ways, surface_summary
 from . import bridges as BR
+from . import building_simplify as BS
 from . import tunnels as TU
 from .osm_layers import (
     add_sea_areas,
@@ -66,6 +67,7 @@ from .osm_layers import (
 from .pipeline import biome_tile_keys, build_biome, compile_route
 from . import segments_layer as SEG
 from . import route_stats as RS
+from .route_pack import pack_layers
 from .route_stats import (SORT_KEYS, LibraryError, compute_stats, duration_at, load_library, query,
                           sidecar_path, stats_usable)
 from .terrain import NEAR, build_terrain, fit_route_ground, load_terrain_tiles, replace_terrain_dir, terrain_manifest, write_terrain
@@ -73,15 +75,11 @@ from .water_terrain import chunk_areas, read_world_areas, sink_route_tiles
 from .theme import check_theme
 from .verify import verify_world, world_info
 from .worldgen import measure, region, store, vector_tiles
-from .worldgen import measure, region, store
 from .writer import (biome_manifest, build_manifest, normalize_name, replace_biome_dir, replace_manifest,
                      sha256_of, shares_text, write_biome, write_world)
 
-LAYERS = ("route", "terrain", "biome", "buildings", "vegetation", "poi", "water", "coast", "roads", "bridges",
-          "tunnels", "segments")
-# Segments (lot T3) : produits par défaut quand le core est installé, omis avec un avertissement sinon.
-# Biome (lot U2, 3.0) : par défaut aussi ; sans réseau, repli OSM et altitude avec un avertissement.
-DEFAULT_LAYERS = ("route", "terrain", "biome", "segments")
+LAYERS = C.WORLD_LAYERS
+DEFAULT_LAYERS = C.DEFAULT_WORLD_LAYERS
 OSM_LAYERS = ("buildings", "vegetation", "poi", "water", "coast", "roads", "bridges", "tunnels")   # bridges : lot EA4 ; tunnels : EA5
 # Couches tirées de la côte OSM (lot U3) : la mer de la couche eau et la couche côte.
 COAST_LAYERS = ("water", "coast")
@@ -153,8 +151,9 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--out", type=Path, default=C.ROUTES_DIR, help=f"dossier de sortie (défaut : {C.ROUTES_DIR})")
     b.add_argument("--out-and-back", action="store_true", help="aller-retour : la trace puis son inverse")
     b.add_argument("--force", action="store_true", help="remplace un .world existant")
-    b.add_argument("--layers", type=parse_layers, default=DEFAULT_LAYERS,
-                   help="couches à produire, séparées par des virgules (défaut : route,terrain,biome,segments)")
+    b.add_argument("--layers", type=parse_layers, default=None,
+                   help="couches à produire, séparées par des virgules (défaut : `layers` du pack.toml du dossier "
+                        "de la trace, sinon route,terrain,biome,segments)")
     b.add_argument("--biome", type=parse_biome, default=None, metavar="ID",
                    help="impose ce biome à tout le parcours (255 partout, sans WorldCover ni OSM) ; "
                         "identifiants du Format .world §8 quater")
@@ -257,8 +256,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help=f"dossier des traces GPX (défaut : {default_gpx})")
     ba.add_argument("--routes-dir", type=Path, default=C.ROUTES_DIR,
                     help=f"dossier de sortie des .world (défaut : {C.ROUTES_DIR})")
-    ba.add_argument("--layers", type=parse_layers, default=DEFAULT_LAYERS,
-                    help="couches à produire pour chaque trace (défaut : route,terrain,biome,segments)")
+    ba.add_argument("--layers", type=parse_layers, default=None,
+                    help="couches à produire pour chaque trace (défaut : `layers` du pack.toml de la trace, "
+                         "sinon route,terrain,biome,segments)")
     ba.add_argument("--biome", type=parse_biome, default=None, metavar="ID",
                     help="impose ce biome à tous les parcours compilés (255 partout)")
     ba.add_argument("--variant", type=parse_variant, default=None, metavar="GROUND,ROOFS[,LANDSCAPE]",
@@ -317,6 +317,9 @@ def cmd_build(args: argparse.Namespace) -> int:
     points = read_track(args.gpx, notes)
     for note in notes:
         print(f"openride-compiler : {note}", file=sys.stderr)
+    # Couches : celles demandées, sinon celles du pack de la trace (`layers` du pack.toml, ex. lacs et villes du pack
+    # « Tours célèbres »), sinon celles par défaut ; `build-all` et la construction d'un pack passent par ici.
+    args.layers = tuple(args.layers or pack_layers(args.gpx) or DEFAULT_LAYERS)
     final = Path(args.out) / f"{name}.world"
     if final.exists() and not args.force:   # avant tout téléchargement
         raise CompileError(f"{final} existe déjà (utiliser --force pour le remplacer)")
@@ -368,6 +371,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         manifest["layers"]["biome"] = biome_manifest(biome_layer)
 
     osm_res = None
+    houses_report = None
     coast_res = None
     bridge_chunks = None
     tunnel_chunks = None
@@ -382,6 +386,8 @@ def cmd_build(args: argparse.Namespace) -> int:
             if "coast" in args.layers:
                 manifest["layers"]["coast"] = coast_manifest(coast_res)
         if "buildings" in args.layers:
+            houses_report = BS.simplify_for_compile(osm_res, compiled.route, frame, near_tiles, provider)
+            print("\n".join(houses_report.lines()), file=sys.stderr)
             manifest["layers"]["buildings"] = buildings_manifest(osm_res)
         if "vegetation" in args.layers:
             manifest["layers"]["vegetation"] = vegetation_manifest(osm_res)
@@ -417,6 +423,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         if osm_res is not None:
             if "buildings" in args.layers:
                 write_buildings_dir(folder / "buildings", osm_res.buildings_chunks)
+                if houses_report is not None:
+                    BS.write_report(folder / "buildings", houses_report)
             if "vegetation" in args.layers:
                 write_vegetation_dir(folder / "vegetation", osm_res.vegetation_chunks)
             if "poi" in args.layers:
@@ -607,7 +615,14 @@ def cmd_add_layer(args: argparse.Namespace) -> int:
         coast_res = _coast(route, frame, osm_client, near_tiles, provider)
         add_sea_areas(osm_res, coast_res.sea_chunks)
     if args.layer == "buildings":
-        replace_layer_dir(world, "buildings", write_buildings_dir, osm_res.buildings_chunks)
+        houses_report = BS.simplify_for_compile(osm_res, route, frame, near_tiles, provider)
+        print("\n".join(houses_report.lines()), file=sys.stderr)
+
+        def write_with_report(folder: Path, chunks) -> None:
+            write_buildings_dir(folder, chunks)
+            BS.write_report(folder, houses_report)
+
+        replace_layer_dir(world, "buildings", write_with_report, osm_res.buildings_chunks)
         manifest.setdefault("layers", {})["buildings"] = buildings_manifest(osm_res)
         count = osm_res.buildings_count
     elif args.layer == "vegetation":
@@ -814,7 +829,7 @@ DEFAULT_PACK_WORK_DIR = Path.home() / ".cache" / "openride" / "route_packs"
 # Parcours de démonstration du core (`openride_core.demo_world`), repris ici pour que le repli
 # fonctionne sans le core ; `test_catalog_parity.py` vérifie que les deux valeurs restent égales.
 DEMO_NAME = "demo"
-DEMO_LENGTH_M = 5000.0
+DEMO_LENGTH_M = 40000.0   # Col du lacet du jeu (lot DL1), copie de `openride_core.demo_world`
 
 
 @dataclass(frozen=True)

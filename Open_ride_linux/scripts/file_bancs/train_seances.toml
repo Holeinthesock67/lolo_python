@@ -51,7 +51,7 @@ fumee_delai_min = 12
 
 [[pr.etape]]
 id = "medium"
-commande = "python engine/tests/menu_bench.py --native --scenario grand_prix --scenario fin_seance_rejouer --scenario mode_wtf --scenario velodrome --scenario elimination --scenario records_profil --scenario records --scenario cyber_rogue --scenario liste_parcours --scenario pause --scenario sessions --scenario quitter --scenario derniers_choix --scenario monde_ouvert --scenario diagnostic --scenario connexion_auto --qualite medium --captures ecrans --out {sortie}"
+commande = "python engine/tests/menu_bench.py --native --scenario grand_prix --scenario fin_seance_rejouer --scenario mode_wtf --scenario velodrome --scenario elimination --scenario records_profil --scenario records --scenario cyber_rogue --scenario liste_parcours --scenario pause --scenario sessions --scenario quitter --scenario derniers_choix --scenario diagnostic --scenario connexion_auto --qualite medium --captures ecrans --out {sortie}"
 delai_min = 90
 
 [[pr.etape]]

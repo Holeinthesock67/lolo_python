@@ -223,15 +223,6 @@ var ride_mode := ""
 ## ERG en cours (`state.erg` présent : entraînement, ERG libre, ERG cadence) : la Difficulté de la pause est alors
 ## sans effet et cachée (lot NI2, R4, même règle que les lignes sans effet des Réglages).
 var erg_active := false
-## Zoom de la mini-carte du monde ouvert (lot W24), texte de MinimapModel.ZOOM_TEXTS ; vide hors monde ouvert :
-## pas de ligne « Zoom de la carte » à la pause. main.gd le pose à chaque trame et relit le choix enregistré.
-## Le changer recalcule les lignes de la pause (sans cela, la ligne n'apparaissait jamais : banc PC du 25/11).
-var minimap_zoom := "":
-	set(value):
-		if value == minimap_zoom:
-			return
-		minimap_zoom = value
-		_refresh_pause_rows()
 var erg_target_w := 0
 var cadence_target_rpm := 0
 ## Dernier objet `devices` reçu (une trame sur 30 le porte, contrat §3) : gardé jusqu'au suivant.
@@ -1350,8 +1341,24 @@ func list_failed(list_name: String) -> void:
 
 
 ## Événement du Click ou du clavier (PLUS_SHORT…) ; renvoie l'action à exécuter ({} sinon).
+## Bilan protégé (retours du 28 novembre, Cyber-Rogue) : « Terminer et enregistrer » validé par A maintenu, le
+## Click renvoie parfois un second A maintenu 0,8 s plus tard (bouton encore tenu, ou appui répété faute de
+## réponse visible) ; il tombait sur le bilan à peine ouvert et validait « Menu principal » : bilan jamais vu,
+## séance pourtant enregistrée. Les appuis de validation arrivés moins de SUMMARY_GUARD_S après cette commande
+## sont ignorés sur le bilan. `now_ms` : horloge en millisecondes (remplaçable par les essais).
+const SUMMARY_GUARD_S := 1.5   # le second appui est arrivé 0,79 s après la commande (journal du 28/11)
+const SUMMARY_GUARD_EVENTS := ["A_LONG", "A_SHORT", "Y_SHORT", "Y_LONG", "Z_SHORT", "Z_LONG"]
+var now_ms: Callable = func() -> int: return Time.get_ticks_msec()
+var _end_sent_ms := -1
+
+
 func handle(event: String) -> Dictionary:
+	if menu.current_screen() == SUMMARY and event in SUMMARY_GUARD_EVENTS and _end_sent_ms >= 0 \
+			and int(now_ms.call()) - _end_sent_ms < int(SUMMARY_GUARD_S * 1000.0):
+		return {}   # appui de la fin de séance qui déborde sur le bilan
 	var act := _handle_event(event)
+	if act.get("action", "") == "end_session":   # enregistrée : le bilan suit ; abandon : l'accueil, sans garde
+		_end_sent_ms = int(now_ms.call()) if bool(act.get("save", true)) else -1
 	if menu.routes_mode != _routes_mode_shown and not routes_raw.is_empty():
 		set_routes(routes_raw)   # liste d'un mode, ou liste générale (lot GP13)
 	var pick := menu.take_pending_route()
@@ -2474,6 +2481,13 @@ func on_garage(list: Array) -> void:
 	_refresh_garage()
 
 
+## Catalogue du Garage demandable au core (lot GB1) : le core le refuse en séance (`busy`, chargement compris) ;
+## après la séance (`FINISHED`, `ERROR`), il l'accepte. Sert au catalogue redemandé sans geste du joueur à la
+## poignée de main : un refus y affichait « Erreur du core [busy] garage ».
+func garage_listable() -> bool:
+	return not session_state in ["LOADING", "RUNNING", "PAUSED"]
+
+
 func on_progression(msg: Dictionary) -> void:
 	garage.on_progression(msg)
 	if garage.message == "Enregistrement…":
@@ -2751,8 +2765,6 @@ func _pause_value(key: String):
 		return erg_target_w
 	if key == SettingsViewModel.PAUSE_CADENCE:
 		return cadence_target_rpm
-	if key == SettingsViewModel.PAUSE_MINIMAP_ZOOM:
-		return minimap_zoom
 	return difficulty_pct
 
 
@@ -2766,8 +2778,6 @@ func _refresh_pause_rows() -> void:
 		keys.append(SettingsViewModel.PAUSE_TARGET_W)
 	elif ride_mode == "cadence":
 		keys.append(SettingsViewModel.PAUSE_CADENCE)
-	if minimap_zoom != "":   # monde ouvert : largeur de la mini-carte (lot W24)
-		keys.append(SettingsViewModel.PAUSE_MINIMAP_ZOOM)
 	var rows: Array = []
 	for key in keys:
 		var it: Dictionary = SettingsViewModel.pause_item(key, _pause_value(key))
@@ -2809,10 +2819,6 @@ func _handle_edit(event: String) -> Dictionary:
 				menu.handle("Y_SHORT")
 			if act.get("action", "") == "set_difficulty":
 				difficulty_pct = int(act["pct"])
-			if act.get("action", "") == "set_minimap_zoom":   # réglage de l'engine seul : main.gd le relit et l'enregistre
-				minimap_zoom = str(act["zoom"])
-				_refresh_edit()
-				return {}
 			if act.get("action", "") == "set_ride_mode":   # affiché tout de suite, la trame suivante confirme
 				ride_mode = str(act["args"]["mode"])
 				erg_active = ride_mode != "sim"
