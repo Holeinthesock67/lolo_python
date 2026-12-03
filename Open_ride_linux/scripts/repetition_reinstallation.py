@@ -150,6 +150,11 @@ def main() -> int:
     monde.mkdir(parents=True, exist_ok=True)
     (monde / "tuile_factice.bin").write_bytes(os.urandom(65536))
     monde_avant = empreinte(monde)
+    for f, contenu in ((home / ".local/share/openride/routes/essai.world/route.json", "{}"),   # parcours compilé
+                       (home / "OpenRide/Themes/essai/theme.json", "{}"),                        # thème
+                       (proj / "paquet/packs/essai/pack.toml", "[pack]\n")):                     # paquet (hors git)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(contenu, encoding="utf-8")
 
     etape("3. Mise à jour par scripts/update.sh (v9.0.1), puis archive datée")
     r = lancer(["bash", str(proj / "scripts" / "update.sh")], None, OPENRIDE_NO_PIP="1")
@@ -210,7 +215,9 @@ def main() -> int:
           f"{len(verrou & set(gele))}/{len(verrou)}")
     check(empreinte(monde) == monde_avant, "Cache/monde inchangé (critère 5)")
     check((proj / "docs" / "REPETITION_TEMOIN.md").is_file(), "dernière version remise (v9.0.1, critère 7)")
-    check((home / ".local" / "share" / "openride" / "routes").is_dir(), "parcours compilés remis (critère 7)")
+    check((home / ".local/share/openride/routes/essai.world/route.json").is_file(), "parcours compilés remis (critère 7)")
+    check((home / "OpenRide/Themes/essai/theme.json").is_file(), "thèmes remis (critère 7)")
+    check((proj / "paquet/packs/essai/pack.toml").is_file(), "paquet remis (critère 7)")
 
     etape("7. Retour à la version précédente depuis le disque, sans réseau (critère 8)")
     vieille = sorted((racine / "Jeu").iterdir())[0]
