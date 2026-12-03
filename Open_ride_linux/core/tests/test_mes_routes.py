@@ -285,6 +285,7 @@ def test_builder_precheck_refusal_stops_before_pc_work(tmp_path):
     res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=True, has_prefetch=False
                      ).build_route("crete")
     assert res.etat == "REFUSÉE" and "63 %" in res.raison and len(calls) == 1
+    assert calls[0][calls[0].index("--reprises-differees") + 1] == "0"   # pas d'attente de 10 à 90 min
 
 
 def test_builder_precheck_network_code_3(tmp_path):

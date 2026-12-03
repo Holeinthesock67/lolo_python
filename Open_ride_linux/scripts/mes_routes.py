@@ -327,9 +327,11 @@ class Builder:
             if code != 0:
                 res.etat, res.raison = "RÉSEAU", res.etapes[-1].detail
                 return res
-        if self.has_precheck:   # A1 : 0 accepté, 1 refusé, 3 réseau, autre = erreur
+        if self.has_precheck:   # A1 (#1273) : 0 accepté, 1 refusé, 3 réseau, autre = erreur ; sans attente différée
+            # (10, 30, 90 min) : une route RÉSEAU reste dans la liste pour le clic suivant, les autres continuent
             code, _ = self._step(res, "pré-contrôle", comp + ["route-precheck", rec, "--only", rid, "--out",
-                                                              str(d / "precheck")], 20, d / "precheck.log")
+                                                              str(d / "precheck"), "--reprises-differees", "0"],
+                                    20, d / "precheck.log")
             if code == 1:
                 res.etat = "REFUSÉE"
                 res.raison = precheck_reason(d / "precheck" / rid / "precheck.json") or res.etapes[-1].detail

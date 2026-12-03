@@ -47,8 +47,10 @@ Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/
   chaque route : pré-contrôle si disponible, construction, `pack-check`, sol sous la chaussée, route à l'image
   tous les 2 km et aux ponts, captures medium à 25, 50 et 75 %).
 - `python3 scripts/mes_routes.py installer` : installe seulement les routes de `a_installer.txt`.
-- `python3 -m openride_compiler route-precheck RECETTES --only ID --out DOSSIER` : pré-contrôle géographique sans
-  le jeu (chantier A1, cloud ou PC). Codes : 0 accepté (alertes possibles), 1 refusé, 2 erreur interne, 3 réseau.
+- `python3 -m openride_compiler route-precheck RECETTES --only ID --out DOSSIER --reprises-differees 0` :
+  pré-contrôle géographique sans le jeu (chantier A1, #1273, cloud ou PC). Codes : 0 accepté (alertes possibles),
+  1 refusé, 2 erreur interne, 3 réseau. `--reprises-differees 0` évite d'attendre 10, 30 puis 90 min en cas de panne
+  (usage interactif et programme de l'icône). Résultat : `DOSSIER/<id>/precheck.json` et `precheck.md`.
   Tant qu'il n'existe pas : `python3 -m openride_compiler route-pack-build RECETTES --only ID --mesurer`.
 - `python3 -m openride_compiler pack-check RECETTES PACK_CONSTRUIT --out DOSSIER --only ID` : contrôle sans Godot
   d'une route construite.
