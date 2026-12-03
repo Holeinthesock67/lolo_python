@@ -67,7 +67,7 @@ from .osm_layers import (
 from .pipeline import biome_tile_keys, build_biome, compile_route
 from . import segments_layer as SEG
 from . import route_stats as RS
-from .route_pack import pack_layers
+from .route_pack import pack_layers, pack_relief
 from .route_stats import (SORT_KEYS, LibraryError, compute_stats, duration_at, load_library, query,
                           sidecar_path, stats_usable)
 from .terrain import NEAR, build_terrain, fit_route_ground, load_terrain_tiles, replace_terrain_dir, terrain_manifest, write_terrain
@@ -88,6 +88,19 @@ COAST_LAYERS = ("water", "coast")
 def make_provider(offline: bool, log: Log = stderr_log) -> ElevationProvider:
     """Source d'altitude de la ligne de commande (remplacée par une source synthétique dans les tests)."""
     return CopernicusGlo30Provider(offline=offline, log=log)
+
+
+def make_relief_provider(offline: bool, relief: str | None, log: Log = stderr_log) -> ElevationProvider:
+    """Relief d'un parcours (lot RL4) : `copernicus` (défaut, celui de `make_provider`), `fabdem` (sol nu, Copernicus
+    en repli) ou `ign` (IGN RGE ALTI en France, FABDEM ailleurs, Copernicus en dernier repli)."""
+    base = make_provider(offline, log)
+    if relief in (None, "copernicus"):
+        return base
+    from .elevation import FabdemProvider, IgnRgeAltiProvider
+    provider: ElevationProvider = FabdemProvider(offline=offline, log=log, fallback=base)
+    if relief == "ign":
+        provider = IgnRgeAltiProvider(offline=offline, log=log, fallback=provider)
+    return provider
 
 
 def make_osm_client(offline: bool, log: Log = stderr_log) -> OverpassClient:
@@ -151,6 +164,9 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--out", type=Path, default=C.ROUTES_DIR, help=f"dossier de sortie (défaut : {C.ROUTES_DIR})")
     b.add_argument("--out-and-back", action="store_true", help="aller-retour : la trace puis son inverse")
     b.add_argument("--force", action="store_true", help="remplace un .world existant")
+    b.add_argument("--relief", choices=("copernicus", "fabdem", "ign"), default=None,
+                   help="relief de la route et du terrain proche (défaut : relief du pack.toml de la trace, sinon "
+                        "copernicus ; l'horizon reste en Copernicus ; lot RL4)")
     b.add_argument("--layers", type=parse_layers, default=None,
                    help="couches à produire, séparées par des virgules (défaut : `layers` du pack.toml du dossier "
                         "de la trace, sinon route,terrain,biome,segments)")
@@ -242,10 +258,19 @@ def build_parser() -> argparse.ArgumentParser:
     rpb.add_argument("--only", help="seulement ces cols, séparés par des virgules (identifiants des recettes)")
     rpb.add_argument("--offline", action="store_true",
                      help="interdit le réseau : routes OSM et tuiles d'altitude doivent être en cache")
+    rpb.add_argument("--mesurer", action="store_true",
+                     help="sans contrôle des références : affiche la longueur et le dénivelé mesurés à recopier "
+                          "dans les recettes (routes nouvelles, lot PC2a) ; rien n'est installé")
     rpb.add_argument("--install", action="store_true",
                      help="installe ensuite le pack dans le dossier des traces (comme route-pack-install --force)")
     rpb.add_argument("--gpx-dir", type=Path, default=default_gpx,
                      help=f"avec --install : dossier des traces (défaut : {default_gpx})")
+    rpc = sub.add_parser("pack-check",
+                         help="contrôle un pack construit, un rapport par route (plan C, lot PC1)")
+    rpc.add_argument("pack", help="recettes du pack : pack livré (routes_du_monde) ou dossier de recettes")
+    rpc.add_argument("paquet", type=Path, help="pack construit (paquet/packs/<pack>/ : routes/ et gpx/)")
+    rpc.add_argument("--out", type=Path, required=True, help="dossier du rapport (rapport.json et rapport.md)")
+    rpc.add_argument("--pente-max", type=float, default=25.0, help="pente maximale admise sur 100 m, en %% (défaut 25)")
     rpl = sub.add_parser("route-pack-list", help="liste les packs de parcours installés")
     rpl.add_argument("--gpx-dir", type=Path, default=default_gpx,
                      help=f"dossier des traces (défaut : {default_gpx})")
@@ -323,7 +348,11 @@ def cmd_build(args: argparse.Namespace) -> int:
     final = Path(args.out) / f"{name}.world"
     if final.exists() and not args.force:   # avant tout téléchargement
         raise CompileError(f"{final} existe déjà (utiliser --force pour le remplacer)")
-    provider = make_provider(args.offline)
+    relief = getattr(args, "relief", None) or pack_relief(Path(args.gpx).parent) or "copernicus"
+    provider = make_relief_provider(args.offline, relief)
+    horizon_provider = None if relief == "copernicus" else make_provider(args.offline)
+    if relief != "copernicus":
+        print(f"openride-compiler : relief {relief} (horizon en Copernicus)", file=sys.stderr)
     compiled = compile_route(points, out_and_back=args.out_and_back, provider=provider)
     _report_alt(compiled)
     # Ponts (lot EA4) et tunnels (lot EA5) : portions lues avant tout le reste, le profil de la route y va en ligne
@@ -359,7 +388,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     tiles = None
     if "terrain" in args.layers:
         tiles = build_terrain(compiled.route, frame, provider, horizon=not getattr(args, "no_horizon", False),
-                              spans=spans, tunnels=t_spans)
+                              spans=spans, tunnels=t_spans, horizon_provider=horizon_provider)
         manifest["layers"]["terrain"] = terrain_manifest(tiles, provider)
 
     forced = getattr(args, "biome", None)
@@ -1051,15 +1080,31 @@ def cmd_route_pack_build(args: argparse.Namespace) -> int:
     client = make_osm_client(args.offline)
     only = [o.strip() for o in args.only.split(",") if o.strip()] if args.only else None
     target, done, refused = build_pack(source, Path(args.out).expanduser(), client.fetch_query,
-                                       make_provider(args.offline), only=only)
+                                       make_relief_provider(args.offline, pack_relief(source)), only=only,
+                                       measure=args.mesurer)
     print(f"Pack écrit dans {target} : {len(done)} col(s) construit(s), {len(refused)} refusé(s).")
     for msg in refused:
         print(f"openride-compiler : refusé : {msg}", file=sys.stderr)
-    if args.install and done:
+    if args.install and done and not args.mesurer:
         from .route_pack import install_pack
         name, count, folder = install_pack(target, Path(args.gpx_dir).expanduser(), force=True)
         print(f"Pack « {name} » installé : {count} trace(s) dans {folder}. Compiler : openride-compiler build-all")
     return EXIT_INPUT if refused or not done else EXIT_OK
+
+
+def cmd_pack_check(args: argparse.Namespace) -> int:
+    from .pack_check import check_pack, write_report
+    from .route_recipe import pack_dir
+    if not Path(args.paquet).is_dir():
+        print(f"openride-compiler : pack construit introuvable : {args.paquet}", file=sys.stderr)
+        return EXIT_INPUT
+    report = check_pack(pack_dir(args.pack), args.paquet, max_grade_pct=args.pente_max)
+    _, md = write_report(report, Path(args.out).expanduser())
+    for r in report["routes"]:
+        bad = [c["name"] for c in r["checks"] if not c["ok"] and c["blocking"]]
+        print(f"  {r['id']:<28} {'acceptée' if r['acceptee'] else 'REFUSÉE : ' + ', '.join(bad)}")
+    print(f"{report['acceptees']} route(s) acceptée(s), {report['refusees']} refusée(s). Rapport : {md}")
+    return EXIT_OK if report["refusees"] == 0 and report["routes"] else EXIT_INPUT
 
 
 def cmd_route_pack_list(args: argparse.Namespace) -> int:
@@ -1149,6 +1194,7 @@ COMMANDS = {
     "world-prefetch": vector_tiles.cmd_world_prefetch,
     "route-pack-install": cmd_route_pack_install,
     "route-pack-build": cmd_route_pack_build,
+    "pack-check": cmd_pack_check,
     "route-pack-list": cmd_route_pack_list,
 }
 
