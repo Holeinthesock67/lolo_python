@@ -210,6 +210,25 @@ def test_garage_refused_during_session(tmp_path, monkeypatch):
     assert not of(frames, "garage") and not of(frames, "progression")
 
 
+
+def test_garage_accepted_after_session(tmp_path, monkeypatch):
+    """Lot GB1 (essai guidé du 2 décembre) : le message `progression` du bilan fait redemander le catalogue par
+    l'engine pendant que le core reste `FINISHED`. Le refus `busy` s'affichait au bilan (« Erreur du core [busy]
+    garage ») et le bouton « Garage » du bilan ne marchait pas : la séance est finie, le Garage répond."""
+    s, frames = make(tmp_path, monkeypatch)
+    ride(s, 30)
+    s._on_command("end_session", {"save": True}, 5)
+    assert s.state.session_state == "FINISHED" and of(frames, "progression")   # celui qui déclenche la demande
+    s._on_command("list_garage", {}, 6)
+    s._on_command("equip", {"slot": "frame", "item_id": "frame_allround"}, 7)
+    assert not [f for f in of(frames, "error") if f["code"] == "busy"]
+    assert [m["request_cmd_id"] for m in of(frames, "garage")][:1] == [6]
+    assert of(frames, "progression")[-1]["request_cmd_id"] == 7
+    s.state.session_state = "ERROR"   # séance arrêtée sur une erreur : hors séance aussi
+    s._on_command("list_garage", {}, 8)
+    assert of(frames, "garage")[-1]["request_cmd_id"] == 8 and not of(frames, "error")
+
+
 # --- physique et journal ----------------------------------------------------------------------
 
 def _equipped_session(tmp_path, monkeypatch, equipped, port):

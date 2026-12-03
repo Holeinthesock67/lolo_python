@@ -139,7 +139,7 @@ def test_finish_failure_falls_back_to_error_state(env):
 def test_repeated_error_outside_session_raises_after_limit(env):
     make, run, _tmp, _ = env
     s, _sent, errors = make(7350)
-    s._open_world_tick = _boom   # erreur à chaque pas, hors séance
+    s._journal_devices = _boom   # erreur à chaque pas, hors séance
     run(s, MODE_FAIL_LIMIT_S - 1)
     assert errors == [("mode_failed", MODE_FAILED_TEXT)]   # une suite d'erreurs : un seul message
     with pytest.raises(Boom):
