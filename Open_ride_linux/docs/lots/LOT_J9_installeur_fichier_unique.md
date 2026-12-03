@@ -188,6 +188,25 @@ Contenu obligatoire :
 
 Critère d'acceptation ajouté : une IA à qui on ne donne **que ce fichier** réussit la répétition du §5.5 sur un dossier vierge (essai en cloud pour la partie GitHub, sur le PC pour la partie disque externe).
 
+### 5.10 Découpage en lots (validé par le propriétaire le 3 décembre 2026, 21 h 49, « lance les lots »)
+
+Chaque lot = une PR à part, sans fusion sans go du propriétaire ; aucun banc PC hors de la file.
+
+**Temps 1, pour la 6.0.0 (visée 12-14 décembre)**
+
+| Lot | Contenu | Dépend de |
+| --- | --- | --- |
+| **J9-R1** | Programme « Réinstaller OpenRide » (§5.1, §5.2) : choix de la source (GitHub ou disque externe) et de la version, dépendances, vérification courte, bilan en mots, journal ; fichier de versions figées `versions.toml` (§5.4) ; icône et entrée de menu | — |
+| **J9-R2** | Sauvegardes (§5.3, §5.7) : sauvegardes rapides portées à 10 versions (extension de SV1) ; grosse sauvegarde sur disque externe (`OpenRide-Sauvegarde/`, incrémentale, contrôle ext4, taille avant, bilan, `LISEZMOI.txt` et programme recopiés) ; bouton dans le jeu ; proposition avant mise à jour. Lit les emplacements actuels (pas de déménagement) | — |
+| **J9-R3** | LISEZMOI complet (§5.8) en trois copies ; recette de la répétition sur dossier vierge (§5.5) : partie GitHub en cloud, partie disque externe sur le PC (file des bancs) | R1, R2 |
+
+**Temps 2, juste après la 6.0.0**
+
+| Lot | Contenu | Dépend de |
+| --- | --- | --- |
+| **J9-R4** | Dossier unique `~/OpenRide` (§5.7) : module de chemins unique, déménagement automatique une fois, contrôle avant = après ; jamais `Cache/monde` | R2, et une grosse sauvegarde vérifiée sur le PC ; pas une semaine de manche |
+| **J9-R5** | Fiche IA (§5.9), copie des skills dans `docs/skills/`, dossier `Outils/` sur le disque externe, case « outils de développement » (§5.6) | R1, R2 |
+
 ## 6. Fichiers touchés
 
 `scripts/`, fichier d'export de l'engine, `docs/INSTALLATION.md`, `docs/GUIDE_UTILISATION.md`, `README.md`.
