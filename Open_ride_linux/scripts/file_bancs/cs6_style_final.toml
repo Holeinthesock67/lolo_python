@@ -1,7 +1,8 @@
 # Lot CS6 (guide et références du style « dessin animé ») : banc de contrôle des trois qualités, sur `main` une fois
-# la série CS fusionnée (#1242, #1245, #1247, puis CS5 si elle touche au rendu du jour). Même mesure que rCS4
+# la série CS fusionnée (#1242, #1245, #1247 et CS5 #1255, qui change le rendu du jour). Même mesure que rCS4
 # (tête 97b39f26 : réaliste → dessin animé, low 8,16 → 7,28 ; medium 13,50 → 13,20 ; high 16,37 → 15,22), pour
-# garder une référence sur `main`. Inutile si rien n'a touché au rendu depuis #1247 : rCS4 fait alors référence.
+# garder une référence sur `main`. CS5 (chaussée en aplat, lave à paliers, contours dans le brouillard) change le
+# rendu du tronçon : ce banc est donc nécessaire, après la fusion de #1255.
 # Voir docs/STYLE_DESSIN_ANIME.md §3.
 #
 # Banc : engine/tests/cout_rendu.py sur le tronçon cultures → forêt → montagne, deux passages par qualité

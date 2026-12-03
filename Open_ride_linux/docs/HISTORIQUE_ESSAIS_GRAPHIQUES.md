@@ -311,7 +311,7 @@ du tronçon cultures → forêt → montagne (low / medium / high).
 
 **CS4 – Aplats, occlusion coupée, ombres nettes (PR #1247, banc rCS4, 3/12, tête 97b39f26).** Style complet : **8,16 → 7,28 / 13,50 → 13,20 / 16,37 → 15,22 ms**, moins cher que le réaliste dans les trois qualités. Par biome : cultures −1,5 / −3,0 / −3,6 ms ; forêt sans gain (+0,3 en medium, +0,1 en high) ; p99 du temps d'image en medium 30,2 ms contre 22,8. Captures validées (3/12 7h21). Verdict : **en cours** (PR ouverte, budget tenu en low et high, medium au niveau du réaliste).
 
-**CS6 – Guide, références et banc de contrôle.** Guide `STYLE_DESSIN_ANIME.md` ; recette `scripts/file_bancs/cs6_style_final.toml` (rCS6, sur main après la série) prête, non lancée. CS5 (nuit, vélodrome, sous-marin, volcan) : à venir.
+**CS6 – Guide, références et banc de contrôle.** Guide `STYLE_DESSIN_ANIME.md` ; recette `scripts/file_bancs/cs6_style_final.toml` (rCS6, sur main après la série) prête, non lancée, à passer après CS5. CS5 (#1255 : nuit, vélodrome, sous-marin, volcan ; chaussée en aplat, lave à paliers, contours dans le brouillard) : captures validées, en cours.
 
 ## 3. Récapitulatif par réglage
 
@@ -370,7 +370,7 @@ Valeurs de gain en ms (low / medium / high) ; « — » = sans objet dans ce pr�
 - **Historique, budgets dépassés après #729 et #721** : cultures 14,2 / 16,5 ms et forêt 13,0 / 15,9 ms en medium / high (passe finale du 06/11, avant #721 qui ajoute environ +0,2 / +0,9 / +1,4 ms). En low, cultures 7,8, forêt 7,3 et alpin 6,9 ms dépassaient le budget de 6 ms ; avec le budget de 8 ms décidé le 7 novembre, ils passent tout juste (cultures 7,8 + 0,2 de #721 ≈ 8,0 ms, à confirmer au banc). Banc b du 7 novembre (avec #721) : tronçon 8,0 / 13,7 / 17,1 ms. Suite dans #732 : aucune variante seule ne suffit ; leviers mesurés : ombres des arbres en forêt, quantité d'herbe en cultures.
 - **Reporté en 5.0 (choix du propriétaire, 8 novembre)** : tout nouvel essai de gain de performance. Prévu et non lancé : banc des effets d'écran sur le tronçon cultures → forêt → alpin, en low, medium et high (`cout_rendu.py --troncon farmland,temperate_forest,alpine --variantes base,sans_ssao,ssao_low,sans_brume,brume_light,msaa0_smaa,sans_glow,ciel_128 --repetitions 2`), bloc alpin du tronçon (banc d'environ 400 s), prépasse de profondeur.
 - **Essais jamais mesurés** (cahiers sans résultat retrouvé) : Y3 (HLOD des villages), Y4 (ombres par sorte d'objet), Y7 (moteur Mobile en low), Y12 (lumière et particules), tableau du protocole `ESSAI_RENDU_Y11_Y12.md`, banc GPU des panneaux d'approche #773. La circulation AS6 avec véhicules à l'écran a été mesurée le 8 novembre (§2.6).
-- **Style dessin animé** (§2.7) : forêt sans gain et p99 de medium à relire au prochain banc ; CS5 (modes spéciaux) à venir ; série CS à fusionner (#1242, #1245, #1247).
+- **Style dessin animé** (§2.7) : forêt sans gain et p99 de medium à relire au prochain banc ; série CS à fusionner (#1242, #1245, #1247, #1255) puis banc rCS6 sur main.
 - **Pistes notées pour plus tard** : même passage propre de l'herbe pour les buissons nains, roseaux et herbes hautes (`ground_details.gd`) ; prépasse de profondeur (22 % du GPU en medium et high) ; S1b (occlusion par le relief) et S1c (décor hors vue) si un cas réellement chargé apparaît.
 
 ## 6. Où trouver les données

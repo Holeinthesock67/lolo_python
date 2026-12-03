@@ -34,7 +34,7 @@ peut donc rouler en « dessin animé » en basse, moyenne ou haute qualité.
 pas ; **Cyber-Rogue garde son propre style** dans les deux réglages ; les sons, la physique et les résultats
 des séances ne dépendent pas du style.
 
-**Modes particuliers** (nuit, vélodrome, sous-marin, volcan) : traités au lot CS5. Avant CS5, ils prennent le
+**Modes particuliers** (nuit, vélodrome, sous-marin, volcan) : traités au lot CS5 (#1255). Avant sa fusion, ils prennent le
 style comme le reste du décor, sans réglage propre.
 
 **Si l'image saccade en dessin animé** : le style coûte moins que le réaliste en moyenne et haute (§3). Si ça
@@ -109,8 +109,9 @@ D'où viennent les gains (rCS0) : occlusion ambiante coupée −2,1 à −2,8 ms
 normales y coûtait 2 à 3 ms.
 
 **Banc de contrôle des trois qualités** : `scripts/file_bancs/cs6_style_final.toml` (entrée `rCS6`, environ
-35 min) rejoue la mesure de rCS4 sur `main` une fois la série CS fusionnée. Il ne sert que si un lot posé
-après #1247 (CS5, ou un changement du décor) touche au rendu du jour ; sinon rCS4 fait référence.
+35 min) rejoue la mesure de rCS4 sur `main` une fois la série CS fusionnée, **CS5 (#1255) comprise** : CS5
+change le rendu de jour (chaussée en aplat sans grain, croûte de lave à paliers, contours effacés dans le
+brouillard), donc rCS4 ne suffit plus comme référence. À lancer après la fusion de #1255.
 
 ## 4. Pour développer : garder le style cohérent
 
@@ -145,6 +146,8 @@ se mesure au banc du PC avant fusion, et ses captures sont validées par le prop
 
 ## 6. Encore ouvert
 
-- **CS5** : nuit, vélodrome, sous-marin, volcan (route encore granuleuse en dessin animé).
+- **CS5** (#1255, captures validées, pas encore fusionnée) : nuit, vélodrome, sous-marin, volcan ; chaussée en aplat
+  sans grain, croûte de lave à paliers, contours effacés dans le brouillard. Ce guide sera à compléter après sa fusion.
+- **Banc rCS6** sur main après #1255 (§3).
 - Forêt sans gain et p99 en medium (§3) : à relire au prochain banc qui touche au décor.
 - Le style est prévu dans l'installateur (J9), en fin de route vers la 6.0.
