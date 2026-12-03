@@ -16,7 +16,13 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 echo "côté $COTE ; tête $(git rev-parse --short HEAD) ; compilateur : $("$PY" -c 'import openride_compiler,sys;print(openride_compiler.__file__)')"
 ls "$BASE"/gpx/*.gpx >/dev/null 2>&1 || { echo "ENVIRONNEMENT : traces absentes, lancer la fumée"; exit 2; }
 rc=0
-for g in "$BASE"/gpx/*.gpx; do
+# ROUTES_IDS (facultatif) : seulement ces traces (recette courte du 3/12), même liste que routes_sources.sh
+if [ -n "${ROUTES_IDS:-}" ]; then
+  GPXS=$(for id in $ROUTES_IDS; do [ -f "$BASE/gpx/$id.gpx" ] && echo "$BASE/gpx/$id.gpx"; done)
+else
+  GPXS=$(ls "$BASE"/gpx/*.gpx)
+fi
+for g in $GPXS; do
   t=$(date +%s)
   if "$PY" -m openride_compiler build "$g" --out "$OUT" --force --offline --layers "$LAYERS" > "$OUT/$(basename "$g" .gpx).log" 2>&1; then
     echo "compilé : $(basename "$g" .gpx) ($(( $(date +%s) - t )) s)"
