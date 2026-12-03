@@ -43,7 +43,9 @@ def verdict(points_json: Path) -> tuple[bool, list[str]]:
         if not p.get("file"):
             bad.append(f"{p['id']} à {p['s']:.0f} m : pas de capture")
         elif pending is None or int(pending) > 0:
-            bad.append(f"{p['id']} à {p['s']:.0f} m : {pending} tuile(s) en attente (route ou décor pas chargés)")
+            keys = (p.get("mesures") or {}).get("pending_keys") or []
+            bad.append(f"{p['id']} à {p['s']:.0f} m : {pending} tuile(s) en attente (route ou décor pas chargés)"
+                       + (f" : {', '.join(map(str, keys))}" if keys else ""))
     return not bad and bool(done), bad or ([] if done else ["aucun point joué"])
 
 

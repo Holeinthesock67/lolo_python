@@ -50,10 +50,20 @@ controler() {
       >>"$SORTIE/controle.log" 2>&1 || rc=1
     tail -n 1 "$SORTIE/controle.log" | sed "s/^/$p : /" | tee -a "$SORTIE/resume.txt"
   done
-  local worlds=()
-  for p in $PACKS_C; do worlds+=("$PAQUET"/packs/"$p"/routes/*.world); done
-  python3 scripts/controle_sol_route.py --out "$SORTIE/sol" "${worlds[@]}" >>"$SORTIE/controle.log" 2>&1 || rc=1
-  tail -n 3 "$SORTIE/sol/resume.txt" 2>/dev/null | sed 's/^/sol : /' | tee -a "$SORTIE/resume.txt"
+  # Sol : un Godot et un délai de 30 min par route (rPLANC du 3/12 : un seul appel pour les 24 routes a fini sur
+  # son délai pendant la Corniche basque, Madère jamais contrôlée, « compte absent »).
+  local w name r
+  for p in $PACKS_C; do
+    for w in "$PAQUET"/packs/"$p"/routes/*.world; do
+      [ -f "$w/manifest.json" ] || continue
+      name=$(basename "$w" .world)
+      python3 scripts/controle_sol_route.py --out "$SORTIE/sol/$name" "$w" >>"$SORTIE/controle.log" 2>&1 || rc=1
+      r=$(grep -m1 '^résultat' "$SORTIE/sol/$name/resume.txt" 2>/dev/null || echo "résultat absent")
+      echo "sol : $name : $r" | tee -a "$SORTIE/resume.txt"
+      grep '^\[ÉCHEC\]' "$SORTIE/sol/$name/resume.txt" 2>/dev/null | cut -c1-300 | sed "s/^/sol : $name : /" \
+        | tee -a "$SORTIE/resume.txt"
+    done
+  done
   return $rc
 }
 

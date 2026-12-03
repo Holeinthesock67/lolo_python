@@ -2099,6 +2099,7 @@ func _test_screenshot(path: String, tag: String) -> void:
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"triangles": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 		"streaming_pending": streamer.pending_count(),   # tuiles voulues pas encore affichées (tour visuel, X21)
+		"streaming_pending_keys": streamer.pending_keys(),   # lesquelles (plan C, rPLANC du 3/12)
 		"decor_pending": _decor_pending(),   # herbe du bord et forêts lointaines pas encore posées (lot Y22)
 		"camera": [camera.global_position.x, camera.global_position.y, camera.global_position.z],
 		"camera_clock_s": _camera_clock_us / 1000000.0,

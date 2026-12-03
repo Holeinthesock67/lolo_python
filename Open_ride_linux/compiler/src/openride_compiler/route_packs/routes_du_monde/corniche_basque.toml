@@ -10,5 +10,4 @@ waypoints = [[43.4832, -1.5586], [43.4370, -1.5920], [43.4245, -1.6090], [43.388
              [43.3770, -1.7560], [43.3740, -1.7770]]
 ref_length_m = 29200
 ref_gain_m = 370
-hors_paquet = "refusée au contrôle final du 3/12 (sol), à corriger"
 tags = ["cote", "ocean", "ville", "ligne"]
