@@ -49,6 +49,9 @@ Demande du propriétaire du 3 décembre 2026 : pouvoir réinstaller OpenRide pro
 
 ### 5.2 Sources de la réinstallation
 
+- **Deux façons de réinstaller** (formulées par le propriétaire le 3 décembre 2026) :
+  - **jeu de base depuis GitHub** : la version choisie, avec les démos et les packs livrés (publiés avec la version), un profil neuf ou les sauvegardes rapides du PC ;
+  - **l'ensemble depuis le disque externe** : le jeu et toutes les données (profils, routes, parcours, thèmes, biomes, paquet, caches), sans réseau.
 - **Trois sources**, essayées dans cet ordre selon ce qui est disponible :
   1. le **dépôt GitHub** (étiquette de la version choisie) ;
   2. une **archive datée de chaque version installée**, gardée sur le PC (comme la copie de `main` 5dbd1b11 gardée pour revenir en arrière lors de la mise à jour du 30 novembre) : ce qui permet de réinstaller **sans réseau** ;
