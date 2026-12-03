@@ -2,10 +2,10 @@
 # Remplace la vérification élargie rROUTES4. Visé la nuit du 10 au 11/12, après PC2b (références recopiées).
 # Lancement sur le PC, depuis ~/Games/lolo_python/Open_ride_linux :
 #   python3 scripts/file_bancs.py lancer scripts/file_bancs/plan_c_final.toml
-# 28 routes reconstruites dans ~/mesures-plan-c/paquet (21 cols, Annecy, 6 routes du monde ; réseau : Overpass,
+# 26 routes reconstruites dans ~/mesures-plan-c/paquet (21 cols, Annecy, 4 routes du monde ; réseau : Overpass,
 # MNT, IGN et FABDEM), contrôlées par pack-check (références, format, profil, continuité, eau, ponts, vie privée)
-# et le contrôle du sol (Godot), puis route à l'image sur les 28 (tour visuel medium tous les 2 km, aux ponts et
-# aux points du paysage), enfin captures medium en roulant des 7 routes (Annecy + 6).
+# et le contrôle du sol (Godot), puis route à l'image sur les 26 (tour visuel medium tous les 2 km, aux ponts et
+# aux points du paysage), enfin captures medium en roulant des 5 routes (Annecy + 4).
 # Rien n'est installé dans le jeu ; ~/OpenRide/Cache/monde n'est pas lu.
 #
 # Quel code joue (nuit du 4 au 5/12 visée) : il doit contenir la série des routes (#984, #1120, #1244, talus,
