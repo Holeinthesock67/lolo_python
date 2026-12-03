@@ -1,4 +1,4 @@
-# Historique des essais graphiques et de leur impact (27 octobre → 8 novembre 2026)
+# Historique des essais graphiques et de leur impact (27 octobre → 8 novembre 2026, style dessin animé jusqu'au 3 décembre)
 
 Demande du propriétaire (7 novembre) : documenter tous les essais graphiques réalisés et l'impact des réglages essayés. Ce document rassemble, sans rien remesurer, ce que disent les cahiers des lots, les études, les résultats des bancs déposés dans le dossier partagé du projet (`mesures/`, `plans/FILE_MESURES_PC.md`) et les PR fusionnées ou fermées. Quand une valeur n'a pas été retrouvée dans ces sources, c'est écrit « non retrouvé » : rien n'est extrapolé.
 
@@ -293,6 +293,26 @@ Verdict : **ombre des arbres limitée à 100 m adoptée** dans les trois préré
 
 **DS8 – Dernier survivant jusqu'à 11 adversaires (07/11, PR #735, `mesures/ds8*/`).** Banc r735 : GPU médian (p99 GPU) low 4,94 (5,93), medium 6,60 (7,93), high 8,27 (9,13) ms. Les images lentes de low et high au banc b venaient du peloton PL1 déjà sur main, pas de DS8 ; corrigées pour le HUD (r735c : budgets et images lentes tenus dans les trois préréglages). Planche validée. **Adopté** (fusionnée le 07/11).
 
+### 2.7 Style « dessin animé » (22 novembre → 3 décembre, série CS)
+
+Réglage à part de la qualité (`render.style`, réaliste par défaut et jamais changé). Guide, références et règles
+de développement : [STYLE_DESSIN_ANIME.md](STYLE_DESSIN_ANIME.md). Chiffres : réaliste → dessin animé, GPU médian
+du tronçon cultures → forêt → montagne (low / medium / high).
+
+**Prototype (22–23/11, cloud).** Les contours font l'essentiel du look ; l'ombrage toon seul change peu l'image ; des aplats obtenus en traitant l'image donnent des taches. Au cloud, les tampons de profondeur et de normales sont vides sous MSAA. Choix du propriétaire : dessin animé complet, « vif » (saturation × 1,5), Cyber-Rogue hors du style. Pas de mesure GPU (Vulkan logiciel).
+
+**CS0 – Banc rCS0 (29/11, GTX 1060, PR #1023).** Style visé : 8,16 → 10,28 / 13,28 → 12,62 / 16,18 → 14,80 ms. Les contours d'écran marchent sous MSAA sur la GTX 1060 mais coûtent ~1 ms ; sous SMAA, presque rien. Gains : occlusion ambiante coupée −2,1 à −2,8 ms, SMAA au lieu du MSAA −0,8 à −1,5 ms, ombres nettes −0,2 à −0,5 ms. En low, garder le tampon des normales coûte +2,1 à +3,3 ms. Verdict : technique simple (quad d'écran + SMAA), pas de compositeur ; en low, contours de profondeur seule.
+
+**CS1 – Réglage et couleurs vives (PR #1023).** **Adopté** (fusionnée le 29/11).
+
+**CS2 – Ombrage à paliers (PR #1242).** Fonction `light()` à trois tons dans une variante compilée des shaders, modes toon des `StandardMaterial3D`. Captures validées (2/12). Pas de banc séparé (mesuré avec CS3). Verdict : **en cours** (PR ouverte).
+
+**CS3 – Contours (PR #1245, banc rCS3, 3/12).** 8,18 → 7,82 / 13,52 → **14,58** / 16,12 → **17,52** ms : sans CS4, le style dépassait les budgets de medium et high. Captures validées (3/12). Verdict : **en cours** (PR ouverte).
+
+**CS4 – Aplats, occlusion coupée, ombres nettes (PR #1247, banc rCS4, 3/12, tête 97b39f26).** Style complet : **8,16 → 7,28 / 13,50 → 13,20 / 16,37 → 15,22 ms**, moins cher que le réaliste dans les trois qualités. Par biome : cultures −1,5 / −3,0 / −3,6 ms ; forêt sans gain (+0,3 en medium, +0,1 en high) ; p99 du temps d'image en medium 30,2 ms contre 22,8. Captures validées (3/12 7h21). Verdict : **en cours** (PR ouverte, budget tenu en low et high, medium au niveau du réaliste).
+
+**CS6 – Guide, références et banc de contrôle.** Guide `STYLE_DESSIN_ANIME.md` ; recette `scripts/file_bancs/cs6_style_final.toml` (rCS6, sur main après la série) prête, non lancée. CS5 (nuit, vélodrome, sous-marin, volcan) : à venir.
+
 ## 3. Récapitulatif par réglage
 
 Valeurs de gain en ms (low / medium / high) ; « — » = sans objet dans ce préréglage.
@@ -350,6 +370,7 @@ Valeurs de gain en ms (low / medium / high) ; « — » = sans objet dans ce pr�
 - **Historique, budgets dépassés après #729 et #721** : cultures 14,2 / 16,5 ms et forêt 13,0 / 15,9 ms en medium / high (passe finale du 06/11, avant #721 qui ajoute environ +0,2 / +0,9 / +1,4 ms). En low, cultures 7,8, forêt 7,3 et alpin 6,9 ms dépassaient le budget de 6 ms ; avec le budget de 8 ms décidé le 7 novembre, ils passent tout juste (cultures 7,8 + 0,2 de #721 ≈ 8,0 ms, à confirmer au banc). Banc b du 7 novembre (avec #721) : tronçon 8,0 / 13,7 / 17,1 ms. Suite dans #732 : aucune variante seule ne suffit ; leviers mesurés : ombres des arbres en forêt, quantité d'herbe en cultures.
 - **Reporté en 5.0 (choix du propriétaire, 8 novembre)** : tout nouvel essai de gain de performance. Prévu et non lancé : banc des effets d'écran sur le tronçon cultures → forêt → alpin, en low, medium et high (`cout_rendu.py --troncon farmland,temperate_forest,alpine --variantes base,sans_ssao,ssao_low,sans_brume,brume_light,msaa0_smaa,sans_glow,ciel_128 --repetitions 2`), bloc alpin du tronçon (banc d'environ 400 s), prépasse de profondeur.
 - **Essais jamais mesurés** (cahiers sans résultat retrouvé) : Y3 (HLOD des villages), Y4 (ombres par sorte d'objet), Y7 (moteur Mobile en low), Y12 (lumière et particules), tableau du protocole `ESSAI_RENDU_Y11_Y12.md`, banc GPU des panneaux d'approche #773. La circulation AS6 avec véhicules à l'écran a été mesurée le 8 novembre (§2.6).
+- **Style dessin animé** (§2.7) : forêt sans gain et p99 de medium à relire au prochain banc ; CS5 (modes spéciaux) à venir ; série CS à fusionner (#1242, #1245, #1247).
 - **Pistes notées pour plus tard** : même passage propre de l'herbe pour les buissons nains, roseaux et herbes hautes (`ground_details.gd`) ; prépasse de profondeur (22 % du GPU en medium et high) ; S1b (occlusion par le relief) et S1c (décor hors vue) si un cas réellement chargé apparaît.
 
 ## 6. Où trouver les données
@@ -376,3 +397,4 @@ Valeurs de gain en ms (low / medium / high) ; « — » = sans objet dans ce pr�
 | AS6 (#775) | `mesures/2026-11-08-circulation-7ctbis/` | `LOT_AS6` |
 | #773 | `panneaux-approche/` | — |
 | DS8 (#735) | `mesures/ds8/`, `ds8-b/`, `ds8-c/` | — |
+| Série CS (dessin animé) | `plans/EXPLORATION_CELL_SHADING_2026-11-22.md`, `captures/cell-shading-exploration/`, `cell-shading/` (rCS0, cs2, cs3, cs4), `cell-shading_rCS0.tgz`, `rCS3_resultats.tgz`, `rCS4_resultats.tgz` | `STYLE_DESSIN_ANIME.md`, `docs/changements/CS1.md` à `CS6.md` |
