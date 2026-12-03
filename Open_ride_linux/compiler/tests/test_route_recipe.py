@@ -463,6 +463,14 @@ def test_held_recipe_stays_out_of_the_pack_unless_asked(tmp_path: Path) -> None:
 
 
 def test_world_routes_refused_at_final_check_are_held() -> None:
-    """Contrôle final rPLANC (3/12) : Corniche basque et Madère refusées, hors du paquet jusqu'à leur correction."""
+    """Contrôle final rPLANC (3/12) : Corniche basque et Madère refusées, hors du paquet jusqu'à leur correction ;
+    PC2d : le refus venait du délai global du contrôle du sol, pas des routes, elles reviennent dans le paquet."""
     recipes = {r.id: r for r in rr.load_recipes(rr.pack_dir("routes_du_monde"))}
-    assert {i for i, r in recipes.items() if r.held} == {"corniche-basque", "tour-de-madere-est"}
+    assert {i for i, r in recipes.items() if r.held} == set()
+    assert {"corniche-basque", "tour-de-madere-est"} <= set(recipes)
+
+
+def test_irohazaka_ends_before_the_tunnel() -> None:
+    """PC2d : arrivée au plateau d'Akechidaira, avant le tunnel qui faisait prendre le MNT pour toute la route."""
+    r = {r.id: r for r in rr.load_recipes(rr.pack_dir("cols_celebres"))}["irohazaka"]
+    assert r.waypoints[-1] == (36.7355, 139.5144) and (r.ref_length_m, r.ref_gain_m) == (7600, 440)
