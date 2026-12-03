@@ -7,6 +7,7 @@ extends SceneTree
 const WaterMesh := preload("res://scripts/water_mesh.gd")
 const OsmStreamer := preload("res://scripts/osm_streamer.gd")
 const OsmLayers := preload("res://scripts/osm_layers.gd")
+const PerfBudget := preload("res://tests/perf_budget.gd")
 
 var _failures := 0
 var _checked := 0
@@ -273,7 +274,7 @@ func _test_sea_with_many_islands() -> void:
 	var stats := _mesh_area_and_up(res)
 	_check(res["built"] == 1 and absf(stats["area"] - expected) <= 1.0 and stats["all_up"],
 		"mer de 480 sommets et 12 îles : aire %.0f m² (attendu %.0f)" % [stats["area"], expected])
-	_check(ms < 3000, "mer à 12 îles triangulée en %d ms (moins de 3 s ; plus de 15 s avant le correctif)" % ms)
+	_check(PerfBudget.check("sea_islands_12", ms), "mer à 12 îles triangulée en %d ms (plus de 15 s avant le correctif)" % ms)
 
 func _init() -> void:
 	_test_straight_river()
