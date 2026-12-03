@@ -565,7 +565,10 @@ def simplify_buildings(res: OsmLayersResult, route: dict[str, Any], height: Heig
             rep.kept += 1
         for nb in d.kept:
             cx, cz = ring_centroid(nb["outer"])
-            kk = chunk_of(cx, cz) if d.action == "paliers" else k_chunk
+            # Empreinte changée (rectangle, paliers) : son centre a bougé et peut passer dans le tronçon voisin ;
+            # tronçon recalculé comme le fait `verify` (j30e du 2/12 : 4 maisons du Tour du lac d'Annecy rangées
+            # un tronçon à côté, verify en échec sur main).
+            kk = chunk_of(cx, cz) if d.action in ("paliers", "rectangle") else k_chunk
             new_chunks.setdefault(k_chunk if kk is None else kk, []).append(nb)
         if on_road[i]:
             rep.road_removed += 1
