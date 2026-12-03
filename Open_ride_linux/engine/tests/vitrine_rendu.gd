@@ -205,6 +205,9 @@ class StraightRoute:
 
 	func sample(s: float) -> Dictionary:
 		return {"x": 0.0, "y": 0.0, "z": -s, "heading_deg": 0.0}
+	## Axe dessiné (route_data.gd `sample_xyzh`), lu par drawn_road.gd pour tenir la chaussée libre.
+	func sample_xyzh(s: float) -> Vector4:
+		return Vector4(0.0, 0.0, -s, 0.0)
 
 
 ## Spectateurs fixes (forme de crowd_model.gd) : deux rangs à droite de la route, un sur deux encourage ;
