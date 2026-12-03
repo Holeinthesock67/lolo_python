@@ -100,20 +100,24 @@ Avant de déclarer J9 terminé, une **répétition de réinstallation sur un dos
 
 Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `~/.local/share/openride/routes`, `~/.cache/openride`, `paquet/` dans le dépôt), donc difficiles à sauvegarder. Décision : **tout regrouper sous `~/OpenRide`**, pendant J9.
 
+**Décision du propriétaire du 3 décembre 2026, 21 h 39 : TOUT est sauvegardé**, pour ne jamais perdre les heures de construction (parcours, thèmes, biomes, routes, packs, caches).
+
 | Dossier | Contenu | Sauvegardé ? |
 | --- | --- | --- |
-| `Profils/`, `GPX/`, `Workouts/`, `Plans/`, `Themes/`, `config.toml`, « Mes routes » | données du joueur et traces des packs | **Oui** (§5.3, et copie Google Drive à la demande) |
-| `Parcours/` | parcours compilés, démos comprises (aujourd'hui `~/.local/share/openride/routes`) | Non : reconstruit depuis le paquet et le compilateur |
-| `Paquet/` | packs livrés construits sur le PC (aujourd'hui `Open_ride_linux/paquet/`, hors git) | Non : gardé dans l'archive datée de la version (§5.2) |
-| `Cache/` | caches du compilateur (aujourd'hui `~/.cache/openride`) et `Cache/monde` | Non. **`Cache/monde` reste où il est et n'est jamais touché** |
-| `Sauvegardes/` | sauvegardes locales des profils (lot SV1, déjà dans `main` : `~/OpenRide/Sauvegardes/profils/<id>/`), à porter à 10 versions (§5.3) | Ce sont elles qu'on copie sur Google Drive |
+| `Profils/`, `GPX/`, `Workouts/`, `Plans/`, `Themes/`, `config.toml`, « Mes routes » | données du joueur, traces des packs, thèmes et biomes | **Oui** |
+| `Parcours/` | parcours compilés, démos comprises (aujourd'hui `~/.local/share/openride/routes`) | **Oui** |
+| `Paquet/` | packs livrés construits sur le PC (aujourd'hui `Open_ride_linux/paquet/`, hors git) | **Oui** |
+| `Cache/` | caches du compilateur (aujourd'hui `~/.cache/openride`) et `Cache/monde` | **Oui**, en lecture seule : `Cache/monde` reste à sa place, n'est jamais modifié, et n'est remis à la réinstallation que s'il est absent (jamais d'écrasement) |
+| `Sauvegardes/` | les sauvegardes elles-mêmes (lot SV1, déjà dans `main`), portées à 10 versions (§5.3) | — (c'est la destination) |
 | `Logs/`, `Journaux/` | journaux | Non |
 
-- **Règle de sauvegarde unique :** copier `~/OpenRide` **sauf** `Parcours/`, `Paquet/`, `Cache/`, `Sauvegardes/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
-- **`Themes/` est sauvegardé** (décision du propriétaire du 3 décembre 2026, 21 h 38) : il peut peser jusqu’à 5 Go, donc la sauvegarde locale le copie par liens durs (comme SV1) quand il n’a pas changé, et la copie Google Drive l’envoie seulement s’il a changé depuis la dernière copie ; le jeu affiche la taille avant l’envoi.
+- **Règle de sauvegarde unique :** copier **tout** `~/OpenRide`, sauf `Sauvegardes/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
+- **Sauvegarde incrémentale** : chaque version ne recopie que les fichiers changés ; les autres sont des liens durs vers la version précédente (comme SV1). Dix versions ne coûtent donc guère plus qu'une.
+- **Copie hors du PC (à la demande, Google Drive)** : elle envoie seulement ce qui a changé depuis la dernière copie, et le jeu affiche la taille avant l'envoi. Si le total dépasse la place libre du Drive (15 Go en compte gratuit), le jeu le dit en mots et propose de n'envoyer que les données du joueur, ou un disque externe pour le reste. Inventaire des tailles réelles sur le PC (lecture seule) au début de J9, montré au propriétaire.
+- Les recettes de parcours, de thèmes et de biomes qui sont dans le dépôt sont déjà gardées par GitHub.
 - **Déménagement automatique, une seule fois**, au premier lancement de la version J9 : sauvegarde des profils d'abord (§5.3), puis déplacement (même disque, donc rapide), contrôle « même nombre de fichiers et même taille avant et après », message en mots. Si quelque chose échoue, rien n'est supprimé de l'ancien emplacement et le jeu le dit.
 - Tous les chemins passent par un seul module (`install_paths.py`, prévu par J9a) ; un test vérifie qu'aucun autre fichier du code n'écrit hors de `~/OpenRide`.
-- Ajout au critère d'acceptation (§5.5) : après la répétition, plus rien du jeu dans `~/.local/share/openride` ni `~/.cache/openride`, et une sauvegarde faite par la règle unique suffit à tout remettre.
+- Ajout au critère d'acceptation (§5.5) : après la répétition, plus rien du jeu dans `~/.local/share/openride` ni `~/.cache/openride`, et une sauvegarde faite par la règle unique remet tout, parcours compilés, paquet, thèmes et caches compris, sans rien reconstruire.
 
 ## 6. Fichiers touchés
 
