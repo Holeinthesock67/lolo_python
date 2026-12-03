@@ -6,6 +6,7 @@ import json
 import numpy as np
 import pytest
 
+from conftest import require_core
 from openride_compiler import building_simplify as BS
 from openride_compiler.osm_layers import OsmLayersResult, signed_area
 
@@ -97,10 +98,11 @@ def test_too_complicated_shape_is_removed():
 
 
 def test_high_socle_is_removed_and_small_one_kept():
-    # 10 m de large : 4 % → 0,4 m réels × 2,5 = 1,0 m affichés (gardée) ; 10 % → 2,5 m affichés (retirée)
+    # 10 m de large, relief ×1,5 (lot RP2) : 4 % → 0,4 m réels × 1,5 = 0,6 m affichés (gardée) ;
+    # 12 % → 1,8 m affichés (retirée)
     ok = BS.decide(_house("a", _rect(0, 0, 10, 8)), slope(0.04), NO_WATER)
     assert ok.action == "garde"
-    bad = BS.decide(_house("b", _rect(0, 0, 10, 8)), slope(0.10), NO_WATER)
+    bad = BS.decide(_house("b", _rect(0, 0, 10, 8)), slope(0.12), NO_WATER)
     assert bad.action == "retire" and bad.reason == BS.REASON_SOCLE
 
 
@@ -108,6 +110,17 @@ def test_socle_depends_on_display_relief():
     b = _house("a", _rect(0, 0, 10, 8))
     assert BS.decide(b, slope(0.10), NO_WATER, k=1.0).action == "garde"
     assert BS.decide(b, slope(0.10), NO_WATER, k=2.5).action == "retire"
+
+
+def test_socle_is_judged_at_the_relief_ridden_by_default():
+    # Lot RP2 : 9 % sur 10 m = 0,9 m réel, 1,35 m affiché à 150 % (gardée) ; 2,25 m à 250 % (retirée avant)
+    assert BS.DISPLAY_RELIEF_K == 1.5
+    assert BS.decide(_house("a", _rect(0, 0, 10, 8)), slope(0.09), NO_WATER).action == "garde"
+
+
+def test_display_relief_matches_the_core_default():
+    core_config = require_core("openride_core.config")
+    assert core_config.Config().render.visual_grade_scale == BS.DISPLAY_RELIEF_K
 
 
 def test_long_row_on_slope_is_split_into_steps():
