@@ -66,9 +66,8 @@ Demande du propriétaire du 3 décembre 2026 : pouvoir réinstaller OpenRide pro
 
 - **Automatique à chaque lancement du jeu** et **à chaque mise à jour** (avant de remplacer quoi que ce soit).
 - Les **10 dernières sauvegardes** sont gardées ; la plus ancienne est effacée à la onzième.
-- **Plus une copie hors du PC, sur Google Drive, faite à la demande** (voir aussi les deux niveaux et la règle des données privées au §5.7) (décision du propriétaire du 3 décembre 2026) : un bouton « Copier mes profils sur Google Drive » dans le jeu (et une case dans « Réinstaller OpenRide » pour récupérer la dernière copie Drive si le PC n'a plus de sauvegarde locale). Aucune copie automatique vers Drive. La copie envoie la dernière sauvegarde locale sous forme d'un fichier daté, dans un dossier Drive dédié (par exemple `OpenRide/Sauvegardes profils`) ; le jeu dit en mots si l'envoi a réussi ou échoué.
-- L'accès à Google Drive passe par le compte du propriétaire, autorisé une seule fois ; **aucun identifiant ni jeton dans le dépôt**.
-- **Rien de privé dans le dépôt** : les sauvegardes restent sur le PC ou sur Google Drive, jamais dans Git, jamais dans une archive publiée (contrôle `scripts/privacy`).
+- **Plus une grosse sauvegarde complète sur disque externe** (§5.7). **Pas de Google Drive** (décision du propriétaire du 3 décembre 2026, 21 h 40, qui remplace celle de 21 h 25).
+- **Rien de privé dans le dépôt** : les sauvegardes restent sur le PC ou sur le disque externe, jamais dans Git, jamais dans une archive publiée, jamais dans un service en ligne (contrôle `scripts/privacy`).
 
 ### 5.4 Versions figées
 
@@ -87,7 +86,7 @@ Avant de déclarer J9 terminé, une **répétition de réinstallation sur un dos
 4. les versions du jeu, de Godot et de Python installées sont celles du fichier de versions ;
 5. `~/OpenRide/Cache/monde` n'a pas été modifié (même empreinte avant et après) ;
 6. une séance courte se lance ensuite depuis l'icône du jeu ;
-7. une copie de profils envoyée sur Google Drive à la demande est retrouvée et remise par « Réinstaller OpenRide » ;
+7. une sauvegarde complète faite sur le disque externe est retrouvée et remise entièrement par « Réinstaller OpenRide » (profils, jeu, parcours, thèmes, paquet, caches) ;
 8. la même répétition réussit aussi avec la version précédente (retour en arrière) et sans réseau depuis l'archive datée.
 
 ### 5.6 Outils de test, outils de création de routes et mise à jour (validé par le propriétaire le 3 décembre 2026)
@@ -113,11 +112,12 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 
 - **Règle de sauvegarde unique :** copier **tout** `~/OpenRide`, sauf `Sauvegardes/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
 - **Sauvegarde incrémentale** : chaque version ne recopie que les fichiers changés ; les autres sont des liens durs vers la version précédente (comme SV1). Dix versions ne coûtent donc guère plus qu'une.
-- **Deux niveaux de sauvegarde :**
-  1. **Sauvegarde complète locale** : tout `~/OpenRide` (règle ci-dessus), sur un **disque externe ou un second disque** choisi une fois par le propriétaire, pour les gros volumes ; incrémentale, 10 versions. Une copie sur le même disque que le jeu reste possible pour les 10 versions rapides, mais elle ne protège pas d'une panne du disque.
-  2. **Copie Google Drive, à la demande** : les éléments qui tiennent dans la place libre du Drive (15 Go en compte gratuit), en commençant par les données du joueur, les thèmes, « Mes routes » et le paquet. Seul ce qui a changé est renvoyé ; **la taille est affichée avant l'envoi**, et le jeu dit en mots ce qui ne tient pas (cela reste sur la sauvegarde complète locale).
-- **Données privées et Drive :** `Cache/monde` (zone autour du domicile) et les profils (poids, FTP, séances, fichiers FIT) ne partent **jamais** sur Drive sans un **accord explicite du propriétaire, demandé à chaque envoi** qui les contient (case non cochée par défaut, liste écrite des éléments privés). Sans accord, ils restent sur la sauvegarde complète locale. `Cache/monde` est copié **en lecture seule** : jamais modifié, jamais déplacé.
-- Inventaire des tailles réelles sur le PC (lecture seule) au début de J9, montré au propriétaire avec la répartition « disque externe / Drive ».
+- **Deux niveaux, aucun service en ligne** (décision du propriétaire du 3 décembre 2026, 21 h 40 : « une grosse sauvegarde sur disque externe, on oublie Google Drive ») :
+  1. **Sauvegardes rapides sur le PC** : à chaque lancement et à chaque mise à jour, 10 versions, incrémentales (§5.3).
+  2. **Grosse sauvegarde complète sur disque externe** : **profils + jeu + routes + tout le reste**, c'est-à-dire tout `~/OpenRide` (règle ci-dessus), plus le jeu installé et les archives datées de ses versions (§5.2). Lancée par un bouton « Sauvegarder tout sur le disque externe » (dans le jeu et dans « Réinstaller OpenRide »), et proposée avant chaque mise à jour quand le disque est branché. Le disque est choisi une fois ; incrémentale (seuls les fichiers changés sont recopiés) ; taille affichée avant ; bilan en mots à la fin (« Tout est sauvegardé » ou ce qui a échoué). Plusieurs versions datées gardées tant que le disque a de la place.
+- `Cache/monde` est copié **en lecture seule** : jamais modifié, jamais déplacé ; remis seulement s'il est absent.
+- « Réinstaller OpenRide » sait tout remettre depuis le disque externe, **sans réseau** (le jeu, ses dépendances figées et toutes les données).
+- Inventaire des tailles réelles sur le PC (lecture seule) au début de J9, montré au propriétaire, pour choisir un disque assez grand.
 - Les recettes de parcours, de thèmes et de biomes qui sont dans le dépôt sont déjà gardées par GitHub.
 - **Déménagement automatique, une seule fois**, au premier lancement de la version J9 : sauvegarde des profils d'abord (§5.3), puis déplacement (même disque, donc rapide), contrôle « même nombre de fichiers et même taille avant et après », message en mots. Si quelque chose échoue, rien n'est supprimé de l'ancien emplacement et le jeu le dit.
 - Tous les chemins passent par un seul module (`install_paths.py`, prévu par J9a) ; un test vérifie qu'aucun autre fichier du code n'écrit hors de `~/OpenRide`.
