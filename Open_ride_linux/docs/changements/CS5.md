@@ -1,6 +1,6 @@
 # CS5 : modes spéciaux du style « dessin animé »
 
-- PR : à numéroter (posée sur CS4, #1247) ; cahier : plans/EXPLORATION_CELL_SHADING_2026-11-22.md (dossier du projet, §3.4, §8 lot CS5) ; version : 6.0
+- PR : #1255 (posée sur CS4, #1247) ; cahier : plans/EXPLORATION_CELL_SHADING_2026-11-22.md (dossier du projet, §3.4, §8 lot CS5) ; version : 6.0
 - CHANGELOG (section « Modifié ») :
   - Style graphique « dessin animé » : la chaussée passe en aplat (grain de l'enrobé et du gravier retiré, marquage et chiffres inchangés), la croûte de la lave prend l'ombrage à paliers, les contours s'effacent dans le brouillard (fond marin du récif, brume de la météo). Cyber-Rogue garde entièrement son image : ni contours, ni anticrénelage, ni ombres du dessin animé pendant une run, et le changement de style pendant une run ne touche pas son ambiance. Le style « réaliste » ne change pas.
 - SUIVI :
