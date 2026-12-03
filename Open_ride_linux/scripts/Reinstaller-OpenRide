@@ -626,6 +626,14 @@ def creer_archive(proj: Path, journal: Journal, ui: Fenetres | None = None,
         journal.lancer(["git", "-C", jeu, "update-ref", "-d", ref])
         if r.returncode != 0:
             raise Echec("la copie du code (git bundle) a échoué : voir le journal.")
+        # un dépôt cloné « superficiel » (--depth) donne une copie incomplète : refusée plutôt que gardée
+        with tempfile.TemporaryDirectory(prefix="openride-bundle-") as essai:
+            journal.lancer(["git", "init", "--quiet", essai])
+            relu = journal.lancer(["git", "-C", essai, "fetch", "--quiet", tmp / "depot.bundle",
+                                   f"{ref}:refs/heads/essai"], timeout=600).returncode == 0
+        if not relu:
+            raise Echec(f"la copie du code est incomplète (dépôt {jeu} cloné sans tout son historique ?). "
+                        f"Dans un terminal : « git -C {jeu} fetch --unshallow », puis relancez.")
         paquet = proj / "paquet"
         if paquet.is_dir():
             if ui:

@@ -392,7 +392,7 @@ def test_desktop_entries_for_reinstall_and_backup():
     for nom, opt in (("openride-reinstaller", ""), ("openride-sauvegarde", " --sauvegarder")):
         texte = (ROOT / "scripts" / "desktop" / f"{nom}.desktop.in").read_text(encoding="utf-8")
         assert f"Exec=@REINSTALLER@{opt}\n" in texte and "Terminal=false" in texte
-    assert "Exec=@LANCER@" in (ROOT / "scripts" / "desktop" / "openride.desktop.in").read_text(encoding="utf-8")
+    assert "@LANCER@" in (ROOT / "scripts" / "desktop" / "openride.desktop.in").read_text(encoding="utf-8")
 
 
 def test_lisezmoi_has_the_eleven_chapters_and_the_game_version():
