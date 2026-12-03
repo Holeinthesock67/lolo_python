@@ -199,7 +199,7 @@ func _check_terrain(tag: String, route, ground_at: Callable, bridges: Array = []
 	var in_tunnel := 0   # points de la chaussée dans le volume où le terrain n'est pas dessiné
 	var n := 0
 	var foot_off := ROAD_HALF_M + RoadBuilder.SHOULDER_WIDTH_M + RoadBuilder.SKIRT_OUT_M
-	var foot_drop := RoadBuilder.SHOULDER_DROP_M + RoadBuilder.SKIRT_DROP_M
+	var deep := 0   # coupes portées par un talus prolongé jusqu'au sol (road_builder.gd skirt_drop, 3 décembre 2026)
 	var s := 0.0
 	while s <= route.length_m:
 		var smp: Dictionary = route.sample(s)
@@ -230,18 +230,26 @@ func _check_terrain(tag: String, route, ground_at: Callable, bridges: Array = []
 			decks += 1
 		elif low < -FLOAT_TOL_M:
 			banks += 1
+			# talus de road_builder.gd : du bord du bas-côté jusqu'au sol au pied (skirt_drop, au plus SKIRT_DROP_MAX_M)
 			var buried := true
+			var edge_y: float = y - RoadBuilder.SHOULDER_DROP_M
+			var longer := false
 			for side in [-1.0, 1.0]:
 				var fx: float = smp["x"] + right.x * foot_off * side
 				var fz: float = smp["z"] + right.y * foot_off * side
-				buried = buried and float(ground_at.call(fx, fz)) >= y - foot_drop
+				var g := float(ground_at.call(fx, fz))
+				var drop := RoadBuilder.skirt_drop(edge_y, g)
+				buried = buried and g >= edge_y - drop
+				longer = longer or drop > RoadBuilder.SKIRT_DROP_M
+			if longer:
+				deep += 1
 			if not buried:
 				floating.append([-low, low_txt])
 		s += SECTION_STEP_M
 	_check(above.is_empty(), "%s : sol au moins %.0f cm sous la chaussée (%d points, au plus %+.2f m, %d trop haut ; %d en tunnel)%s" % [
 		tag, TERRAIN_SINK_MIN_M * 100.0, n, worst_up, above.size(), in_tunnel, "" if above.is_empty() else " — " + _worst(above)])
-	_check(floating.is_empty(), "%s : route posée sur le sol ou sur ses talus (sol au plus %.2f m sous la route ; %d coupes sur remblai de plus de %.1f m, %d sans appui ; %d sur un pont)%s" % [
-		tag, -worst_down, banks, FLOAT_TOL_M, floating.size(), decks, "" if floating.is_empty() else " — " + _worst(floating)])
+	_check(floating.is_empty(), "%s : route posée sur le sol ou sur ses talus (sol au plus %.2f m sous la route ; %d coupes sur remblai de plus de %.1f m, %d sans appui ; %d sur un pont ; %d sur un talus prolongé)%s" % [
+		tag, -worst_down, banks, FLOAT_TOL_M, floating.size(), decks, deep, "" if floating.is_empty() else " — " + _worst(floating)])
 
 
 ## Volume des tunnels où le terrain n'est pas dessiné (tunnel_cut.gd), tel qu'osm_streamer.gd le construit :
