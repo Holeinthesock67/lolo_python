@@ -552,6 +552,8 @@ EXPERT_KEYS: dict[tuple[str, str], str] = {
     ("gearing", "long_press_gears"): "boîte de vitesses virtuelle",
     ("render", "load_guard"): "garde-fou de charge, coupé pour les mesures",
     ("render", "living"): "décor vivant coupé pour les bancs, retiré du menu au lot NI4 (coût réglé par la qualité)",
+    ("render", "visual_grade_scale"): "relief affiché imposé pour les bancs et les vitrines, retiré du menu au lot RP4 "
+                                      "(150 % pour tous, choix du propriétaire du 3/12)",
     ("render", "texture_level"): "niveau des textures imposé pour les bancs, retiré du menu au lot NI2 (auto suit la qualité)",
     ("bots", "level_pct"): "niveau des bots imposé pour les bancs et la séance conseillée, retiré du menu au lot NI3 "
                            "(la ligne « Intensité » règle seule la force des bots)",
