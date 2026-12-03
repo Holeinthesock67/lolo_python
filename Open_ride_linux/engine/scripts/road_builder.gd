@@ -29,6 +29,8 @@ const SHOULDER_DROP_M := 0.05
 const V_REPEAT_M := 6.0
 const SKIRT_DROP_M := 2.5
 const SKIRT_OUT_M := 1.5
+const SKIRT_GROUND_MARGIN_M := 0.3   # talus prolongé : enterré de ceci sous le sol au pied (3 décembre 2026)
+const SKIRT_DROP_MAX_M := 40.0       # talus prolongé au plus jusqu'à ceci sous le bord de la chaussée
 const TRACK_SECTION_STEP_M := 1.0  # piste du vélodrome : virages de 23 m de rayon (plan VD §7.2)
 const TRACK_BARRIER_H := 1.0       # balustrade du bord extérieur de la piste
 const TRACK_SHADER := "res://shaders/track_wood.gdshader"
@@ -302,7 +304,13 @@ static func build_chunk_arrays(route, k: int, road_width_m: float = ROAD_WIDTH_M
 ## sans tri des faces) : le sens des triangles n'a pas d'importance. `on_deck` (facultatif, une valeur par coupe,
 ## bridge_mesh.gd `cuts_on_deck`) : pas de talus entre deux coupes posées sur un pont (22 novembre 2026 : au relief
 ## ×2,5, le talus pendait sous le tablier, au-dessus du ruisseau, et le contrôle de l'appui échouait).
-static func build_skirt_arrays(road_arrays: Array, on_deck := PackedByteArray()) -> Array:
+##
+## `ground_at` (facultatif, (x, z) -> hauteur affichée du sol) : talus prolongé jusqu'au sol (3 décembre 2026, banc
+## des routes générées : route qui flotte jusqu'à 8,5 m au-dessus du sol au relief réel à l'Alpe d'Huez, 21 m au
+## relief ×2,5, lacets où le sol ne peut pas remonter sous la route du dessus sans couvrir celle du dessous) : le
+## pied reste à SKIRT_OUT_M du bord, il descend jusqu'à SKIRT_GROUND_MARGIN_M sous le sol (`skirt_drop`), en mur
+## de soutènement raide là où l'écart est grand. Sans `ground_at`, le talus de 2,5 m d'avant.
+static func build_skirt_arrays(road_arrays: Array, on_deck := PackedByteArray(), ground_at := Callable()) -> Array:
 	var src: PackedVector3Array = road_arrays[Mesh.ARRAY_VERTEX]
 	var cuts := src.size() / VERTS_PER_SECTION
 	if cuts < 2:
@@ -316,8 +324,12 @@ static func build_skirt_arrays(road_arrays: Array, on_deck := PackedByteArray())
 			var out := top - src[pair[1]]
 			out.y = 0.0
 			out = out.normalized() if out.length_squared() > 1e-9 else Vector3.RIGHT
-			var bottom := top + out * SKIRT_OUT_M - Vector3.UP * SKIRT_DROP_M
-			var n := (out * SKIRT_DROP_M + Vector3.UP * SKIRT_OUT_M).normalized()
+			var foot := top + out * SKIRT_OUT_M
+			var drop := SKIRT_DROP_M
+			if ground_at.is_valid():
+				drop = skirt_drop(top.y, float(ground_at.call(foot.x, foot.z)))
+			var bottom := foot - Vector3.UP * drop
+			var n := (out * drop + Vector3.UP * SKIRT_OUT_M).normalized()
 			vertices.append_array(PackedVector3Array([top, bottom]))
 			normals.append_array(PackedVector3Array([n, n]))
 	var indices := PackedInt32Array()
@@ -335,6 +347,15 @@ static func build_skirt_arrays(road_arrays: Array, on_deck := PackedByteArray())
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
 	return arrays
+
+
+## Hauteur du talus sous le bord de la chaussée (`top_y`) quand le sol au pied est à `foot_ground_y` : au moins
+## SKIRT_DROP_M, jusqu'à SKIRT_GROUND_MARGIN_M sous le sol, au plus SKIRT_DROP_MAX_M. Même règle pour le contrôle
+## `test_herbe_route.gd`.
+static func skirt_drop(top_y: float, foot_ground_y: float) -> float:
+	if is_nan(foot_ground_y) or is_inf(foot_ground_y):
+		return SKIRT_DROP_M
+	return clampf(top_y - foot_ground_y + SKIRT_GROUND_MARGIN_M, SKIRT_DROP_M, SKIRT_DROP_MAX_M)
 
 
 ## Matériau des talus : terre herbeuse, plus sombre que le sol `ground_color`, faces des deux côtés.
