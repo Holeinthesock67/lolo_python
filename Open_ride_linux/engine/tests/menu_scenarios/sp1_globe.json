@@ -1,0 +1,19 @@
+{
+  "description": "Lot SP1, sélecteur de parcours du globe : « Choisir sur le globe » dans la liste des parcours, épingle du Col du lacet choisie et nommée (« ▶ », lieu écrit, « A : Lancer ce parcours »), Y revient à la liste, puis « Lancer ce parcours » (A maintenu, Entrée) choisit le parcours et revient à l'accueil. Captures du globe pour la validation du propriétaire. Aucun réseau.",
+  "demo_jeu": true,
+  "etapes": [
+    {"ecran": "home", "delai": 60},
+    {"choisir": "world"},
+    {"ecran": "routes", "titre": "Parcours", "contient": ["Choisir sur le globe"], "delai": 30},
+    {"choisir": "_globe"},
+    {"monde": "globe", "contient": ["▶ Col du lacet", "Lieu : Pyrénées", "A : Lancer ce parcours"], "delai": 10},
+    {"capture": "globe_choisi"},
+    {"appui": "Y_SHORT"},
+    {"ecran": "routes", "monde": false},
+    {"choisir": "_globe"},
+    {"monde": "globe", "delai": 10},
+    {"appui": "A_LONG"},
+    {"ecran": "home", "monde": false, "contient": ["Parcours : Col du lacet"], "delai": 10},
+    {"journal": "engine", "motif": "globe_pick demo"}
+  ]
+}

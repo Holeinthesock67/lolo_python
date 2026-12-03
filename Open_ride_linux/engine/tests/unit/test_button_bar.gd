@@ -85,11 +85,19 @@ func _world() -> void:
 	var bar = ButtonBar.new()
 	bar.update_display("world_globe")
 	var entries := ButtonHelp.entries("world_globe")
-	var with_kb := entries.filter(func(e): return not (e["kb"] as Array).is_empty())
 	var rows := _rows(bar)
-	_check(_groups(rows[0]).size() == entries.size(), "globe : toutes les entrées sur la ligne du Click")
-	_check(_groups(rows[1]).size() == with_kb.size() and with_kb.size() < entries.size(),
-		"globe : entrée sans touche du clavier sautée sur la ligne du clavier")
+	_check(_groups(rows[0]).size() == entries.size() and _groups(rows[1]).size() == entries.size(),
+		"globe : toutes les entrées sur les deux lignes")
+	bar.free()
+	# Résultats de la recherche : « Effacer » n'a pas de bouton du Click (Retour arrière seulement).
+	bar = ButtonBar.new()
+	bar.update_display("world_search_results")
+	entries = ButtonHelp.entries("world_search_results")
+	var with_keys := entries.filter(func(e): return not (e["keys"] as Array).is_empty())
+	rows = _rows(bar)
+	_check(_groups(rows[0]).size() == with_keys.size() and with_keys.size() < entries.size(),
+		"résultats : entrée sans bouton du Click sautée sur la ligne du Click")
+	_check(_groups(rows[1]).size() == entries.size(), "résultats : toutes les entrées sur la ligne du clavier")
 	bar.free()
 
 

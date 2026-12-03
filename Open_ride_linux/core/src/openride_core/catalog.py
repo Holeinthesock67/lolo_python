@@ -33,6 +33,7 @@ from pathlib import Path
 from .config import GPX_DIR, ROUTES_DIR
 from .demo_world import DEMO_LENGTH_M, DEMO_NAME
 from .route import WorldError, load_world
+from .route_pins import pin_of
 from .route_stats import LibraryError, compute_stats, load_library, sidecar_path, stats_usable
 from .route_stats import query  # noqa: F401  (catalog.query, tri et filtres du lot O15)
 
@@ -99,6 +100,7 @@ class RouteEntry:
     error: str | None = None
     stats: dict | None = None    # fiche calculée (lot O15)
     library: dict | None = None  # fiche saisie (lot O15)
+    pin: dict | None = None      # épingle du globe {lat, lon, place} (lot SP1, route_pins.py)
 
 
 def _library_for(track: Path | None, manifest: dict | None) -> dict | None:
@@ -237,6 +239,7 @@ def list_routes(routes_root: Path = ROUTES_DIR, gpx_dir: Path = GPX_DIR) -> list
                 if not stats_usable(stats):   # .world compilé avant le lot O15
                     r = world.route
                     stats = compute_stats({"n": r.n, "ds_m": r.ds_m, "length_m": r.length_m, "alt_m": r.alt_m})
+                library = _library_for(matched_path, world.manifest)
                 entry = RouteEntry(
                     id=route_id,
                     name=world.name,
@@ -247,7 +250,8 @@ def list_routes(routes_root: Path = ROUTES_DIR, gpx_dir: Path = GPX_DIR) -> list
                     gpx_path=matched_path,
                     error=None,
                     stats=stats,
-                    library=_library_for(matched_path, world.manifest),
+                    library=library,
+                    pin=pin_of(route_id, world.manifest, library),
                 )
 
             if route_id == DEMO_NAME:
@@ -266,6 +270,7 @@ def list_routes(routes_root: Path = ROUTES_DIR, gpx_dir: Path = GPX_DIR) -> list
             has_terrain=False,
             gpx_path=None,
             error=None,
+            pin=pin_of(DEMO_NAME, None),
         )
 
     # GPX non encore compilés

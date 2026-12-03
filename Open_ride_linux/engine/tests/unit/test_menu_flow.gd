@@ -838,7 +838,7 @@ func _test_library() -> void:
 	_check(f.state()["screen"] == "routes", "Y : retour à la liste")
 	f.menu.focus_item("_route_help")
 	_check(f.state()["card"].get("name") == "Choisir un parcours" and f.handle("A_LONG") == {}
-		and _ids(f) == ["help:choose", "help:add", "help:sheet", "help:open_world"], "« Comment ça marche ? » : écran Aide parcours")
+		and _ids(f) == ["help:choose", "help:add", "help:sheet", "help:globe"], "« Comment ça marche ? » : écran Aide parcours")
 	f.handle("Y_SHORT")
 	f.menu.focus_item("_route_help")
 	f.handle("PLUS_SHORT")    # boucle : premier parcours
@@ -1029,6 +1029,43 @@ func _test_who_rides_focus_before_list() -> void:
 	_check(st["items"][st["focus"]]["id"] == "power", "liste renvoyée ensuite : focus du joueur gardé (« Ma puissance », lot PP3)")
 
 
+## Sélecteur de parcours du globe (lot SP1) : « Choisir sur le globe » seulement avec des épingles, parcours de la
+## liste affichée, « Lancer ce parcours » comme le choix dans la liste (filtre d'étiquette levé s'il le cachait).
+func _test_globe_picker() -> void:
+	var f = MenuFlow.new()
+	f.connect_done = true
+	f.on_state({"session_state": "IDLE"})
+	f.set_routes(ROUTES)
+	f.handle("A_LONG")   # Parcours
+	_check(not _ids(f).has(MenuModel.GLOBE_ROUTES_ID), "sans épingle : pas de « Choisir sur le globe »")
+	var pinned := [
+		{"id": "demo", "name": "Col du lacet", "length_m": 40000.0, "status": "ready", "pin": {"lat": 42.8, "lon": 0.5, "place": "Pyrénées"}},
+		{"id": "alpe", "name": "Alpe d'Huez", "length_m": 13800.0, "status": "ready", "pin": {"lat": 45.1, "lon": 6.0, "place": "Oisans"},
+			"library": {"description": "", "region": "Oisans", "tags": ["col"]}},
+		{"id": "circuit", "name": "Circuit des Prés", "length_m": 7000.0, "status": "ready", "route_type": "loop",
+			"pin": {"lat": 46.0, "lon": 3.0, "place": "Bocage"}, "library": {"description": "", "region": null, "tags": ["grandprix"]}},
+	]
+	f.menu.set_mode_routes({"grandprix": "grandprix"})
+	f.set_routes(pinned)
+	_check(_ids(f).has(MenuModel.GLOBE_ROUTES_ID), "épingles : « Choisir sur le globe » dans la liste (%s)" % str(_ids(f)))
+	var globe_ids: Array = f.globe_routes().map(func(r): return r["id"])
+	_check(globe_ids == ["demo", "alpe"], "globe : parcours de la liste générale, pas ceux d'un mode (%s)" % str(globe_ids))
+	f.menu.focus_item(MenuModel.GLOBE_ROUTES_ID)
+	_check(f.handle("A_LONG") == {"action": "open_globe"}, "« Choisir sur le globe » : ouvre le globe")
+	_check(f.state()["screen"] == "routes", "la liste reste derrière le globe")
+	# Filtre « col » : le Col du lacet est caché dans la liste ; le choisir sur le globe lève le filtre.
+	f.menu.focus_item(MenuModel.FILTER_ROUTES_ID)
+	f.handle("A_LONG")
+	_check(not _ids(f).has("demo"), "filtre « col » : Col du lacet caché de la liste")
+	var act: Dictionary = f.pick_route("demo")
+	_check(act.get("action") == "select_route" and act.get("route_id") == "demo", "Lancer ce parcours : select_route (%s)" % str(act))
+	_check(f.state()["screen"] == "home" and f.state()["items"][0]["label"] == "Parcours : Col du lacet",
+		"retour à l'accueil, parcours choisi (%s)" % f.state()["items"][0]["label"])
+	_check(f.pick_route("alpe").is_empty(), "hors de la liste des parcours : rien")
+	f.handle("A_LONG")   # Parcours
+	_check(f.pick_route("inconnu").is_empty(), "parcours inconnu : rien")
+
+
 func _init() -> void:
 	_test_who_rides_focus_before_list()
 	_test_summary_replay_and_main_menu()
@@ -1049,5 +1086,6 @@ func _init() -> void:
 	_test_pause_after_workout_done()
 	_test_u_turn_entry()
 	_test_view()
+	_test_globe_picker()
 	print("test_menu_flow : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
