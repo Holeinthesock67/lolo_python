@@ -23,7 +23,7 @@ attente_s = 60
 
 [[pr]]
 id = "rCS4"
-pr = 0                                  # numéro de la PR CS4, à remplir
+pr = 1247
 branche = "claude/project-thread-me0gwb"
 cache = "separe"
 risque = 2
