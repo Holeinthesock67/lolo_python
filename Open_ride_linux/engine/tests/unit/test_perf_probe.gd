@@ -213,6 +213,8 @@ func _init() -> void:
 		"capture, image suivante comptée avec elle, image lente plus loin gardée (%s)" % ",".join(causes_ac))
 	_check(proc_ac.size() == 3 and proc_ac[1] == "20.0",
 		"image après la capture : process_ms de sa propre lecture, pas celui de la capture (%s)" % ",".join(proc_ac))
+	_pm3(csv, dir)
+	_pm3_kinds()
 	for f in ["saccades.csv", "taches.csv", "demarrage.txt"]:
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(csv)
@@ -220,3 +222,78 @@ func _init() -> void:
 
 	print("test_perf_probe : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(0 if _failures == 0 else 1)
+
+
+## Lot PM3 : sortes de pipelines compilés, nommées ; 2D devenu visible.
+func _pm3_kinds() -> void:
+	var layer := Control.new()
+	layer.name = "Hud"
+	var a := Label.new()
+	a.name = "Vitesse"
+	var b := Label.new()
+	b.name = "Courbes"
+	b.visible = false
+	layer.add_child(a)
+	layer.add_child(b)
+	var before: Dictionary = PerfProbe.visible_canvas(layer)
+	_check(before.size() == 2, "visibles : le parent et l'étiquette montrée, pas la cachée (%d)" % before.size())
+	b.visible = true
+	var now: Dictionary = PerfProbe.visible_canvas(layer)
+	_check(PerfProbe.newly_visible(before, now, 8) == ["Label Courbes <Hud"], "nouveau visible nommé (%s)" % str(PerfProbe.newly_visible(before, now, 8)))
+	_check(PerfProbe.newly_visible({}, now, 1).size() == 2 and PerfProbe.newly_visible({}, now, 1)[1] == "+2",
+		"au-delà de la limite : compté (%s)" % str(PerfProbe.newly_visible({}, now, 1)))
+	layer.visible = false
+	_check(PerfProbe.visible_canvas(layer).is_empty(), "parent caché : rien de visible")
+	layer.free()
+	_check(PerfProbe.pipeline_kinds([3, 5, 0, 0, 1], [4, 5, 2, 0, 1]) == ["canevas 1", "surface 2"],
+		"sortes de pipelines : canevas et surface (%s)" % str(PerfProbe.pipeline_kinds([3, 5, 0, 0, 1], [4, 5, 2, 0, 1])))
+	_check(PerfProbe.pipeline_kinds([1, 1, 1, 1, 1], [1, 1, 1, 1, 1]).is_empty(), "rien de compilé : aucune sorte")
+	_check(PerfProbe.pipeline_counts().size() == PerfProbe.PIPELINE_KINDS.size(), "un nom par compteur")
+
+
+## Lot PM3 : objets entrés dans la scène et évènements nommés dans les étapes de l'image lente.
+func _pm3(csv: String, dir: String) -> void:
+	var parent := Node3D.new()
+	parent.name = "Portiques"
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Panneau"
+	parent.add_child(mesh)
+	var anon := MeshInstance3D.new()
+	parent.add_child(anon, true)
+	_check(PerfProbe.describe(mesh) == "MeshInstance3D Panneau <Portiques", "ajout nommé : classe, nom, parent (%s)" % PerfProbe.describe(mesh))
+	var anon_name := str(anon.name)
+	_check(not PerfProbe.describe(anon).contains("@"), "nœud sans nom : pas de numéro de Godot (%s, nom %s)" % [PerfProbe.describe(anon), anon_name])
+	var probe = PerfProbe.new()
+	_check(probe.open(csv, null, "low"), "sonde rouverte (lot PM3)")
+	var plain := Node.new()
+	PerfProbe.note_added(plain)   # pas dessiné : ignoré
+	plain.free()
+	for i in 5:
+		PerfProbe.note_added(mesh)
+	PerfProbe.event("feux verts")
+	probe._frame_x15(80.0, 80.0, 1, 5.0)
+	probe._frame_x15(16.0, 16.0, 0, 5.0)
+	PerfProbe.note_added(mesh)
+	probe._frame_x15(70.0, 70.0, 1, 5.0)
+	probe._frame_x15(16.0, 16.0, 0, 5.0)
+	probe.close()
+	var rows := FileAccess.get_file_as_string(dir.path_join("saccades.csv")).strip_edges().split("\n")
+	_check(rows.size() == 3, "deux images lentes écrites (%d lignes)" % rows.size())
+	if rows.size() == 3:
+		var first := rows[1].split(";")
+		var steps := first[5]
+		_check(first[4] == "shaders", "cause « shaders » gardée (%s)" % first[4])
+		_check(steps.count("ajout MeshInstance3D Panneau <Portiques 0.0") == PerfProbe.ADDED_PER_FRAME,
+			"les %d premiers ajouts nommés (%s)" % [PerfProbe.ADDED_PER_FRAME, steps])
+		_check(steps.contains("ajouts +2 0.0"), "le reste compté (%s)" % steps)
+		_check(steps.contains("évènement feux verts 0.0"), "feux verts notés (%s)" % steps)
+		var second := rows[2].split(";")[5]
+		_check(second.count("ajout ") == 1 and not second.contains("ajouts"), "compte remis à zéro à chaque image (%s)" % second)
+	# Branchement sur l'arbre (pendant _init, la vue racine n'a pas encore d'arbre : branché à la main).
+	var live = PerfProbe.new()
+	_check(live.open(csv, null, "low"), "sonde rouverte pour l'arbre")
+	live.watch_tree(self)
+	_check(node_added.is_connected(live._on_node_added), "ouverte : signal node_added de l'arbre branché")
+	live.close()
+	_check(not node_added.is_connected(live._on_node_added), "fermée : signal débranché")
+	parent.free()

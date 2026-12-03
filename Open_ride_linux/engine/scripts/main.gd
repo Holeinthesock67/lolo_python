@@ -1178,7 +1178,10 @@ func _set_trial_badge(on: bool) -> void:
 ## profil, courbes) est caché ; le compteur d'images/s reste. Attente du départ (écran « Start your engines »
 ## de la 3.0) : HUD caché aussi, l'écran montre lui-même la cadence (ses panneaux passaient sous le titre).
 func _sync_hud(menu_shown: bool) -> void:
+	var was_shown: bool = hud.visible
 	hud.visible = not menu_shown and not rogue_host.is_active() and menu_flow.start_wait.is_empty()
+	if hud.visible and not was_shown:
+		PerfProbe.event("HUD affiché")   # lot PM3
 	if overlay_layer != null:
 		overlay_layer.visible = not menu_shown
 	if segment_markers != null:
@@ -2534,6 +2537,7 @@ func _on_state_received(state: Dictionary) -> void:
 			_warmup.add("wtf", func(): wtf_scene.warm_up(camera))
 	elif _was_start_waiting and str(state.get("session_state", "")) == "RUNNING":
 		start_screen.show_go()
+		PerfProbe.event("feux verts")   # lot PM3 : image lente du départ nommée dans la sonde
 	else:
 		start_screen.show_wait(null, 0.0)
 		if str(state.get("session_state", "")) != "RUNNING":   # séance finie ou en pause : pas de feux sur le bilan
@@ -2546,6 +2550,7 @@ func _on_state_received(state: Dictionary) -> void:
 	var previous_session_state := session_state
 	if new_session_state != session_state:
 		session_state = new_session_state
+		PerfProbe.event("séance " + session_state)   # lot PM3
 		if streamer.shader_warm != null:   # lot AC6 : rien de caché en séance (une tuile retardée se verrait)
 			streamer.shader_warm.set_active(session_state != "RUNNING")
 		# Rappel des commandes au départ et à la reprise ; effacé hors séance.
