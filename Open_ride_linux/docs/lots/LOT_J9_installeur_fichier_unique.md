@@ -54,6 +54,12 @@ Demande du propriétaire du 3 décembre 2026 : pouvoir réinstaller OpenRide pro
   2. une **archive datée de chaque version installée**, gardée sur le PC (comme la copie de `main` 5dbd1b11 gardée pour revenir en arrière lors de la mise à jour du 30 novembre) : ce qui permet de réinstaller **sans réseau** ;
   3. le **dossier du jeu** déjà présent, s'il est intact (réparation sur place).
 - Les **gros fichiers sont à part** de l'archive de code : cache du monde, routes générées, audio. Ils ont leur propre copie et ne sont retéléchargés ou recopiés que s'ils manquent ou sont abîmés (contrôle par empreinte).
+- **Où sont les parcours aujourd'hui** (relevé du 3 décembre, `core/.../config.py` et `pack_bundle.py`) :
+  - parcours compilés, démos comprises : `~/.local/share/openride/routes/<id>.world/`, **hors de `~/OpenRide`** ;
+  - traces et fiches des packs (Cols célèbres, Tours célèbres, Routes du monde) : `~/OpenRide/GPX/<dossier du pack>/` ;
+  - packs livrés construits sur le PC : `Open_ride_linux/paquet/packs/<pack>/`, **hors git** (un nouveau clonage ne les ramène pas) ;
+  - recettes des packs : dans le dépôt (`route_packs/`) ; les démos sont regénérées par le compilateur au premier lancement.
+- En conséquence : le dossier `paquet/` est copié dans l'archive datée de chaque version (§5.2), car il ne vient pas de GitHub ; `~/.local/share/openride/routes/` fait partie des gros fichiers à part (reconstructible depuis le paquet et les démos, donc non sauvegardé à chaque lancement) ; `~/OpenRide/GPX/` est sauvegardé avec les profils.
 - **Ne jamais toucher `~/OpenRide/Cache/monde`** : ni suppression, ni écriture, ni recopie par-dessus, même en réinstallation complète.
 
 ### 5.3 Sauvegarde des profils
