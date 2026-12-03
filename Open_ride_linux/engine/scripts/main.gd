@@ -16,6 +16,8 @@ const AnimClock := preload("res://scripts/anim_clock.gd")
 const RenderQuality := preload("res://scripts/render_quality.gd")
 const GraphicStyle := preload("res://scripts/graphic_style.gd")
 const ToonEssai := preload("res://scripts/toon_essai.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
+const RenderDiag := preload("res://scripts/render_diag.gd")
 const DisplayMode := preload("res://scripts/display_mode.gd")
 const HudViewModel := preload("res://scripts/hud_view_model.gd")
 const HudView := preload("res://scripts/hud_view.gd")
@@ -190,6 +192,7 @@ var sound_player = null
 var _quality_name: String = "low"
 ## Style graphique (lot CS1, réglage `render.style`) : `realistic` tant que le core n'a rien envoyé.
 var _style_name: String = GraphicStyle.DEFAULT_STYLE
+var _style_forced := false               # style fixé par l'essai de rendu `style=toon` : le réglage du core est ignoré
 var _style_pending: Array = []   # objets 3D entrés en scène, à passer en dessin animé en fin d'image (lot CS2)
 var _visual_grade_scale: float = 1.0   # exagération visuelle du relief (--visual-grade, lots Q2 et Y15)
 var _base_fov := 65.0                  # champ de vision de la scène, avant la respiration selon la pente (lot Y15)
@@ -401,10 +404,17 @@ func _ready() -> void:
 		if streamer.osm_streamer != null:
 			streamer.osm_streamer.sound_player = sound_player
 	RenderQuality.apply_preset(_quality_name, camera, sun, world_env.environment, get_viewport(), streamer)
+	var forced_style := RenderDiag.value("style")   # essai de rendu `style=toon` (bancs de coût du style, lot CS3)
+	if forced_style != _style_name and GraphicStyle.is_valid(forced_style):
+		_style_name = forced_style
+		_style_forced = true
+		print("Essai de rendu : style graphique ", _style_name)
 	_apply_style()
+	if _style_forced:
+		_restyle_scene()
 	if ToonEssai.attach(camera) != null:   # essais de rendu du dessin animé (lot CS0), jamais sans OPENRIDE_RENDER_DIAG
 		print("Essai de rendu : dessin animé ", ToonEssai.wanted())
-	load_guard = LoadGuard.new(QualityPresets.image(_quality_name), bool(cfg["load_guard"]), _forward_plus())
+	load_guard = LoadGuard.new(_style_image(), bool(cfg["load_guard"]), _forward_plus())
 	if load_guard.enabled:   # temps GPU de la vue lu à chaque image
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	print("Garde-fou de charge : ", "actif" if load_guard.enabled else "coupé")
@@ -681,6 +691,15 @@ static func _quality_from_cli() -> bool:
 ## de rendu compris) est gardée en réaliste et remplacée en dessin animé. À rappeler après chaque apply_preset.
 func _apply_style() -> void:
 	GraphicStyle.apply(_style_name, world_env.environment, RenderQuality.look_saturation())
+	# Contours d'écran et anticrénelage du style (lot CS3) ; les essais du lot CS0 gardent leur propre quad
+	var essai := not ToonEssai.wanted().is_empty()
+	StyleOutline.apply(GraphicStyle.REALISTIC if essai else _style_name, _quality_name, camera, get_viewport(),
+		_forward_plus(), essai)
+
+
+## Qualité d'image du préréglage en cours, vue par le style (en dessin animé, SMAA à la place du MSAA).
+func _style_image() -> Dictionary:
+	return StyleOutline.image(_style_name, QualityPresets.image(_quality_name))
 
 
 ## Ombrage à paliers (lot CS2) : au changement du style, tous les matériaux de la scène passent dans le nouveau
@@ -696,7 +715,8 @@ func _restyle_scene() -> void:
 		get_tree().node_added.disconnect(_on_node_added_style)
 	_style_pending.clear()
 	var seen := GraphicStyle.restyle_tree(get_tree().root, _style_name)
-	ipc.test_log("style restyled=%s objets=%d" % [_style_name, seen])
+	var hulls := StyleOutline.hull_tree(get_tree().root, _style_name)   # coques des cyclistes et des bots (lot CS3)
+	ipc.test_log("style restyled=%s objets=%d coques=%d" % [_style_name, seen, hulls])
 
 
 func _on_node_added_style(node: Node) -> void:
@@ -713,6 +733,7 @@ func _flush_style_pending() -> void:
 	for node in nodes:
 		if is_instance_valid(node) and node.is_inside_tree() and not GraphicStyle.is_skipped(node):
 			GraphicStyle.restyle_node(node, _style_name)
+			StyleOutline.hull_node(node, _style_name)
 
 
 func _on_settings(msg: Dictionary) -> void:
@@ -723,19 +744,21 @@ func _on_settings(msg: Dictionary) -> void:
 	fps_counter.set_mode(str(menu_flow.settings.item(FpsCounter.SETTING_KEY).get("value", "off")))
 	photo_moments.enabled = str(menu_flow.settings.item(PhotoMomentsModel.SETTING_KEY).get("value", "on")) != "off"
 	var style := str(menu_flow.settings.item(GraphicStyle.SETTING_KEY).get("value", _style_name))
-	var style_changed := style != _style_name and GraphicStyle.is_valid(style)
+	var style_changed := style != _style_name and GraphicStyle.is_valid(style) and not _style_forced
 	if style_changed:
 		_style_name = style
 		print("Style graphique : ", _style_name)
 		ipc.test_log("style applied=%s" % _style_name)
 		_apply_style()
 		_restyle_scene()
+		if load_guard != null:
+			load_guard.reset(_style_image(), _forward_plus())   # l'anticrénelage du style change (lot CS3)
 	var q := str(menu_flow.settings.item("render.quality").get("value", _quality_name))
 	if q != _quality_name and q in EngineArgs.VALID_QUALITIES:
 		_quality_name = q
 		RenderQuality.apply_preset(_quality_name, camera, sun, world_env.environment, get_viewport(), streamer)
 		_apply_style()
-		load_guard.reset(QualityPresets.image(_quality_name), _forward_plus())
+		load_guard.reset(_style_image(), _forward_plus())
 		fps_counter.shed = ""
 		atmosphere_view.set_quality(_quality_name)
 		if fireflies != null:
@@ -2952,7 +2975,7 @@ func _step_load_guard(delta: float) -> void:
 		print(LoadGuard.log_line(load_guard.gain_measured, t_s))
 	if change.is_empty():
 		return
-	load_guard.apply(QualityPresets.image(_quality_name), world_env.environment, get_viewport(), _forward_plus())
+	load_guard.apply(_style_image(), world_env.environment, get_viewport(), _forward_plus())
 	fps_counter.shed = load_guard.shed_text()
 	print(LoadGuard.log_line(change, t_s))
 
