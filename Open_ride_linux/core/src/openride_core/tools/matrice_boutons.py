@@ -1,16 +1,16 @@
 """Matrice des boutons et des réglages, par mode et par phase de jeu, dans la vraie séance du core (lot X42).
 
-    python -m openride_core.tools.matrice_boutons [--partie boutons|reglages|tout] [--mode sim|erg|rogue|monde|tous]
+    python -m openride_core.tools.matrice_boutons [--partie boutons|reglages|tout] [--mode sim|erg|rogue|tous]
         [--json] [--md RAPPORT.md]
 
-**Boutons.** Chaque mode (classique SIM, ERG, Cyber-Rogue, monde ouvert) est amené à chacune de ses phases :
+**Boutons.** Chaque mode (classique SIM, ERG, Cyber-Rogue ; monde ouvert retiré au lot MO2) est amené à chacune de ses phases :
 prêt, en route, bonus en réserve, bloc FreeRide (palier à 50 W, lot O19), dernier bloc et fin de l'entraînement ERG, échauffement, salle,
-couloir, boss, retour au calme et résultats du Cyber-Rogue, carrefour du monde ouvert, pause, bilan. À chaque
+couloir, boss, retour au calme et résultats du Cyber-Rogue, pause, bilan. À chaque
 phase, la séance est copiée une fois par bouton du Click (les 16 événements, appuis courts, longs et ambigus).
 Chaque copie reçoit son appui par le chemin du Click (`_handle_input`) et avance d'une seconde. L'effet relevé
 dans le core est comparé à celui que donne le **plan des boutons** de la spécification générale (§7.1), lu
 dans le document lui-même et non recopié ici. En séance, la colonne est celle du mode que la séance annonce
-(`state.mode`, monde ouvert à part). Hors séance (prêt, pause, bilan), l'écran affiché est un menu de
+(`state.mode`). Hors séance (prêt, pause, bilan), l'écran affiché est un menu de
 l'engine : le core doit seulement relayer l'appui, sans rien changer (les menus eux-mêmes : `menu_bench`).
 Une case du plan que l'outil ne sait pas lire est signalée comme « case non décrite ».
 
@@ -62,7 +62,6 @@ from ..zwift_click import (KEYPAD_ALL_RELEASED, KEYPAD_B_BIT, MSG_KEYPAD_STATUS,
 
 ROOT = Path(__file__).resolve().parents[4]
 SPEC = ROOT / "docs" / "SPECIFICATION_GENERALE.md"
-STUB_WORLDGEN = ROOT / "core" / "tests" / "data" / "stub_worldgen.py"
 DT = 0.1                         # pas de la simulation pour atteindre les phases
 AFTER_S = 1.0                    # temps laissé à l'appui pour agir (un pas de run du Cyber-Rogue)
 COLUMNS = {"SIM": "Classique SIM", "ERG": "ERG", "ROGUE": "Cyber-Rogue", "MONDE": "Monde ouvert",
@@ -86,7 +85,6 @@ UNCLEAR_CELL = "Aucune (appui ni court ni long)"
 WORKOUT = """<workout_file><name>Matrice X42</name><sportType>bike</sportType><workout>
 <SteadyState Duration="120" Power="0.6"/><FreeRide Duration="60"/><SteadyState Duration="60" Power="0.7"/>
 </workout></workout_file>"""
-WORLD_START = {"lat": 45.0, "lon": 6.0, "heading_deg": 90, "nav": "ride", "seed": 7}
 KEY_MAP = ROOT / "engine" / "scripts" / "key_map.gd"
 # Tableau du clavier §7.1 : libellé de la colonne « Bouton du Click » → bouton du décodeur du core.
 KEY_BUTTONS = {"+": "PLUS", "− ou B": "MINUS", "A": "A", "Y": "Y", "Z": "Z", "Flèches du boîtier gauche": "ARROWS"}
@@ -297,7 +295,7 @@ class _NullRecorder:
 
 @dataclass
 class Phase:
-    mode: str                    # SIM, ERG, ROGUE, MONDE
+    mode: str                    # SIM, ERG, ROGUE
     name: str
     session: CoreSession
     note: str = ""
@@ -343,38 +341,13 @@ class Harness:
                 return
             s.clock += DT
             s._step(DT, s.clock)
-            if s.openworld is not None:
-                _sync_world(s)
 
     def fork(self, s: CoreSession) -> CoreSession:
-        """Copie indépendante de la séance (même serveur, journal muet) ; le générateur du monde est partagé."""
+        """Copie indépendante de la séance (même serveur, journal muet) """
         memo: dict[int, Any] = {id(s.server): s.server, id(s.stop_event): s.stop_event, id(s.stats): s.stats}
         if s._rec is not None:
             memo[id(s._rec)] = _NullRecorder()
-        if s.openworld is not None:   # générateur et route vivante (fil de préparation) : partagés
-            for shared in (s.openworld.client, s.openworld.route, s.route):
-                if shared is not None:
-                    memo[id(shared)] = shared
         return copy.deepcopy(s, memo)
-
-
-def _sync_world(s: CoreSession) -> None:
-    """Laisse la doublure du générateur répondre (même attente que les tests du lot W9)."""
-    ow = s.openworld
-    c = ow.client if ow is not None else None
-    if c is None or c._proc is None or c.sent == getattr(c, "synced", 0):
-        return
-    path = ow.folder.parent / f"handled.{c._proc.pid}.json"
-    deadline = time.monotonic() + 10.0
-    while c.alive and path.exists() and time.monotonic() < deadline:
-        try:
-            counts = json.loads(path.read_text())
-        except (OSError, ValueError):
-            continue
-        if counts["handled"] >= c.sent and c.received >= counts["sent"]:
-            break
-        time.sleep(0.001)
-    c.synced = c.sent
 
 
 def phases_sim(h: Harness) -> Iterator[Phase]:
@@ -481,37 +454,7 @@ def phases_rogue(h: Harness) -> Iterator[Phase]:
     yield Phase("ROGUE", "bilan", s)
 
 
-def phases_world(h: Harness) -> Iterator[Phase]:
-    if not STUB_WORLDGEN.exists():
-        h.why["MONDE"] = f"doublure du générateur absente ({STUB_WORLDGEN})"
-        return
-    s = h.session(power=0.0)
-    s.worldgen_cmd, s.worldgen_args = [sys.executable, str(STUB_WORLDGEN)], []
-    try:
-        h.cmd(s, "start_open_world", WORLD_START)
-        t0 = time.time()
-        while s.state.session_state == "LOADING" and time.time() - t0 < 30.0:
-            h.run(s, 0.1)
-            time.sleep(0.005)
-        if s.state.session_state != "READY":
-            h.why["MONDE"] = f"monde ouvert pas prêt en 30 s (état {s.state.session_state})"
-            return
-        yield Phase("MONDE", "prêt", s)
-        h.cmd(s, "start")
-        s.physics.s, s.physics.v = 100.0, 0.0       # carrefour à 500 m : pas encore proposé
-        h.run(s, 0.2)
-        yield Phase("MONDE", "en route", s)
-        s.physics.s, s.physics.v = 350.0, 0.0       # carrefour proposé à 150 m
-        h.run(s, 0.2)
-        yield Phase("MONDE", "carrefour", s)
-        p = h.fork(s)
-        h.cmd(p, "pause")
-        yield Phase("MONDE", "pause", p)
-    finally:
-        s._close_open_world(wait=True)
-
-
-PHASES = {"sim": phases_sim, "erg": phases_erg, "rogue": phases_rogue, "monde": phases_world}
+PHASES = {"sim": phases_sim, "erg": phases_erg, "rogue": phases_rogue}
 
 # Phases que chaque mode doit avoir atteintes (C7-04, revue de code vague 2) : une phase qui manque est un mode
 # non mesuré, donc un échec, et pas une ligne « sur N phases » plus courte. Les phases conditionnelles (bonus en
@@ -521,7 +464,6 @@ EXPECTED_PHASES: dict[str, tuple[str, ...]] = {
     "erg": ("prêt", "bloc", "pause", "bloc FreeRide", "dernier bloc", "fin de l'entraînement", "bilan"),
     "rogue": ("prêt", "échauffement", "salle", "pause", "couloir, aucune carte choisie", "couloir, carte choisie",
               "boss", "retour au calme", "résultats", "bilan"),
-    "monde": ("prêt", "en route", "carrefour", "pause"),
 }
 
 
@@ -543,14 +485,6 @@ def observe(s: CoreSession) -> dict[str, Any]:
         e = rg.engine
         o.update({"choix du couloir": getattr(e, "focus", None), "étape du couloir": getattr(e, "stage", None),
                   "cartes": len(getattr(e, "deck", ()) or ()), "porte": getattr(e, "door_pick", None)})
-    ow = s.openworld
-    if ow is not None:
-        j = ow.offered(s.physics.s)
-        nxt = (s.state.open_world or {}).get("next") or {}
-        jid = j["id"] if j else None
-        o.update({"branche": ow._chosen_of(j) if j else None,
-                  "branche validée": nxt.get("id") in ow._locked_early if nxt else None})
-        o["carrefour proposé"] = jid
     return o
 
 
@@ -602,9 +536,8 @@ def press(h: Harness, ph: Phase, ev: InputEvent, keyboard: bool = False
 def check(h: Harness, ph: Phase, ev: InputEvent, plan: dict, keys: list[str] | None = None) -> Cell:
     running = ph.session.state.session_state == "RUNNING"
     s = ph.session
-    # Colonne du mode roulé : monde ouvert, ERG tant qu'un entraînement est en cours (§7.1), sinon le
-    # mode que la séance annonce.
-    column = ("MONDE" if ph.mode == "MONDE" else "ERG" if s.erg is not None else s.state.mode) if running else "MENU"
+    # Colonne du mode roulé : ERG tant qu'un entraînement est en cours (§7.1), sinon le mode que la séance annonce.
+    column = ("ERG" if s.erg is not None else s.state.mode) if running else "MENU"
     # ERG d'une session libre (lot O18) : colonne ERG, sauf Z, qui garde son rôle de la colonne SIM (§7.1).
     plan_column = "SIM" if running and isinstance(s.erg, FreeErg) and ev in (InputEvent.Z_SHORT, InputEvent.Z_LONG) \
         else column
@@ -1016,7 +949,7 @@ def to_json(rep: Report) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="matrice_boutons", description=__doc__.split("\n\n")[0])
     ap.add_argument("--partie", default="tout", help="boutons, reglages ou tout")
-    ap.add_argument("--mode", default="tous", help="sim, erg, rogue, monde ou tous (séparés par des virgules)")
+    ap.add_argument("--mode", default="tous", help="sim, erg, rogue ou tous (séparés par des virgules)")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--md", type=Path, help="écrit le tableau complet en Markdown")
     a = ap.parse_args(argv)

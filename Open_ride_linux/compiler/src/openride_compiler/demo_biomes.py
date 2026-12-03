@@ -170,7 +170,12 @@ DEMO_SET = (("demo-biomes-paysages", "Tour des nouveaux paysages", "paysages", F
             ("demo-banquise", "Route de la Banquise", "polar", False, False, True),
             ("demo-altiplano", "Route de l'Altiplano", "high_plateau", False, False, True),
             ("demo-steppes", "Route des Steppes", "steppe", False, False, True),
-            ("demo-toundra", "Route de la Toundra", "tundra", False, False, True))
+            ("demo-toundra", "Route de la Toundra", "tundra", False, False, True),
+            # Lot DPB1c (demande du propriétaire du 2 décembre) : les trois biomes qui n'avaient qu'une boucle du Grand
+            # Prix (Circuit des Prés, Corniche, Vignes) ont aussi leur route de 42 km dans la liste générale.
+            ("demo-prairies", "Route des Prairies", "temperate_grassland", False, False, True),
+            ("demo-oliviers", "Route des Oliviers", "mediterranean", False, False, True),
+            ("demo-moissons", "Route des Moissons", "farmland", False, False, True))
 # Lot DPB1 : démonstrations d'un seul biome du jeu de base, absentes de la variante de recette (les bancs gardent
 # leur jeu de parcours d'avant). Leur profil de 40 km (`LINE_PROFILES`) remplace la pente moyenne du biome, qui, tenue
 # sur 40 km, aurait donné 3 000 m de montée à l'alpin et mené la jungle sous la mer : tronçons (longueur en km, pente
@@ -178,7 +183,8 @@ DEMO_SET = (("demo-biomes-paysages", "Tour des nouveaux paysages", "paysages", F
 # tronçon va jusqu'à l'arrivée.
 GAME_ONLY = frozenset({"demo-alpages", "demo-littoral", "demo-jungle", "demo-savane", "demo-landes", "demo-canyons",
                        "demo-dunes", "demo-delta", "demo-taiga", "demo-bush", "demo-grands-cedres", "demo-nuages",
-                       "demo-chenes", "demo-banquise", "demo-altiplano", "demo-steppes", "demo-toundra"})
+                       "demo-chenes", "demo-banquise", "demo-altiplano", "demo-steppes", "demo-toundra",
+                       "demo-prairies", "demo-oliviers", "demo-moissons"})
 LINE_PROFILES = {
     # vallée, premier col, descente, replat, puis la grande montée finale vers le col (sommet du parcours)
     "alpine": ((8, 2.0), (7, 6.5), (5, -5.0), (6, 1.0), (8, 7.0), (6, 4.0)),
@@ -208,6 +214,11 @@ LINE_PROFILES = {
     "steppe": ((8, 1.5), (4, -1.0), (8, 1.5), (4, -1.5), (8, 1.0), (8, 0.5)),
     # toundra : ondulations douces
     "tundra": ((8, 2.0), (6, -1.5), (8, 2.0), (6, -1.5), (12, 1.0)),
+    # prairie : faux plats et bosses entre les prés (lot DPB1c)
+    "temperate_grassland": ((8, 1.5), (4, -1.5), (8, 2.0), (4, -1.5), (8, 1.5), (10, 0.5)),
+    # méditerranéen : collines du maquis, de mas en mas, un dernier long faux plat (lot DPB1c)
+    "mediterranean": ((6, 3.0), (4, -3.0), (6, 3.5), (4, -2.5), (6, 3.0), (4, -3.0), (12, 1.5)),
+    # terres agricoles (lot DPB1c) : pas de pente moyenne, pas de profil (ondulations `GRADE` du biome)
     # désert de sable et delta : pas de pente moyenne, pas de profil (pente `GRADE` du biome)
 }
 PROFILE_RAMP_M = 400.0
@@ -359,6 +370,12 @@ DEMO_LIBRARY = {
     "demo-steppes": {"description": "{km} km dans la steppe, de campement de yourtes en campement.",
                      "tags": ["biome"]},
     "demo-toundra": {"description": "{km} km dans la toundra, de refuge en refuge.", "tags": ["biome"]},
+    # Lot DPB1c : prairie, méditerranéen et terres agricoles en parcours libre.
+    "demo-prairies": {"description": "{km} km de faux plats dans les prés, de hameau en hameau, au bord des ruisseaux.",
+                      "tags": ["biome"]},
+    "demo-oliviers": {"description": "{km} km de collines dans le maquis, entre oliviers et mas.", "tags": ["biome"]},
+    "demo-moissons": {"description": "{km} km d'ondulations entre les champs, de ferme en ferme, sous les éoliennes.",
+                      "tags": ["biome"]},
 }
 
 
@@ -428,9 +445,12 @@ PLACE_NAMES = {
              "Port-Sardine", "Anse du Sémaphore"),
     "pointe": ("Pointe des Goélands", "Pointe du Phare", "Pointe aux Sternes", "Pointe des Cormorans",
                "Pointe du Moulin", "Pointe des Embruns", "Pointe aux Huîtres"),
-    "mas": ("Mas des Oliviers", "Mas de la Cigale", "Mas des Lavandes", "Mas des Câpriers"),
-    # Circuit des Prés (lot DL2) : cinq tronçons, un hameau et un étang chacun.
-    "hameau": ("Hameau des Prés", "Les Granges", "Hameau du Ruisseau", "Hameau des Pommiers", "Les Trois Chênes"),
+    # Route des Oliviers (lot DPB1c) : sept noms.
+    "mas": ("Mas des Oliviers", "Mas de la Cigale", "Mas des Lavandes", "Mas des Câpriers", "Mas des Figuiers",
+            "Mas du Romarin", "Mas des Amandiers"),
+    # Circuit des Prés (lot DL2) : cinq tronçons, un hameau et un étang chacun ; Route des Prairies (lot DPB1c) : sept noms.
+    "hameau": ("Hameau des Prés", "Les Granges", "Hameau du Ruisseau", "Hameau des Pommiers", "Les Trois Chênes",
+               "Hameau des Coquelicots", "Hameau du Vieux Pont"),
     "etang": ("Étang des Saules", "Étang du Moulin", "Étang aux Hérons", "Étang des Libellules", "Étang des Joncs"),
     "col": ("Col des Edelweiss", "Belvédère du Glacier", "Belvédère des Marmottes", "Belvédère des Chamois",
             "Belvédère de la Cascade Blanche", "Belvédère des Gentianes", "Belvédère du Lac Vert"),
