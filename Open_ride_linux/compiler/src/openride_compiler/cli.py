@@ -249,6 +249,12 @@ def build_parser() -> argparse.ArgumentParser:
                      help="installe ensuite le pack dans le dossier des traces (comme route-pack-install --force)")
     rpb.add_argument("--gpx-dir", type=Path, default=default_gpx,
                      help=f"avec --install : dossier des traces (défaut : {default_gpx})")
+    rpc = sub.add_parser("pack-check",
+                         help="contrôle un pack construit, un rapport par route (plan C, lot PC1)")
+    rpc.add_argument("pack", help="recettes du pack : pack livré (routes_du_monde) ou dossier de recettes")
+    rpc.add_argument("paquet", type=Path, help="pack construit (paquet/packs/<pack>/ : routes/ et gpx/)")
+    rpc.add_argument("--out", type=Path, required=True, help="dossier du rapport (rapport.json et rapport.md)")
+    rpc.add_argument("--pente-max", type=float, default=25.0, help="pente maximale admise sur 100 m, en %% (défaut 25)")
     rpl = sub.add_parser("route-pack-list", help="liste les packs de parcours installés")
     rpl.add_argument("--gpx-dir", type=Path, default=default_gpx,
                      help=f"dossier des traces (défaut : {default_gpx})")
@@ -1061,6 +1067,21 @@ def cmd_route_pack_build(args: argparse.Namespace) -> int:
     return EXIT_INPUT if refused or not done else EXIT_OK
 
 
+def cmd_pack_check(args: argparse.Namespace) -> int:
+    from .pack_check import check_pack, write_report
+    from .route_recipe import pack_dir
+    if not Path(args.paquet).is_dir():
+        print(f"openride-compiler : pack construit introuvable : {args.paquet}", file=sys.stderr)
+        return EXIT_INPUT
+    report = check_pack(pack_dir(args.pack), args.paquet, max_grade_pct=args.pente_max)
+    _, md = write_report(report, Path(args.out).expanduser())
+    for r in report["routes"]:
+        bad = [c["name"] for c in r["checks"] if not c["ok"] and c["blocking"]]
+        print(f"  {r['id']:<28} {'acceptée' if r['acceptee'] else 'REFUSÉE : ' + ', '.join(bad)}")
+    print(f"{report['acceptees']} route(s) acceptée(s), {report['refusees']} refusée(s). Rapport : {md}")
+    return EXIT_OK if report["refusees"] == 0 and report["routes"] else EXIT_INPUT
+
+
 def cmd_route_pack_list(args: argparse.Namespace) -> int:
     from .route_pack import list_packs
     packs = list_packs(Path(args.gpx_dir).expanduser())
@@ -1148,6 +1169,7 @@ COMMANDS = {
     "world-prefetch": vector_tiles.cmd_world_prefetch,
     "route-pack-install": cmd_route_pack_install,
     "route-pack-build": cmd_route_pack_build,
+    "pack-check": cmd_pack_check,
     "route-pack-list": cmd_route_pack_list,
 }
 
