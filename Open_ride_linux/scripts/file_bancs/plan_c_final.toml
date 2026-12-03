@@ -48,4 +48,4 @@ delai_min = 150
 [[pr.etape]]
 id = "captures"
 commande = "bash scripts/file_bancs/plan_c_final.sh captures {sortie}"
-delai_min = 90
+delai_min = 240                          # ~30 min par route de 30 km (1 818 s pour la Corniche, fumée rPLANC0), jusqu'à 7 routes
