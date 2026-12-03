@@ -34,6 +34,9 @@ extends RefCounted
 ##   et de normale), contours_px=F (épaisseur, 1,25), contours_m=M (fondu, 350 m), paliers=N (image en N niveaux
 ##   de luminosité, 5 au prototype).
 ##   style=toon (lot CS3) : le jeu démarre en style « dessin animé » et ignore le réglage du core (bancs de coût).
+##   contours_feuillage=plein (lot CS7, style_outline.gd) : trait du feuillage d'avant l'allègement ;
+##   contours_feuillage_m=M (fondu du trait du feuillage, 150 m), contours_feuillage_seuil=F (rupture de profondeur
+##   demandée près du feuillage, 0,10).
 ## Pas de class_name : charger par preload("res://scripts/render_diag.gd").
 
 static var _parsed := false

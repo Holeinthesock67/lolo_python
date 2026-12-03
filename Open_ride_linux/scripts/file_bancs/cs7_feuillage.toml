@@ -1,0 +1,62 @@
+# Lot CS7 (contours du dessin animé allégés dans le feuillage). Au banc rCS4 (3 décembre, tête 97b39f26), le dessin
+# animé passait sous le budget en moyenne (7,28 / 13,20 / 15,22 ms en low / medium / high), mais la forêt restait la
+# zone la plus chère : 13,66 ms en medium et 16,30 ms en high (budgets 13 et 16), sans gain sur le réaliste alors que
+# les cultures gagnaient 3 ms ; p99 du temps d'image à 30,2 ms en medium contre 22,8 en réaliste (un seul passage).
+# CS7 retire les arêtes de normale du feuillage et de l'herbe, demande une rupture de profondeur plus franche à leur
+# bord (les touffes d'herbe ne sont plus cernées) et efface leur trait à 150 m ; les pixels sans trait sont jetés.
+#
+# Banc : engine/tests/cout_rendu.py sur la forêt seule (temperate_forest, ~95 s par passage), trois répétitions
+# alternées par variante (bruit d'un passage ±0,5 ms ; la médiane est gardée) :
+#   base                        réaliste, référence
+#   style_toon                  dessin animé avec CS7 (le jeu)
+#   style_toon_feuillage_plein  dessin animé, trait du feuillage d'avant CS7 (même build : l'écart est le gain de CS7)
+#   style_toon_feuillage_80m    medium et high : trait du feuillage effacé à 80 m (piste si CS7 ne suffit pas)
+#   passes_toon                 medium et high, un passage : temps GPU de chaque passe en dessin animé (passes.md),
+#                               pour voir où part le temps de la forêt (SMAA, contours, feuillage, ombres)
+# Environ 1 h 15 avec la fumée : medium 13 passages (~28 min), high 13 (~28 min), low 6 (~13 min).
+# Mondes fabriqués par le banc dans son dossier de sortie : ~/OpenRide/Cache/monde n'est jamais lu ni écrit.
+# Ne pas toucher l'écran du PC pendant le banc. Jamais en parallèle d'un autre banc, jamais le samedi 9 h - 12 h.
+#
+# Lancement sur le PC, depuis ~/Games/lolo_python/Open_ride_linux (le fil de fusion remplit `tete`) :
+#   python3 scripts/file_bancs.py lancer scripts/file_bancs/cs7_feuillage.toml
+#
+# Lecture (<sortie>/<étape>/cout/cout.md, cout/passes.md et cout/planche/) :
+# - `style_toon` sous 13 ms en medium et 16 ms en high dans la forêt, et moins que `style_toon_feuillage_plein` ;
+# - p99 de `style_toon` en medium près de celui de `base` (22,8 ms au rCS4) ;
+# - low : `style_toon` ≈ `style_toon_feuillage_plein` (rien ne change en low, contrôle) et sous 8 ms ;
+# - planche (cout/planche/<qualité>_style_toon_temperate_forest.png contre _style_toon_feuillage_plein_) à montrer
+#   au user avec la planche cloud /mnt/project-files/cell-shading/cs7/planche_cs7_avant_apres.jpg.
+
+[file]
+depot = "~/Games/lolo_python"
+sortie = "~/mesures-2026-11-01-auto/file/rCS7"
+avant_etape = "bash ~/Games/lolo_python/Open_ride_linux/scripts/file_bancs/portail_pc.sh"
+apres_etape = "~/mesures-2026-11-01-auto/pousse_auto.sh rCS7-{pr}-{etape} {dossier}"
+attente_s = 60
+
+[[pr]]
+id = "rCS7"
+pr = 0                                 # numéro de la PR CS7, posé à son ouverture
+branche = "claude/project-thread-pn6g78"
+cache = "separe"
+risque = 2
+# Fumée (~4 min) : import Godot, tests des contours (feuillage allégé compris) et du style graphique.
+fumee = """(cd engine && timeout 300 ~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import >/dev/null 2>&1); \
+GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_style_outline bash engine/tests/run_engine_tests.sh && \
+GODOT=~/Applications/godot/Godot_v4.7.2-stable_linux.x86_64 UNIT=test_graphic_style bash engine/tests/run_engine_tests.sh"""
+fumee_delai_min = 12
+
+[[pr.etape]]
+id = "medium"                          # la question du lot : la forêt en medium (budget et p99)
+commande = "python engine/tests/cout_rendu.py lancer --out {sortie}/cout --qualites medium --troncon temperate_forest --repetitions 3 --variantes base,style_toon,style_toon_feuillage_plein,style_toon_feuillage_80m,passes_toon"
+delai_min = 45
+
+[[pr.etape]]
+id = "high"
+commande = "python engine/tests/cout_rendu.py lancer --out {sortie}/cout --qualites high --troncon temperate_forest --repetitions 3 --variantes base,style_toon,style_toon_feuillage_plein,style_toon_feuillage_80m,passes_toon"
+delai_min = 45
+
+[[pr.etape]]
+id = "low"                             # contrôle : rien ne change en low, toujours sous 8 ms
+commande = "python engine/tests/cout_rendu.py lancer --out {sortie}/cout --qualites low --troncon temperate_forest --repetitions 2 --variantes base,style_toon,style_toon_feuillage_plein"
+delai_min = 25
