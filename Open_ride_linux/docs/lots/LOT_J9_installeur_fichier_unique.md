@@ -38,6 +38,10 @@ Demande du propriétaire du 3 décembre 2026 : pouvoir réinstaller OpenRide pro
 ### 5.1 Un seul programme « Réinstaller OpenRide »
 
 - Un programme unique, **« Réinstaller OpenRide »**, lancé par une icône du bureau (et une entrée du menu des applications), **sans terminal**.
+- **Où il se trouve** (proposé le 3 décembre 2026) : en **trois endroits**, pour rester utilisable même si le PC a tout perdu :
+  1. sur le PC, avec l'icône du bureau et l'entrée du menu (`~/OpenRide/Outils/Reinstaller-OpenRide`) ;
+  2. **à la racine du disque externe**, recopié à chaque grosse sauvegarde (double-clic depuis le gestionnaire de fichiers) ;
+  3. **sur GitHub**, en téléchargement avec chaque version publiée (un seul fichier).
 - Il demande d'abord **quelle version** installer : par défaut la **dernière version validée** ; au choix, une **version plus ancienne** de la liste (retour en arrière).
 - Il enchaîne, en affichant chaque étape en mots :
   1. récupération de la version choisie ;
