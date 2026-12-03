@@ -40,8 +40,9 @@ import numpy as np
 
 from .osm_layers import OsmLayersResult, point_in_ring, ring_centroid, signed_area
 
-# Relief affiché (×2,5, `config.visual_grade_scale` du core, fixe pour tous d'après la décision du 28/11)
-DISPLAY_RELIEF_K = 2.5
+# Relief affiché (×1,5, `config.visual_grade_scale` du core : 150 % gardé par le propriétaire après l'essai du 2/12,
+# lot RP1 ; ×2,5 avant, lot MP1). Le socle se juge au relief roulé, sinon des maisons sont retirées pour rien.
+DISPLAY_RELIEF_K = 1.5
 # Socle visible au plus (m affichés) côté aval
 SOCLE_MAX_M = 1.5
 # Bâtiment long sur pente
