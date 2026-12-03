@@ -1,5 +1,5 @@
 {
-  "description": "Lot SP1, sélecteur de parcours du globe : « Choisir sur le globe » dans la liste des parcours, épingle du Col du lacet choisie et nommée (« ▶ », lieu écrit, « A : Lancer ce parcours »), Y revient à la liste, puis « Lancer ce parcours » (A maintenu, Entrée) choisit le parcours et revient à l'accueil. Captures du globe pour la validation du propriétaire. Aucun réseau. Voies clavier et Click : le globe ne reçoit pas la souris (comme le menu du monde ouvert avant lui).",
+  "description": "Lot SP1, sélecteur de parcours du globe : « Choisir sur le globe » dans la liste des parcours, épingle du Col du lacet choisie et nommée (« ▶ », lieu écrit, « A : Lancer ce parcours »), Y revient à la liste, puis « Lancer ce parcours » (A maintenu, Entrée) choisit le parcours et revient à l'accueil. Captures du globe pour la validation du propriétaire. Aucun réseau. Au clavier, les lettres écrivent dans la recherche du globe : Échap pour Y et Entrée pour « Lancer ce parcours », comme l'indique la barre des boutons. Voies clavier et Click : le globe ne reçoit pas la souris (comme le menu du monde ouvert avant lui).",
   "voies": ["clavier", "click"],
   "demo_jeu": true,
   "etapes": [
@@ -9,11 +9,13 @@
     {"choisir": "_globe"},
     {"monde": "globe", "contient": ["▶ Col du lacet", "Lieu : Pyrénées", "A : Lancer ce parcours"], "delai": 10},
     {"capture": "globe_choisi"},
-    {"appui": "Y_SHORT"},
+    {"voies": ["click"], "appui": "Y_SHORT"},
+    {"voies": ["clavier"], "touche": "Escape"},
     {"ecran": "routes", "monde": false},
     {"choisir": "_globe"},
     {"monde": "globe", "delai": 10},
-    {"appui": "A_LONG"},
+    {"voies": ["click"], "appui": "A_LONG"},
+    {"voies": ["clavier"], "touche": "Enter"},
     {"ecran": "home", "monde": false, "contient": ["Parcours : Col du lacet"], "delai": 10},
     {"journal": "engine", "motif": "globe_pick demo"}
   ]
