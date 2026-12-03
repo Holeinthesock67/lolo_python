@@ -29,7 +29,64 @@ Installer OpenRide sur un PC Linux neuf sans cloner le dépôt ni taper plus d'u
 1. `recette_install.py` vert sur une machine propre (conteneur ou utilisateur neuf).
 2. Installation, appairage et une séance de 10 min sur le PC cible, lancées depuis l'icône, sans terminal.
 3. Aucune donnée personnelle dans le paquet (`scripts/privacy`).
+4. Répétition de réinstallation sur un dossier vierge réussie (§5.5).
 
-## 5. Fichiers touchés
+## 5. Complément du 3 décembre 2026 : réinstaller le jeu après un crash
+
+Demande du propriétaire du 3 décembre 2026 : pouvoir réinstaller OpenRide proprement si le jeu ou le PC plante, sans rien de compliqué à la main. Ce complément s'ajoute aux §3 et §4 ; il ne change pas l'ordre : J9 démarre après la fusion du plan C et la validation des routes (décision du 3 décembre), version 6.0.0 visée vers le 12-14 décembre. Rien n'est codé à ce stade.
+
+### 5.1 Un seul programme « Réinstaller OpenRide »
+
+- Un programme unique, **« Réinstaller OpenRide »**, lancé par une icône du bureau (et une entrée du menu des applications), **sans terminal**.
+- Il demande d'abord **quelle version** installer : par défaut la **dernière version validée** ; au choix, une **version plus ancienne** de la liste (retour en arrière).
+- Il enchaîne, en affichant chaque étape en mots :
+  1. récupération de la version choisie ;
+  2. installation des dépendances (Python, Godot, bibliothèques Python, droits Bluetooth) ;
+  3. remise en place des profils depuis la dernière sauvegarde (§5.3) ;
+  4. **vérification courte** (moins de 2 minutes) : le core démarre, l'engine s'ouvre, un profil se charge, le compilateur lit une route de démo ;
+  5. **bilan écrit en mots** : « Tout est bon, vous pouvez rouler » ou, sinon, l'étape qui a échoué et quoi faire (jamais une couleur seule, jamais un code d'erreur seul).
+- Un journal détaillé est gardé dans `~/OpenRide/Journaux/reinstallation-<date>.log` pour le dépannage.
+
+### 5.2 Sources de la réinstallation
+
+- **Trois sources**, essayées dans cet ordre selon ce qui est disponible :
+  1. le **dépôt GitHub** (étiquette de la version choisie) ;
+  2. une **archive datée de chaque version installée**, gardée sur le PC (comme la copie de `main` 5dbd1b11 gardée pour revenir en arrière lors de la mise à jour du 30 novembre) : ce qui permet de réinstaller **sans réseau** ;
+  3. le **dossier du jeu** déjà présent, s'il est intact (réparation sur place).
+- Les **gros fichiers sont à part** de l'archive de code : cache du monde, routes générées, audio. Ils ont leur propre copie et ne sont retéléchargés ou recopiés que s'ils manquent ou sont abîmés (contrôle par empreinte).
+- **Ne jamais toucher `~/OpenRide/Cache/monde`** : ni suppression, ni écriture, ni recopie par-dessus, même en réinstallation complète.
+
+### 5.3 Sauvegarde des profils
+
+- **Automatique à chaque lancement du jeu** et **à chaque mise à jour** (avant de remplacer quoi que ce soit).
+- Les **10 dernières sauvegardes** sont gardées ; la plus ancienne est effacée à la onzième.
+- **Plus une copie hors du PC.**
+- **Rien de privé dans le dépôt** : les sauvegardes restent sur le PC ou sur l'emplacement externe choisi, jamais dans Git, jamais dans une archive publiée (contrôle `scripts/privacy`).
+
+**Questions ouvertes au propriétaire (à trancher avant le code) :**
+
+1. Où mettre la copie hors du PC : disque externe ou clé USB, Google Drive, autre emplacement ?
+2. Cette copie externe est-elle **automatique** (à chaque sauvegarde, ou une fois par jour) ou **faite à la demande** (bouton « Copier mes profils hors du PC ») ?
+
+### 5.4 Versions figées
+
+- Chaque version installable fixe **la version du jeu** (étiquette git), **la version de Godot** (binaire précis, empreinte vérifiée) et **la version de Python** (ainsi que les bibliothèques Python, avec un fichier de versions verrouillées).
+- Ces versions sont écrites dans un fichier de la version (par exemple `versions.toml`) et dans `~/OpenRide/.version.json` après installation, pour qu'une réinstallation de la même version donne **le même résultat** qu'à la première installation.
+
+### 5.5 Répétition avant de déclarer J9 fini
+
+Avant de déclarer J9 terminé, une **répétition de réinstallation sur un dossier vierge** (nouvel utilisateur Linux ou dossier vide, sans le dépôt ni `~/OpenRide`, sauf les profils sauvegardés).
+
+**Critère d'acceptation de la répétition :**
+
+1. lancée depuis l'icône, sans terminal, et terminée sans aide ;
+2. le bilan écrit dit « Tout est bon » ;
+3. les profils remis sont identiques à la sauvegarde (même bilan de séances, même saison de ligue) ;
+4. les versions du jeu, de Godot et de Python installées sont celles du fichier de versions ;
+5. `~/OpenRide/Cache/monde` n'a pas été modifié (même empreinte avant et après) ;
+6. une séance courte se lance ensuite depuis l'icône du jeu ;
+7. la même répétition réussit aussi avec la version précédente (retour en arrière) et sans réseau depuis l'archive datée.
+
+## 6. Fichiers touchés
 
 `scripts/`, fichier d'export de l'engine, `docs/INSTALLATION.md`, `docs/GUIDE_UTILISATION.md`, `README.md`.
