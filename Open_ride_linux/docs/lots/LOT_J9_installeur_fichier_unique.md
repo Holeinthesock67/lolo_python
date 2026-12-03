@@ -96,6 +96,24 @@ Avant de déclarer J9 terminé, une **répétition de réinstallation sur un dos
 - **Outils de création de routes** (icône « Construire les routes », skills `nouvelle-route` et `revue-captures`, prévus après la 6.0.0) : ils ont besoin du compilateur, de Godot et des bancs, donc du dépôt. « Réinstaller OpenRide » propose une case **« Remettre aussi les outils de développement »** qui reclone le dépôt à la même étiquette que le jeu et remet les icônes de ces outils. Le pack local « Mes routes » (`~/OpenRide/`) est sauvegardé avec les profils (§5.3) et remis à la réinstallation.
 - **Mise à jour** : la mise à jour dans le jeu (J9c) remplace `scripts/update.sh` pour le jeu installé ; `update.sh` reste pour le dossier du dépôt (outils). La mise à jour sauvegarde d'abord les profils (§5.3) et garde l'archive datée de la version précédente (§5.2) pour revenir en arrière. Si une mise à jour échoue, « Réinstaller OpenRide » sert de secours.
 
+### 5.7 Un seul dossier de données : `~/OpenRide` (décision du propriétaire du 3 décembre 2026)
+
+Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `~/.local/share/openride/routes`, `~/.cache/openride`, `paquet/` dans le dépôt), donc difficiles à sauvegarder. Décision : **tout regrouper sous `~/OpenRide`**, pendant J9.
+
+| Dossier | Contenu | Sauvegardé ? |
+| --- | --- | --- |
+| `Profils/`, `GPX/`, `Workouts/`, `Plans/`, `config.toml`, « Mes routes » | données du joueur et traces des packs | **Oui** (§5.3, et copie Google Drive à la demande) |
+| `Parcours/` | parcours compilés, démos comprises (aujourd'hui `~/.local/share/openride/routes`) | Non : reconstruit depuis le paquet et le compilateur |
+| `Paquet/` | packs livrés construits sur le PC (aujourd'hui `Open_ride_linux/paquet/`, hors git) | Non : gardé dans l'archive datée de la version (§5.2) |
+| `Cache/` | caches du compilateur (aujourd'hui `~/.cache/openride`) et `Cache/monde` | Non. **`Cache/monde` reste où il est et n'est jamais touché** |
+| `Logs/`, `Journaux/` | journaux | Non |
+
+- **Règle de sauvegarde unique :** copier `~/OpenRide` **sauf** `Parcours/`, `Paquet/`, `Cache/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
+- `Themes/` (jusqu'à 5 Go, lot U15) : à classer pendant J9 (sauvegardé si un thème ne peut pas être réinstallé, sinon exclu), décision à montrer au propriétaire.
+- **Déménagement automatique, une seule fois**, au premier lancement de la version J9 : sauvegarde des profils d'abord (§5.3), puis déplacement (même disque, donc rapide), contrôle « même nombre de fichiers et même taille avant et après », message en mots. Si quelque chose échoue, rien n'est supprimé de l'ancien emplacement et le jeu le dit.
+- Tous les chemins passent par un seul module (`install_paths.py`, prévu par J9a) ; un test vérifie qu'aucun autre fichier du code n'écrit hors de `~/OpenRide`.
+- Ajout au critère d'acceptation (§5.5) : après la répétition, plus rien du jeu dans `~/.local/share/openride` ni `~/.cache/openride`, et une sauvegarde faite par la règle unique suffit à tout remettre.
+
 ## 6. Fichiers touchés
 
 `scripts/`, fichier d'export de l'engine, `docs/INSTALLATION.md`, `docs/GUIDE_UTILISATION.md`, `README.md`.
