@@ -60,13 +60,9 @@ Demande du propriétaire du 3 décembre 2026 : pouvoir réinstaller OpenRide pro
 
 - **Automatique à chaque lancement du jeu** et **à chaque mise à jour** (avant de remplacer quoi que ce soit).
 - Les **10 dernières sauvegardes** sont gardées ; la plus ancienne est effacée à la onzième.
-- **Plus une copie hors du PC.**
-- **Rien de privé dans le dépôt** : les sauvegardes restent sur le PC ou sur l'emplacement externe choisi, jamais dans Git, jamais dans une archive publiée (contrôle `scripts/privacy`).
-
-**Questions ouvertes au propriétaire (à trancher avant le code) :**
-
-1. Où mettre la copie hors du PC : disque externe ou clé USB, Google Drive, autre emplacement ?
-2. Cette copie externe est-elle **automatique** (à chaque sauvegarde, ou une fois par jour) ou **faite à la demande** (bouton « Copier mes profils hors du PC ») ?
+- **Plus une copie hors du PC, sur Google Drive, faite à la demande** (décision du propriétaire du 3 décembre 2026) : un bouton « Copier mes profils sur Google Drive » dans le jeu (et une case dans « Réinstaller OpenRide » pour récupérer la dernière copie Drive si le PC n'a plus de sauvegarde locale). Aucune copie automatique vers Drive. La copie envoie la dernière sauvegarde locale sous forme d'un fichier daté, dans un dossier Drive dédié (par exemple `OpenRide/Sauvegardes profils`) ; le jeu dit en mots si l'envoi a réussi ou échoué.
+- L'accès à Google Drive passe par le compte du propriétaire, autorisé une seule fois ; **aucun identifiant ni jeton dans le dépôt**.
+- **Rien de privé dans le dépôt** : les sauvegardes restent sur le PC ou sur Google Drive, jamais dans Git, jamais dans une archive publiée (contrôle `scripts/privacy`).
 
 ### 5.4 Versions figées
 
@@ -85,7 +81,8 @@ Avant de déclarer J9 terminé, une **répétition de réinstallation sur un dos
 4. les versions du jeu, de Godot et de Python installées sont celles du fichier de versions ;
 5. `~/OpenRide/Cache/monde` n'a pas été modifié (même empreinte avant et après) ;
 6. une séance courte se lance ensuite depuis l'icône du jeu ;
-7. la même répétition réussit aussi avec la version précédente (retour en arrière) et sans réseau depuis l'archive datée.
+7. une copie de profils envoyée sur Google Drive à la demande est retrouvée et remise par « Réinstaller OpenRide » ;
+8. la même répétition réussit aussi avec la version précédente (retour en arrière) et sans réseau depuis l'archive datée.
 
 ## 6. Fichiers touchés
 
