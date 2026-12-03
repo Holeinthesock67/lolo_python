@@ -5,6 +5,12 @@
 # 28 routes reconstruites dans ~/mesures-plan-c/paquet (21 cols, Annecy, 6 routes du monde ; réseau : Overpass,
 # MNT, IGN et FABDEM), contrôlées par pack-check et le contrôle du sol, puis captures medium des 7 routes.
 # Rien n'est installé dans le jeu ; ~/OpenRide/Cache/monde n'est pas lu.
+#
+# Quel code joue (nuit du 4 au 5/12 visée) : il doit contenir la série des routes (#984, #1120, #1244, talus,
+# #1250 relief 150 %, maisons ×1,5), sinon le passage est à refaire.
+# - Pile : `branche` = branche de pile (main + #1248 + ces PR) et `pr` = 1248 ; c'est le défaut à changer ici.
+# - Main seul (#1248 et la série fusionnées) : ajouter `sur = "main"` à chacune des trois étapes.
+# L'étape « controler » refuse de tourner si le relief de séance du code joué n'est pas 1,5 (PLANC_RELIEF).
 
 [file]
 depot = "~/Games/lolo_python"

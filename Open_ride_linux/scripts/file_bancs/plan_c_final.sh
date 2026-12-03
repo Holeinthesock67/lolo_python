@@ -25,6 +25,15 @@ construire() {
 
 controler() {
   local rc=0 p
+  # Le sol est contrôlé au relief réel et au relief de séance de l'engine joué (test_herbe_route.gd lit
+  # DEFAULT_VISUAL_GRADE) : il doit valoir 1,5 depuis RP1 (#1250), pas l'ancien ×2,5.
+  local k; k=$(sed -nE 's/^const DEFAULT_VISUAL_GRADE := ([0-9.]+).*/\1/p' engine/scripts/engine_args.gd)
+  echo "relief de séance du code joué : ×$k (attendu ×${PLANC_RELIEF:-1.5})" | tee -a "$SORTIE/resume.txt"
+  if [ "$k" != "${PLANC_RELIEF:-1.5}" ]; then
+    echo "contrôle arrêté : relief de séance ×$k ; jouer la pile avec #1250 (ou PLANC_RELIEF=$k pour forcer)" \
+      | tee -a "$SORTIE/resume.txt"
+    return 1
+  fi
   for p in $PACKS_C; do
     [ -d "$PAQUET/packs/$p" ] || { echo "$p : pack absent du paquet" | tee -a "$SORTIE/resume.txt"; rc=1; continue; }
     python3 -m openride_compiler pack-check "$p" "$PAQUET/packs/$p" --out "$SORTIE/controle/$p" \
