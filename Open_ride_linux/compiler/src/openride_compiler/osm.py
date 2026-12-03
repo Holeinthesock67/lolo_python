@@ -8,6 +8,12 @@
   (« runtime error » ou « timed out » dans ``remark``) n'entre pas dans le cache et est redemandée ; une
   copie de ce genre déjà en cache est redemandée hors ``--offline`` ; une réponse coupée en cours de
   lecture est redemandée au lieu d'arrêter la compilation.
+- Miroirs (lot A2, 3 décembre) : la même requête part vers plusieurs serveurs Overpass dans l'ordre
+  (``DEFAULT_OVERPASS_URLS``, ou la variable ``OPENRIDE_OVERPASS_URLS``, adresses séparées par des virgules) ;
+  un refus (429, 502, 503, 504), un délai ou une réponse coupée fait passer tout de suite au serveur suivant,
+  et le délai croissant (2, 4, 8 s) ne vient qu'après un tour de tous les serveurs. Le serveur qui a répondu
+  est essayé en premier ensuite. La clé du cache reste l'empreinte de la requête : une réponse d'un miroir
+  sert aussi pour les autres. Après le dernier tour, ``NetworkError`` (état RÉSEAU, pas une faute de route).
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -27,14 +34,56 @@ import numpy as np
 
 from . import constants as C
 from .cache import RETRIES, RETRY_DELAYS_S, TIMEOUT_S, Log, stderr_log
-from .errors import CompileError
+from .errors import CacheMissError, CompileError, NetworkError
 from .frame import LocalFrame
 
 OSM_CACHE_ENV = "OPENRIDE_OSM_CACHE"
 DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+# Miroirs essayés dans l'ordre (lot A2). Le 3/12, depuis le conteneur cloud, overpass-api.de était bloqué et
+# overpass.kumi.systems répondait ; sur le PC, overpass-api.de reste le premier.
+DEFAULT_OVERPASS_URLS = (
+    DEFAULT_OVERPASS_URL,
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+)
+OVERPASS_URLS_ENV = "OPENRIDE_OVERPASS_URLS"
 # Nom de client générique, sans lien vers le dépôt ni le compte (audit du 22/11, V4).
 USER_AGENT = "OpenRideCompiler/0.1"
 CHUNKS_PER_PACKET = 10
+
+
+def overpass_urls() -> tuple[str, ...]:
+    """Serveurs Overpass dans l'ordre : `OPENRIDE_OVERPASS_URLS` (virgules) s'il est donné, sinon les miroirs."""
+    env = [u.strip() for u in os.environ.get(OVERPASS_URLS_ENV, "").split(",") if u.strip()]
+    return tuple(env) or DEFAULT_OVERPASS_URLS
+
+
+def _host(url: str) -> str:
+    return urllib.parse.urlsplit(url).netloc or url
+
+
+# Fichiers du cache lus ou écrits, notés pour l'archive d'une route (`route-prefetch --archive`, lot A2).
+_USED_RECORDERS: list[list[Path]] = []
+
+
+class record_used:
+    """Contexte qui note chaque fichier du cache Overpass servi ou écrit pendant son bloc."""
+
+    def __init__(self) -> None:
+        self.paths: list[Path] = []
+
+    def __enter__(self) -> list[Path]:
+        _USED_RECORDERS.append(self.paths)
+        return self.paths
+
+    def __exit__(self, *exc: object) -> None:
+        _USED_RECORDERS.remove(self.paths)
+
+
+def _note_used(path: Path) -> None:
+    for rec in _USED_RECORDERS:
+        if path not in rec:
+            rec.append(path)
 
 
 def osm_cache_dir() -> Path:
@@ -159,6 +208,14 @@ def query_hash(query: str) -> str:
     return hashlib.sha256(query.encode("utf-8")).hexdigest()
 
 
+def html_error(raw: bytes) -> str:
+    """Texte de l'erreur d'une page HTML d'Overpass (« runtime error: open64… »), 160 caractères au plus."""
+    text = re.sub(r"<[^>]+>", " ", raw.decode("utf-8", "replace"))
+    text = re.sub(r"\s+", " ", text).strip()
+    at = text.find("Error")
+    return (text[at:] if at >= 0 else text)[:160]
+
+
 class IncompleteOverpassAnswer(ValueError):
     """Réponse Overpass servie en 200 mais tronquée par le serveur (champ ``remark``)."""
 
@@ -172,26 +229,43 @@ def incomplete_remark(parsed: dict[str, Any]) -> str | None:
 
 
 class OverpassClient:
-    """Client Overpass avec cache sur disque et reprises à délai croissant (429 respecté)."""
+    """Client Overpass avec cache sur disque, miroirs et reprises à délai croissant (429 respecté).
+
+    `endpoint` impose un seul serveur (comportement d'avant le lot A2) ; `endpoints` une liste ; sinon
+    `overpass_urls()`.
+    """
 
     def __init__(
         self,
         cache_dir: Path | None = None,
         offline: bool = False,
-        endpoint: str = DEFAULT_OVERPASS_URL,
+        endpoint: str | None = None,
         log: Log = stderr_log,
         sleep: Callable[[float], None] = time.sleep,
         timeout_s: float = TIMEOUT_S,
         urlopen: Callable[..., Any] | None = None,
+        endpoints: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         self.cache_dir = Path(cache_dir) if cache_dir is not None else osm_cache_dir()
         self.offline = offline
-        self.endpoint = endpoint
+        if endpoint is not None:
+            self.endpoints: tuple[str, ...] = (endpoint,)
+        else:
+            self.endpoints = tuple(endpoints) if endpoints else overpass_urls()
+        if not self.endpoints:
+            raise CompileError("aucun serveur Overpass configuré")
+        self._first = 0          # serveur qui a répondu en dernier : essayé en premier
         self.log = log
         self.sleep = sleep
         self.timeout_s = timeout_s
         self._urlopen = urlopen
         self.downloads = 0
+        self.mirror_switches = 0
+
+    @property
+    def endpoint(self) -> str:
+        """Serveur essayé en premier (celui qui a répondu en dernier)."""
+        return self.endpoints[self._first]
 
     def cache_path_for(self, query: str) -> Path:
         return self.cache_dir / f"{query_hash(query)}.json"
@@ -208,11 +282,12 @@ class OverpassClient:
                 raise CompileError(f"cache OSM illisible ({dest}) : {exc}") from exc
             remark = incomplete_remark(cached) if isinstance(cached, dict) else None
             if remark is None or self.offline:
+                _note_used(dest)
                 return cached
             self.log(f"réponse Overpass incomplète dans le cache ({remark[:80]}) : redemandée")
 
         if self.offline:
-            raise CompileError(
+            raise CacheMissError(
                 f"réponse Overpass absente du cache ({dest.name}) et réseau interdit (--offline)"
             )
 
@@ -220,53 +295,72 @@ class OverpassClient:
         tmp = dest.with_name(f".{dest.name}.tmp-{os.getpid()}")
         payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
         last_error: Exception | None = None
+        n = len(self.endpoints)
 
         for attempt in range(RETRIES + 1):
             if attempt:
                 delay = RETRY_DELAYS_S[min(attempt - 1, len(RETRY_DELAYS_S) - 1)]
                 self.log(f"  Overpass : nouvelle tentative dans {delay:.0f} s ({attempt}/{RETRIES}) : {last_error}")
                 self.sleep(delay)
-            try:
-                self.log(f"requête Overpass ({dest.name[:10]}…)…")
-                req = urllib.request.Request(
-                    self.endpoint,
-                    data=payload,
-                    headers={"User-Agent": USER_AGENT},
-                    method="POST",
-                )
-                urlopen_fn = self._urlopen or urllib.request.urlopen
-                with urlopen_fn(req, timeout=self.timeout_s) as resp:
-                    raw = resp.read()
-                parsed = json.loads(raw.decode("utf-8"))
-                if not isinstance(parsed, dict) or "elements" not in parsed:
-                    raise CompileError("réponse Overpass invalide (champ 'elements' absent)")
-                remark = incomplete_remark(parsed)
-                if remark is not None:
-                    raise IncompleteOverpassAnswer(f"réponse incomplète : {remark[:120]}")
+            for k in range(n):
+                index = (self._first + k) % n
+                url = self.endpoints[index]
+                if k:
+                    self.mirror_switches += 1
+                    self.log(f"  Overpass : serveur suivant {_host(url)} ({last_error})")
+                try:
+                    parsed, raw = self._ask(url, payload, dest)
+                except urllib.error.HTTPError as exc:
+                    tmp.unlink(missing_ok=True)
+                    last_error = exc
+                    if exc.code == 429 and n == 1:
+                        retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                        if retry_after:
+                            try:
+                                wait_s = float(retry_after)
+                                if wait_s > 0:
+                                    self.sleep(wait_s)
+                            except ValueError:
+                                pass
+                    continue
+                except (urllib.error.URLError, OSError, TimeoutError, http.client.HTTPException,
+                        json.JSONDecodeError, UnicodeDecodeError, IncompleteOverpassAnswer) as exc:
+                    tmp.unlink(missing_ok=True)
+                    last_error = exc
+                    continue
                 tmp.write_bytes(raw)
                 os.replace(tmp, dest)
                 self.downloads += 1
+                self._first = index
+                _note_used(dest)
                 return parsed
-            except urllib.error.HTTPError as exc:
-                tmp.unlink(missing_ok=True)
-                last_error = exc
-                if exc.code == 429:
-                    retry_after = exc.headers.get("Retry-After") if exc.headers else None
-                    if retry_after:
-                        try:
-                            wait_s = float(retry_after)
-                            if wait_s > 0:
-                                self.sleep(wait_s)
-                        except ValueError:
-                            pass
-            except (urllib.error.URLError, OSError, TimeoutError, http.client.HTTPException,
-                    json.JSONDecodeError, UnicodeDecodeError, IncompleteOverpassAnswer) as exc:
-                tmp.unlink(missing_ok=True)
-                last_error = exc
 
-        raise CompileError(
-            f"échec de la requête Overpass après {RETRIES} reprises : {last_error}"
+        hosts = ", ".join(_host(u) for u in self.endpoints)
+        raise NetworkError(
+            f"échec de la requête Overpass après {RETRIES} reprises sur {n} serveur(s) ({hosts}) : {last_error}"
         )
+
+    def _ask(self, url: str, payload: bytes, dest: Path) -> tuple[dict[str, Any], bytes]:
+        """Une requête vers un serveur ; lève l'erreur reçue (gérée par `fetch_query`)."""
+        self.log(f"requête Overpass ({dest.name[:10]}…) sur {_host(url)}…")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"User-Agent": USER_AGENT},
+            method="POST",
+        )
+        urlopen_fn = self._urlopen or urllib.request.urlopen
+        with urlopen_fn(req, timeout=self.timeout_s) as resp:
+            raw = resp.read()
+        if raw.lstrip()[:1] == b"<":   # page d'erreur HTML servie en 200 (base du miroir en panne, 3/12)
+            raise IncompleteOverpassAnswer(f"page d'erreur du serveur : {html_error(raw)}")
+        parsed = json.loads(raw.decode("utf-8"))
+        if not isinstance(parsed, dict) or "elements" not in parsed:
+            raise CompileError("réponse Overpass invalide (champ 'elements' absent)")
+        remark = incomplete_remark(parsed)
+        if remark is not None:
+            raise IncompleteOverpassAnswer(f"réponse incomplète : {remark[:120]}")
+        return parsed, raw
 
     def fetch_coast(self, route: dict[str, Any], frame: LocalFrame) -> list[dict[str, Any]]:
         """Réponse Overpass de la côte sur l'étendue des tuiles lointaines du terrain (lot U3)."""
