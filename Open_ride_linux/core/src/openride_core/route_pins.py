@@ -57,6 +57,7 @@ DEMO_PINS: dict[str, tuple[float, float, str]] = {
     "demo-prairies": (45.3, 2.8, "Massif central"),
     "demo-oliviers": (43.7, 5.5, "Provence"),
     "demo-moissons": (48.3, 1.6, "Beauce"),
+    "demo-lagune": (25.8, -80.1, "Miami Beach (ville néon inventée)"),   # Avenue de la Lagune, lot NV6
 }
 
 
