@@ -1,0 +1,42 @@
+# FUMÉE du passage final du plan C (3/12, ~20 min) : même recette que plan_c_final.toml, sur 2 routes seulement,
+# l'Alpe d'Huez (Cols célèbres, relief Copernicus) et la Corniche basque (Routes du monde, relief IGN, mesurée le
+# 3/12). Valide la recette, le relief de séance 1,5 et la présence de la route avant le passage complet.
+# Dossier à part : ~/mesures-plan-c-fumee (PLANC_ONLY), sortie rPLANC0. Même choix du code joué que la recette
+# complète (pile ou main, voir son en-tête).
+#   python3 scripts/file_bancs.py lancer scripts/file_bancs/plan_c_fumee.toml
+
+[file]
+depot = "~/Games/lolo_python"
+sortie = "~/mesures-2026-11-01-auto/file/rPLANC0"
+avant_etape = "bash ~/Games/lolo_python/Open_ride_linux/scripts/file_bancs/portail_pc.sh"
+apres_etape = "~/mesures-2026-11-01-auto/pousse_auto.sh rPLANC0-{pr}-{etape} {dossier}"
+attente_s = 60
+
+[[pr]]
+id = "rPLANC0"
+pr = 1248
+branche = "claude/project-thread-8ghccq"
+cache = "separe"
+risque = 1                               # jamais tourné
+fumee = "python3 -m pytest -q -p no:cacheprovider compiler/tests/test_pack_check.py compiler/tests/test_relief_pack.py"
+fumee_delai_min = 3
+
+[[pr.etape]]
+id = "construire"
+commande = "PLANC_ONLY=alpe_d_huez,corniche_basque bash scripts/file_bancs/plan_c_final.sh construire {sortie}"
+delai_min = 30
+
+[[pr.etape]]
+id = "controler"
+commande = "PLANC_ONLY=alpe_d_huez,corniche_basque bash scripts/file_bancs/plan_c_final.sh controler {sortie}"
+delai_min = 15
+
+[[pr.etape]]
+id = "presence"
+commande = "PLANC_ONLY=alpe_d_huez,corniche_basque bash scripts/file_bancs/plan_c_final.sh presence {sortie}"
+delai_min = 20
+
+[[pr.etape]]
+id = "captures"
+commande = "PLANC_ONLY=alpe_d_huez,corniche_basque bash scripts/file_bancs/plan_c_final.sh captures {sortie}"
+delai_min = 15

@@ -8,8 +8,12 @@
 #                                         # aux ponts et aux points du paysage (dont Annecy 07 village, 09 arrivée)
 #   plan_c_final.sh captures SORTIE     # captures medium des 7 routes (Annecy + 6) en roulant, à 25, 50 et 75 %
 set -uo pipefail
+shopt -s nullglob   # pack absent (fumée) : aucune route, pas un motif laissé tel quel
 ETAPE=$1; SORTIE=$2
-BASE=~/mesures-plan-c
+# Fumée (PLANC_ONLY="id1,id2", identifiants des recettes) : ces routes seulement, dans un dossier à part pour ne
+# jamais mélanger un paquet partiel avec celui de la nuit.
+ONLY_IDS=${PLANC_ONLY:-}
+BASE=~/mesures-plan-c${ONLY_IDS:+-fumee}
 PAQUET=$BASE/paquet
 PACKS_C="cols_celebres tours_celebres routes_du_monde"
 SPEED=${PLANC_SPEED_KMH:-60}
@@ -18,7 +22,8 @@ mkdir -p "$BASE" "$SORTIE"
 construire() {
   # Paquet complet reconstruit hors du jeu ; un parcours refusé est listé, les autres continuent.
   # Compilateur et core de la branche (PYTHONPATH posé par file_bancs), jamais ceux du jeu installé.
-  PACKS="$PACKS_C" OPENRIDE_COMPILER="python3 -m openride_compiler" OPENRIDE_PYTHON="$(command -v python3)" bash scripts/build_pack_base.sh "$PAQUET" \
+  rm -rf "$PAQUET"   # un paquet de la même sorte, jamais un reste d'un passage précédent
+  ONLY="$ONLY_IDS" PACKS="$PACKS_C" OPENRIDE_COMPILER="python3 -m openride_compiler" OPENRIDE_PYTHON="$(command -v python3)" bash scripts/build_pack_base.sh "$PAQUET" \
     >"$SORTIE/construction.log" 2>&1
   local rc=$?
   grep -E "REFUSÉ|ÉCHEC|refusé|rangé dans|durée totale" "$SORTIE/construction.log" | tee -a "$SORTIE/resume.txt"
@@ -37,8 +42,11 @@ controler() {
     return 1
   fi
   for p in $PACKS_C; do
-    [ -d "$PAQUET/packs/$p" ] || { echo "$p : pack absent du paquet" | tee -a "$SORTIE/resume.txt"; rc=1; continue; }
-    python3 -m openride_compiler pack-check "$p" "$PAQUET/packs/$p" --out "$SORTIE/controle/$p" \
+    if [ ! -d "$PAQUET/packs/$p" ]; then
+      [ -n "$ONLY_IDS" ] && continue   # fumée : pack sans aucune des routes demandées
+      echo "$p : pack absent du paquet" | tee -a "$SORTIE/resume.txt"; rc=1; continue
+    fi
+    python3 -m openride_compiler pack-check "$p" "$PAQUET/packs/$p" --out "$SORTIE/controle/$p" ${ONLY_IDS:+--only "$ONLY_IDS"} \
       >>"$SORTIE/controle.log" 2>&1 || rc=1
     tail -n 1 "$SORTIE/controle.log" | sed "s/^/$p : /" | tee -a "$SORTIE/resume.txt"
   done

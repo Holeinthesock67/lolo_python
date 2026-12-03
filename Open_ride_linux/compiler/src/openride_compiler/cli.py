@@ -270,6 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     rpc.add_argument("pack", help="recettes du pack : pack livré (routes_du_monde) ou dossier de recettes")
     rpc.add_argument("paquet", type=Path, help="pack construit (paquet/packs/<pack>/ : routes/ et gpx/)")
     rpc.add_argument("--out", type=Path, required=True, help="dossier du rapport (rapport.json et rapport.md)")
+    rpc.add_argument("--only", help="seulement ces routes, séparées par des virgules (identifiants des recettes)")
     rpc.add_argument("--pente-max", type=float, default=25.0, help="pente maximale admise sur 100 m, en %% (défaut 25)")
     rpl = sub.add_parser("route-pack-list", help="liste les packs de parcours installés")
     rpl.add_argument("--gpx-dir", type=Path, default=default_gpx,
@@ -1098,7 +1099,8 @@ def cmd_pack_check(args: argparse.Namespace) -> int:
     if not Path(args.paquet).is_dir():
         print(f"openride-compiler : pack construit introuvable : {args.paquet}", file=sys.stderr)
         return EXIT_INPUT
-    report = check_pack(pack_dir(args.pack), args.paquet, max_grade_pct=args.pente_max)
+    only = [o.strip() for o in args.only.split(",") if o.strip()] if args.only else None
+    report = check_pack(pack_dir(args.pack), args.paquet, max_grade_pct=args.pente_max, only=only)
     _, md = write_report(report, Path(args.out).expanduser())
     for r in report["routes"]:
         bad = [c["name"] for c in r["checks"] if not c["ok"] and c["blocking"]]
