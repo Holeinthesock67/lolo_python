@@ -135,3 +135,14 @@ def test_board_has_one_card_per_point_and_keeps_verdicts(tmp_path: Path) -> None
     assert "triangles 500000 · appels de dessin 107" in page and "tuiles en attente" not in page
     assert page.count('type="radio"') == 6 and "localStorage" in page and "Exporter en JSON" in page
     assert "météo {&quot;kind&quot;: &quot;rain&quot;}" in page
+
+
+@pytest.mark.parametrize("keys, busy", [
+    (["near:-6:8 (en construction)"], True),                              # Corniche km 10 (rPLANC3) : on attend
+    (["road:33 (en construction)", "near:16:-10"], False),                 # tuile jamais lancée : pas d'attente en plus
+    (["shader_warm:2", "near:1:1 (en construction)"], False),
+    ([], False),
+])
+def test_busy_only_waits_for_tiles_under_construction(keys: list[str], busy: bool) -> None:
+    assert tv._busy_only({"streaming_pending_keys": keys}) is busy
+    assert tv._busy_only(None) is False

@@ -1,0 +1,45 @@
+# SUITE 2 du passage final du plan C (lot PC2e, 3/12 soir) : Corniche basque et Tour de Madère est seulement,
+# après rPLANC3. Corrigé dans l'engine : maillage de la mer à îles (16 s par tronçon à Madère, tuiles du terrain
+# bloquées derrière lui au km 30), découpe du terrain aux jointures des tunnels en virage (sol 9,5 m au-dessus de la
+# chaussée à 19,2 km de Madère) ; tour visuel : attente jusqu'à 45 s si toutes les tuiles restantes sont en
+# construction (Corniche au km 10). Les spectateurs enfouis de 6 cm (Madère, relief ×1,5) relèvent de #1269 (SPS1),
+# empilée ici. Sortie rPLANC4 (~1 h 50 : construire 5 min, contrôler 20 min, tour visuel 15 min, captures 65 min).
+# Code joué : cette branche + la pile des routes (relief 150 %) + #1269, fusionnées en local (`assemblage`).
+#   python3 scripts/file_bancs.py lancer scripts/file_bancs/plan_c_suite2.toml
+
+[file]
+depot = "~/Games/lolo_python"
+sortie = "~/mesures-2026-11-01-auto/file/rPLANC4"
+avant_etape = "bash ~/Games/lolo_python/Open_ride_linux/scripts/file_bancs/portail_pc.sh"
+apres_etape = "~/mesures-2026-11-01-auto/pousse_auto.sh rPLANC4-{pr}-{etape} {dossier}"
+attente_s = 60
+
+[[pr]]
+id = "rPLANC4"
+pr = 0
+branche = "claude/project-thread-7f920g"
+assemblage = ["claude/project-thread-indjeh", "claude/project-thread-l86yz4"]   # pile des routes (relief 150 %) + #1269 SPS1
+cache = "separe"
+risque = 1                               # jamais tourné
+fumee = "python3 -m pytest -q -p no:cacheprovider compiler/tests/test_pack_check.py core/tests/test_tour_visuel.py"
+fumee_delai_min = 3
+
+[[pr.etape]]
+id = "construire"
+commande = "PLANC_DOSSIER=~/mesures-plan-c-suite2 PLANC_ONLY=corniche_basque,tour_de_madere_est bash scripts/file_bancs/plan_c_final.sh construire {sortie}"
+delai_min = 60
+
+[[pr.etape]]
+id = "controler"
+commande = "PLANC_DOSSIER=~/mesures-plan-c-suite2 PLANC_ONLY=corniche_basque,tour_de_madere_est bash scripts/file_bancs/plan_c_final.sh controler {sortie}"
+delai_min = 70                           # sol : un Godot et 30 min au plus par route
+
+[[pr.etape]]
+id = "presence"
+commande = "PLANC_DOSSIER=~/mesures-plan-c-suite2 PLANC_ONLY=corniche_basque,tour_de_madere_est bash scripts/file_bancs/plan_c_final.sh presence {sortie}"
+delai_min = 40
+
+[[pr.etape]]
+id = "captures"
+commande = "PLANC_DOSSIER=~/mesures-plan-c-suite2 PLANC_ONLY=corniche_basque,tour_de_madere_est bash scripts/file_bancs/plan_c_final.sh captures {sortie}"
+delai_min = 90                           # Corniche 1 818 s, Madère 2 005 s (rPLANC)
