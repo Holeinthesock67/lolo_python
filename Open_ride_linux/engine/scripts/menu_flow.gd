@@ -794,6 +794,9 @@ func set_routes(raw: Array) -> void:
 	elif items.is_empty() and menu.routes_mode != "":
 		items.append({"id": "empty", "label": "Aucun parcours pour ce mode", "enabled": false,
 			"detail": "Réglages › Contenus › contenus de départ"})
+	if raw.any(func(r): return r is Dictionary and r.get("pin") is Dictionary):
+		items.append({"id": MenuModel.GLOBE_ROUTES_ID, "label": "Choisir sur le globe",
+			"detail": "une épingle par parcours, son nom écrit"})
 	if not raw.is_empty():
 		items.append({"id": MenuModel.SORT_ROUTES_ID, "label": "Trier par : " + CatalogModel.ROUTE_SORTS[route_sort][1]})
 		if not tags.is_empty():
@@ -829,6 +832,26 @@ func _refresh_workouts() -> void:
 func _ftp_w() -> float:
 	var ftp = settings.item("rider.ftp_w").get("value", null)
 	return float(ftp) if ftp is int or ftp is float else 0.0
+
+
+## Parcours du sélecteur du globe (lot SP1) : ceux de la liste affichée (mode de l'écran Prêt, ou liste générale),
+## éléments de `routes` tels que reçus ; le sélecteur garde ceux qui ont une épingle.
+func globe_routes() -> Array:
+	var by_mode: Dictionary = CatalogModel.mode_route_ids(routes_raw, menu.mode_routes)
+	return CatalogModel.routes_of_mode(routes_raw, by_mode, menu.routes_mode, menu.free_route_tag)
+
+
+## Parcours choisi sur le globe (« Lancer ce parcours », lot SP1) : même suite que son choix dans la liste des
+## parcours (écran Prêt ou retour à l'écran d'où la liste a été ouverte, `select_route` envoyé au core).
+func pick_route(route_id: String) -> Dictionary:
+	if menu.current_screen() != MenuModel.ROUTES or not route_names.has(route_id):
+		return {}
+	if not menu.focus_item(route_id) and route_tag != "":
+		route_tag = ""   # parcours caché par le filtre d'étiquette de la liste : filtre levé
+		set_routes(routes_raw)
+	if not menu.focus_item(route_id):
+		return {}
+	return handle("A_LONG")
 
 
 ## Tri ou étiquette suivants de la liste des parcours (cycle au Click) ; le focus reste sur l'élément.
@@ -1594,6 +1617,8 @@ func _handle_event(event: String) -> Dictionary:
 	if act.get("action", "") == "item" and act.get("screen", "") == MenuModel.ROUTES:
 		if str(act["id"]) == MenuModel.ADD_ROUTE_ID:
 			return _open_route_import()
+		if str(act["id"]) == MenuModel.GLOBE_ROUTES_ID:
+			return {"action": "open_globe"}
 		if str(act["id"]) in ROUTE_HELP_TOPICS:
 			menu.push_screen(ROUTE_HELP)
 			menu.focus_item("help:" + str(ROUTE_HELP_TOPICS[act["id"]]))
