@@ -1,0 +1,118 @@
+extends SceneTree
+
+## Tests sans écran des contours du dessin animé (style_outline.gd, lot CS3) : rien en réaliste, mode des
+## contours d'écran par qualité, SMAA à la place du MSAA, quad unique sous la caméra, coques posées et retirées.
+## Lancement : godot --headless --path engine --script res://tests/unit/test_style_outline.gd
+
+const GraphicStyle := preload("res://scripts/graphic_style.gd")
+const QualityPresets := preload("res://scripts/quality_presets.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
+const AvatarModel := preload("res://scripts/avatar_model.gd")
+const AvatarView := preload("res://scripts/avatar_view.gd")
+
+var _failures := 0
+var _checked := 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	_checked += 1
+	if not cond:
+		_failures += 1
+		printerr("ÉCHEC : ", msg)
+
+
+func _init() -> void:
+	var real := GraphicStyle.REALISTIC
+	var toon := GraphicStyle.TOON
+	# Modes et qualité d'image
+	for q in ["low", "medium", "high"]:
+		_check(StyleOutline.screen_mode(real, q) == StyleOutline.NONE, "réaliste %s : aucun contour d'écran" % q)
+		var img: Dictionary = QualityPresets.image(q)
+		_check(is_same(StyleOutline.image(real, img), img), "réaliste %s : qualité d'image inchangée (même dictionnaire)" % q)
+		var t := StyleOutline.image(toon, img)
+		_check(int(t["msaa"]) == 0 and str(t["screen_aa"]) in ["smaa", str(img["screen_aa"])], "dessin animé %s : pas de MSAA" % q)
+		if int(img["msaa"]) > 0:
+			_check(str(t["screen_aa"]) == "smaa" and int(img["msaa"]) > 0, "dessin animé %s : SMAA, préréglage intact" % q)
+	_check(StyleOutline.screen_mode(toon, "low") == StyleOutline.DEPTH, "low : profondeur seule")
+	_check(StyleOutline.screen_mode(toon, "medium") == StyleOutline.FULL and StyleOutline.screen_mode(toon, "high") == StyleOutline.FULL,
+		"medium et high : profondeur et normales")
+
+	# Code du shader d'écran : la version low ne demande pas le tampon des normales
+	var code: String = (load(StyleOutline.SCREEN_SHADER_PATH) as Shader).code
+	_check(StyleOutline.screen_code(code, StyleOutline.DEPTH) == code, "low : code du fichier tel quel")
+	var full := StyleOutline.screen_code(code, StyleOutline.FULL)
+	_check(full.begins_with("shader_type spatial;\n#define OUTLINE_NORMALS\n"), "medium : définition après shader_type")
+	_check(code.find("hint_normal_roughness_texture") > code.find("#ifdef OUTLINE_NORMALS"), "normales lues derrière la définition")
+	_check(not code.contains("hint_screen_texture"), "pas de copie d'écran")
+
+	# Quad sous la caméra
+	var cam := Camera3D.new()
+	_check(StyleOutline.apply(real, "medium", cam, null, true) == StyleOutline.NONE and cam.get_child_count() == 0,
+		"réaliste : aucun nœud sous la caméra")
+	_check(StyleOutline.apply(toon, "medium", cam, null, false) == StyleOutline.NONE and cam.get_child_count() == 0,
+		"sans Forward+ : aucun contour d'écran")
+	_check(StyleOutline.apply(toon, "medium", cam, null, true) == StyleOutline.FULL and cam.get_child_count() == 1, "medium : un quad")
+	var quad := cam.get_node(StyleOutline.NODE_NAME) as MeshInstance3D
+	var mat := quad.material_override as ShaderMaterial
+	_check(mat.shader.code.contains("\n#define OUTLINE_NORMALS\n"), "medium : variante avec normales")
+	_check(mat.render_priority == StyleOutline.RENDER_PRIORITY and quad.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"quad avant les transparents, sans ombre")
+	_check(quad.has_meta(GraphicStyle.SKIP_META), "quad laissé par l'ombrage à paliers")
+	_check(StyleOutline.apply(toon, "low", cam, null, true) == StyleOutline.DEPTH and cam.get_child_count() == 1, "low : le même quad")
+	_check(not mat.shader.code.contains("\n#define OUTLINE_NORMALS\n") and mat.shader.resource_path == StyleOutline.SCREEN_SHADER_PATH,
+		"low : shader du fichier")
+	_check(StyleOutline.apply(real, "low", cam, null, true) == StyleOutline.NONE and cam.get_child_count() == 0, "retour en réaliste : quad retiré")
+	_check(StyleOutline.apply(toon, "medium", null, null, true) == StyleOutline.NONE, "sans caméra : rien")
+
+	# Coques
+	var plain := MeshInstance3D.new()
+	_check(not StyleOutline.hull_node(plain, toon) and plain.material_overlay == null, "pièce non marquée : pas de coque")
+	var part := MeshInstance3D.new()
+	part.set_meta(StyleOutline.HULL_META, true)
+	_check(StyleOutline.hull_node(part, real) and part.material_overlay == null, "réaliste : pas de coque")
+	_check(StyleOutline.hull_node(part, toon) and part.material_overlay == StyleOutline.hull_material(), "dessin animé : coque posée")
+	var hull := StyleOutline.hull_material()
+	_check(hull.shader.code.contains("cull_front") and hull.shader.code.contains("unshaded"), "coque : faces avant retirées, sans éclairage")
+	StyleOutline.hull_node(part, real)
+	_check(part.material_overlay == null, "retour en réaliste : coque retirée")
+	var other := StandardMaterial3D.new()
+	part.material_overlay = other
+	StyleOutline.hull_node(part, toon)
+	_check(part.material_overlay == other, "superposition d'un autre script gardée")
+	StyleOutline.hull_node(part, real)
+	_check(part.material_overlay == other, "superposition d'un autre script gardée au retour")
+	var root := Node3D.new()
+	var skipped := Node3D.new()
+	skipped.set_meta(GraphicStyle.SKIP_META, true)
+	var inside := MeshInstance3D.new()
+	inside.set_meta(StyleOutline.HULL_META, true)
+	skipped.add_child(inside)
+	part.material_overlay = null
+	root.add_child(part)
+	root.add_child(plain)
+	root.add_child(skipped)
+	_check(StyleOutline.hull_tree(root, toon) == 1 and inside.material_overlay == null, "branche à style propre laissée")
+
+	# Cyclistes : pièces marquées aux niveaux 0 et 1, sauf roues et pédalier ; rien pour le fantôme ni le niveau 2
+	AvatarView.wait_parts()
+	for case in [[0, 1.0, true], [1, 1.0, true], [2, 1.0, false], [0, 0.4, false]]:
+		var av = AvatarView.new()
+		av.ghost_alpha = case[1]
+		av.configure(AvatarModel.parse_settings({}), case[0])
+		var marked := 0
+		var wheels := 0
+		for mi in av.find_children("*", "MeshInstance3D", true, false):
+			if mi.has_meta(StyleOutline.HULL_META):
+				marked += 1
+		for part_name in AvatarView.HULL_SKIP_PARTS:
+			for mi in av._list(part_name):
+				if mi.has_meta(StyleOutline.HULL_META):
+					wheels += 1
+		_check((marked > 5) == case[2] and (case[2] or marked == 0), "cycliste niveau %d, alpha %.1f : %d pièces marquées" % [case[0], case[1], marked])
+		_check(wheels == 0, "roues et pédalier sans coque")
+		av.free()
+	root.free()
+	cam.free()
+
+	print("test_style_outline : %d vérifications, %d échecs" % [_checked, _failures])
+	quit(1 if _failures > 0 else 0)
