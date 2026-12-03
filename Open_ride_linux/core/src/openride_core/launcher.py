@@ -95,6 +95,7 @@ from pathlib import Path
 from typing import IO, Callable
 
 from . import __version__
+from . import system_probe
 
 DEFAULT_GODOT = Path.home() / "Applications" / "godot" / "Godot_v4.7.2-stable_linux.x86_64"
 DEFAULT_LOG = Path.home() / "run_trainer.log"   # lien vers le dernier journal du lanceur
@@ -449,6 +450,9 @@ class Supervisor:
     # l'engine (relance du menu, plantage), pour que les réglages changés depuis le lancement s'appliquent ;
     # None : `engine_cmd` gardé tel quel.
     engine_cmd_reader: Callable[[], list[str]] | None = None
+    # Lot RS1 : rendu logiciel imposé (banc, CI) : pas d'alerte ; ligne `[mémoire]` à ce rythme (0 : jamais).
+    software_render_ok: bool = field(default_factory=system_probe.software_render_expected)
+    memory_probe_s: float = 60.0
 
     started_pids: list[int] = field(default_factory=list, init=False)
     restarts: int = field(default=0, init=False)
@@ -465,6 +469,10 @@ class Supervisor:
     _engine_done: tuple[float, int] | None = field(default=None, init=False)   # (heure, code) de la ligne de fin
     _local_wind_thread: threading.Thread | None = field(default=None, init=False)
     _next_local_wind: float = field(default=0.0, init=False)
+    _pids: dict[str, int | None] = field(default_factory=lambda: {"core": None, "engine": None}, init=False)
+    _next_memory_probe: float = field(default=0.0, init=False)
+    _software_alerted: bool = field(default=False, init=False)
+    _gpu_logged: bool = field(default=False, init=False)
 
     # --- vent du jour (lot P33) -------------------------------------------------------
 
@@ -556,13 +564,70 @@ class Supervisor:
                 if not line.endswith(b"\n"):
                     line += b"\n"
                 self._write_log(b"[engine] " + line)
-                done = ENGINE_DONE.search(line.decode("utf-8", "replace"))
+                text = line.decode("utf-8", "replace")
+                if " - Using Device" in text:
+                    self._check_render_device(text)
+                done = ENGINE_DONE.search(text)
                 if done:
                     self._engine_done = (time.monotonic(), int(done.group(1)))
         except (OSError, ValueError):
             pass
         finally:
             stream.close()
+
+    # --- sonde système (lot RS1) ---------------------------------------------------------
+
+    def _check_render_device(self, line: str) -> None:
+        """Ligne de Godot qui nomme le périphérique de rendu : alerte si c'est le processeur (llvmpipe)."""
+        device = system_probe.software_device(line)
+        if device is None:
+            return
+        if self.software_render_ok:
+            self._say(f"[gpu] rendu logiciel voulu (banc ou CI) : {device}")
+            return
+        self._say_warning(f"[gpu] RENDU LOGICIEL : Godot dessine avec le processeur ({device}) et non avec la "
+                          "carte graphique ; images très lentes et gels attendus. Redémarrer le PC.")
+        if self._software_alerted:
+            return
+        self._software_alerted = True
+        if self.alert is not None:
+            try:   # fenêtre lancée à part (`_run_dialog`) : la lecture de la sortie de l'engine continue
+                self.alert(f"{system_probe.MSG_SOFTWARE_RENDER.format(device=device)}\n\nJournal : {self.log_path}")
+            except Exception as exc:
+                self._write_log(
+                    f"{log_timestamp()} WARNING [openride] fenêtre d'alerte impossible : {exc}\n".encode())
+
+    def _log_gpu_driver(self) -> None:
+        """Une ligne `[gpu]` par lancement : versions du pilote NVIDIA (noyau et bibliothèques)."""
+        if self._gpu_logged:
+            return
+        self._gpu_logged = True
+        try:
+            line = system_probe.nvidia_line()
+        except Exception as exc:   # une sonde ne doit jamais empêcher la séance
+            line = f"[gpu] pilote NVIDIA illisible : {exc}"
+        if line is None:
+            return
+        if "VERSIONS DIFFÉRENTES" in line:
+            self._say_warning(line)
+        else:
+            self._say(line)
+
+    def _memory_tick(self) -> None:
+        """Ligne `[mémoire]` au journal toutes les `memory_probe_s` secondes (mémoire du PC et des programmes)."""
+        if self.memory_probe_s <= 0 or self.clock() < self._next_memory_probe:
+            return
+        self._next_memory_probe = self.clock() + self.memory_probe_s
+        try:
+            line = system_probe.memory_line(dict(self._pids))
+        except Exception as exc:
+            line = f"[mémoire] lecture impossible : {exc}"
+        if line is None:
+            return
+        if "PRESQUE PLEINE" in line:
+            self._say_warning(line)
+        else:
+            self._say(line)
 
     # --- processus ---------------------------------------------------------------------
 
@@ -617,8 +682,10 @@ class Supervisor:
     def _start_core(self, extra: list[str] | None = None) -> subprocess.Popen:
         if self._log is None:
             self._open_log()
-        return self._spawn([*self._core_cmd(), *(extra or [])], stdin=subprocess.DEVNULL,
-                           stdout=self._log, stderr=subprocess.STDOUT)
+        p = self._spawn([*self._core_cmd(), *(extra or [])], stdin=subprocess.DEVNULL,
+                        stdout=self._log, stderr=subprocess.STDOUT)
+        self._pids["core"] = p.pid
+        return p
 
     def _unfinished_journal(self) -> Path | None:
         """Journal d'une séance de ce lancement que le core n'a pas terminée (lot N8)."""
@@ -649,8 +716,12 @@ class Supervisor:
     def _start_engine(self) -> subprocess.Popen:
         self._engine_done = None
         if self._log is None:
-            return self._spawn(self._engine_cmd(), stdin=subprocess.DEVNULL)
+            p = self._spawn(self._engine_cmd(), stdin=subprocess.DEVNULL)
+            self._pids["engine"] = p.pid
+            return p
+        self._log_gpu_driver()
         p = self._spawn(self._engine_cmd(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self._pids["engine"] = p.pid
         reader = threading.Thread(target=self._pump, args=(p.stdout,), name="engine-log", daemon=True)
         reader.start()
         self._readers.append(reader)
@@ -780,6 +851,7 @@ class Supervisor:
             while True:
                 time.sleep(self.poll_s)
                 self._local_wind_tick()
+                self._memory_tick()
                 if self._stop_signal is not None:
                     self._say(f"signal {signal.Signals(self._stop_signal).name} reçu : arrêt de la séance.")
                     return self._finish(core, engine, 0)

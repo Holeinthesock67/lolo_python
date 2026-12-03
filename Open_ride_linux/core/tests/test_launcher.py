@@ -77,6 +77,9 @@ if mode.startswith("selfkill:"):           # selfkill:CODE : ligne de fin puis S
 if mode == "portbusy":                    # engine dont le port d'état est pris (ipc_client.gd), revue S3-04
     print("Port UDP 5005 indisponible (code 20) : un autre engine tourne-t-il déjà ?", file=sys.stderr, flush=True)
     sys.exit(1)
+if mode.startswith("device:"):            # device:NOM : ligne de Godot du périphérique de rendu, puis exit0:0.3 (lot RS1)
+    print(f"Vulkan 1.4.335 - Forward+ - Using Device #0: {mode[7:]}", flush=True)
+    mode = "exit0:0.3"
 if mode.startswith("exit0"):              # exit0:T : se ferme normalement au bout de T s
     time.sleep(float(mode.split(":")[1]))
     sys.exit(0)
@@ -674,3 +677,39 @@ def test_theme_library_gb_bounds(tmp_path: Path) -> None:
         cfg.write_text(f"[render]\ntheme_library_gb = {bad}\n", encoding="utf-8")
         with pytest.raises(config_mod.ConfigError):
             config_mod.load(cfg)
+
+
+# --- lot RS1 : rendu logiciel signalé, sonde mémoire ------------------------------------------------------
+
+
+def test_software_render_opens_a_window_once(fake):
+    # Essai du 2/12 : Godot sur llvmpipe (processeur) au lieu de la GTX 1060, ~1 image/s, rien ne le signalait.
+    alerts: list[str] = []
+    sup, said = fake(engine="device:Unknown - llvmpipe (LLVM 21.1.8, 256 bits)", echo=lambda: False,
+                     alert=alerts.append, software_render_ok=False, memory_probe_s=0)
+    assert sup.run() == 0
+    assert len(alerts) == 1
+    assert "llvmpipe" in alerts[0] and "redémarrez le PC" in alerts[0]
+    assert f"Journal : {sup.log_path}" in alerts[0]
+    assert "WARNING [openride] [gpu] RENDU LOGICIEL" in sup.log_path.read_text(encoding="utf-8")
+
+
+def test_graphics_card_or_wanted_software_render_opens_no_window(fake):
+    alerts: list[str] = []
+    sup, _ = fake(engine="device:NVIDIA - NVIDIA GeForce GTX 1060 6GB", echo=lambda: False, alert=alerts.append,
+                  software_render_ok=False, memory_probe_s=0)
+    assert sup.run() == 0
+    assert alerts == []
+    sup, _ = fake(engine="device:Unknown - llvmpipe (LLVM 21.1.8, 256 bits)", echo=lambda: False,
+                  alert=alerts.append, software_render_ok=True, memory_probe_s=0)
+    assert sup.run() == 0
+    assert alerts == []
+    assert "rendu logiciel voulu" in sup.log_path.read_text(encoding="utf-8")
+
+
+def test_memory_line_is_written_while_running(fake):
+    sup, _ = fake(engine="exit0:0.5", echo=lambda: False, memory_probe_s=0.1)
+    assert sup.run() == 0
+    text = sup.log_path.read_text(encoding="utf-8")
+    if Path("/proc/meminfo").exists():
+        assert "[openride] [mémoire] disponible" in text and " core " in text
