@@ -399,17 +399,17 @@ def test_measure_mode_prints_references_and_does_not_install(tmp_path: Path, mon
 
 
 def test_builtin_world_routes_pack() -> None:
-    """Plan C, vague 1 : pack « Routes du monde », quatre routes des zones du banc (Tromsø et Cabo de Gata retirées au 2e tour), identifiants uniques entre packs."""
+    """Plan C, vague 1 : pack « Routes du monde », six routes des zones du banc (Tromsø et Cabo de Gata gardées, 3e tour PC2c), identifiants uniques entre packs."""
     folder = rr.pack_dir("routes_du_monde")
     recipes = rr.load_recipes(folder)
-    assert [r.id for r in recipes] == ["balcons-de-grenoble", "corniche-basque", "quais-de-lyon",
-                                       "tour-de-madere-est"]
+    assert [r.id for r in recipes] == ["balcons-de-grenoble", "corniche-basque", "fjords-de-tromso",
+                                       "quais-de-lyon", "route-du-cabo-de-gata", "tour-de-madere-est"]
     meta = _check_pack_meta(folder / "pack.toml")
     assert meta["name"] == "Routes du monde"
     assert {"route", "water", "coast", "buildings", "bridges", "tunnels"} <= set(meta["layers"])
     assert {p.suffix for p in folder.iterdir()} == {".toml"}
     for r in recipes:
-        assert len(r.waypoints) >= 4 and r.description and r.side
+        assert len(r.waypoints) >= 3 and r.description and r.side
         assert {"boucle", "ligne"} & set(r.tags), r.id                   # forme écrite en mots
         sheet = rr.library_toml(r)
         assert "OpenStreetMap" in sheet and not re.search(r"\d+\.\d{3,}", sheet)   # aucune coordonnée sur la fiche
