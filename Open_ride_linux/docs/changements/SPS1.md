@@ -1,6 +1,6 @@
 # SPS1 : spectateurs posés sur le sol dans les lacets des sommets
 
-- PR : à venir ; cahier : aucun (correction du contrôle final plan C du 3 décembre 2026) ; version : 6.0
+- PR : #1269 ; cahier : aucun (correction du contrôle final plan C du 3 décembre 2026) ; version : 6.0
 - CHANGELOG (section « Corrigé ») :
   - Les spectateurs des derniers lacets des cols ne flottent plus en l'air et ne sont plus enfouis (jusqu'à 5 m en l'air
     au sommet du Stelvio). Il n'y en a plus au creux des épingles les plus serrées, où deux portions de la route passent
