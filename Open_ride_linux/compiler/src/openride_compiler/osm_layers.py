@@ -654,6 +654,43 @@ def vegetation_chunk_and_y(
     return area_chunk_and_y(outer, route, axis)
 
 
+def _wider_than_cell(outer: list[list[float]]) -> bool:
+    """Plan d'eau plus large qu'un carré de découpe (`RIVER_CELL_M`) dans un sens au moins."""
+    xs = [float(p[0]) for p in outer]
+    zs = [float(p[1]) for p in outer]
+    return max(xs) - min(xs) > C.RIVER_CELL_M or max(zs) - min(zs) > C.RIVER_CELL_M
+
+
+def _add_lake_pieces(item_id: str, kind: str, outer: list[list[float]], holes: list[list[list[float]]],
+                     route: dict[str, Any], axis: RouteAxis, frame: LocalFrame,
+                     near_tiles: dict[tuple[int, int], np.ndarray] | None, provider: ElevationProvider | None,
+                     water_chunks: dict[int, dict[str, list[dict[str, Any]]]]) -> int:
+    """Grand plan d'eau découpé par carré de 1 km du couloir (`river_surface.clip_to_rect`) : un niveau pour tout
+    le lac, chaque morceau au tronçon de la règle des aires (`area_chunk_and_y`). Rend le nombre de morceaux."""
+    from .river_surface import cells_of, clip_to_rect, piece_rings, ring_bbox, route_cells
+
+    k_all, y_route = area_chunk_and_y(outer, route, axis)
+    if k_all is None:
+        return 0
+    level_y = water_level_y(outer, holes, frame, near_tiles, provider, fallback_y=y_route)
+    cell = C.RIVER_CELL_M
+    corridor = route_cells(route, C.OSM_BAND_M, cell)
+    count = 0
+    for ci, cj in sorted(c for c in cells_of(ring_bbox(outer), cell) if c in corridor):
+        x0, z0 = ci * cell, cj * cell
+        pieces = clip_to_rect(outer, holes, x0, z0, x0 + cell, z0 + cell)
+        for n, (po, ph) in enumerate(pieces):
+            o, hs = piece_rings(po, ph)
+            k, _ = area_chunk_and_y(o, route, axis)
+            if k is None:
+                continue
+            pid = f"{item_id}_c{ci}_{cj}" + (f"_{n}" if len(pieces) > 1 else "")
+            water_chunks.setdefault(k, {"lines": [], "areas": []})["areas"].append(
+                {"id": pid, "kind": kind, "level_y": level_y, "outer": o, "holes": hs})
+            count += 1
+    return count
+
+
 def road_lanes(kind: str, tags: dict[str, Any]) -> int:
     """Nombre de voies d'une route voisine : étiquette `lanes`, sinon valeur par défaut de sa sorte (lot P22)."""
     raw = tags.get("lanes")
@@ -762,6 +799,7 @@ def build_osm_layers(
     seen_ids: set[str] = set()
     prefix_map = {"node": "n", "way": "w", "relation": "r"}
     river_polys: list[tuple[str, list[list[float]], list[list[list[float]]]]] = []
+    lake_polys: list[tuple[str, str, list[list[float]], list[list[list[float]]]]] = []
 
     for resp in responses:
         for el in resp.get("elements") or []:
@@ -960,6 +998,12 @@ def build_osm_layers(
 
             for poly_idx, (outer, holes) in enumerate(polys):
                 item_id = obj_id if len(polys) == 1 else f"{obj_id}_{poly_idx}"
+                if water_area_kind is not None and not is_building and veg_info is None and _wider_than_cell(outer):
+                    # grand plan d'eau (lac d'Annecy) : découpé par carré de 1 km du couloir après la boucle, comme
+                    # les rivières (banc des routes du 3/12 : lac entier de 150 ko dans un seul tronçon, l'engine
+                    # restait des minutes à le trianguler et ne chargeait plus la route au-delà)
+                    lake_polys.append((item_id, water_area_kind, outer, holes))
+                    continue
                 if veg_info is not None and not is_building and water_area_kind is None:
                     k, y_route = vegetation_chunk_and_y(outer, veg_info[0], route, axis)
                 elif is_building:
@@ -1013,6 +1057,10 @@ def build_osm_layers(
                     chunk_dict = water_chunks.setdefault(k, {"lines": [], "areas": []})
                     chunk_dict["areas"].append(w_area_obj)
                     water_areas_count += 1
+
+    for item_id, kind, outer, holes in lake_polys:
+        water_areas_count += _add_lake_pieces(item_id, kind, outer, holes, route, axis, frame, near_tiles, provider,
+                                              water_chunks)
 
     if river_polys:   # lot EA3 : grandes rivières en surface
         from .river_surface import add_route_rivers
