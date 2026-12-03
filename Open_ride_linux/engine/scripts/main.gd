@@ -581,7 +581,6 @@ func _ready() -> void:
 	wtf_scene = WtfScene.new()
 	add_child(wtf_scene)
 	ipc.world_menu_received.connect(_on_world_menu_received)
-	ipc.world_status_received.connect(func(msg: Dictionary) -> void: _world_menu_status(msg))
 	menu_layer = CanvasLayer.new()
 	menu_layer.name = "MenuLayer"
 	menu_layer.layer = hud.layer + 1
@@ -1051,10 +1050,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("u_turn", {})
 		"start_run":
 			ipc.start_run(act.get("args", {}))
-		"open_world_menu":
-			world_menu_view.open()
-			world_menu_view.vm.biome = streamer.forced_biome   # ligne « Biome » de l'écran du cap (lot W17)
-			ipc.send_command("world_regions")
+		"open_world_menu", "open_globe":   # sélecteur de parcours du globe (lot SP1) : épingles de la liste affichée
+			world_menu_view.open(menu_flow.globe_routes(), menu_flow.menu.world_id)
 		"list_garage":
 			ipc.request_garage()
 		"equip":
@@ -1096,12 +1093,13 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("rename_profile", {"id": str(act["id"]), "name": str(act["name"])})
 
 
-# --- menu « Monde ouvert » (lot W11) -----------------------------------------------------
+# --- sélecteur de parcours du globe (lot SP1, d'après le menu « Monde ouvert » du lot W11) ----------------
 
-## Événement du menu pendant que le globe est ouvert : le modèle répond par une action à envoyer au core.
+## Événement du menu pendant que le globe est ouvert : le modèle répond par une action.
 func _world_menu_event(event_name: String) -> void:
 	_run_world_action(world_menu_view.vm.handle(event_name))
-	world_menu_view.update_display()
+	if world_menu_view.visible:
+		world_menu_view.update_display()
 
 
 func _run_world_action(act: Dictionary) -> void:
@@ -1109,37 +1107,18 @@ func _run_world_action(act: Dictionary) -> void:
 		"close":
 			world_menu_view.close()
 			_refresh_menu()
-		"cancel_loading":
-			ipc.send_command("end_session", {"save": false})
-			world_menu_view.vm.reset()
 		"world_search":
 			world_menu_view.vm.search_request = ipc.send_command("world_search", {"query": act["query"]})
-		"world_map":
-			world_menu_view.vm.map_request = ipc.send_command("world_map", {"lat": act["lat"], "lon": act["lon"], "radius_m": act["radius_m"]})
-		"world_pin":
-			ipc.send_command("world_pin", {"region_id": act["region_id"], "pinned": act["pinned"]})
-		"start_open_world":   # monde ouvert retiré (lot MO2) : le globe reste pour de futurs parcours
+		"pick_route":   # « Lancer ce parcours » : comme le choix du parcours dans la liste (écran Prêt)
+			ipc.test_log("globe_pick " + str(act["route_id"]))
 			world_menu_view.close()
+			_run_menu_action(menu_flow.pick_route(str(act["route_id"])))
 			_refresh_menu()
-		"set_setting":   # ligne « Biome » de l'écran du cap (lot W17) : même réglage que le menu des réglages
-			ipc.set_setting(str(act["key"]), act["value"])
 
 
 func _on_world_menu_received(kind: String, msg: Dictionary) -> void:
-	var vm = world_menu_view.vm
-	match kind:
-		"places":
-			vm.on_places(msg.get("items", []), int(msg.get("request_cmd_id", -1)))
-		"world_map":
-			vm.on_map(msg, int(msg.get("request_cmd_id", -1)))
-		"world_regions":
-			vm.on_regions(msg.get("items", []))
-	world_menu_view.update_display()
-
-
-func _world_menu_status(msg: Dictionary) -> void:
-	if world_menu_view != null:
-		world_menu_view.vm.on_status(msg)
+	if kind == "places":
+		world_menu_view.vm.on_places(msg.get("items", []), int(msg.get("request_cmd_id", -1)))
 		world_menu_view.update_display()
 
 
@@ -2356,10 +2335,9 @@ func _on_hello_ack(_ack: Dictionary) -> void:
 		menu_flow.set_routes(menu_flow.routes_raw)   # table reçue après la liste : parcours des modes recalculés
 	menu_flow.on_hello_interrupted(ipc.core_config.get("interrupted"))   # lot O34
 	menu_flow.rogue.configure(ipc.core_config.get("rogue"))
-	# Derniers choix du profil (lot O32) : bot, fantôme, entraînement, départ du monde ouvert.
+	# Derniers choix du profil (lot O32) : bot, fantôme, entraînement.
 	var last = ipc.core_config.get("last_choices")
 	menu_flow.menu.set_last_choices(last)
-	world_menu_view.vm.set_last_start(last.get("open_world") if last is Dictionary else null)
 	menu_flow.set_versions(ipc.engine_version, ipc.core_version)
 
 
@@ -2481,9 +2459,6 @@ func _step_cycle(now_s: float, force: bool = false) -> void:
 
 
 func _on_core_error(code: String, message: String) -> void:
-	if world_menu_view != null and world_menu_view.visible:
-		world_menu_view.vm.on_error(code, message)
-		world_menu_view.update_display()
 	var explained: bool = menu_flow.explains_error(code)   # départ refusé, expliqué sur l'écran Prêt (lot RT4)
 	menu_flow.on_error(code, message)
 	_refresh_menu()
@@ -2585,14 +2560,6 @@ func _on_state_received(state: Dictionary) -> void:
 	var route_id = state.get("route_id", null)
 	if live_world.route != null:
 		live_world.on_open_world(ipc.open_world)
-	if world_menu_view != null and world_menu_view.visible:
-		# Le monde est prêt : le menu se ferme et la balade démarre (départ au pédalage, lot W18).
-		var ow_act: Dictionary = world_menu_view.vm.on_session(session_state, str(route_id))
-		if not ow_act.is_empty():
-			world_menu_view.close()
-			if ow_act["action"] == "start":
-				_run_menu_action(ow_act)
-			_refresh_menu()
 	# Aucun parcours choisi : la démo tourne en fond des menus (lot N6). Pendant une run Cyber-Rogue, pause
 	# comprise, le monde classique reste gelé et vide (lot R-gel) : la pause demandait la démo, construite en
 	# entier sous la scène du mode (images de 140 ms vers 104 s, passes PC r842b et r842c du 12 novembre).

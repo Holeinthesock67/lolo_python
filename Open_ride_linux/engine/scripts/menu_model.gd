@@ -135,6 +135,8 @@ const FILTER_ROUTES_ID := "_filter"
 ## maintenu ouvre l'écran « Importer une trace », lot O23) et « Comment ça marche ? » (aide des parcours,
 ## route_help.gd).
 const ADD_ROUTE_ID := "_add_route"
+## Liste des parcours : « Choisir sur le globe » ouvre le sélecteur de parcours du globe (lot SP1, menu_flow.gd).
+const GLOBE_ROUTES_ID := "_globe"
 const HELP_ROUTES_ID := "_route_help"
 
 var _screens: Dictionary = {}
@@ -1230,7 +1232,7 @@ func _validate() -> Dictionary:
 				"plan", "ftp", "history", "collection", "rogue", "garage", "profile", "wtf", "survivor", "grandprix", "race", "track", "interrupted", "coach", "league", "week":
 					return {"action": "item", "screen": HOME, "id": id}
 		ROUTES:
-			if id in [SORT_ROUTES_ID, FILTER_ROUTES_ID, ADD_ROUTE_ID, HELP_ROUTES_ID]:
+			if id in [SORT_ROUTES_ID, FILTER_ROUTES_ID, ADD_ROUTE_ID, HELP_ROUTES_ID, GLOBE_ROUTES_ID]:
 				return {"action": "item", "screen": ROUTES, "id": id}
 			var label := id
 			for it in _items():

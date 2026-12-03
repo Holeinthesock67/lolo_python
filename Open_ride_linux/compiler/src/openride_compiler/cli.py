@@ -849,6 +849,7 @@ class CatalogEntry:
     error: str | None = None
     stats: dict | None = None    # fiche calculée (lot O15)
     library: dict | None = None  # fiche saisie (lot O15)
+    pin: dict | None = None      # épingle du globe (lot SP1) : calculée par le core seul, None ici
 
 
 def _library_for(track: Path | None, manifest: dict | None) -> dict | None:
