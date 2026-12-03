@@ -2,11 +2,13 @@
 # de Gata, les salines, le phare. 1er tour de correction (3/12, PC2b) : point de Retamar à 646 m de toute
 # route permise, retiré (le plus court chemin permis relie Almería au village). 2e tour (rPC2b2) : point des salines
 # à 1 103 m de toute route permise, posé sur la route du bord de mer au plus près (Almadraba de Monteleva).
-# Gardée à la demande du propriétaire (3/12), 3e tour (lot PC2c). POINTS PROVISOIRES : références à mesurer.
+# Gardée à la demande du propriétaire (3/12), 3e tour (lot PC2c). Mesurée le 3/12 (rPC2c, relief IGN).
 name = "Route du Cabo de Gata"
 description = "D'Almería au phare du Cabo de Gata : bord de mer, plaine désertique, salines et falaises volcaniques."
 region = "Cabo de Gata, Andalousie"
 country = "Espagne"
 side = "depuis Almería"
 waypoints = [[36.8380, -2.4600], [36.7790, -2.2440], [36.7506, -2.2184], [36.7220, -2.1930]]
+ref_length_m = 37400
+ref_gain_m = 190
 tags = ["cote", "desert", "mediterranee", "ligne"]
