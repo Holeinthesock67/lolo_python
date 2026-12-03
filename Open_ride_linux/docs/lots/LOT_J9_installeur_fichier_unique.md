@@ -84,6 +84,12 @@ Avant de déclarer J9 terminé, une **répétition de réinstallation sur un dos
 7. une copie de profils envoyée sur Google Drive à la demande est retrouvée et remise par « Réinstaller OpenRide » ;
 8. la même répétition réussit aussi avec la version précédente (retour en arrière) et sans réseau depuis l'archive datée.
 
+### 5.6 Outils de test, outils de création de routes et mise à jour (proposé le 3 décembre, à confirmer)
+
+- **Outils de test** (tests, scripts de recette, bancs de la CI) : hors du jeu installé, ils restent dans le dépôt GitHub (décision du 19 novembre). Seuls le **diagnostic Bluetooth** et le **banc perf low / medium / high** sont livrés avec le jeu, comme outils de dépannage.
+- **Outils de création de routes** (icône « Construire les routes », skills `nouvelle-route` et `revue-captures`, prévus après la 6.0.0) : ils ont besoin du compilateur, de Godot et des bancs, donc du dépôt. « Réinstaller OpenRide » propose une case **« Remettre aussi les outils de développement »** qui reclone le dépôt à la même étiquette que le jeu et remet les icônes de ces outils. Le pack local « Mes routes » (`~/OpenRide/`) est sauvegardé avec les profils (§5.3) et remis à la réinstallation.
+- **Mise à jour** : la mise à jour dans le jeu (J9c) remplace `scripts/update.sh` pour le jeu installé ; `update.sh` reste pour le dossier du dépôt (outils). La mise à jour sauvegarde d'abord les profils (§5.3) et garde l'archive datée de la version précédente (§5.2) pour revenir en arrière. Si une mise à jour échoue, « Réinstaller OpenRide » sert de secours.
+
 ## 6. Fichiers touchés
 
 `scripts/`, fichier d'export de l'engine, `docs/INSTALLATION.md`, `docs/GUIDE_UTILISATION.md`, `README.md`.
