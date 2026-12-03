@@ -435,6 +435,7 @@ class SimplifyReport:
     split_pieces: int = 0
     removed: dict[str, int] = field(default_factory=lambda: {r: 0 for r in REASONS})
     road_removed: int = 0
+    out_of_band: int = 0
     socle_capped: int = 0
     socle_percentiles: dict[str, float] = field(default_factory=dict)
     villages: list[dict[str, Any]] = field(default_factory=list)
@@ -466,6 +467,7 @@ class SimplifyReport:
             "retirees": dict(self.removed),
             "retirees_total": self.removed_total,
             "retirees_par_la_chaussee_engine": self.road_removed,
+            "hors_couloir_apres_simplification": self.out_of_band,
             "socle_trop_haut_gardees_plafond": self.socle_capped,
             "socle_affiche_villages_m": dict(self.socle_percentiles),
             "villages": self.villages,
@@ -569,7 +571,12 @@ def simplify_buildings(res: OsmLayersResult, route: dict[str, Any], height: Heig
             # tronçon recalculé comme le fait `verify` (j30e du 2/12 : 4 maisons du Tour du lac d'Annecy rangées
             # un tronçon à côté, verify en échec sur main).
             kk = chunk_of(cx, cz) if d.action in ("paliers", "rectangle") else k_chunk
-            new_chunks.setdefault(k_chunk if kk is None else kk, []).append(nb)
+            if kk is None:
+                # nouveau centre hors du couloir (bord de la bande de 400 m) : `verify` n'attend plus aucun tronçon,
+                # la maison est laissée de côté (rROUTES5 du 3/12 : une maison du Stelvio, verify en échec)
+                rep.out_of_band += 1
+                continue
+            new_chunks.setdefault(kk, []).append(nb)
         if on_road[i]:
             rep.road_removed += 1
         fates.append("route" if on_road[i] else "garde")

@@ -254,3 +254,15 @@ def test_untouched_house_keeps_its_chunk():
     res = _res({3: [_house("h", _rect(0, 0, 10, 8))]})
     BS.simplify_buildings(res, FAR_ROUTE, flat, lambda x, z: 0)
     assert list(res.buildings_chunks) == [3]
+
+
+def test_rectangle_whose_new_centre_leaves_the_corridor_is_dropped():
+    """Maison en L au bord de la bande : devenue rectangle, son centre sort du couloir ; `verify` n'attend alors
+    aucun tronçon, elle est laissée de côté (rROUTES5 du 3/12 : une maison du Stelvio, verify en échec)."""
+    l_shape = [[0, 0], [12, 0], [12, 5], [5, 5], [5, 12], [0, 12]]
+    res = _res({0: [_house("l", l_shape)]})
+    rep = BS.simplify_buildings(res, FAR_ROUTE, flat, lambda x, z: 0 if x < 5.8 else None)
+    assert rep.rectangles == 1 and rep.out_of_band == 1
+    assert res.buildings_chunks == {}
+    assert res.buildings_count == 0
+    assert rep.to_json()["hors_couloir_apres_simplification"] == 1
