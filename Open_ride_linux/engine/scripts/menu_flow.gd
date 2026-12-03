@@ -1378,7 +1378,10 @@ var _end_sent_ms := -1
 func handle(event: String) -> Dictionary:
 	if menu.current_screen() == SUMMARY and event in SUMMARY_GUARD_EVENTS and _end_sent_ms >= 0 \
 			and int(now_ms.call()) - _end_sent_ms < int(SUMMARY_GUARD_S * 1000.0):
-		return {}   # appui de la fin de séance qui déborde sur le bilan
+		# appui de la fin de séance qui déborde sur le bilan ; la ligne dit au banc des menus que son geste,
+		# arrivé trop tôt (clic de souris direct), est à rejouer après la garde (fil du 3 décembre)
+		print("Bilan : appui %s ignoré (garde de %.1f s après la fin de séance)" % [event, SUMMARY_GUARD_S])
+		return {}
 	var act := _handle_event(event)
 	if act.get("action", "") == "end_session":   # enregistrée : le bilan suit ; abandon : l'accueil, sans garde
 		_end_sent_ms = int(now_ms.call()) if bool(act.get("save", true)) else -1

@@ -1,8 +1,6 @@
 {
   "description": "Objectif de la semaine (lot OS1) : ligne « Semaine : … sur 3 » de l'accueil sous la ligue, réponse du core au conseil (objet week_goal), état en mots ; la ligne ouvre l'Historique. Profil fictif sans séance (FTP 250 W) : « Semaine : 0 séance sur 3 ». Capture os1_accueil pour la validation du propriétaire (lancer avec --qualite low, medium et high).",
-  "voies": [
-    "click"
-  ],
+  "voies": ["click", "clavier", "souris"],
   "config": {
     "rider.ftp_w": 250,
     "coach.seances_semaine": 3
