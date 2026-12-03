@@ -41,9 +41,11 @@ ENGINE_DIR = TESTS_DIR.parent
 REPO = ENGINE_DIR.parent
 # Jeu de base (lot DB1) : tour, côte et alpin sortis le 12 novembre, tour gravel le 9 novembre (recette seule) ;
 # circuit : lot O38 ; récif sous la mer : lot SM1 ; volcan en flammes : lot DB2 ; route des Érables (Japon) : lot DJ1 ; routes du Sud et du Grand Nord : lot DB3 ;
-# Boucle de la Corniche et Route des Vignes (Grand Prix) : lot GP13b ; Route des Trois Forêts : lot V6-r4.
+# Boucle de la Corniche et Route des Vignes (Grand Prix) : lot GP13b ; Route des Trois Forêts : lot V6-r4 ;
+# Avenue de la Lagune (ville néon) : lot NV6.
 ROUTES = ("demo", "demo-biomes-paysages", "demo-japon", "demo-circuit", "demo-recif", "demo-volcan",
           "demo-biomes-sud", "demo-biomes-nord", "demo-corniche", "demo-vignes", "demo-biomes-forets",
+          "demo-lagune",
           # lot DPB1 : démonstrations d'un seul biome (42 km)
           "demo-alpages", "demo-littoral", "demo-jungle", "demo-savane", "demo-landes", "demo-canyons", "demo-dunes",
           "demo-delta", "demo-taiga", "demo-bush", "demo-grands-cedres", "demo-nuages",

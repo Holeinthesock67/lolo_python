@@ -1,0 +1,1 @@
+Ajout compatible (lot SP1, sélecteur de parcours du globe, décision du propriétaire du 30 novembre) : objet facultatif `pin` des éléments de `routes` (`lat`, `lon`, `place`), épingle du parcours sur le globe du menu : origine du manifeste arrondie au dixième de degré pour une vraie trace, région évoquée pour une démonstration. Un engine plus ancien l'ignore.

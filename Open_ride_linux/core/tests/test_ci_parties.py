@@ -108,3 +108,33 @@ def test_partie_du_banc_des_menus() -> None:
     for faux in ("0/2", "3/2", "x"):
         with pytest.raises(ValueError):
             mb.parse_partie(faux)
+
+
+def test_rotation_des_voies_tiree_du_nom() -> None:
+    """`--rotation` : la voie d'un scénario ne dépend que de son nom (fil du 3 décembre) ; un scénario ajouté
+    ne décale plus la voie des autres, et toutes les voies servent."""
+    mb = _menu_bench()
+    voies = list(mb.VOIES)
+    noms = [f"scenario_{i}" for i in range(30)]
+    avant = {n: mb.voie_tournante(n, voies) for n in noms}
+    mb2 = _menu_bench()   # même voie d'un chargement à l'autre (CRC-32, pas le hash() salé de Python)
+    assert {n: mb2.voie_tournante(n, voies) for n in noms} == avant
+    assert set(avant.values()) == set(voies)
+    assert mb.voie_tournante("x", ["clavier"]) == "clavier"
+
+
+# Écrans qu'une voie ne peut pas atteindre, à justifier ici (aucun au 3 décembre).
+ECRANS_SANS_TOUTES_LES_VOIES: dict[str, str] = {}
+
+
+def test_chaque_ecran_du_banc_sur_les_trois_voies() -> None:
+    """Le lundi (trois voies), chaque écran vérifié par le banc des menus l'est au Click, au clavier et à la souris
+    (audit du 30 novembre : Ligue au Click seul, import de trace sans souris, comblés le 3 décembre)."""
+    mb = _menu_bench()
+    choisis = [(n, d) for n, p in mb.scenarios().items() if not (d := mb.load_scenario(p)).get("reseau")]
+    table = mb.ecrans_par_voie(choisis, list(mb.VOIES), rotation=False)
+    assert len(table) > 40
+    manque = {e: sorted(set(mb.VOIES) - v) for e, v in table.items()
+              if set(mb.VOIES) - v and e not in ECRANS_SANS_TOUTES_LES_VOIES}
+    assert not manque, f"écrans du banc des menus sans toutes les voies : {manque}"
+    assert "écrans" in mb.texte_couverture(table, list(mb.VOIES))
