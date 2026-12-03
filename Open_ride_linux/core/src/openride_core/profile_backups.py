@@ -10,8 +10,10 @@ du profil (un journal complété en place ne modifie donc aucune copie). Huit co
 à peu près la place d'un profil et des séances de la saison, dans un seul dossier.
 
 Raisons (`REASONS`, nombre de copies gardées par raison, les plus anciennes au-delà sont effacées) :
-`semaine` (au choix du profil si la dernière a 7 jours ou plus), `mise-a-jour` (`scripts/update.sh`),
-`remise-a-zero` (avant la remise à zéro du lot RZ1) et `restauration` (l'état actuel, avant une restauration).
+`semaine` (au choix du profil si la dernière a 7 jours ou plus), `mise-a-jour` (`scripts/update.sh`, 10 copies
+gardées depuis le lot J9-R2, cahier J9 §5.3), `remise-a-zero` (avant la remise à zéro du lot RZ1) et
+`restauration` (l'état actuel, avant une restauration). Les copies faites à chaque lancement par l'icône (lot
+J9-R2) sont celles de `scripts/Reinstaller-OpenRide --sauvegarde-rapide`, dans `Sauvegardes/rapides/`.
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ BACKUPS_DIRNAME = "Sauvegardes"   # dans `~/OpenRide/`, à côté de `Profils/` 
 PROFILE_BACKUPS = "profils"       # sous-dossier des copies de profils, un dossier par profil
 MANIFEST = "copie.toml"
 WEEKLY = "semaine"
-REASONS: dict[str, int] = {WEEKLY: 8, "mise-a-jour": 3, "remise-a-zero": 3, "restauration": 3}
+REASONS: dict[str, int] = {WEEKLY: 8, "mise-a-jour": 10, "remise-a-zero": 3, "restauration": 3}
 WEEK = timedelta(days=7)
 SKIPPED = (profiles.LOCK_NAME, ".cache")   # verrou de la séance, caches recalculés depuis les séances
 SHOWN = 16                                  # copies listées au menu (message `profile_backups`)

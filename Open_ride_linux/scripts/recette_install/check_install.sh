@@ -73,11 +73,13 @@ for d in GPX Workouts; do
     check $? "dossier ~/OpenRide/${d}"
 done
 apps="${HOME}/.local/share/applications"
-for entry in openride openride-release openride-update; do
+for entry in openride openride-release openride-update openride-reinstaller openride-sauvegarde; do
     f="${apps}/${entry}.desktop"
     [[ -f "${f}" ]] && grep -q "^Exec=" "${f}"
     check $? "raccourci ${entry}.desktop"
 done
+[[ -x "${HOME}/OpenRide/Outils/Reinstaller-OpenRide" ]]   # lot J9-R1
+check $? "programme « Réinstaller OpenRide » copié" "~/OpenRide/Outils/Reinstaller-OpenRide"
 icon="$(find "${HOME}/.local/share/icons" -name 'openride.svg' 2>/dev/null | head -n 1)"
 [[ -n "${icon}" ]]
 check $? "icône installée" "${icon#"${HOME}"/}"

@@ -1,0 +1,405 @@
+"""Tests de « Réinstaller OpenRide » (`scripts/Reinstaller-OpenRide`, lots J9-R1 et J9-R2, cahier J9 §5).
+
+Tout tourne dans le dossier temporaire du test (HOME, dossier du jeu, « disque externe » donné par
+OPENRIDE_DISQUES), en mode automatique (OPENRIDE_REPONSES) : aucune fenêtre, aucun réseau. Les étapes lourdes
+de la réinstallation (pip, Godot, vérification courte) sont remplacées ici par des doublures ; la répétition
+complète, avec les vraies, est `scripts/repetition_reinstallation.py` (cahier §5.5).
+"""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+PROG = ROOT / "scripts" / "Reinstaller-OpenRide"
+GIT = shutil.which("git")
+
+
+def charger():
+    loader = importlib.machinery.SourceFileLoader("reinstaller_openride", str(PROG))
+    spec = importlib.util.spec_from_loader("reinstaller_openride", loader)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["reinstaller_openride"] = mod   # les dataclasses lisent le module par son nom
+    loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture
+def ri(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    disque = tmp_path / "disque"
+    disque.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("OPENRIDE_JEU_DIR", str(home / "Games" / "lolo_python"))
+    monkeypatch.setenv("OPENRIDE_DISQUES", f"{disque}=ext4")
+    monkeypatch.setenv("OPENRIDE_REPONSES", "{}")
+    monkeypatch.setenv("OPENRIDE_NO_GUI", "1")
+    monkeypatch.delenv("OPENRIDE_PAQUET", raising=False)
+    mod = charger()
+    mod.HOME_TEST = home
+    mod.DISQUE_TEST = disque
+    return mod
+
+
+def ecrire(p: Path, texte: str) -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(texte, encoding="utf-8")
+    return p
+
+
+def donnees_joueur(home: Path) -> None:
+    o = home / "OpenRide"
+    ecrire(o / "config.toml", "[engine]\ngodot = \"\"\n")
+    ecrire(o / "Profils" / "cycliste-1" / "profil.toml", 'nom = "Cycliste 1"\n')
+    ecrire(o / "Profils" / "cycliste-1" / "Activities" / "s1.fit", "séance 1")
+    ecrire(o / "Profils" / "cycliste-1" / ".verrou", "")
+    ecrire(o / "Profils" / "cycliste-1" / "ligue.json", '{"saison": 1}')
+    ecrire(o / "GPX" / "col.gpx", "<gpx/>")
+    ecrire(o / "Themes" / "neige" / "theme.json", "{}")
+    ecrire(o / "Cache" / "monde" / "tuile_1.bin", "monde")
+    ecrire(o / "Logs" / "lanceur.log", "journal")
+    ecrire(o / "Sauvegardes" / "profils" / "x" / "copie.toml", "")
+    ecrire(home / ".local" / "share" / "openride" / "routes" / "demo.world" / "route.json", "{}")
+    ecrire(home / ".cache" / "openride" / "dem" / "carre.tif", "relief")
+
+
+# --- versions figées -------------------------------------------------------------------------------------
+
+def test_versions_toml_matches_version_constraints_and_program_defaults(ri):
+    figees = tomllib.loads((ROOT / "versions.toml").read_text(encoding="utf-8"))
+    assert figees["jeu"]["version"] == (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    assert figees["godot"]["url"].endswith(figees["godot"]["fichier"] + ".zip")
+    assert re.fullmatch(r"[0-9a-f]{128}", figees["godot"]["sha512"])
+    for cle in ("version", "fichier", "url", "sha512", "sha512_archive"):
+        assert ri.VERSIONS_DEFAUT["godot"][cle] == figees["godot"][cle], cle   # défaut des versions anciennes
+    assert ri.VERSIONS_DEFAUT["python"]["version"] == figees["python"]["version"]
+    verrou = (ROOT / figees["python"]["verrouillees"]).read_text(encoding="utf-8")
+    exactes = dict(ln.split("==") for ln in verrou.splitlines() if ln and not ln.startswith("#"))
+    assert all(re.fullmatch(r"[\w.+-]+", v) for v in exactes.values())
+    for ln in (ROOT / "constraints.txt").read_text(encoding="utf-8").splitlines():
+        if "==" in ln and not ln.startswith("#"):
+            nom, version = ln.split("==")
+            if nom in exactes:
+                assert exactes[nom] == version, f"{nom} : {exactes[nom]} ≠ constraints.txt {version}"
+    for nom in ("bleak", "fit-tool", "numpy", "scipy", "pyproj", "rasterio", "jsonschema", "setuptools"):
+        assert nom in exactes, nom
+    assert ri.lire_toml(ROOT / "versions.toml")["godot"]["sha512"] == figees["godot"]["sha512"]
+
+
+def test_program_is_one_executable_python_file_with_the_standard_library_only():
+    assert os.access(PROG, os.X_OK)
+    texte = PROG.read_text(encoding="utf-8")
+    assert texte.startswith("#!/usr/bin/env python3\n")
+    imports = set(re.findall(r"^(?:from|import) ([\w.]+)", texte, re.M))
+    tiers = {i.split(".")[0] for i in imports} - set(sys.stdlib_module_names) - {"__future__"}
+    assert not tiers, tiers
+    r = subprocess.run([sys.executable, str(PROG), "--help"], capture_output=True, text=True)
+    assert r.returncode == 0 and "--sauvegarder" in r.stdout
+
+
+def test_exclusion_rule_is_written_once(ri):
+    assert ri.EXCLUS == ("Sauvegardes", "Logs", "Journaux")
+    lisezmoi = (ROOT / "docs" / "INSTALLATION.md").read_text(encoding="utf-8")
+    assert all(f"`{x}/`" in lisezmoi for x in ri.EXCLUS)
+
+
+# --- sauvegardes rapides -------------------------------------------------------------------------------
+
+def test_quick_backup_copies_player_data_with_hard_links_and_keeps_ten(ri, monkeypatch):
+    home = ri.HOME_TEST
+    donnees_joueur(home)
+    temps = iter(range(100))
+    monkeypatch.setattr(ri, "maintenant", lambda: ri.datetime(2026, 12, 3, 20, next(temps) % 60, 0))
+    d1 = ri.sauvegarde_rapide("lancement")
+    assert (d1 / "Profils" / "cycliste-1" / "Activities" / "s1.fit").read_text(encoding="utf-8") == "séance 1"
+    assert not (d1 / "Profils" / "cycliste-1" / ".verrou").exists()
+    assert (d1 / "config.toml").is_file() and (d1 / "GPX" / "col.gpx").is_file()
+    assert not (d1 / "Cache").exists() and not (d1 / "Logs").exists() and not (d1 / "Sauvegardes").exists()
+    d2 = ri.sauvegarde_rapide("mise-a-jour")
+    f1, f2 = (d / "Profils" / "cycliste-1" / "ligue.json" for d in (d1, d2))
+    assert f1.stat().st_ino == f2.stat().st_ino   # inchangé : lien dur vers la copie d'avant
+    live = home / "OpenRide" / "Profils" / "cycliste-1" / "ligue.json"
+    assert live.stat().st_ino != f2.stat().st_ino   # jamais vers le fichier vivant
+    for _ in range(11):
+        ri.sauvegarde_rapide("lancement")
+    assert len(ri.rapides()) == ri.RAPIDES_GARDEES == 10
+    assert not d1.exists()
+
+
+def test_quick_backup_from_the_command_line(ri):
+    donnees_joueur(ri.HOME_TEST)
+    env = {**os.environ}
+    r = subprocess.run([sys.executable, str(PROG), "--sauvegarde-rapide", "lancement"], env=env,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert len(ri.rapides()) == 1
+
+
+# --- grosse sauvegarde sur disque externe ----------------------------------------------------------------
+
+def _copies(ri):
+    return ri._copies_disque(ri.DISQUE_TEST / ri.DOSSIER_DISQUE)
+
+
+def test_full_backup_copies_everything_except_the_exclusions(ri, monkeypatch):
+    home = ri.HOME_TEST
+    donnees_joueur(home)
+    paquet = ecrire(home / "Games" / "lolo_python" / "Open_ride_linux" / "paquet" / "packs" / "cols" / "pack.toml", "")
+    monde_avant = ri.empreinte_cache_monde()
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    [copie] = _copies(ri)
+    racine = copie.parent.parent
+    assert (racine / "Donnees" / "derniere").resolve() == copie.resolve()
+    assert (copie / "Profils" / "cycliste-1" / "Activities" / "s1.fit").is_file()
+    assert (copie / "Themes" / "neige" / "theme.json").is_file()
+    assert (copie / "Cache" / "monde" / "tuile_1.bin").is_file()
+    assert (copie / "Parcours" / "demo.world" / "route.json").is_file()
+    assert (copie / "Cache" / "compilateur" / "dem" / "carre.tif").is_file()
+    assert (copie / "Paquet" / "packs" / "cols" / "pack.toml").is_file() and paquet.is_file()
+    for exclu in ri.EXCLUS:
+        assert not (copie / exclu).exists()
+    lieux = json.loads((copie / ri.FICHIER_EMPLACEMENTS).read_text(encoding="utf-8"))["emplacements"]
+    assert ["Parcours", "~/.local/share/openride/routes"] in lieux
+    assert "Tout est sauvegardé" in (racine / "derniere-sauvegarde.txt").read_text(encoding="utf-8")
+    assert os.access(racine / ri.NOM_FICHIER, os.X_OK)   # le programme, à la racine du disque
+    assert (racine / "LISEZMOI.txt").read_bytes() == (ROOT / "docs" / "INSTALLATION.md").read_bytes()
+    assert ri.empreinte_cache_monde() == monde_avant   # Cache/monde lu seulement
+    # deuxième sauvegarde : seuls les fichiers changés sont recopiés
+    ecrire(home / "OpenRide" / "Profils" / "cycliste-1" / "Activities" / "s2.fit", "séance 2")
+    monkeypatch.setattr(ri, "maintenant", lambda: ri.datetime(2030, 1, 1, 8, 30))
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    neuve, vieille = _copies(ri)
+    assert neuve.name == "2030-01-01_08h30"
+    a, b = (c / "Cache" / "monde" / "tuile_1.bin" for c in (neuve, vieille))
+    assert a.stat().st_ino == b.stat().st_ino
+    assert (neuve / "Profils" / "cycliste-1" / "Activities" / "s2.fit").is_file()
+    assert not (vieille / "Profils" / "cycliste-1" / "Activities" / "s2.fit").exists()
+
+
+def test_full_backup_refuses_a_disk_that_is_not_ext4_and_explains(ri, monkeypatch, capsys):
+    monkeypatch.setenv("OPENRIDE_DISQUES", f"{ri.DISQUE_TEST}=exfat")
+    donnees_joueur(ri.HOME_TEST)
+    assert ri.sauvegarder(ri.Fenetres()) == 1
+    err = capsys.readouterr().err
+    assert "ext4" in err and "jamais un disque seul" in err
+    assert not (ri.DISQUE_TEST / ri.DOSSIER_DISQUE).exists()
+
+
+def test_old_copies_are_deleted_only_with_consent_and_never_the_last(ri, monkeypatch):
+    donnees_joueur(ri.HOME_TEST)
+    for jour in range(1, 12):
+        monkeypatch.setattr(ri, "maintenant", lambda j=jour: ri.datetime(2026, 12, j, 9, 0))
+        assert ri.sauvegarder(ri.Fenetres()) == 0
+    assert len(_copies(ri)) == 11   # pas d'accord (réponse par défaut) : tout est gardé
+    monkeypatch.setenv("OPENRIDE_REPONSES", json.dumps({"effacer_anciennes": True}))
+    monkeypatch.setattr(ri, "maintenant", lambda: ri.datetime(2026, 12, 12, 9, 0))
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    copies = _copies(ri)
+    assert len(copies) == ri.COPIES_GARDEES_DISQUE
+    assert copies[0].name.startswith("2026-12-12")
+
+
+def test_full_backup_stops_when_the_disk_is_too_small_without_deleting(ri, monkeypatch, capsys):
+    donnees_joueur(ri.HOME_TEST)
+    monkeypatch.setattr(ri.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(10, 10, 0))
+    assert ri.sauvegarder(ri.Fenetres()) == 1
+    assert "pas assez de place" in capsys.readouterr().err
+    assert _copies(ri) == []
+
+
+def test_backup_before_update_does_nothing_without_disk(ri, monkeypatch):
+    monkeypatch.setenv("OPENRIDE_DISQUES", "")
+    assert ri.sauvegarder(ri.Fenetres(), avant_maj=True) == 0
+
+
+def test_disk_error_during_copy_says_nothing_was_lost(ri, monkeypatch, capsys):
+    donnees_joueur(ri.HOME_TEST)
+    vrai = shutil.copy2
+
+    def debranche(src, dst, *a, **k):
+        if "Donnees" in str(dst):
+            raise OSError(ri.errno.EIO, "Erreur d'entrée/sortie")
+        return vrai(src, dst, *a, **k)
+    monkeypatch.setattr(ri.shutil, "copy2", debranche)
+    assert ri.sauvegarder(ri.Fenetres()) == 1
+    assert "Rien n'a été perdu sur le PC" in capsys.readouterr().err
+    assert _copies(ri) == []
+    assert "ÉCHEC" in (ri.DISQUE_TEST / ri.DOSSIER_DISQUE / "derniere-sauvegarde.txt").read_text(encoding="utf-8")
+
+
+# --- réinstallation -------------------------------------------------------------------------------------
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
+                          env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}).stdout.strip()
+
+
+def origine(tmp_path: Path) -> Path:
+    """Dépôt d'origine à deux versions étiquetées v9.0.0 et v9.0.1 (Open_ride_linux/VERSION)."""
+    work = tmp_path / "travail"
+    proj = work / "Open_ride_linux"
+    ecrire(proj / "VERSION", "9.0.0\n")
+    ecrire(proj / "scripts" / "Reinstaller-OpenRide", PROG.read_text(encoding="utf-8"))
+    git(tmp_path, "init", "-q", "-b", "main", str(work))
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "v9.0.0")
+    git(work, "tag", "v9.0.0")
+    ecrire(proj / "VERSION", "9.0.1\n")
+    git(work, "commit", "-q", "-am", "v9.0.1")
+    git(work, "tag", "v9.0.1")
+    bare = tmp_path / "origine.git"
+    git(tmp_path, "clone", "-q", "--bare", str(work), str(bare))
+    return bare
+
+
+@pytest.fixture
+def sans_lourd(ri, monkeypatch):
+    """pip, Godot, install.sh et vérification courte remplacés : le déroulé seul est vérifié ici."""
+    appels: list[str] = []
+
+    def deps(proj, choix, figees, journal, ui):
+        appels.append(f"deps:{choix.source}")
+        (ri.openride_dir()).mkdir(parents=True, exist_ok=True)
+        return proj / "core" / ".venv" / "bin" / "python", Path("/bin/true")
+    monkeypatch.setattr(ri, "installer_dependances", deps)
+    monkeypatch.setattr(ri, "verification_courte", lambda *a, **k: [("Le core démarre", True, "")])
+    monkeypatch.setattr(ri, "creer_archive", lambda *a, **k: None)
+    return appels
+
+
+@pytest.mark.skipif(GIT is None, reason="git absent")
+def test_reinstall_from_github_keeps_the_old_folder_and_restores_quick_backups(ri, sans_lourd, tmp_path,
+                                                                               monkeypatch, capsys):
+    monkeypatch.setenv("OPENRIDE_DEPOT_URL", str(origine(tmp_path)))
+    monkeypatch.setenv("OPENRIDE_REPONSES", json.dumps({"source": "github", "version": "v9.0.0"}))
+    home = ri.HOME_TEST
+    donnees_joueur(home)
+    ri.sauvegarde_rapide("lancement")
+    shutil.rmtree(home / "OpenRide" / "Profils")   # profils perdus, sauvegardes rapides gardées
+    ecrire(home / "Games" / "lolo_python" / "Open_ride_linux" / "paquet" / "p.toml", "paquet")
+    assert ri.reinstaller(ri.Fenetres()) == 0
+    out = capsys.readouterr().out
+    assert "Tout est bon, vous pouvez rouler" in out
+    jeu = home / "Games" / "lolo_python"
+    assert (jeu / "Open_ride_linux" / "VERSION").read_text(encoding="utf-8").strip() == "9.0.0"
+    assert git(jeu, "rev-parse", "--abbrev-ref", "main@{u}") == "origin/main"   # update.sh avance ensuite
+    [ancien] = list(jeu.parent.glob("lolo_python.avant-reinstallation-*"))
+    assert (ancien / "Open_ride_linux" / "paquet" / "p.toml").is_file()       # jamais effacé
+    assert (jeu / "Open_ride_linux" / "paquet" / "p.toml").is_file()         # paquet/ hors git repris
+    assert (home / "OpenRide" / "Profils" / "cycliste-1" / "ligue.json").is_file()
+    version = json.loads((home / "OpenRide" / ".version.json").read_text(encoding="utf-8"))
+    assert version["jeu"] == "9.0.0" and version["etiquette"] == "v9.0.0" and version["python"] == "3.14"
+    assert version["godot"] == "4.7.2-stable"   # version ancienne sans versions.toml : défauts du programme
+    assert list((home / "OpenRide" / "Journaux").glob("reinstallation-*.log"))
+
+
+@pytest.mark.skipif(GIT is None, reason="git absent")
+def test_reinstall_everything_from_the_disk_without_network(ri, sans_lourd, tmp_path, monkeypatch, capsys):
+    """Archive datée du jeu et copie des données sur le disque, puis PC vidé (sauf Cache/monde) : tout
+    revient, identique, sans réseau ; Cache/monde n'est pas touché ; la version précédente se remet aussi."""
+    monkeypatch.setenv("OPENRIDE_DEPOT_URL", str(origine(tmp_path)))
+    monkeypatch.setenv("OPENRIDE_SANS_RESEAU", "1")
+    home = ri.HOME_TEST
+    jeu = home / "Games" / "lolo_python"
+    git(tmp_path, "clone", "-q", os.environ["OPENRIDE_DEPOT_URL"], str(jeu))
+    monkeypatch.setattr(ri, "creer_archive", charger().creer_archive)
+    for tag in ("v9.0.0", "v9.0.1"):
+        git(jeu, "checkout", "-q", tag)
+        assert ri.creer_archive(ri.projet(), ri.Journal("archive"), roues=False) is not None
+    ecrire(ri.projet() / "paquet" / "packs" / "cols" / "pack.toml", "cols")
+    donnees_joueur(home)
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    disque = ri.DISQUE_TEST / ri.DOSSIER_DISQUE
+    assert len(ri.archives(disque / "Jeu")) == 2
+    profils_avant = {p.relative_to(home / "OpenRide"): p.read_bytes()
+                     for p in (home / "OpenRide" / "Profils").rglob("*") if p.is_file() and p.name != ".verrou"}
+    monde_avant = ri.empreinte_cache_monde()
+    # crash : plus rien, sauf Cache/monde
+    shutil.rmtree(jeu)
+    for d in (home / "OpenRide").iterdir():
+        if d.name != "Cache":
+            shutil.rmtree(d) if d.is_dir() else d.unlink()
+    shutil.rmtree(home / ".local")
+    shutil.rmtree(home / ".cache")
+    monkeypatch.setenv("OPENRIDE_REPONSES", json.dumps({"source": "disque", "donnees": True}))
+    assert ri.reinstaller(ri.Fenetres()) == 0, capsys.readouterr()
+    assert "Tout est bon, vous pouvez rouler" in capsys.readouterr().out
+    assert sans_lourd == ["deps:disque"]
+    assert (ri.projet() / "VERSION").read_text(encoding="utf-8").strip() == "9.0.1"   # la plus récente
+    profils_apres = {p.relative_to(home / "OpenRide"): p.read_bytes()
+                     for p in (home / "OpenRide" / "Profils").rglob("*") if p.is_file()}
+    assert profils_apres == profils_avant
+    assert ri.empreinte_cache_monde() == monde_avant
+    assert (home / ".local" / "share" / "openride" / "routes" / "demo.world" / "route.json").is_file()
+    assert (home / ".cache" / "openride" / "dem" / "carre.tif").is_file()
+    assert (ri.projet() / "paquet" / "packs" / "cols" / "pack.toml").read_text(encoding="utf-8") == "cols"
+    assert (home / "OpenRide" / "Themes" / "neige" / "theme.json").is_file()
+    assert len(ri.archives(ri.archives_pc())) == 1   # l'archive du disque gardée aussi sur le PC
+    # retour en arrière : la version précédente, depuis le disque, données gardées
+    vieille = str(ri.archives(disque / "Jeu")[1][0])
+    monkeypatch.setenv("OPENRIDE_REPONSES", json.dumps({"source": "disque", "version": vieille,
+                                                         "donnees": False}))
+    assert ri.reinstaller(ri.Fenetres()) == 0
+    assert (ri.projet() / "VERSION").read_text(encoding="utf-8").strip() == "9.0.0"
+    assert (home / "OpenRide" / "Profils" / "cycliste-1" / "ligue.json").is_file()
+    assert ri.empreinte_cache_monde() == monde_avant
+
+
+def test_restore_never_overwrites_cache_and_puts_current_data_aside(ri, tmp_path):
+    home = ri.HOME_TEST
+    copie = tmp_path / "copie"
+    ecrire(copie / "Profils" / "a" / "profil.toml", "copie")
+    ecrire(copie / "Cache" / "monde" / "tuile_1.bin", "copie")
+    ecrire(copie / "Cache" / "monde" / "tuile_2.bin", "copie")
+    ecrire(copie / "Cache" / "compilateur" / "dem" / "x.tif", "copie")
+    ecrire(home / "OpenRide" / "Profils" / "a" / "profil.toml", "PC")
+    ecrire(home / "OpenRide" / "Cache" / "monde" / "tuile_1.bin", "PC")
+    n, de_cote = ri.remettre_donnees(copie, ri.projet(), "20261203-210000", ri.Journal("t"), ri.Fenetres())
+    o = home / "OpenRide"
+    assert (o / "Profils" / "a" / "profil.toml").read_text(encoding="utf-8") == "copie"
+    assert (de_cote / "Profils" / "a" / "profil.toml").read_text(encoding="utf-8") == "PC"
+    assert (o / "Cache" / "monde" / "tuile_1.bin").read_text(encoding="utf-8") == "PC"   # jamais écrasé
+    assert (o / "Cache" / "monde" / "tuile_2.bin").read_text(encoding="utf-8") == "copie"   # absent : remis
+    assert not (o / "Cache" / "compilateur").exists()
+    assert (home / ".cache" / "openride" / "dem" / "x.tif").is_file()
+    assert ri.comparer_copie(copie, ri.projet()) == []
+
+
+def test_reinstall_cancelled_changes_nothing(ri, monkeypatch, capsys):
+    monkeypatch.setenv("OPENRIDE_SANS_RESEAU", "1")
+    monkeypatch.setenv("OPENRIDE_DEPOT_URL", "https://github.com/exemple/absent.git")
+    monkeypatch.setenv("OPENRIDE_REPONSES", json.dumps({"source": "github"}))
+    assert ri.reinstaller(ri.Fenetres()) == 1
+    err = capsys.readouterr().err
+    assert "pas de réseau" in err and "Journal détaillé" in err
+    assert not (ri.HOME_TEST / "Games").exists()
+
+
+def test_desktop_entries_for_reinstall_and_backup():
+    for nom, opt in (("openride-reinstaller", ""), ("openride-sauvegarde", " --sauvegarder")):
+        texte = (ROOT / "scripts" / "desktop" / f"{nom}.desktop.in").read_text(encoding="utf-8")
+        assert f"Exec=@REINSTALLER@{opt}\n" in texte and "Terminal=false" in texte
+    assert "Exec=@LANCER@" in (ROOT / "scripts" / "desktop" / "openride.desktop.in").read_text(encoding="utf-8")
+
+
+def test_lisezmoi_has_the_eleven_chapters_and_the_game_version():
+    texte = (ROOT / "docs" / "INSTALLATION.md").read_text(encoding="utf-8")
+    titres = re.findall(r"^## (\d+)\. ", texte, re.M)
+    assert titres == [str(i) for i in range(1, 12)]
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    assert f"Version du jeu décrite : {version}" in texte   # contrôle de la CI (cahier §5.8)
+    for mot in ("Cache/monde", "OpenRide-Sauvegarde", "Réinstaller OpenRide", "ext4", "Copernicus"):
+        assert mot in texte
