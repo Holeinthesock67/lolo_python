@@ -1,6 +1,6 @@
 # Recette COURTE des routes générées (3/12, plan ORDRE_CHANTIERS_2026-12-03 §7) : banc intermédiaire sur 5 parcours
 # de référence, main contre la pile claude/project-thread-indjeh (main + #984 ponts + #1120 couches OSM avec le lac
-# découpé + #1249 talus jusqu'au sol). Alpe d'Huez (lacets, talus), Tour du lac d'Annecy (lac, route après 13 km),
+# découpé + #1249 talus jusqu'au sol + #1244 maisons + #1250 relief 150 % par défaut). Alpe d'Huez (lacets, talus), Tour du lac d'Annecy (lac, route après 13 km),
 # Ballon d'Alsace, démo DB1, Passo dello Stelvio (lacets serrés, talus). Mêmes étapes que routes_pile.toml :
 # compilation hors ligne des deux côtés, contrôle du sol, captures medium + 5 min en roulant. Règle : pas d'échec de
 # plus que main au contrôle du sol (attendu : moins, grâce au talus) ; captures avant/après validées par le propriétaire.
