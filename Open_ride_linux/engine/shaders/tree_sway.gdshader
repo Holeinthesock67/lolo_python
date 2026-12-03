@@ -20,6 +20,15 @@ render_mode cull_back, diffuse_lambert, specular_disabled;
 #include "res://shaders/surface_detail.gdshaderinc"
 #include "res://shaders/couleur_srgb.gdshaderinc"
 
+// Normale du houppier tirée vers le haut. En dessin animé (lot CS4), davantage : les facettes voisines d'un houppier
+// diffèrent moins, d'où moins de traits d'arête dessinés à l'intérieur par les contours d'écran (style_outline).
+#ifdef STYLE_TOON
+const float FOLIAGE_UP = 0.6;
+const float TOON_FOLIAGE_CLUMP = 0.5;   // part gardée du contraste des touffes d'un mètre
+#else
+const float FOLIAGE_UP = 0.35;
+#endif
+
 global uniform vec3 wind_dir;
 global uniform float wind_strength;
 global uniform float wind_gust;
@@ -226,9 +235,16 @@ void fragment() {
 				// Palmes et frondes : folioles en lanières
 				m = m * 0.4 + 0.6 * mix(0.5, 0.5 + 0.5 * sin((p.x + p.z) * 14.0), mid_vis);
 			}
+#ifdef STYLE_TOON
+			// Dessin animé (lot CS4) : feuillage en aplats, seules les touffes d'un mètre restent, adoucies ; ni
+			// feuilles, ni bouquets, ni reflets (mouchetures du prototype). Les facettes restent, par les paliers.
+			m = 0.5 + (clump - 0.5) * TOON_FOLIAGE_CLUMP;
+			col *= mix(0.55, 1.3, clamp(m, 0.0, 1.0));
+#else
 			col *= mix(0.55, 1.3, clamp(m, 0.0, 1.0));
 			// Reflets jaunes des feuilles au soleil
 			col = mix(col, col * vec3(1.18, 1.12, 0.7), smoothstep(0.62, 0.9, leaf) * 0.45);
+#endif
 			if (orchard && code == 8 && season_blossom > 0.0) {
 				// Vergers en fleurs : bouquets blancs et roses sur le feuillage
 				float bloom = smoothstep(0.58, 0.68, n3(p * 6.0 + 23.0)) * season_blossom;
@@ -241,7 +257,7 @@ void fragment() {
 	if (through > 0.0) {
 		// Houppier vu comme un volume : normale tirée vers le haut (dessous moins noir), lumière à travers
 		vec3 up_view = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-		NORMAL = normalize(mix(NORMAL, up_view, 0.35));
+		NORMAL = normalize(mix(NORMAL, up_view, FOLIAGE_UP));
 		BACKLIGHT = lineaire(col) * through;
 		// Lumière du ciel diffusée par les feuilles : un houppier à l'ombre reste vert, pas noir
 		EMISSION = lineaire(col) * through * 0.15;

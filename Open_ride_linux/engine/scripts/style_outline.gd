@@ -10,6 +10,9 @@ extends RefCounted
 ##   (avatar_view.gd, niveaux de détail 0 et 1, fantôme exclu) sont redessinées gonflées, faces avant retirées.
 ##   Trait franc sur ce qui compte pour lire la course, dans les trois qualités.
 ##
+## Lot CS4 : en dessin animé, image() coupe aussi l'occlusion ambiante et passe les ombres du soleil à bord net
+## (main.gd les pose par RenderQuality.apply_ao_shadows), pour tenir le budget GPU de medium et high.
+##
 ## En `realistic`, rien n'est créé : aucun quad, aucune coque, anticrénelage du préréglage. Cyber-Rogue a sa
 ## caméra et sa scène : le quad, enfant de la caméra du jeu, n'y est pas dessiné.
 ## Pas de class_name : charger par preload("res://scripts/style_outline.gd").
@@ -32,6 +35,9 @@ const RENDER_PRIORITY := -128
 const NONE := ""
 const DEPTH := "depth"       # profondeur seule (low)
 const FULL := "full"         # profondeur et normales (medium, high)
+## Occlusion ambiante et filtre des ombres du soleil en dessin animé (lot CS4), dans les trois qualités.
+const TOON_SSAO := "off"
+const TOON_SHADOW_FILTER := "hard"
 
 static var _screen_shaders := {}
 static var _hull_material: ShaderMaterial = null
@@ -44,14 +50,19 @@ static func screen_mode(style: String, preset_name: String) -> String:
 	return DEPTH if QualityPresets.applied_name(preset_name) == "low" else FULL
 
 
-## Qualité d'image du préréglage vue par le style : en dessin animé, le MSAA laisse la place au SMAA (le trait
-## d'écran lit des tampons que le MSAA rend chers). Inchangée en réaliste (même dictionnaire) et en `low`.
+## Qualité d'image du préréglage vue par le style. En dessin animé : le MSAA laisse la place au SMAA (le trait
+## d'écran lit des tampons que le MSAA rend chers, lot CS3), l'occlusion ambiante est coupée et les ombres du
+## soleil ont un bord net (lot CS4 : aplats, et 2 à 3 ms rendues au budget GPU de medium et high d'après le banc
+## rCS0). Inchangée en réaliste (même dictionnaire).
 static func image(style: String, img: Dictionary) -> Dictionary:
-	if style != GraphicStyle.TOON or int(img.get("msaa", 0)) == 0:
+	if style != GraphicStyle.TOON:
 		return img
 	var out := img.duplicate(true)
-	out["msaa"] = 0
-	out["screen_aa"] = "smaa"
+	if int(img.get("msaa", 0)) != 0:
+		out["msaa"] = 0
+		out["screen_aa"] = "smaa"
+	out["ssao"] = TOON_SSAO
+	out["shadow_filter"] = TOON_SHADOW_FILTER
 	return out
 
 
