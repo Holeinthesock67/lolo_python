@@ -247,3 +247,35 @@ def test_split_pieces_go_to_their_own_chunk():
     assert rep.split == 1 and rep.split_pieces == 5
     assert sorted(res.buildings_chunks) == [0, 1]
     assert res.buildings_count == 5
+
+
+
+def test_rectangle_goes_to_the_chunk_of_its_new_centre():
+    """Maison en L devenue rectangle : son centre passe de x = 5,67 à x = 6,0 ; avec une limite de tronçons à
+    x = 5,8, elle doit aller dans le tronçon de son nouveau centre, celui que `verify` attend (j30e du 2/12 :
+    4 maisons du Tour du lac d'Annecy un tronçon à côté, verify en échec)."""
+    l_shape = [[0, 0], [12, 0], [12, 5], [5, 5], [5, 12], [0, 12]]
+    res = _res({0: [_house("l", l_shape)]})
+    rep = BS.simplify_buildings(res, FAR_ROUTE, flat, lambda x, z: 0 if x < 5.8 else 1)
+    assert rep.rectangles == 1
+    assert list(res.buildings_chunks) == [1]
+    assert res.buildings_count == 1
+
+
+def test_untouched_house_keeps_its_chunk():
+    """Une maison gardée telle quelle reste dans le tronçon donné par la couche OSM."""
+    res = _res({3: [_house("h", _rect(0, 0, 10, 8))]})
+    BS.simplify_buildings(res, FAR_ROUTE, flat, lambda x, z: 0)
+    assert list(res.buildings_chunks) == [3]
+
+
+def test_rectangle_whose_new_centre_leaves_the_corridor_is_dropped():
+    """Maison en L au bord de la bande : devenue rectangle, son centre sort du couloir ; `verify` n'attend alors
+    aucun tronçon, elle est laissée de côté (rROUTES5 du 3/12 : une maison du Stelvio, verify en échec)."""
+    l_shape = [[0, 0], [12, 0], [12, 5], [5, 5], [5, 12], [0, 12]]
+    res = _res({0: [_house("l", l_shape)]})
+    rep = BS.simplify_buildings(res, FAR_ROUTE, flat, lambda x, z: 0 if x < 5.8 else None)
+    assert rep.rectangles == 1 and rep.out_of_band == 1
+    assert res.buildings_chunks == {}
+    assert res.buildings_count == 0
+    assert rep.to_json()["hors_couloir_apres_simplification"] == 1

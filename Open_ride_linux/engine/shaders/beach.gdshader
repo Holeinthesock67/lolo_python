@@ -19,3 +19,6 @@ void fragment() {
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;
 }
+
+// Style dessin animé (lot CS2) : éclairage à paliers, seulement dans la variante dessin animé de GraphicStyle.
+#include "res://shaders/style_toon.gdshaderinc"
