@@ -10,7 +10,7 @@ extends RefCounted
 ##   --texture-level=auto|low|medium|high  niveau des textures du décor imposé (défaut : auto, lot P20)
 ##   --biome=ID|auto          biome forcé sur tout le parcours, pour les essais (défaut : auto ; série U, lot U5)
 ##   --gravel=off|auto|compacted|gravel|dirt  rendu des routes non revêtues (défaut : off ; série U, lot U22)
-##   --visual-grade=K         exagération visuelle du relief de 1.0 à 3.0 (défaut : 2.5, lots Q2 et Y15)
+##   --visual-grade=K         exagération visuelle du relief de 1.0 à 3.0 (défaut : 1.5, lots Q2, Y15 et RP1)
 ##   --perf-probe=FICHIER.csv sonde de performance : une ligne de mesures par seconde (lot X13)
 ##   --sim-session            session simulée (lanceur, code 65) : l'accueil propose de revenir au matériel
 ##   --living=on|off          décor vivant de la série P (défaut : on) ; off : rendu de la 1.0 (lot P16)
@@ -33,7 +33,7 @@ const DEFAULT_STATE_PORT := 5005
 const DEFAULT_CMD_PORT := 5006
 const DEFAULT_QUALITY := "low"
 const DEFAULT_THEME := "default"
-const DEFAULT_VISUAL_GRADE := 2.5
+const DEFAULT_VISUAL_GRADE := 1.5   # relief affiché par défaut (lot RP1, 150 % gardé après l'essai du 2/12 ; 2,5 avant)
 const MIN_VISUAL_GRADE := 1.0
 const MAX_VISUAL_GRADE := 3.0
 const VALID_QUALITIES := ["low", "medium", "high"]
