@@ -90,3 +90,17 @@ def test_lot_ni4_living_off_is_put_back_on(tmp_path: Path):
     assert "# living = false   # réglage retiré du menu (lot NI4)" in text
     cfg = config_mod.load(home / "config.toml", None)
     assert cfg.render.living is True and cfg.render.quality == "low"
+
+
+def test_lot_rp4_relief_choice_is_put_back_to_150(tmp_path: Path):
+    """Lot RP4 (relief perçu, version courte) : « Relief exagéré » retiré du menu ; un relief choisi avant (250 %
+    ou 100 %) est mis en commentaire, le relief affiché repart à 150 % pour tous."""
+    home = tmp_path / "OpenRide"
+    home.mkdir()
+    (home / "config.toml").write_text('[render]\nquality = "medium"\nvisual_grade_scale = 2.5\n', encoding="utf-8")
+    done = migration_reglages.migrate(home, date(2026, 12, 3))
+    assert len(done) == 1 and "render.visual_grade_scale" in done[0]
+    text = (home / "config.toml").read_text(encoding="utf-8")
+    assert "# visual_grade_scale = 2.5   # réglage retiré du menu (lot RP4)" in text
+    cfg = config_mod.load(home / "config.toml", None)
+    assert cfg.render.visual_grade_scale == 1.5 and cfg.render.quality == "medium"
