@@ -133,6 +133,9 @@ func _run() -> void:
 				we.environment.adjustment_enabled = true
 				GraphicStyle.apply(_style, we.environment, we.environment.adjustment_saturation)
 				StyleOutline.apply(_style, preset, vp.get_node("Camera"), vp, RenderingServer.get_rendering_device() != null)
+				# Occlusion ambiante et ombres du style (lot CS4), comme main.gd
+				RenderQuality.apply_ao_shadows(StyleOutline.image(_style, QualityPresets.image(preset)), we.environment,
+					RenderingServer.get_rendering_device() != null)
 			for view in VIEWS:
 				var v: Array = VIEWS[view] if view != "faune" else built["fauna_view"]
 				var cam: Camera3D = vp.get_node("Camera")
