@@ -55,6 +55,12 @@ Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/
 
 `RECETTES` vaut `~/OpenRide/MesRoutes/recettes` ; les commandes se lancent depuis `Open_ride_linux/`.
 
+## Défauts déjà rencontrés
+
+`docs/CATALOGUE_DEFAUTS_ROUTES.md` : pour chaque défaut connu, ce qu'on voit, la cause, une route d'exemple, le critère
+de la revue (V1 à V10) et qui corrige (recette, jeu, outil, réseau), plus ce qui ressemble à un défaut mais est
+normal. Un défaut nouveau ou manqué par l'IA s'y ajoute.
+
 ## Écrire une recette
 
 Même format que les packs livrés (`compiler/src/openride_compiler/route_packs/routes_du_monde/*.toml`) :
