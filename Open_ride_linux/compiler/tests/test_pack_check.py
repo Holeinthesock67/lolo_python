@@ -157,6 +157,25 @@ def test_road_under_lake_is_refused_unless_on_island_or_bridge(tmp_path: Path) -
     assert n > 73
 
 
+def test_bridge_deck_ending_between_samples_is_accepted(tmp_path: Path) -> None:
+    """Tablier du compilateur (`bridge_item`) dont la portion finit entre deux échantillons : l'échantillon d'après
+    n'est pas un écart à l'axe (fumée rPLANC0, Corniche basque, 3/12 : « 5 m de l'axe » avec un pas de 5 m)."""
+    import numpy as np
+    from openride_compiler import bridges as BR
+    _, pack = built_pack(tmp_path)
+    world, route = _world_route(pack)
+    ds = float(route["ds_m"])
+    s = np.arange(int(route["n"])) * ds
+    x, z, y = (np.asarray(route[k], dtype=float) for k in ("x", "z", "alt_m"))
+    s0, s1 = 10.4 * ds, 19.6 * ds
+    item = BR.bridge_item("b0", s, x, z, y, s0, s1, lambda xs, zs: np.full(np.shape(xs), -100.0))
+    assert item is not None
+    item["s0_m"], item["s1_m"] = s0, s1
+    _write(world, "bridges", "bridges", [item])
+    ok, detail = _verdicts(world, route)["ponts"]
+    assert ok, detail
+
+
 def test_bridge_deck_away_from_road_is_refused(tmp_path: Path) -> None:
     _, pack = built_pack(tmp_path)
     world, route = _world_route(pack)

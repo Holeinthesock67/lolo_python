@@ -39,4 +39,4 @@ delai_min = 20
 [[pr.etape]]
 id = "captures"
 commande = "PLANC_ONLY=alpe_d_huez,corniche_basque bash scripts/file_bancs/plan_c_final.sh captures {sortie}"
-delai_min = 15
+delai_min = 45                           # 1 818 s de séance pour la Corniche (rPLANC0, 3/12)

@@ -177,8 +177,9 @@ def road_presence(world: Path, route: dict[str, Any]) -> list[tuple[str, bool, s
         if not pts or not isinstance(s0, (int, float)) or not isinstance(s1, (int, float)):
             continue   # pont du monde vivant (sans portion) : hors des parcours compilés
         deck = np.asarray(pts, dtype=float)
-        i = np.clip(np.searchsorted(s, [float(s0), float(s1)]), 0, n - 1)
-        seg = slice(int(i[0]), int(i[1]) + 1)
+        # échantillons de la route sur la portion du pont seulement : celui d'après s1 est à un pas du bout du
+        # tablier (5 m sur une route réelle), ce n'est pas un écart (fumée rPLANC0, Corniche basque, 3/12)
+        seg = np.flatnonzero((s >= float(s0) - 0.01) & (s <= float(s1) + 0.01))
         d = np.hypot(x[seg, None] - deck[None, :, 0], z[seg, None] - deck[None, :, 1])
         j = d.argmin(axis=1)
         gap_xz = d[np.arange(d.shape[0]), j]
