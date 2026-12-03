@@ -12,6 +12,8 @@ extends SceneTree
 ##
 ## Écrit DOSSIER/nuit_<preset>_<heure>_<vue>.png et DOSSIER/vitrine_nuit.csv (heure ; hauteur du soleil ;
 ## lumières ; luminance moyenne).
+## `--style toon` (lot CS5) : style « dessin animé » posé comme dans main.gd (couleurs vives, ombrage à paliers,
+## contours, aplats) ; fichiers nuit_<preset>_<heure>_<vue>_toon.png.
 
 const TerrainTiles := preload("res://scripts/terrain_tiles.gd")
 const TerrainMaterial := preload("res://scripts/terrain_material.gd")
@@ -29,6 +31,10 @@ const RouteDataScript := preload("res://scripts/route_data.gd")
 const SkyClouds := preload("res://scripts/sky_clouds.gd")
 const MoonView := preload("res://scripts/moon_view.gd")
 const Fireflies := preload("res://scripts/fireflies.gd")
+const GraphicStyle := preload("res://scripts/graphic_style.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
+const RenderQuality := preload("res://scripts/render_quality.gd")
+const QualityPresets := preload("res://scripts/quality_presets.gd")
 
 const SIZE := Vector2i(1280, 720)
 const SETTLE_FRAMES := 24
@@ -61,6 +67,7 @@ const RIDER_POS := Vector3(1.5, GROUND_Y, -18.0)
 var _out_dir := "user://vitrine_nuit"
 var _preset := "medium"
 var _sky := "nuages"
+var _style := GraphicStyle.REALISTIC
 
 
 func _init() -> void:
@@ -72,6 +79,8 @@ func _init() -> void:
 			_preset = args[i + 1]
 		elif args[i] == "--ciel":
 			_sky = args[i + 1]
+		elif args[i] == "--style" and GraphicStyle.is_valid(args[i + 1]):
+			_style = args[i + 1]
 	call_deferred("_run")
 
 
@@ -125,6 +134,12 @@ func _run() -> void:
 	atmo.set_world(theme, null, null, false)
 	_build_world(vp, theme)
 	var cam: Camera3D = vp.get_node("Camera")
+	var forward_plus := RenderingServer.get_rendering_device() != null
+	if _style != GraphicStyle.REALISTIC:
+		env.adjustment_enabled = true
+		GraphicStyle.apply(_style, env, env.adjustment_saturation)
+		StyleOutline.apply(_style, _preset, cam, vp, forward_plus)
+		RenderQuality.apply_ao_shadows(StyleOutline.image(_style, QualityPresets.image(_preset)), env, forward_plus)
 	for h in HOURS:
 		var out := SkyCycle.evaluate(str(h[1]), "off", theme, LAT, NAN, DATE, 0.0, {}, float(h[2]))
 		var light: Dictionary = out["daylight"]
@@ -146,10 +161,14 @@ func _run() -> void:
 			(vp.get_node("Fireflies") as GPUParticles3D).call("update", cam.global_position, "summer", 0.0, "temperate_grassland")
 			(vp.get_node("BikeLights") as Node3D).call("place", RIDER_POS, Vector3.ZERO)
 			(vp.get_node("Avatar") as Node3D).call("apply_pose", 0.8, false)
-			for _f in range(SETTLE_FRAMES):
+			for f in range(SETTLE_FRAMES):
+				if f == SETTLE_FRAMES - 2 and _style != GraphicStyle.REALISTIC:   # lampes et cycliste posés
+					GraphicStyle.restyle_tree(vp, _style)
+					StyleOutline.hull_tree(vp, _style)
 				await process_frame
 			var img := vp.get_texture().get_image()
-			img.save_png(_out_dir.path_join("nuit_%s_%s_%s.png" % [_preset, h[0], view]))
+			var suffix := "" if _style == GraphicStyle.REALISTIC else "_" + _style
+			img.save_png(_out_dir.path_join("nuit_%s_%s_%s%s.png" % [_preset, h[0], view, suffix]))
 			csv.store_line("%s;%s;%.1f;%.2f;%s;%.3f" % [_preset, h[0], float(light["sun_elevation_deg"]),
 				NightLights.current, view, _luminance(img)])
 	csv.close()
