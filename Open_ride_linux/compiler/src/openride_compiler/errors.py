@@ -5,7 +5,7 @@ from __future__ import annotations
 EXIT_OK = 0
 EXIT_INPUT = 1      # GPX invalide ou trop court, sortie existante sans --force, .world invalide
 EXIT_INTERNAL = 2
-EXIT_NETWORK = 3     # route-precheck, route-prefetch : aucune route refusée, au moins une en RÉSEAU (lot A2)
+EXIT_NETWORK = 3     # route-precheck, route-prefetch : aucune route refusée, au moins une en RÉSEAU (lot NR2)
 
 
 class CompileError(Exception):
@@ -13,7 +13,7 @@ class CompileError(Exception):
 
 
 class NetworkError(CompileError):
-    """Serveur injoignable ou en panne après toutes les reprises (lot A2) : pas une faute de la recette.
+    """Serveur injoignable ou en panne après toutes les reprises (lot NR2) : pas une faute de la recette.
 
     Sous-classe de `CompileError` : les commandes existantes s'arrêtent comme avant ; le pré-contrôle et le
     préchargement en font l'état RÉSEAU, rejoué plus tard au lieu d'être compté comme un refus.
@@ -21,4 +21,4 @@ class NetworkError(CompileError):
 
 
 class CacheMissError(CompileError):
-    """Donnée absente du cache alors que le réseau est interdit (`--offline`, lot A2) : état ENVIRONNEMENT."""
+    """Donnée absente du cache alors que le réseau est interdit (`--offline`, lot NR2) : état ENVIRONNEMENT."""

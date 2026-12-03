@@ -1,4 +1,4 @@
-"""Pré-contrôle des recettes sans le jeu (lot A1) et tenue au réseau (lot A2), sans réseau.
+"""Pré-contrôle des recettes sans le jeu (lot NR1) et tenue au réseau (lot NR2), sans réseau.
 
 Graphe routier synthétique et MNT de test `plane` (5 % vers le nord), comme `test_route_recipe.py`.
 """
@@ -41,7 +41,7 @@ def states(res: PC.PrecheckResult) -> dict[str, str]:
     return out
 
 
-# --- A1 : contrôles -----------------------------------------------------------------------------------------
+# --- NR1 : contrôles -----------------------------------------------------------------------------------------
 
 def test_good_recipe_is_accepted_with_measures(tmp_path: Path) -> None:
     res = check(tmp_path)
@@ -158,7 +158,7 @@ def test_reports_are_written_without_coordinates(tmp_path: Path) -> None:
         assert not COORD.search(f.read_text(encoding="utf-8")), f
 
 
-# --- A2 : état RÉSEAU et reprises différées -----------------------------------------------------------------
+# --- NR2 : état RÉSEAU et reprises différées -----------------------------------------------------------------
 
 def test_network_failure_is_not_a_refusal(tmp_path: Path) -> None:
     def down(query: str) -> dict:
@@ -210,7 +210,7 @@ def test_parse_options() -> None:
         PC.parse_length_range("40,5")
 
 
-# --- A2 : miroirs Overpass ----------------------------------------------------------------------------------
+# --- NR2 : miroirs Overpass ----------------------------------------------------------------------------------
 
 GOOD = json.dumps({"elements": [{"type": "node", "id": 1, "lat": 0.0, "lon": 0.0}]}).encode()
 

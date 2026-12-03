@@ -17,9 +17,9 @@
     openride-compiler compare-garmin <dossier.world> --pente-max P --dplus D [--longueur KM] [--fenetre 100] [--json]
     openride-compiler world-measure --lat LAT --lon LON [--heading DEG] [--km 10] [--region R] [--synthetic]
     openride-compiler route-precheck <pack|dossier de recettes> [--only ID,ID] [--out DOSSIER] [--offline]
-                                     [--reprises-differees 10,30,90] [--longueur-km MIN,MAX]   (lots A1, A2)
+                                     [--reprises-differees 10,30,90] [--longueur-km MIN,MAX]   (lots NR1, NR2)
     openride-compiler route-prefetch <pack|dossier de recettes> [--only ID,ID] [--archive DOSSIER]
-                                     [--reprises-differees 10,30,90]   (lot A2)
+                                     [--reprises-differees 10,30,90]   (lot NR2)
 
 Codes de retour : 0 succès, 1 erreur d'entrée, 2 erreur interne ; route-precheck et route-prefetch : 1 si une
 route est refusée, 3 si aucune n'est refusée mais au moins une reste en panne de réseau (état RÉSEAU).
@@ -252,9 +252,9 @@ def build_parser() -> argparse.ArgumentParser:
     rpb.add_argument("--gpx-dir", type=Path, default=default_gpx,
                      help=f"avec --install : dossier des traces (défaut : {default_gpx})")
     for cmd, helptext in (("route-precheck", "pré-contrôle des recettes sans le jeu : proximité, source d'altitude, "
-                                              "longueur, dénivelé, pente, tunnels, voies, vie privée (lot A1)"),
+                                              "longueur, dénivelé, pente, tunnels, voies, vie privée (lot NR1)"),
                           ("route-prefetch", "pré-contrôle puis remplissage du cache (routes, MNT, couches) pour une "
-                                              "construction de nuit en --offline (lot A2)")):
+                                              "construction de nuit en --offline (lot NR2)")):
         rpc = sub.add_parser(cmd, help=helptext)
         rpc.add_argument("pack", help="pack livré (cols_celebres) ou dossier de recettes .toml")
         rpc.add_argument("--only", help="seulement ces routes, séparées par des virgules (identifiants des recettes)")

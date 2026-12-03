@@ -8,7 +8,7 @@
   (« runtime error » ou « timed out » dans ``remark``) n'entre pas dans le cache et est redemandée ; une
   copie de ce genre déjà en cache est redemandée hors ``--offline`` ; une réponse coupée en cours de
   lecture est redemandée au lieu d'arrêter la compilation.
-- Miroirs (lot A2, 3 décembre) : la même requête part vers plusieurs serveurs Overpass dans l'ordre
+- Miroirs (lot NR2, 3 décembre) : la même requête part vers plusieurs serveurs Overpass dans l'ordre
   (``DEFAULT_OVERPASS_URLS``, ou la variable ``OPENRIDE_OVERPASS_URLS``, adresses séparées par des virgules) ;
   un refus (429, 502, 503, 504), un délai ou une réponse coupée fait passer tout de suite au serveur suivant,
   et le délai croissant (2, 4, 8 s) ne vient qu'après un tour de tous les serveurs. Le serveur qui a répondu
@@ -39,7 +39,7 @@ from .frame import LocalFrame
 
 OSM_CACHE_ENV = "OPENRIDE_OSM_CACHE"
 DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-# Miroirs essayés dans l'ordre (lot A2). Le 3/12, depuis le conteneur cloud, overpass-api.de était bloqué et
+# Miroirs essayés dans l'ordre (lot NR2). Le 3/12, depuis le conteneur cloud, overpass-api.de était bloqué et
 # overpass.kumi.systems répondait ; sur le PC, overpass-api.de reste le premier.
 DEFAULT_OVERPASS_URLS = (
     DEFAULT_OVERPASS_URL,
@@ -62,7 +62,7 @@ def _host(url: str) -> str:
     return urllib.parse.urlsplit(url).netloc or url
 
 
-# Fichiers du cache lus ou écrits, notés pour l'archive d'une route (`route-prefetch --archive`, lot A2).
+# Fichiers du cache lus ou écrits, notés pour l'archive d'une route (`route-prefetch --archive`, lot NR2).
 _USED_RECORDERS: list[list[Path]] = []
 
 
@@ -231,7 +231,7 @@ def incomplete_remark(parsed: dict[str, Any]) -> str | None:
 class OverpassClient:
     """Client Overpass avec cache sur disque, miroirs et reprises à délai croissant (429 respecté).
 
-    `endpoint` impose un seul serveur (comportement d'avant le lot A2) ; `endpoints` une liste ; sinon
+    `endpoint` impose un seul serveur (comportement d'avant le lot NR2) ; `endpoints` une liste ; sinon
     `overpass_urls()`.
     """
 

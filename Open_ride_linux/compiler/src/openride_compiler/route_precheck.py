@@ -1,4 +1,4 @@
-"""Pré-contrôle d'une recette de route sans le jeu (lot A1) et tenue au réseau de la chaîne (lot A2).
+"""Pré-contrôle d'une recette de route sans le jeu (lot NR1) et tenue au réseau de la chaîne (lot NR2).
 
 Avant de construire un parcours et de le passer au banc du PC (une nuit), `route-precheck` rejoue dans le cloud
 ce qui se calcule depuis OpenStreetMap et le MNT, sur la trace telle que `route-pack-build` l'écrirait, et dit
@@ -22,7 +22,7 @@ Les rapports ne contiennent aucune coordonnée : un point est désigné par son 
 de la route par son kilomètre. Ce qui demande le parcours compilé (eau, tablier des ponts) reste à `pack-check`,
 ce qui demande Godot (sol, rendu, captures) au banc du PC.
 
-Réseau (lot A2) : un serveur injoignable n'est pas une faute de la recette. Après les miroirs et reprises
+Réseau (lot NR2) : un serveur injoignable n'est pas une faute de la recette. Après les miroirs et reprises
 courtes d'`osm.OverpassClient` et du téléchargement du MNT, la route passe à l'état RÉSEAU, est remise en fin
 de file et rejouée après 10, 30 puis 90 min (`--reprises-differees`). Elle ne compte pas dans les deux tours de
 correction. `route-prefetch` remplit en journée tout le cache d'une route (routes, MNT, couches du parcours
@@ -445,7 +445,7 @@ def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], p
     return res
 
 
-# --- file des routes et reprises différées (lot A2) ------------------------------------------------------
+# --- file des routes et reprises différées (lot NR2) ------------------------------------------------------
 
 def run_queue(ids: list[str], work: Callable[[str, int], PrecheckResult], delays_s: tuple[float, ...],
               sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
@@ -577,7 +577,7 @@ def parse_length_range(text: str | None) -> tuple[float, float] | None:
     return lo, hi
 
 
-# --- préchargement (lot A2) --------------------------------------------------------------------------------
+# --- préchargement (lot NR2) --------------------------------------------------------------------------------
 
 def gpx_of(res: PrecheckResult) -> str:
     """GPX de la trace pré-contrôlée (même texte que `route-pack-build`)."""
