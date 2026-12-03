@@ -16,7 +16,7 @@ attente_s = 60
 
 [[pr]]
 id = "rPLANC4"
-pr = 0
+pr = 1277
 branche = "claude/project-thread-7f920g"
 assemblage = ["claude/project-thread-indjeh", "claude/project-thread-l86yz4"]   # pile des routes (relief 150 %) + #1269 SPS1
 cache = "separe"

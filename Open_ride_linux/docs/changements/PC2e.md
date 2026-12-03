@@ -1,6 +1,6 @@
 # PC2e : Corniche basque et Tour de Madère est après le passage ciblé rPLANC3 (plan C, suite 2)
 
-- PR : « PC2e » (après #1267, passage ciblé rPLANC3 du 3/12) ; version : 6.0
+- PR : #1277 « PC2e » (après #1267, passage ciblé rPLANC3 du 3/12) ; version : 6.0
 - CHANGELOG : la mer découpée d'îles se construit 15 fois plus vite (tuiles du terrain plus jamais bloquées derrière elle) ; le terrain ne traverse plus le tube d'un tunnel en virage.
 - SUIVI :
   - [ ] PC2e : Madère au km 30, 5 tuiles « en construction » pendant 25 s : le tronçon OSM 32 (mer de 532 sommets et 12 îles, baie de Machico) prenait 16 s, dont la recherche du pont entre chaque île et la rive (tous les sommets testés contre tous les anneaux). Avec une seule place de basse priorité (bg_tasks.gd), le terrain attendait derrière. `water_mesh.gd` essaie les sommets du plus proche au plus loin et prend le premier pont valide (même choix, maillage identique octet pour octet sur les tronçons 27 à 32), et `_rings_touch_or_cross` saute les côtés hors de la boîte de l'autre anneau : 16,1 s → 1,1 s (tronçon OSM complet 16,8 s → 1,5 s, conteneur cloud).
