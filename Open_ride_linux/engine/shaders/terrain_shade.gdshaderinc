@@ -148,12 +148,11 @@ vec3 shade_layers(vec3 grass_c, vec3 rock_c, vec3 snow_c, vec3 w, vec3 n, vec3 t
 	float vis_drift = sd_visible(q, SNOW_DRIFT_M);
 	float vis_crust = sd_visible(q, 0.15);
 #ifdef STYLE_TOON
-	// Dessin animé (lot CS4) : sol en aplats. Brins, mottes, touffes peintes, grain de la roche et croûte de la neige
-	// coupés (mouchetures et faux relief) ; les plaques plus sèches ou plus vertes et les prés mûrs restent.
+	// Dessin animé (lot CS4) : sol en aplats. Brins, mottes, gerbes de 0,6 m, grain de la roche et croûte de la neige
+	// coupés (mouchetures et faux relief) ; les plaques de 2 m, plus sèches ou plus vertes, et les prés mûrs restent.
 	vis_blade_0 = 0.0;
 	vis_clump_0 = 0.0;
 	vis_tuft_0 = 0.0;
-	vis_patch_0 = 0.0;
 	vis_grit_0 = 0.0;
 	vis_crust = 0.0;
 #endif
