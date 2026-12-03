@@ -248,7 +248,9 @@ def snap(g: RoadGraph, lat: float, lon: float, max_m: float = SNAP_MAX_M) -> int
         if d < best_d:
             best, best_d = nid, d
     if best is None or best_d > max_m:
-        where = f"{best_d:.0f} m" if best is not None else "aucune route chargée"
+        # Position de la route permise la plus proche (lot PC2b) : la finition déplace le point là, sans deviner.
+        where = (f"{best_d:.0f} m, en ({g.coords[best][0]:.4f}, {g.coords[best][1]:.4f})" if best is not None
+                 else "aucune route chargée")
         raise CompileError(f"point de passage ({lat:.4f}, {lon:.4f}) hors de toute route permise "
                            f"(route la plus proche : {where}, au plus {max_m:.0f} m)")
     return best
@@ -282,7 +284,14 @@ class NoPathError(CompileError):
 
 def route_nodes(g: RoadGraph, waypoints: list[tuple[float, float]]) -> list[int]:
     """Nœuds du graphe passant par les points de passage dans l'ordre."""
-    ids = [snap(g, *wp) for wp in waypoints]
+    ids, off = [], []
+    for wp in waypoints:   # tous les points hors route d'un coup (lot PC2b), pas seulement le premier
+        try:
+            ids.append(snap(g, *wp))
+        except CompileError as exc:
+            off.append(str(exc))
+    if off:
+        raise CompileError(" ; ".join(off))
     nodes: list[int] = [ids[0]]
     for k, (a, b) in enumerate(zip(ids, ids[1:])):
         try:

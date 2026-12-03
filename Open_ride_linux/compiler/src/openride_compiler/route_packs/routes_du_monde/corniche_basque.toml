@@ -1,6 +1,6 @@
 # Plan C, vague 1 (lot PC2a) : zone du banc « Biarritz ». Ligne vers le sud par la côte : Biarritz, Bidart,
 # Guéthary, Saint-Jean-de-Luz, Socoa, la corniche d'Urrugne, Hendaye. Points de passage publics (centres de
-# bourgs, port, fort). POINTS PROVISOIRES : références à mesurer sur le PC (route-pack-build --mesurer).
+# bourgs, port, fort). Mesurée le 3/12 (lot PC2b, relief IGN).
 name = "Corniche basque"
 description = "De Biarritz à Hendaye par la côte : Bidart, Guéthary, le port de Saint-Jean-de-Luz, Socoa et la corniche face à l'océan."
 region = "Côte basque, Pyrénées-Atlantiques"
@@ -8,4 +8,6 @@ country = "France"
 side = "de Biarritz à Hendaye"
 waypoints = [[43.4832, -1.5586], [43.4370, -1.5920], [43.4245, -1.6090], [43.3880, -1.6600], [43.3950, -1.6840],
              [43.3770, -1.7560], [43.3740, -1.7770]]
+ref_length_m = 29200
+ref_gain_m = 370
 tags = ["cote", "ocean", "ville", "ligne"]

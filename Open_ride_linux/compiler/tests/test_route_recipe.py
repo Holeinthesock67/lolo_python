@@ -409,7 +409,7 @@ def test_builtin_world_routes_pack() -> None:
     assert {"route", "water", "coast", "buildings", "bridges", "tunnels"} <= set(meta["layers"])
     assert {p.suffix for p in folder.iterdir()} == {".toml"}
     for r in recipes:
-        assert len(r.waypoints) >= 5 and r.description and r.side
+        assert len(r.waypoints) >= 4 and r.description and r.side
         assert {"boucle", "ligne"} & set(r.tags), r.id                   # forme écrite en mots
         sheet = rr.library_toml(r)
         assert "OpenStreetMap" in sheet and not re.search(r"\d+\.\d{3,}", sheet)   # aucune coordonnée sur la fiche
@@ -419,3 +419,22 @@ def test_builtin_world_routes_pack() -> None:
     for pack in sorted(p for p in rr.BUILTIN_PACKS_DIR.iterdir() if (p / "pack.toml").is_file()):
         ids += [r.id for r in rr.load_recipes(pack)]
     assert len(ids) == len(set(ids))                  # records et ligue : un identifiant = un parcours
+
+
+def test_all_off_road_waypoints_are_listed_with_nearest_road() -> None:
+    """Lot PC2b : chaque point hors route est signalé d'un coup, avec la position de la route permise la plus
+    proche, pour que la finition y déplace le point sans nouveau passage sur le PC."""
+    graph = rr.build_graph([two_roads()])
+    with pytest.raises(CompileError) as err:
+        rr.route_through(graph, [at(0, -800), at(1000), at(2000, -900)])
+    msg = str(err.value)
+    assert msg.count("hors de toute route permise") == 2
+    lat, lon = at(0)
+    assert f"en ({lat:.4f}, {lon:.4f})" in msg
+
+
+def test_world_routes_measured_on_pc_have_references() -> None:
+    """PC2b (3/12) : Corniche basque et Tour de Madère est mesurées sur le PC, références recopiées."""
+    recipes = {r.id: r for r in rr.load_recipes(rr.pack_dir("routes_du_monde"))}
+    assert (recipes["corniche-basque"].ref_length_m, recipes["corniche-basque"].ref_gain_m) == (29200, 370)
+    assert (recipes["tour-de-madere-est"].ref_length_m, recipes["tour-de-madere-est"].ref_gain_m) == (32500, 880)
