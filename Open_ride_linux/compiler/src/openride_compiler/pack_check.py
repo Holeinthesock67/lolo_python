@@ -283,17 +283,22 @@ def _bundle_errors(pack_dir: Path) -> tuple[bool, str] | None:
 
 
 def check_pack(recipes_dir: Path, pack_dir: Path, max_grade_pct: float = DEFAULT_MAX_GRADE_PCT,
-               zones: list[tuple[float, float, float]] | None = None) -> dict[str, Any]:
-    """Contrôle toutes les routes du pack (recettes et parcours compilés) ; renvoie le rapport."""
+               zones: list[tuple[float, float, float]] | None = None,
+               only: list[str] | None = None) -> dict[str, Any]:
+    """Contrôle toutes les routes du pack (recettes et parcours compilés) ; renvoie le rapport.
+    `only` : ces routes seulement (identifiants des recettes, fumée du passage final)."""
     recipes = {r.id: r for r in rr.load_recipes(recipes_dir)}
+    wanted = {rr.normalize_name(o) for o in only} if only else None
     pack_dir = Path(pack_dir)
     gpx_root = pack_dir / "gpx"
     folders = sorted(p for p in gpx_root.iterdir() if p.is_dir()) if gpx_root.is_dir() else []
     folder = folders[0] if len(folders) == 1 else None
     built = {p.name[:-len(".world")] for p in (pack_dir / "routes").glob("*.world")} if (pack_dir / "routes").is_dir() else set()
     zones = private_zones() if zones is None else zones
-    reports = [check_route(recipes.get(rid), rid, pack_dir, folder, zones, max_grade_pct)
-               for rid in sorted(set(recipes) | built)]
+    ids = sorted(set(recipes) | built)
+    if wanted is not None:
+        ids = [i for i in ids if i in wanted]
+    reports = [check_route(recipes.get(rid), rid, pack_dir, folder, zones, max_grade_pct) for rid in ids]
     bundle = _bundle_errors(pack_dir)
     return {
         "pack": Path(recipes_dir).name,

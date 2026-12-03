@@ -165,3 +165,10 @@ def test_bridge_deck_away_from_road_is_refused(tmp_path: Path) -> None:
     _write(world, "bridges", "bridges", [{"id": "b0", "s0_m": 10 * ds, "s1_m": 20 * ds, "points": deck}])
     ok, detail = _verdicts(world, route)["ponts"]
     assert not ok and "pont b0" in detail and "2.00 m" in detail
+
+
+def test_only_restricts_the_report(tmp_path: Path) -> None:
+    """Fumée du passage final (3/12) : `--only` ne contrôle que les routes demandées."""
+    src, pack = built_pack(tmp_path)
+    report = pc.check_pack(src, pack, zones=[], only=["col_test"])
+    assert [r["id"] for r in report["routes"]] == ["col-test"] and report["refusees"] == 0
