@@ -110,7 +110,7 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 | `Logs/`, `Journaux/` | journaux | Non |
 
 - **Règle de sauvegarde unique :** copier `~/OpenRide` **sauf** `Parcours/`, `Paquet/`, `Cache/`, `Sauvegardes/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
-- `Themes/` (jusqu'à 5 Go, lot U15) : à classer pendant J9 (sauvegardé si un thème ne peut pas être réinstallé, sinon exclu), décision à montrer au propriétaire.
+- `Themes/` (jusqu’à 5 Go, lot U15) : au début de J9, inventaire du dossier sur le PC (lecture seule), puis proposition au propriétaire (accord du 3 décembre) : exclu de la sauvegarde si chaque pack d’origine peut être réimporté, sinon sauvegarde de la liste des thèmes et de leurs archives d’origine seulement.
 - **Déménagement automatique, une seule fois**, au premier lancement de la version J9 : sauvegarde des profils d'abord (§5.3), puis déplacement (même disque, donc rapide), contrôle « même nombre de fichiers et même taille avant et après », message en mots. Si quelque chose échoue, rien n'est supprimé de l'ancien emplacement et le jeu le dit.
 - Tous les chemins passent par un seul module (`install_paths.py`, prévu par J9a) ; un test vérifie qu'aucun autre fichier du code n'écrit hors de `~/OpenRide`.
 - Ajout au critère d'acceptation (§5.5) : après la répétition, plus rien du jeu dans `~/.local/share/openride` ni `~/.cache/openride`, et une sauvegarde faite par la règle unique suffit à tout remettre.
