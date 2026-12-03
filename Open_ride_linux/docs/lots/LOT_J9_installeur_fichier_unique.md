@@ -127,7 +127,8 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 ```
 OpenRide-Sauvegarde/
 ├── Reinstaller-OpenRide          le programme, à double-cliquer
-├── LISEZMOI.txt                  le mode d'emploi complet (ci-dessous)
+├── LISEZMOI.txt                  le mode d'emploi complet (§5.8)
+├── PROCEDURE_IA.md               la même tâche, écrite pour une IA (§5.9)
 ├── derniere-sauvegarde.txt       date, version du jeu, taille, « Tout est sauvegardé » ou ce qui a échoué
 ├── Outils/                       outils de création de parcours (§5.6)
 │   ├── depot/                    copie du dépôt à l'étiquette du jeu : compilateur, recettes, bancs, icône « Construire les routes »
@@ -171,6 +172,20 @@ Chapitres obligatoires :
 11. **Crédits** (OSM, Copernicus, WorldCover…).
 
 Critère d'acceptation ajouté au §5.5 : la répétition de réinstallation se fait **en suivant seulement le LISEZMOI**, sans autre aide.
+
+### 5.9 Une fiche pour faire la tâche avec une IA (demande du propriétaire du 3 décembre 2026)
+
+Un fichier `docs/PROCEDURE_IA_REINSTALLATION.md` (copié aussi en `PROCEDURE_IA.md` à la racine du disque externe), écrit pour qu'une IA (Claude Code, Antigravity ou autre agent) puisse **sauvegarder, réinstaller ou réparer** OpenRide à la place du propriétaire, ou l'aider pas à pas. Il est cité dans `AGENTS.md` et `CLAUDE.md` du dépôt pour que l'agent le trouve seul.
+
+Contenu obligatoire :
+
+- **But et contexte** en 5 lignes : un seul PC Linux, un seul joueur, ce qui est où (renvoi au chapitre 1 du LISEZMOI).
+- **Tâches**, chacune avec ses étapes numérotées, les commandes exactes, le résultat attendu de chaque étape et comment le vérifier : faire la grosse sauvegarde ; réinstaller le jeu de base depuis GitHub ; tout réinstaller depuis le disque externe ; revenir à une version précédente ; restaurer un seul profil ; remettre les outils de développement et les skills.
+- **Contrôle final** : la vérification courte de « Réinstaller OpenRide » et son bilan en mots ; ce que l'IA doit dire au propriétaire à la fin.
+- **Interdits, écrits en tête du fichier** : ne jamais modifier, déplacer ni effacer `~/OpenRide/Cache/monde` ; ne jamais effacer une sauvegarde sans accord écrit du propriétaire ; ne jamais envoyer de données du joueur en ligne ni dans le dépôt (nom, lieu du domicile, Wi-Fi, matériel, poids, FTP, fichiers FIT/GPX réels) ; ne rien supprimer avant que la sauvegarde soit vérifiée ; s'arrêter et demander en cas de doute.
+- **Cas d'échec** courants et quoi faire (disque plein, disque absent, pas de réseau, Godot ou Python à la mauvaise version, Bluetooth).
+
+Critère d'acceptation ajouté : une IA à qui on ne donne **que ce fichier** réussit la répétition du §5.5 sur un dossier vierge (essai en cloud pour la partie GitHub, sur le PC pour la partie disque externe).
 
 ## 6. Fichiers touchés
 
