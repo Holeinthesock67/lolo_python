@@ -1,5 +1,7 @@
 name = "Routes du monde"
 description = "Routes réelles et publiques construites à l'avance depuis OpenStreetMap, avec leur côte, leurs villes et leurs ponts (plan C, lot PC2a)"
-license = "ODbL 1.0 (données OpenStreetMap)"
-credits = "© contributeurs OpenStreetMap, ODbL ; altitude Copernicus GLO-30"
+license = "ODbL 1.0 (OpenStreetMap) ; relief Etalab 2.0 (IGN) et CC BY-NC-SA 4.0 (FABDEM)"
+credits = "© contributeurs OpenStreetMap, ODbL ; altitude IGN RGE ALTI (France), FABDEM v1-2 (ailleurs), Copernicus GLO-30"
+# Relief au sol (lot RL4, décision du 27/11) : IGN en France, FABDEM ailleurs, Copernicus en repli et à l'horizon.
+relief = "ign"
 layers = ["route", "terrain", "biome", "segments", "water", "coast", "buildings", "vegetation", "roads", "bridges", "tunnels"]

@@ -452,14 +452,14 @@ def _toml_str(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def library_toml(recipe: Recipe) -> str:
+def library_toml(recipe: Recipe, credits: str = OSM_CREDITS) -> str:
     lines = [f"name = {_toml_str(recipe.name)}"]
     desc = recipe.description or (f"Versant {recipe.side}." if recipe.side else "")
     if desc:
         lines.append(f"description = {_toml_str(desc[:500])}")
     lines.append(f"region = {_toml_str(f'{recipe.region}, {recipe.country}'[:80])}")
     lines.append("tags = [" + ", ".join(_toml_str(t) for t in recipe.tags) + "]")
-    lines.append(f"credits = {_toml_str(OSM_CREDITS)}")
+    lines.append(f"credits = {_toml_str(credits[:200])}")
     return "\n".join(lines) + "\n"
 
 
@@ -489,8 +489,11 @@ def build_pack(source: Path, out_dir: Path, fetch: Callable[[str], dict[str, Any
     target = Path(out_dir) / normalize_name(Path(source).name)
     target.mkdir(parents=True, exist_ok=True)
     meta = Path(source) / PACK_FILE
+    credits = OSM_CREDITS
     if meta.is_file():
         (target / PACK_FILE).write_text(meta.read_text(encoding="utf-8"), encoding="utf-8")
+        # Crédits du pack sur chaque fiche (lot RL4 : un pack au relief IGN ou FABDEM le dit).
+        credits = str(tomllib.loads(meta.read_text(encoding="utf-8")).get("credits") or OSM_CREDITS)
     done, refused = [], []
     for r in recipes:
         try:
@@ -500,7 +503,7 @@ def build_pack(source: Path, out_dir: Path, fetch: Callable[[str], dict[str, Any
             log(f"  refusé : {exc}")
             continue
         (target / f"{r.id}.gpx").write_text(gpx_text(climb), encoding="utf-8")
-        (target / f"{r.id}.toml").write_text(library_toml(r), encoding="utf-8")
+        (target / f"{r.id}.toml").write_text(library_toml(r, credits), encoding="utf-8")
         done.append(r.id)
         log(f"  {r.id} : {climb.length_m / 1000:.1f} km, {climb.gain_m:.0f} m de dénivelé positif")
         if measure:

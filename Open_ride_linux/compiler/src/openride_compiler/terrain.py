@@ -393,15 +393,19 @@ def _sync_edges(tiles: dict[tuple[int, int], np.ndarray]) -> None:
 
 def build_terrain(route: dict, frame: LocalFrame, provider: ElevationProvider,
                   log: Log = stderr_log, horizon: bool = True, spans=None,
-                  tunnels=None) -> dict[str, dict[tuple[int, int], np.ndarray]]:
+                  tunnels=None, horizon_provider: ElevationProvider | None = None,
+                  ) -> dict[str, dict[tuple[int, int], np.ndarray]]:
     """Niveaux proche et lointain, plus l'horizon (lot JP4) sauf `horizon=False` (`--no-horizon`) ;
     `spans` : portions en pont (lot EA4) et en tunnel, sans fondu de la route ; `tunnels` : portions en tunnel
-    (lot EA5), sans garde-fou de la chaussée (la colline est gardée). Un tunnel absent de `spans` y est ajouté."""
+    (lot EA5), sans garde-fou de la chaussée (la colline est gardée). Un tunnel absent de `spans` y est ajouté.
+    `horizon_provider` : relief de l'horizon s'il diffère (lot RL4 : IGN ou FABDEM près de la route, Copernicus
+    jusqu'à 40 km, pour ne pas demander des milliers de carrés de 1 km à l'IGN)."""
     levels = ALL_LEVELS if horizon else LEVELS
     if tunnels:
         from .tunnels import merge_spans
         spans = merge_spans(spans or [], tunnels)
-    return {level.name: build_level(route, frame, provider, level, log, spans, tunnels) for level in levels}
+    return {level.name: build_level(route, frame, horizon_provider if level is HORIZON and horizon_provider else provider,
+                                    level, log, spans, tunnels) for level in levels}
 
 
 def terrain_manifest(tiles: dict[str, dict[tuple[int, int], np.ndarray]],
