@@ -22,3 +22,6 @@ void fragment() {
 	ROUGHNESS = mix(0.6, 0.15, glass);
 	EMISSION = c * (glass * night_glow * energy);
 }
+
+// Style dessin animé (lot CS2) : éclairage à paliers, seulement dans la variante dessin animé de GraphicStyle.
+#include "res://shaders/style_toon.gdshaderinc"
