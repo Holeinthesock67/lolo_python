@@ -38,6 +38,7 @@ const TreeRenderer := preload("res://scripts/tree_renderer.gd")
 const RoadBuilder := preload("res://scripts/road_builder.gd")
 const RenderQuality := preload("res://scripts/render_quality.gd")
 const GraphicStyle := preload("res://scripts/graphic_style.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
 const ThemeRenderParams := preload("res://scripts/theme_render_params.gd")
 const QualityPresets := preload("res://scripts/quality_presets.gd")
 const ExclusionZones := preload("res://scripts/exclusion_zones.gd")
@@ -131,6 +132,7 @@ func _run() -> void:
 				var we: WorldEnvironment = vp.find_children("*", "WorldEnvironment", true, false)[0]
 				we.environment.adjustment_enabled = true
 				GraphicStyle.apply(_style, we.environment, we.environment.adjustment_saturation)
+				StyleOutline.apply(_style, preset, vp.get_node("Camera"), vp, RenderingServer.get_rendering_device() != null)
 			for view in VIEWS:
 				var v: Array = VIEWS[view] if view != "faune" else built["fauna_view"]
 				var cam: Camera3D = vp.get_node("Camera")
@@ -143,6 +145,7 @@ func _run() -> void:
 					fauna.update(cam.position, Vector3(0.0, GROUND_Y, 5000.0), 3.0 + f * 0.05)
 					if f == SETTLE_FRAMES - 2:   # décor posé en route compris (arbres, bêtes)
 						GraphicStyle.restyle_tree(vp, _style)
+						StyleOutline.hull_tree(vp, _style)
 					await process_frame
 				var n_animals := 0
 				for sp in FaunaRenderer.GROUND_SPECIES:
