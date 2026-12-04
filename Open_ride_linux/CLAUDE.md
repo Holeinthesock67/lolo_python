@@ -26,6 +26,7 @@ Propriétaire : Holeinthesock67 (francophone). **Réponds toujours en français*
 - `docs/VERIFICATION_2026-10-24.md`, `docs/AUDIT_FTMS_2026-10-24.md`, `docs/REVUE_CODE_2026-10-24.md` : vérification, audit FTMS et revue de code du 24 octobre (constats ouverts : §5 de la revue).
 - `docs/spikes.md` : faits mesurés sur le matériel.
 - `docs/OUTILS_DE_TEST.md` : liste des outils de test (suites, matériel simulé, banc d'essai simulé, parcours d'essai, diagnostic).
+- `docs/PROCEDURE_NOUVELLES_ROUTES.md` : procédure de création des nouvelles routes (lot MR1), pour Claude Code et tout autre agent (`AGENTS.md`) : pack local `~/OpenRide/MesRoutes/`, skills « nouvelle-route » et « revue-captures », icône « Construire les routes » (`python3 scripts/mes_routes.py construire`) ; ses commandes sont vérifiées par `core/tests/test_procedure_nouvelles_routes.py`.
 - `docs/PLAN_DE_TESTS.md` : plan de tests (niveaux, périmètre, scénarios, lancement, résultat attendu, lieu : CI, PC ou vélo), tests des changements récents, PR en revue, mesures de performance et écriture d'un nouveau test.
 
 **Règle :** un contrat ne se modifie que par ajout compatible, avec une ligne au journal des changements du document. Si un contrat paraît faux, le signaler au lieu de l'interpréter.
@@ -211,6 +212,7 @@ Vecteurs de route : après toute modification de `route.py`, lancer `python -m o
 - **Git :**
   - une branche par travail ;
   - avant chaque `git push` (branche de lot ou train) : `python3 scripts/avant_poussee.py` depuis `Open_ride_linux/` (lot AP1, 1 à 3 min : `.uid` manquants, `--corriger` les écrit ; révision IPC, `WORLDGEN_VERSION` ou `SCHEMA_VERSION` déjà prise par main ; conflit avec main ; numéros de lot en double ; tests touchés avec le garde-fou `tmp_path`) ; ne pousser que sur « PRÊT À POUSSER » ;
+  - CI dosée selon le risque (lot CI1, 4 décembre, `scripts/niveau_ci.py`) : une PR ordinaire ne passe que les contrôles rapides ; **avant toute fusion, le job « suite complète (avant fusion) » doit être vert sur la tête** (train `train/…` d'office ; PR seule : étiquette `suite-complete`) ; étiquette `banc-pc-requis` (engine, pilote du trainer ou physique touchés) = pas de fusion sans banc PC OK sur la tête ;
   - juste avant de fusionner un train : `python3 scripts/avant_poussee.py --avant-fusion` (lot BM1 : main changé depuis la base du train sur un fichier commun ou partagé = fusionner main dans le train et attendre sa CI) ;
   - messages de commit en français ;
   - fusion dans `main` (`--no-ff`) seulement quand tout est vert ;

@@ -44,6 +44,9 @@ class FakeRun:
     def _send(self, msg):
         self.sent.append(msg)
 
+    def send_gesture(self, msg):   # accusé et renvoi (lot TI2) : testés dans test_tests_instables.py
+        self._send(msg)
+
     def wait_engine(self, pattern, delay, after):
         self.waits.append(delay)
         return (0.0, None)

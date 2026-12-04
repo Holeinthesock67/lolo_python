@@ -20,6 +20,9 @@ import d'openride_core (les chemins du type `~/OpenRide/Activities` sont calcul�
 - `OPENRIDE_TESTS_PARTIE` = « K/N » (intégration continue, audit du 22 novembre P1) : la suite ne joue
   que la partie K de ses fichiers de test répartis en N parts de durée voisine (`repartir_fichiers`,
   durées mesurées dans `scripts/durees_tests.json`) ; les N parties jouent ensemble tous les tests.
+- `OPENRIDE_TESTS_SELECTION` = fichier qui liste, une ligne chacun, les fichiers de test à jouer
+  (« core/tests/test_x.py ») : niveau rapide de la CI (lot CI1, `scripts/niveau_ci.py`) ; les autres
+  fichiers sont écartés. Se combine avec `OPENRIDE_TESTS_PARTIE` (la partie est prise dans la sélection).
 
 Bibliothèque standard seulement : sert aussi à `scripts/recette_pc.py` et aux bancs de l'engine.
 """
@@ -40,9 +43,10 @@ _BIBLIOTHEQUE = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstd
 DIALOGUES = ("zenity", "kdialog", "notify-send")
 VARIABLE_VERROU = "OPENRIDE_TESTS_VERROU"
 VARIABLE_PARTIE = "OPENRIDE_TESTS_PARTIE"
+VARIABLE_SELECTION = "OPENRIDE_TESTS_SELECTION"
 DUREES = Path(__file__).with_name("durees_tests.json")
 # Variables `OPENRIDE_*` gardées par `isoler_environnement` : celles de la suite elle-même.
-VARIABLES_GARDEES = frozenset({VARIABLE_VERROU, VARIABLE_PARTIE})
+VARIABLES_GARDEES = frozenset({VARIABLE_VERROU, VARIABLE_PARTIE, VARIABLE_SELECTION})
 DEPOT = Path(__file__).resolve().parents[1]      # Open_ride_linux/
 _ECRITURE = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 # événement d'audit → (position du chemin, position de son dir_fd ou None), pour chaque chemin écrit
@@ -305,13 +309,17 @@ def brancher_pytest() -> dict:
     def pytest_collection_modifyitems(session, config, items) -> None:
         # Lue puis retirée : un pytest lancé par un test (garde-fou, recompte) voit toute sa petite suite.
         partie = lire_partie(os.environ.pop(VARIABLE_PARTIE, None))
-        if partie is None:
+        selection = lire_selection(os.environ.pop(VARIABLE_SELECTION, None))
+        if partie is None and selection is None:
             return
-        k, n = partie
         fichier = {it: nom_fichier_test(Path(it.path)) for it in items}
-        parts = repartir_fichiers(sorted(set(fichier.values())), n, lire_durees())
-        gardes = [it for it in items if parts[fichier[it]] == k - 1]
-        ecartes = [it for it in items if parts[fichier[it]] != k - 1]
+        gardes = [it for it in items if selection is None or fichier[it] in selection]
+        if partie is not None:
+            k, n = partie
+            parts = repartir_fichiers(sorted({fichier[it] for it in gardes}), n, lire_durees())
+            gardes = [it for it in gardes if parts[fichier[it]] == k - 1]
+        retenus = set(gardes)
+        ecartes = [it for it in items if it not in retenus]
         if ecartes:
             config.hook.pytest_deselected(items=ecartes)
         items[:] = gardes
@@ -339,6 +347,18 @@ def lire_partie(texte: str | None) -> tuple[int, int] | None:
     if not 1 <= k <= n:
         raise SystemExit(f"{VARIABLE_PARTIE} attend 1 ≤ K ≤ N, reçu {texte!r}")
     return k, n
+
+
+def lire_selection(chemin: str | None) -> frozenset[str] | None:
+    """Fichiers de test retenus (« core/tests/test_x.py »), lus dans le fichier donné ; None sans sélection.
+    Fichier absent ou illisible : la suite s'arrête (jamais de tests perdus en silence)."""
+    if not chemin:
+        return None
+    try:
+        texte = Path(chemin).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SystemExit(f"{VARIABLE_SELECTION} : fichier illisible {chemin!r} ({exc})") from None
+    return frozenset(l.strip() for l in texte.splitlines() if l.strip() and not l.startswith("#"))
 
 
 def lire_durees(chemin: Path = DUREES) -> dict[str, float]:

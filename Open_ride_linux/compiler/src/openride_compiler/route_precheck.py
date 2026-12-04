@@ -65,6 +65,15 @@ TUNNEL_ALERT_M = 1000.0
 TUNNEL_ALERT_SHARE = 0.10
 FAST_ALERT_SHARE = 0.20
 FAST_ROADS = ("trunk", "trunk_link", "primary", "primary_link")
+# Repassage (bilan du 4/12, sol de Sevrier, Lyon, Grenoble le 28/11) : la route repasse près d'elle-même à une autre
+# altitude, un seul sol ne peut pas suivre les deux chaussées.
+REPASS_DIST_M = 15.0
+REPASS_MIN_GAP_M = 100.0          # écart d'abscisse minimal : deux passages, pas deux points voisins
+REPASS_ALT_M = 1.0
+# Densité du décor (bilan du 4/12, Madère km 30 : tuiles en attente). Seuils provisoires, à calibrer sur les
+# mesures des routes du plan C (écrites dans le rapport de chaque route).
+DENSITY_BUILDINGS_PER_KM = 800
+DENSITY_CHUNK_BYTES = 3_000_000
 DEFAULT_DEFERRED_MIN = (10.0, 30.0, 90.0)
 DENYLIST_FILE = Path.home() / "OpenRide" / "privacy_denylist.txt"
 REPORT_JSON = "precheck.json"
@@ -285,6 +294,58 @@ def _grade_window(s: np.ndarray, alt: np.ndarray, window: float = GRADE_WINDOW_M
     return float(grades[k]), float(s[i[k]])
 
 
+def repass_places(pts: list[tuple[float, float]], s: np.ndarray, alt: np.ndarray, off: np.ndarray,
+                  dist_m: float = REPASS_DIST_M, min_gap_m: float = REPASS_MIN_GAP_M,
+                  alt_m: float = REPASS_ALT_M) -> list[tuple[float, float, float]]:
+    """Endroits où la route repasse à moins de `dist_m` d'elle-même (deux passages à plus de `min_gap_m` d'écart
+    d'abscisse) avec plus de `alt_m` d'écart d'altitude, hors ponts et tunnels (le croisement y est voulu).
+    Rend (abscisse du 1er passage, abscisse du 2e, écart d'altitude), un par endroit (passages groupés sur 200 m)."""
+    n = len(pts)
+    if n < 3:
+        return []
+    lat0 = math.radians(pts[0][0])
+    y = np.array([p[0] for p in pts]) * (math.pi / 180.0) * rr.EARTH_R
+    x = np.array([p[1] for p in pts]) * (math.pi / 180.0) * rr.EARTH_R * math.cos(lat0)
+    cell = np.floor(np.column_stack((x, y)) / dist_m).astype(np.int64)
+    grid: dict[tuple[int, int], list[int]] = {}
+    for i, (cx, cy) in enumerate(cell):
+        grid.setdefault((int(cx), int(cy)), []).append(i)
+    hits: list[tuple[float, float, float]] = []
+    for i in range(n):
+        if off[i]:
+            continue
+        cx, cy = int(cell[i][0]), int(cell[i][1])
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for j in grid.get((cx + dx, cy + dy), ()):
+                    if j <= i or off[j] or s[j] - s[i] < min_gap_m:
+                        continue
+                    if math.hypot(x[j] - x[i], y[j] - y[i]) > dist_m:
+                        continue
+                    gap = abs(float(alt[j] - alt[i]))
+                    if gap > alt_m:
+                        hits.append((float(s[i]), float(s[j]), gap))
+    places: list[tuple[float, float, float]] = []
+    last: tuple[float, float] | None = None
+    for a, b, gap in sorted(hits):
+        if last is not None and abs(a - last[0]) <= 200.0 and abs(b - last[1]) <= 200.0:
+            if gap > places[-1][2]:
+                places[-1] = (places[-1][0], places[-1][1], gap)
+        else:
+            places.append((a, b, gap))
+        last = (a, b)
+    return places
+
+
+def relief_state(provider: ElevationProvider) -> tuple[str, str | None]:
+    """Nom du relief lu et, s'il a dû se replier (service injoignable ou coupé), le relief de repli."""
+    name = str(getattr(provider, "name", type(provider).__name__))
+    fallback = getattr(provider, "fallback", None)
+    if fallback is not None and (getattr(provider, "disabled", False) or getattr(provider, "failures", 0)):
+        return name, str(getattr(fallback, "name", type(fallback).__name__))
+    return name, None
+
+
 def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], provider: ElevationProvider,
                     length_km: tuple[float, float] | None = None,
                     zones: list[tuple[float, float, float]] | None = None) -> PrecheckResult:
@@ -344,6 +405,13 @@ def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], p
                                     "route")
         res.settle()
         return res
+    relief, repli = relief_state(provider)
+    res.mesures["relief"] = relief
+    if repli:
+        res.mesures["relief_repli"] = repli
+        res.add("relief", ALERT, f"relief {relief} pas toujours lu (service injoignable ou coupé) : route "
+                                 f"jugée en partie sur le relief de repli {repli} ; refaire le pré-contrôle et le "
+                                 "préchargement là où ce relief répond (le PC)")
     gpx = np.asarray(rr.smooth_profile(rr.bridge_off_ground(pts, [float(a) for a in dem], off)), dtype=float)
     s = np.concatenate(([0.0], np.cumsum([rr.haversine_m(*a, *b) for a, b in zip(pts, pts[1:])])))
     length = float(s[-1])
@@ -400,6 +468,18 @@ def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], p
     if steps.size:
         res.add("marches", REFUSE, f"{steps.size} marche(s) de plus de {STEP_GRADE_PCT:.0f} % entre deux points, "
                                    f"la première au {_km(s[steps[0]])}", km=float(s[steps[0]]) / 1000.0)
+
+    # Repassage : un seul sol pour deux chaussées à des altitudes différentes.
+    places = repass_places(pts, s, game, tunnel | bridge)
+    res.mesures["repassages"] = len(places)
+    if places:
+        a, b, gap = max(places, key=lambda p: p[2])
+        res.add("repassage", ALERT, f"{len(places)} endroit(s) où la route repasse à moins de {REPASS_DIST_M:.0f} m "
+                                    f"d'elle-même avec plus de {REPASS_ALT_M:.0f} m d'écart d'altitude, le pire au "
+                                    f"{_km(a)} et au {_km(b)} ({_num(gap)} m) : le sol ne peut pas suivre les deux "
+                                    "passages ; point de passage à déplacer pour ne pas repasser", km=a / 1000.0)
+    else:
+        res.add("repassage", OK, "la route ne repasse pas près d'elle-même à une autre altitude")
 
     # Tunnels et ponts.
     t_runs = _runs(tunnel)
@@ -588,10 +668,69 @@ def gpx_of(res: PrecheckResult) -> str:
     return rr.gpx_text(climb)
 
 
+def world_density(world: Path) -> dict[str, Any]:
+    """Densité du décor d'un parcours compilé, par tronçon de 1 km (`chunk_<k>.json` de chaque couche) : maisons,
+    zones de végétation, octets ; km le plus chargé et taille totale."""
+    world = Path(world)
+    per: dict[int, dict[str, int]] = {}
+    total = 0
+    for f in world.rglob("*"):
+        if not f.is_file():
+            continue
+        size = f.stat().st_size
+        total += size
+        name = f.name
+        if not (name.startswith("chunk_") and name.endswith(".json")):
+            continue
+        try:
+            k = int(name[6:-5])
+        except ValueError:
+            continue
+        d = per.setdefault(k, {"maisons": 0, "vegetation": 0, "octets": 0})
+        d["octets"] += size
+        if f.parent.name in ("buildings", "vegetation"):
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if f.parent.name == "buildings":
+                d["maisons"] += len(data.get("buildings", []))
+            else:
+                d["vegetation"] += len(data.get("areas", []))
+    out: dict[str, Any] = {"taille_world_octets": total}
+    if per:
+        for key, label in (("maisons", "maisons_km_max"), ("vegetation", "vegetation_km_max"),
+                           ("octets", "octets_km_max")):
+            k = max(per, key=lambda c: per[c][key])
+            out[label] = per[k][key]
+            out[label.replace("_max", "_max_au_km")] = k
+    return out
+
+
+def density_controls(res: PrecheckResult, density: dict[str, Any]) -> None:
+    """Mesures de densité dans le rapport ; alerte (seuils provisoires) sur le km le plus chargé."""
+    res.mesures.update(density)
+    length_km = max(res.mesures.get("length_m", 0) / 1000.0, 0.001)
+    res.mesures["taille_world_octets_par_km"] = int(density.get("taille_world_octets", 0) / length_km)
+    alerts = []
+    if density.get("maisons_km_max", 0) > DENSITY_BUILDINGS_PER_KM:
+        alerts.append(f"{density['maisons_km_max']} maisons au km {density['maisons_km_max_au_km']} (au plus "
+                      f"{DENSITY_BUILDINGS_PER_KM})")
+    if density.get("octets_km_max", 0) > DENSITY_CHUNK_BYTES:
+        alerts.append(f"{density['octets_km_max'] / 1e6:.1f} Mo de décor au km {density['octets_km_max_au_km']} "
+                      f"(au plus {DENSITY_CHUNK_BYTES / 1e6:.0f} Mo)")
+    if alerts:
+        res.add("densite", ALERT, " ; ".join(alerts) + " : risque de tuiles en attente au banc (cas de Madère au "
+                                  "km 30), à regarder au tour visuel ; seuils provisoires")
+    else:
+        res.add("densite", OK, "décor sous les seuils provisoires de densité par km")
+
+
 def prefetch_route(res: PrecheckResult, source: Path, build: Callable[[Path, Path], None],
                    archive: Path | None, used: list[Path]) -> None:
     """Compile la route dans un dossier jetable (en ligne) : MNT, couverture du sol et couches OSM du parcours
-    entrent dans le cache, pour une construction de nuit en `--offline`. `build(gpx, dossier)` compile."""
+    entrent dans le cache, pour une construction de nuit en `--offline`. `build(gpx, dossier)` compile. Mesure
+    ensuite la densité du décor du parcours compilé."""
     with tempfile.TemporaryDirectory(prefix="openride-prefetch-") as tmp:
         folder = Path(tmp) / normalize_name(source.name)
         folder.mkdir()
@@ -600,7 +739,12 @@ def prefetch_route(res: PrecheckResult, source: Path, build: Callable[[Path, Pat
             shutil.copyfile(meta, folder / rr.PACK_FILE)
         gpx = folder / f"{res.id}.gpx"
         gpx.write_text(gpx_of(res), encoding="utf-8")
-        build(gpx, Path(tmp) / "routes")
+        routes = Path(tmp) / "routes"
+        build(gpx, routes)
+        worlds = sorted(routes.glob("*.world"))
+        if worlds:
+            density_controls(res, world_density(worlds[0]))
+        res.settle()
     if archive is not None:
         dest = archive / res.id / "osm"
         dest.mkdir(parents=True, exist_ok=True)
@@ -631,6 +775,13 @@ def add_parsers(sub: Any) -> None:
             rpc.add_argument("--offline", action="store_true",
                              help="interdit le réseau : routes OSM et tuiles d'altitude doivent être en cache")
         else:
+            from .cli import parse_layers
+            rpc.add_argument("--layers", type=parse_layers, default=None,
+                             help="couches de la construction de nuit à précharger (défaut : `layers` du pack.toml, "
+                                  "sinon celles de build) ; ex. route,terrain,biome,segments,buildings,vegetation,poi,"
+                                  "water,coast,roads,bridges,tunnels pour un banc à couches complètes")
+            rpc.add_argument("--out", type=Path, default=None,
+                             help="dossier des rapports (comme route-precheck), densité du décor comprise")
             rpc.add_argument("--archive", type=Path, default=None,
                              help="copie les réponses OpenStreetMap et le rapport de chaque route dans "
                                   "DOSSIER/<id>/ (rejouer une route ailleurs, sans réseau)")
@@ -698,14 +849,18 @@ def cmd_route_prefetch(args: argparse.Namespace) -> int:
 
     def compile_gpx(gpx: Path, routes_dir: Path) -> None:
         cli.cmd_build(argparse.Namespace(gpx=gpx, name=None, out=routes_dir, out_and_back=False, force=True,
-                                         layers=None, offline=False, no_surface=False, no_horizon=False, biome=None,
+                                         layers=args.layers, offline=False, no_surface=False, no_horizon=False, biome=None,
                                          variant=None))
 
     def after(res, source, used) -> None:
         prefetch_route(res, source, compile_gpx, archive, used)
         print(f"{res.id} : cache rempli (construction possible en --offline)")
 
-    _, code = _precheck_run(args, False, after=after)
+    results, code = _precheck_run(args, False, after=after)
+    if args.out:
+        out = Path(args.out).expanduser()
+        write_reports(out, results, str(args.pack))
+        print(f"Rapports écrits dans {out}")
     return code
 
 

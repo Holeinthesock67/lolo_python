@@ -18,11 +18,19 @@ extends RefCounted
 ## vélodrome) elle reste FADE_M. Cyber-Rogue garde son anticrénelage : main.gd pose le style réaliste sur la vue
 ## pendant la run (view_style()).
 ##
+## Lot CS7 (feuillage allégé, banc rCS4 : la forêt restait la zone la plus chère du dessin animé) : en `medium` et
+## `high`, le feuillage, l'herbe et les forêts lointaines (marqués par une rugosité nulle dans le tampon des normales,
+## tree_sway et tree_impostor) n'ont plus d'arêtes de normale, et à leur bord il faut une rupture de profondeur plus
+## franche (FOLIAGE_EDGE) ; leur trait s'efface à FOLIAGE_FADE_M. Silhouettes des houppiers et troncs gardées. En
+## `low` (profondeur seule, pas de tampon des normales), rien ne change. Essais au banc (OPENRIDE_RENDER_DIAG) :
+## `contours_feuillage=plein` (trait du feuillage d'avant CS7), `contours_feuillage_m=M`, `contours_feuillage_seuil=F`.
+##
 ## En `realistic`, rien n'est créé : aucun quad, aucune coque, anticrénelage du préréglage. Cyber-Rogue a sa
 ## caméra et sa scène : le quad, enfant de la caméra du jeu, n'y est pas dessiné.
 ## Pas de class_name : charger par preload("res://scripts/style_outline.gd").
 
 const GraphicStyle := preload("res://scripts/graphic_style.gd")
+const RenderDiag := preload("res://scripts/render_diag.gd")
 const QualityPresets := preload("res://scripts/quality_presets.gd")
 const RenderQuality := preload("res://scripts/render_quality.gd")
 
@@ -46,6 +54,10 @@ const FOG_FADE_PART := 0.6
 ## Écart de distance de fondu (m) qui justifie de reposer le paramètre du quad.
 const FOG_FADE_EPS_M := 1.0
 const TOON_SSAO := "off"
+## Feuillage allégé (lot CS7) : seuils du laplacien de profondeur près du feuillage (ailleurs 0,02 à 0,06) et
+## distance où son trait a disparu.
+const FOLIAGE_EDGE := Vector2(0.10, 0.25)
+const FOLIAGE_FADE_M := 150.0
 const TOON_SHADOW_FILTER := "hard"
 
 static var _screen_shaders := {}
@@ -167,8 +179,31 @@ static func _new_quad() -> MeshInstance3D:
 	mat.render_priority = RENDER_PRIORITY
 	mat.set_shader_parameter("thickness", THICKNESS_PX)
 	mat.set_shader_parameter("fade_m", FADE_M)
+	var leaf := foliage_params(RenderDiag.text())
+	mat.set_shader_parameter("lighten_foliage", leaf["lighten"])
+	mat.set_shader_parameter("foliage_edge", leaf["edge"])
+	mat.set_shader_parameter("foliage_fade_m", leaf["fade_m"])
 	quad.material_override = mat
 	return quad
+
+
+## Réglage du feuillage allégé (lot CS7) pour un texte d'essai de rendu (OPENRIDE_RENDER_DIAG, vide : défaut).
+## `contours_feuillage=plein` rend le trait du feuillage d'avant CS7 ; `contours_feuillage_m=M` (20 à FADE_M) et
+## `contours_feuillage_seuil=F` (seuil bas, 0,02 à 1, le haut vaut 2,5 F) règlent l'allègement.
+static func foliage_params(diag_text: String) -> Dictionary:
+	var d := RenderDiag.parse(diag_text)
+	var values: Dictionary = d["values"]
+	var out := {"lighten": true, "edge": FOLIAGE_EDGE, "fade_m": FOLIAGE_FADE_M}
+	if str(values.get("contours_feuillage", "")) == "plein":
+		out["lighten"] = false
+	var m := str(values.get("contours_feuillage_m", ""))
+	if m.is_valid_float():
+		out["fade_m"] = clampf(float(m), 20.0, FADE_M)
+	var lo := str(values.get("contours_feuillage_seuil", ""))
+	if lo.is_valid_float():
+		var x := clampf(float(lo), 0.02, 1.0)
+		out["edge"] = Vector2(x, x * 2.5)
+	return out
 
 
 ## Matériau de coque, partagé par toutes les pièces.

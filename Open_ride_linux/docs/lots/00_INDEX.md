@@ -277,7 +277,7 @@ Un nouveau lot reçoit son issue au moment où son cahier est ajouté à `docs/l
 | Série | Sujet | En PR | Pas encore codés | Livrés depuis le 27 novembre | Abandonnés |
 | --- | --- | --- | --- | --- | --- |
 | Routes du monde | Pack de routes réelles de la 6.0 (plan C), relief au sol | Plan C (#1248), PC2d Irohazaka, Corniche basque, Madère (#1267, clé `hors_paquet`) | RL3 (essais du relief), RL4 (revérification des parcours générés) | Relief FABDEM et IGN (RL1, RL2, #1073), talus jusqu'au sol (TS1, #1249), ponts au relief × 2,5 (#984), maisons en pente (MP1 #1183, MP1c #1244), couches OSM (RC27 #1120) | Monde ouvert libre (27 novembre) |
-| NR, MR | Construire une route sans le jeu | Pré-contrôle et tenue au réseau (NR1, NR2, #1273), icône « Construire les routes », pack local « Mes routes », fiche de procédure (MR1, #1271, posée sur #1267) | — | — | — |
+| NR, MR | Construire une route sans le jeu | Pré-contrôle et tenue au réseau (NR1, NR2, #1273 ; NR3, retour des échecs), icône « Construire les routes », pack local « Mes routes », fiche de procédure (MR1, #1271, posée sur #1267) | — | — | — |
 | CS | Style graphique « dessin animé » | CS5 modes spéciaux (#1255), CS6 guide et références (#1253), CS7 feuillage (#1261) | — | CS0 et CS1 (#1023), CS2 (#1242), CS3 (#1245), CS4 (#1247) | — |
 | RP | Relief perçu | RP1 à RP4 : 150 % pour tous, caméra, réglage retiré (#1250) | — | — | — |
 | SP | Sélecteur de parcours du globe | SP1b épingle de l'Avenue de la Lagune (#1270) | — | SP1 (#1251) | — |

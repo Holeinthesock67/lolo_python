@@ -101,6 +101,14 @@ VARIANTS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], str], ...] = (
      "dessin animé visé : contours, paliers, SMAA, sans occlusion ambiante, ombres nettes, couleurs « vif »"),
     ("style_toon", "style=toon", (), QUALITIES,
      "style dessin animé du jeu (paliers, contours, coques, SMAA, sans occlusion, ombres nettes, aplats, « vif »)"),
+    # Feuillage allégé (lot CS7) : même style, trait du feuillage d'avant CS7 ou réglé autrement (comparaison
+    # avec `style_toon`, qui porte l'allègement), et temps de chaque passe en dessin animé.
+    ("style_toon_feuillage_plein", "style=toon,contours_feuillage=plein", (), QUALITIES,
+     "dessin animé avec le trait du feuillage d'avant CS7 (arêtes et touffes d'herbe tracées)"),
+    ("style_toon_feuillage_80m", "style=toon,contours_feuillage_m=80", (), ("medium", "high"),
+     "dessin animé, trait du feuillage effacé à 80 m au lieu de 150"),
+    ("passes_toon", "style=toon", ("--gpu-profile",), QUALITIES,
+     "même réglage que style_toon, temps GPU de chaque passe (passes.md)"),
     # Ciel
     ("ciel_temps_reel", "ciel=realtime", (), QUALITIES, "COÛT : carte de rayonnement du ciel recalculée à chaque image"),
     ("ciel_128", "ciel_radiance=128", (), QUALITIES, "carte de rayonnement du ciel en 128 au lieu de 256"),
@@ -156,7 +164,7 @@ def cmd_lancer(args: argparse.Namespace) -> int:
     # variantes, puis r2…, la médiane des répétitions est gardée
     one = plan(args.qualites, args.variantes)
     runs = [(q, v, r) for r in range(1, args.repetitions + 1) for q, v in one
-            if r == 1 or v[0] != "passes"]
+            if r == 1 or not v[0].startswith("passes")]
     print(f"{len(runs)} bancs de {duration:.0f} s (≈ {len(runs) * (duration + 30) / 60:.0f} min)", flush=True)
     t0 = time.time()
     for k, (q, (name, diag, extra, _qs, _what), rep) in enumerate(runs):
@@ -255,8 +263,9 @@ def measure_reps(path: Path, warm: float, troncon: tuple[str, ...] = (), length_
 
 def write_passes(out: Path, passes: dict[str, dict[str, float]]) -> None:
     lines = ["# Temps GPU de chaque passe de rendu (Godot --gpu-profile, médiane après chauffe)", "",
-             "Mesuré avec la variante `passes` (mêmes réglages que `base`). L'option de profil coûte un peu de temps",
-             "GPU : comparer les passes entre elles, pas le total avec `base`.", ""]
+             "Mesuré avec la variante `passes` (mêmes réglages que `base`) et, titre « passes_toon », avec les réglages",
+             "de `style_toon`. L'option de profil coûte un peu de temps GPU : comparer les passes entre elles, pas le",
+             "total avec `base`.", ""]
     for q, rows in passes.items():
         total = sum(rows.values())
         lines += [f"## {q} (somme des passes {total:.2f} ms)", "", "| Passe | ms | part |", "| --- | --- | --- |"]
@@ -335,8 +344,8 @@ def analyse(out: Path) -> int:
             if m is None:
                 continue
             sdir = m.pop("dossier")
-            if name == "passes":
-                passes[q] = gpu_passes(sdir / "engine.log")
+            if name.startswith("passes"):
+                passes[q if name == "passes" else f"{q} {name}"] = gpu_passes(sdir / "engine.log")
             shots = sorted(sdir.glob("*_t*.png"))
             if shots:
                 shutil.copy(shots[-1], planche / f"{q}_{name}.png")
