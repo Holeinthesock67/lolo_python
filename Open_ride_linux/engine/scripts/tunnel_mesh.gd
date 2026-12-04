@@ -49,6 +49,7 @@ const LAMP_COLOR := Color(1.0, 0.86, 0.58)
 
 ## Flottants par tronçon de découpe : a (x, y, z, haut_a), b (x, y, z, haut_b), (demi-largeur, voûte, plancher, 0).
 const CUT_FLOATS := 12
+const JOINT_OVERLAP := 1.0     # prolongement du volume de découpe aux jointures, en largeurs du tube
 
 
 static func make_material() -> StandardMaterial3D:
@@ -151,7 +152,21 @@ static func _tunnel(out: Dictionary, pts: PackedVector3Array, hw: float) -> void
 				p1 + o1 * w + up * SIDEWALK_H_M, p1 + o1 * hw + up * SIDEWALK_H_M, SIDEWALK_COLOR, up)
 			BridgeMesh._quad(shell, p0 + o0 * hw - up * CURB_DOWN_M, p1 + o1 * hw - up * CURB_DOWN_M,
 				p1 + o1 * hw + up * SIDEWALK_H_M, p0 + o0 * hw + up * SIDEWALK_H_M, SIDEWALK_COLOR, -rm * side)
-		_cut_segment(out["cut"], p0, p1, w, WALL_H_M, WALL_H_M, VAULT_RISE_M + SHELL_M * 0.5)
+		# Volume de découpe prolongé de JOINT_OVERLAP largeur(s) aux jointures intérieures : sans cela, le côté
+		# extérieur d'un virage tombait entre deux tronçons (test en bout de tronçon à 1 % près) et le terrain
+		# restait dessiné dans le tube (Madère à 19,2 km : sol 9,5 m au-dessus de la chaussée, rPLANC3 du 3/12).
+		# Les bouts du tunnel ne bougent pas (portails).
+		var ext := w * JOINT_OVERLAP
+		var d01 := p1 - p0
+		var len01 := Vector2(d01.x, d01.z).length()
+		var ca := p0
+		var cb := p1
+		if len01 > 1e-6:
+			if i > 0:
+				ca = p0 - d01 * (ext / len01)
+			if i < pts.size() - 2:
+				cb = p1 + d01 * (ext / len01)
+		_cut_segment(out["cut"], ca, cb, w, WALL_H_M, WALL_H_M, VAULT_RISE_M + SHELL_M * 0.5)
 	_lamps(out, pts, rights, w)
 	var n := pts.size()
 	for end in [0, n - 1]:
