@@ -167,7 +167,6 @@
   "core/tests/test_log_report.py": 0.0,
   "core/tests/test_log_scenario.py": 124.4,
   "core/tests/test_matrice_boutons.py": 43.8,
-  "core/tests/test_menu_bench_depart_monde_ouvert.py": 0.0,
   "core/tests/test_menu_bench_ml2.py": 0.0,
   "core/tests/test_menu_o12.py": 0.1,
   "core/tests/test_menu_o7.py": 0.2,

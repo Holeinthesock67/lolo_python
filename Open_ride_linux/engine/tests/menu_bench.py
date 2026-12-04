@@ -45,11 +45,6 @@ Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécif
   `delai` 120 s par défaut), `attendre` (secondes), `distance_km` (attend le cycliste à cette position de la
   route, `delai` 900 s par défaut), `capture` (nom), `relancer` (core et engine arrêtés proprement puis relancés sur le
   même HOME : persistance des réglages) ;
-- gabarit : `depart_monde_ouvert` ({`recherche` : texte tapé au clavier, `contient` : lieu attendu dans les résultats
-  (défaut : `recherche`), `cap` : étapes jouées sur l'écran du cap avant « Démarrer »}) : le départ du monde ouvert,
-  le seul possible (`open_world_start`, lot W18 : après le préchargement, l'engine envoie `start` lui-même, sans accueil
-  ni écran Prêt), jusqu'à la séance en route ; captures `carte`, `cap` et `depart`. Un scénario qui attend « Monde
-  ouvert prêt » sans ce gabarit est refusé au chargement : un changement du départ se corrige à un seul endroit.
 
 En-tête d'un scénario : `description`, `voies` (défaut : les trois), `appareils` (`prets` ou `unilateral`),
 `config` ({clé: valeur} écrite dans config.toml avant le lancement), `entrainement` (vrai : `erg_court.zwo`
@@ -287,7 +282,7 @@ STEP_KEYS = {"appui", "choisir", "aller", "touche", "maj", "duree_ms", "souris",
              "duree_s", "ecran", "monde", "titre", "groupe", "contient", "absent", "focus", "elements", "statut", "edition",
              "menu_cache", "config", "journal", "motif", "fichier", "existe", "sortie", "commande", "args",
              "attendre", "distance_km", "capture", "relancer", "delai", "voies", "note", "nombre",
-             "depart_monde_ouvert", "transitoire"}
+             "transitoire"}
 HEAD_KEYS = {"description", "voies", "appareils", "config", "entrainement", "telechargements", "plans", "fichiers", "archives",
              "compilateur", "velodrome", "grand_prix_parcours", "parcours_copies", "reseau", "caches_reels", "etapes",
              "course_interrompue", "seances_courbe", "demo_jeu"}
@@ -425,45 +420,6 @@ class ScenarioError(Exception):
     """Scénario illisible ; le message dit où."""
 
 
-OPEN_WORLD_READY = "Monde ouvert prêt"
-START_KEYS = {"recherche", "contient", "cap"}
-
-
-def open_world_start(spec: dict[str, Any]) -> list[dict[str, Any]]:
-    """Étapes du départ du monde ouvert (gabarit `depart_monde_ouvert`), de l'accueil à la séance en route.
-
-    Lot W18 : après « Démarrer » sur l'écran du cap et le préchargement, le menu se ferme et l'engine envoie `start`
-    lui-même (départ au pédalage, lot O36) : ni accueil, ni « Session libre », ni écran Prêt."""
-    search = str(spec["recherche"])
-    keys = [{"voies": ["clavier"], "touche": "Space" if c == " " else c} for c in search]
-    return [
-        {"ecran": "home", "delai": 15},
-        {"choisir": "open_world"},
-        {"monde": "globe", "delai": 10},
-        *keys,
-        {"note": "Recherche par nom : bases OSM du cache réel, sinon Nominatim (réseau) ; aucune coordonnée dans le dépôt",
-         "monde": "search", "contient": [str(spec.get("contient", search))], "delai": 60},
-        {"touche": "Enter"},
-        {"monde": "map", "absent": ["Chargement de la carte"], "delai": 90},
-        {"capture": "carte"},
-        {"touche": "Enter"},
-        {"monde": "setup", "contient": ["Cap :"], "delai": 30},
-        *spec.get("cap", []),
-        {"capture": "cap"},
-        {"touche": "Enter"},
-        {"note": "Monde ouvert préchargé : route engagée, séance prête (attendu avant la fermeture du menu, qui en "
-                 "dépend : 300 s fixes ne suffisaient pas en montagne, Grenoble du 26/11)",
-         "journal": "core", "motif": OPEN_WORLD_READY, "delai": 900},
-        {"monde": False, "delai": 60},
-        {"note": "Lot W18 : le monde prêt, l'engine envoie start de lui-même (départ au pédalage)",
-         "journal": "core", "motif": "Commande start ", "delai": 60},
-        {"attendre": 2},
-        {"capture": "depart"},
-        {"note": "Départ au pédalage : le cycliste simulé roule à 180 W", "journal": "core", "motif": "-> RUNNING",
-         "delai": 120},
-    ]
-
-
 def _check_step(name: str, where: str, step: dict[str, Any]) -> None:
     unknown = set(step) - STEP_KEYS
     if unknown:
@@ -472,32 +428,13 @@ def _check_step(name: str, where: str, step: dict[str, Any]) -> None:
     for ev in [evs] if isinstance(evs, str) else evs:
         if ev not in GESTES:
             raise ScenarioError(f"{name}, {where} : événement {ev!r} inconnu")
-    if step.get("journal") and OPEN_WORLD_READY in str(step.get("motif", "")):
-        raise ScenarioError(f"{name}, {where} : départ du monde ouvert recopié : utiliser l'étape depart_monde_ouvert")
 
 
 def expand_steps(name: str, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Étapes du scénario contrôlées, gabarit `depart_monde_ouvert` développé (`voies` de l'étape gabarit gardées)."""
-    out: list[dict[str, Any]] = []
+    """Étapes du scénario contrôlées (le gabarit `depart_monde_ouvert` est retiré avec le monde ouvert, lot CM1)."""
     for i, step in enumerate(steps):
-        where = f"étape {i + 1}"
-        _check_step(name, where, step)
-        if "depart_monde_ouvert" not in step:
-            out.append(step)
-            continue
-        spec = step["depart_monde_ouvert"]
-        if set(step) - {"depart_monde_ouvert", "voies", "note"} or not isinstance(spec, dict) \
-                or set(spec) - START_KEYS or not str(spec.get("recherche", "")).strip():
-            raise ScenarioError(f"{name}, {where} : depart_monde_ouvert attend {{recherche, contient, cap}} seuls")
-        for k, sub in enumerate(spec.get("cap", [])):
-            _check_step(name, f"{where}, cap {k + 1}", sub)
-            if "depart_monde_ouvert" in sub:
-                raise ScenarioError(f"{name}, {where} : depart_monde_ouvert dans son propre cap")
-        for sub in open_world_start(spec):
-            if "voies" in step:
-                sub = {**sub, "voies": [v for v in sub.get("voies", step["voies"]) if v in step["voies"]]}
-            out.append(sub)
-    return out
+        _check_step(name, f"étape {i + 1}", step)
+    return list(steps)
 
 
 def load_scenario(path: Path) -> dict[str, Any]:
@@ -649,7 +586,7 @@ class Run:
         une annulation : retour à l'écran Prêt au lieu du bilan. Sur la CI, la préparation du décor peut tenir le
         départ plus de 40 s (Grand Prix de `bots_elo`, trains #1050 et #1062) : une attente fixe ne suffit pas."""
         assert self.core is not None
-        starts = self.core.matching(r"Commande (start|start_run|start_open_world) ")
+        starts = self.core.matching(r"Commande (start|start_run) ")
         if not starts:
             return
         t0 = starts[-1][0]

@@ -585,6 +585,13 @@ CITED_PATH_EXCEPTIONS.update({p: "séance en monde ouvert retirée au lot MO2 (m
     "engine/scripts/minimap_model.gd", "engine/scripts/minimap_view.gd",
     "engine/tests/unit/test_junction_view_model.gd", "engine/tests/unit/test_minimap_model.gd",
     "engine/tests/menu_scenarios/ow_minicarte.json")})
+# Nettoyage du code mort (lots CM1 à CM3 et MO3, 4/12) : scénarios du banc des menus en monde ouvert, recettes de banc
+# d'un seul lot déjà passé, cités par les cahiers livrés et l'historique.
+CITED_PATH_EXCEPTIONS.update({p: "retiré au nettoyage du code mort du 4/12 (lots CM1 à CM3, MO3)" for p in (
+    "core/tests/test_menu_bench_depart_monde_ouvert.py", "engine/tests/menu_scenarios/ea1_lac.json",
+    "engine/tests/menu_scenarios/ea2_lac_loin.json", "engine/tests/menu_scenarios/ea3_riviere.json",
+    "engine/tests/menu_scenarios/ow_w19_w21_boucle.json", "engine/tests/menu_scenarios/w17_cap.json",
+    "scripts/file_bancs/vent_ec10.toml")})
 
 
 def _cited_exception(path: str) -> bool:
