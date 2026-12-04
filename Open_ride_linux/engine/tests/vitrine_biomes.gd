@@ -14,7 +14,11 @@ extends SceneTree
 ##   xvfb-run -a $GODOT --path engine --rendering-driver vulkan --rendering-method forward_plus \
 ##     --audio-driver Dummy --script res://tests/vitrine_biomes.gd -- --out DOSSIER \
 ##     [--biomes alpine,savanna,coast@fjord] [--quality low,medium,high] [--size 1680x1050] \
-##     [--compare REF] [--seuil-ssim 0.97] [--tolerance 10] [--max-saturated 5] [--dates 01-15,07-15 --lat 45]
+##     [--compare REF] [--seuil-ssim 0.97] [--tolerance 10] [--max-saturated 5] [--dates 01-15,07-15 --lat 45] \
+##     [--style toon]
+##
+## `--style toon` (lot CS2) : style « dessin animé » (graphic_style.gd : couleurs vives, ombrage à paliers) ;
+## fichiers <biome>_<vue>_<préréglage>_toon.png.
 ##
 ## Écrit DOSSIER/<biome>_<vue>_<préréglage>.png et DOSSIER/vitrine_biomes.csv (biome ; vue ; préréglage ;
 ## préréglage appliqué ;
@@ -33,6 +37,8 @@ const BiomeTextures := preload("res://scripts/biome_textures.gd")
 const TreeRenderer := preload("res://scripts/tree_renderer.gd")
 const RoadBuilder := preload("res://scripts/road_builder.gd")
 const RenderQuality := preload("res://scripts/render_quality.gd")
+const GraphicStyle := preload("res://scripts/graphic_style.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
 const ThemeRenderParams := preload("res://scripts/theme_render_params.gd")
 const QualityPresets := preload("res://scripts/quality_presets.gd")
 const ExclusionZones := preload("res://scripts/exclusion_zones.gd")
@@ -74,6 +80,7 @@ var _size := Vector2i(1280, 720)
 var _checks = VitrineChecks.new()
 var _dates: Array = [""]   # "" : sans saison (rendu d'avant U13)
 var _lat := 45.0
+var _style := GraphicStyle.REALISTIC
 
 
 func _init() -> void:
@@ -90,6 +97,8 @@ func _init() -> void:
 			_dates = Array(args[i + 1].split(","))
 		elif args[i] == "--lat":
 			_lat = float(args[i + 1])
+		elif args[i] == "--style" and GraphicStyle.is_valid(args[i + 1]):
+			_style = args[i + 1]
 		elif args[i] == "--size":
 			var wh := args[i + 1].split("x")
 			_size = Vector2i(int(wh[0]), int(wh[1]))
@@ -119,6 +128,14 @@ func _run() -> void:
 			var built := _build_world(theme, model, biome, preset)
 			built["trees_node"].set_winter(float(season["season_params"]["bare"]) > 0.0)
 			var vp: SubViewport = built["vp"]
+			if _style != GraphicStyle.REALISTIC:
+				var we: WorldEnvironment = vp.find_children("*", "WorldEnvironment", true, false)[0]
+				we.environment.adjustment_enabled = true
+				GraphicStyle.apply(_style, we.environment, we.environment.adjustment_saturation)
+				StyleOutline.apply(_style, preset, vp.get_node("Camera"), vp, RenderingServer.get_rendering_device() != null)
+				# Occlusion ambiante et ombres du style (lot CS4), comme main.gd
+				RenderQuality.apply_ao_shadows(StyleOutline.image(_style, QualityPresets.image(preset)), we.environment,
+					RenderingServer.get_rendering_device() != null)
 			for view in VIEWS:
 				var v: Array = VIEWS[view] if view != "faune" else built["fauna_view"]
 				var cam: Camera3D = vp.get_node("Camera")
@@ -129,6 +146,9 @@ func _run() -> void:
 				for f in range(SETTLE_FRAMES):
 					# Cycliste loin de tout : aucune bête ne fuit
 					fauna.update(cam.position, Vector3(0.0, GROUND_Y, 5000.0), 3.0 + f * 0.05)
+					if f == SETTLE_FRAMES - 2:   # décor posé en route compris (arbres, bêtes)
+						GraphicStyle.restyle_tree(vp, _style)
+						StyleOutline.hull_tree(vp, _style)
 					await process_frame
 				var n_animals := 0
 				for sp in FaunaRenderer.GROUND_SPECIES:
@@ -136,7 +156,7 @@ func _run() -> void:
 				var n_birds := 0
 				for sp in FaunaRenderer.BIRD_SPECIES:
 					n_birds += fauna.visible_count(sp)
-				var suffix := "" if date == "" else "_" + date
+				var suffix := ("" if date == "" else "_" + date) + ("" if _style == GraphicStyle.REALISTIC else "_" + _style)
 				var path := _out_dir.path_join("%s_%s_%s%s.png" % [str(pair[0]).replace("@", "_"), view, preset, suffix])
 				var img := vp.get_texture().get_image()
 				img.save_png(path)
@@ -278,10 +298,13 @@ func _build_world(theme: Dictionary, model, biome: String, preset: String) -> Di
 	heights.fill(GROUND_Y)
 	var route := StraightRoute.new()
 	var t0 := Time.get_ticks_usec()
+	# L'étang est une aire d'eau OSM : pas d'arbre dedans (revue E7-05), comme en jeu (world_streamer.gd)
+	var pond_area := {"id": "etang", "kind": "pond", "level_y": GROUND_Y, "holes": [], "outer": [[POND.position.x, POND.position.y],
+		[POND.end.x, POND.position.y], [POND.end.x, POND.end.y], [POND.position.x, POND.end.y]]}
 	for tz in range(-2, 1):
 		for tx in range(-1, 1):
 			trees.add_tile(trees.prepare_tile(tx, tz, heights, route, theme,
-				float(QualityPresets.preset(preset)["vegetation_density_factor"])))
+				float(QualityPresets.preset(preset)["vegetation_density_factor"]), [], [], [pond_area]))
 	var prep_ms := (Time.get_ticks_usec() - t0) / 1000.0 / 6.0
 	trees.enforce_budget(Vector3(0.0, GROUND_Y, 0.0))
 

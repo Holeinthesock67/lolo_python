@@ -275,7 +275,15 @@ PROFILE_POINTS = 50   # lot N20 : points de la courbe réduite du bilan (`power_
 DRAFT_MIN = 0.0225   # 5 % de l'abri maximal (0,45) : seuil de l'indicateur « Abri » du HUD
 
 
-def compute_summary(session: Session, ftp_w: float, source: str = "") -> dict[str, Any]:
+def intensity_tss(np_w: float, duration_s: float, ftp_w: float) -> tuple[float, float]:
+    """IF et TSS (non arrondis) depuis la NP et la durée de roulage, seule partie du bilan qui dépend de la FTP :
+    l'historique les recalcule depuis son cache quand la FTP change, sans relire la séance."""
+    intensity = np_w / ftp_w
+    return intensity, duration_s / 3600.0 * intensity ** 2 * 100.0
+
+
+def compute_summary(session: Session, ftp_w: float, source: str = "", raw: bool = False) -> dict[str, Any]:
+    """Bilan d'une séance. `raw` : ajoute `np_raw` et `timer_raw` (NP et durée non arrondies, cache de l'historique)."""
     if ftp_w <= 0:
         raise SummaryError(f"FTP invalide : {ftp_w}")
     s = summarize(session.records, session.events)
@@ -284,8 +292,7 @@ def compute_summary(session: Session, ftp_w: float, source: str = "") -> dict[st
     duration_s = s.timer_s
 
     np_w = normalized_power(powers)
-    intensity = np_w / ftp_w
-    tss = duration_s / 3600.0 * intensity ** 2 * 100.0
+    intensity, tss = intensity_tss(np_w, duration_s, ftp_w)
 
     zone_s = [0] * len(ZONES)
     for p in powers:
@@ -333,6 +340,8 @@ def compute_summary(session: Session, ftp_w: float, source: str = "") -> dict[st
         "erg": _erg_blocks(recs, powers),
         "power_profile": power_profile(recs, powers),
     }
+    if raw:
+        out["np_raw"], out["timer_raw"] = np_w, duration_s
     if hr_ignored_s > 0:
         out["hr_ignored_s"] = hr_ignored_s
     if session.devices:

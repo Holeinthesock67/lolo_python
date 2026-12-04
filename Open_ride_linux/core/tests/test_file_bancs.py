@@ -27,6 +27,12 @@ mb = _load("menu_bench", ROOT / "engine" / "tests" / "menu_bench.py")
 PY = sys.executable
 
 
+@pytest.fixture(autouse=True)
+def durees_dans_tmp(tmp_path, monkeypatch):
+    """Durées des étapes (lot DM1) écrites dans le dossier du test, jamais dans le HOME."""
+    monkeypatch.setenv("OPENRIDE_DUREES_BANCS", str(tmp_path / "durees_bancs.json"))
+
+
 def _git(cwd, *args):
     subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
 
@@ -59,9 +65,13 @@ def _cmd(code, texte=""):
     return f"{PY} -c {json.dumps(script)} {{sortie}}"
 
 
-def _file(tmp_path, clone, prs: str) -> Path:
+def _file(tmp_path, clone, prs: str, temoin: bool = False, autocontrole: str | None = None) -> Path:
+    """File d'essai ; témoin sur main (garde-fou 2) et auto-contrôle de l'outil (garde-fou 3) coupés sauf demande :
+    chaque test juge une seule règle."""
     f = tmp_path / "file.toml"
-    f.write_text(f'[file]\ndepot = "{clone}"\nsortie = "{tmp_path / "sortie"}"\n{prs}', encoding="utf-8")
+    auto = json.dumps(autocontrole) if autocontrole else "false"
+    f.write_text(f'[file]\ndepot = "{clone}"\nsortie = "{tmp_path / "sortie"}"\n'
+                 f'temoin_main = {"true" if temoin else "false"}\nautocontrole = {auto}\n{prs}', encoding="utf-8")
     return f
 
 
@@ -76,10 +86,11 @@ def _passages(tmp_path, pr, etape):
 
 def test_classer_separe_contacts_environnement_et_echec():
     assert fb.classer(0, "")[0] == fb.OK
-    assert fb.classer(1, "[ÉCHEC] décor : aucun contact sur la route : 3")[0] == fb.CONTACTS
-    v, d = fb.classer(1, "[ÉCHEC] décor : aucun contact sur la route : 3\n[ÉCHEC] pire image : 140 ms")
+    fin = "\nRapport : /x/index.html\n"                # ligne de fin d'un banc allé au bout
+    assert fb.classer(1, "[ÉCHEC] décor : aucun contact sur la route : 3" + fin)[0] == fb.CONTACTS
+    v, d = fb.classer(1, "[ÉCHEC] décor : aucun contact sur la route : 3\n[ÉCHEC] pire image : 140 ms" + fin)
     assert v == fb.ACOUPS and "1 à-coup(s) connu(s), 1 contact(s)" in d
-    assert fb.classer(1, "[ÉCHEC] images lentes : 8 par minute")[0] == fb.ACOUPS
+    assert fb.classer(1, "[ÉCHEC] images lentes : 8 par minute" + fin)[0] == fb.ACOUPS
     assert fb.ACOUPS in fb.ACQUIS
     v, d = fb.classer(1, "[ÉCHEC] pire image : 140 ms\n[ÉCHEC] pont : tablier absent")
     assert v == fb.ECHEC and "2 échec(s)" in d
@@ -303,7 +314,7 @@ def test_portail_attend_puis_apres_etape_recoit_le_verdict(tmp_path, depot):
                f"p.write_text(str(n+1)); print('Godot du user ouvert'); sys.exit(0 if n >= 2 else 1)\"")
     apres = f"{PY} -c \"import sys; open(r'{trace}','a').write(' '.join(sys.argv[1:])+chr(10))\" {{pr}} {{etape}} {{verdict}}"
     f = tmp_path / "file.toml"
-    f.write_text(f'[file]\ndepot = "{clone}"\nsortie = "{tmp_path / "sortie"}"\nattente_s = 0\n'
+    f.write_text(f'[file]\ndepot = "{clone}"\nsortie = "{tmp_path / "sortie"}"\nattente_s = 0\nautocontrole = false\n'
                  f'avant_etape = {json.dumps(portail)}\napres_etape = {json.dumps(apres)}\n'
                  f'[[pr]]\nid = "p"\nbranche = "br"\n[[pr.etape]]\nid = "low"\ncommande = {json.dumps(_cmd(0))}\n',
                  encoding="utf-8")
@@ -339,7 +350,7 @@ def test_pr_qui_change_le_schema_jamais_sur_le_cache_reel(tmp_path, depot):
     _branche(origine, "mer", {src: "SCHEMA_VERSION = 2\n"})
     _git(clone, "fetch", "-q", "origin")
     etape = f'[[pr.etape]]\nid = "low"\ncommande = {json.dumps(_cmd(0))}\n'
-    f = _file(tmp_path, clone, f'[[pr]]\nid = "mer"\nbranche = "mer"\n{etape}')
+    f = _file(tmp_path, clone, f'[[pr]]\nid = "mer"\nbranche = "mer"\ncache = "reel"\n{etape}')
     assert fb.main(["lancer", str(f), "--sans-reseau"]) == 1
     v = _etat(tmp_path)["prs"]["mer"]["low"]
     assert v["verdict"] == fb.ENV and "1 → 2" in v["detail"]
@@ -650,3 +661,331 @@ def test_etape_cloud_dun_paquet_jamais_separee(tmp_path, depot):
     assert fb.main(["lancer", str(f), "--sans-reseau", "--lieu", "cloud"]) == 1
     etat = _etat(tmp_path)["prs"]
     assert etat["p1"]["cap"]["verdict"] == fb.ECHEC and not any(k.startswith("p1.") for k in etat)
+
+
+# --- revue de code, vague 5, lot O2 (24 novembre) -------------------------------------------------------------
+
+def test_o2_03_plantage_apres_des_contacts_reste_un_echec():
+    contacts = "[ÉCHEC] décor : aucun contact sur la route : 3\n"
+    assert fb.classer(1, contacts + "Traceback (most recent call last):\n  ...")[0] == fb.ECHEC
+    assert fb.classer(137, contacts + "Killed\nRapport : /x")[0] == fb.ECHEC       # tué : jamais acquis
+    v, d = fb.classer(-11, "[ÉCHEC] pire image : 140 ms\n")
+    assert v == fb.ECHEC and "non terminé" in d
+    assert fb.classer(1, contacts + "Rapport : /x/index.html\n")[0] == fb.CONTACTS   # banc allé au bout
+
+
+def _echoue_si_assemble(etape_id=""):
+    """Commande qui échoue seulement quand pa.txt et pb.txt sont là ensemble (défaut d'assemblage)."""
+    return (f"{PY} -c \"import pathlib,sys; a=pathlib.Path('pa.txt').exists() and pathlib.Path('pb.txt').exists(); "
+            f"print('[ÉCHEC] départ : refusé {etape_id}' if a else 'ok'); sys.exit(1 if a else 0)\"")
+
+
+def test_o2_02_fumee_de_paquet_en_echec_rejoue_toute_la_matrice_pr_par_pr(tmp_path, depot):
+    origine, clone = depot
+    for b in ("pa", "pb"):
+        _branche(origine, b, {f"{b}.txt": b})
+    _git(clone, "fetch", "-q", "origin")
+    f = _file(tmp_path, clone, _paquet(clone, ["pa", "pb"], f'fumee = {json.dumps(_echoue_si_assemble())}\n'
+                                       f'matrice = {json.dumps(_cmd(0) + " {qualite}")}'))
+    journal = []
+    r = fb.Runner(fb.lire_file(f), reseau=False, log=journal.append)
+    assert r.lancer() == 1                                    # défaut d'assemblage : jamais un code 0
+    etat = _etat(tmp_path)["prs"]
+    assert {etat["p1"][q]["verdict"] for q in ("fumee", "low", "high", "medium")} == {fb.SCINDE}
+    for m in ("p1.r900", "p1.r901"):
+        assert [etat[m][q]["verdict"] for q in ("fumee", "low", "high", "medium")] == [fb.OK] * 4
+    md = (tmp_path / "sortie" / "etat.md").read_text(encoding="utf-8")
+    assert "p1/fumee : DÉFAUT D'ASSEMBLAGE" in md
+    journal.clear()
+    r = fb.Runner(fb.lire_file(f), reseau=False, log=journal.append)
+    assert r.lancer() == 1 and not [l for l in journal if l.startswith("→")]   # rien à rejouer, toujours en échec
+
+
+def test_o2_02_etape_en_echec_seulement_en_paquet_compte_en_echec(tmp_path, depot):
+    origine, clone = depot
+    for b in ("pa", "pb"):
+        _branche(origine, b, {f"{b}.txt": b})
+    _git(clone, "fetch", "-q", "origin")
+    corps = (f'fumee = {json.dumps(_cmd(0))}\n[[paquet.etape]]\nid = "high"\n'
+             f'commande = {json.dumps(_echoue_si_assemble("high"))}\n')
+    f = _file(tmp_path, clone, _paquet(clone, ["pa", "pb"], corps))
+    assert fb.main(["lancer", str(f), "--sans-reseau"]) == 1
+    etat = _etat(tmp_path)["prs"]
+    assert etat["p1.r900"]["high"]["verdict"] == fb.OK and etat["p1.r901"]["high"]["verdict"] == fb.OK
+    assert fb.main(["lancer", str(f), "--sans-reseau"]) == 1
+
+
+def test_o2_04_branche_disparue_nArrete_pas_la_file(tmp_path, depot):
+    _, clone = depot
+    etape = f'[[pr.etape]]\nid = "low"\ncommande = {json.dumps(_cmd(0))}\n'
+    f = _file(tmp_path, clone, f'[[pr]]\nid = "partie"\nbranche = "fusionnee-et-supprimee"\nrisque = 1\n'
+                               f'fumee = {json.dumps(_cmd(0))}\n{etape}\n'
+                               f'[[pr]]\nid = "suite"\nbranche = "br"\nrisque = 2\n{etape}')
+    assert fb.main(["lancer", str(f)]) == 1                  # avec git fetch : la branche n'existe pas
+    etat = _etat(tmp_path)["prs"]
+    assert etat["partie"]["fumee"]["verdict"] == fb.ENV and "git fetch" in etat["partie"]["fumee"]["detail"]
+    assert etat["partie"]["low"]["verdict"] == fb.BLOQUE
+    assert etat["suite"]["low"]["verdict"] == fb.OK          # la PR suivante est jouée
+    assert "partie" in (tmp_path / "sortie" / "etat.md").read_text(encoding="utf-8")
+
+
+def test_o2_05_cache_separe_par_defaut_et_reel_refuse_si_la_generation_change(tmp_path, depot, monkeypatch):
+    origine, clone = depot
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    _branche(origine, "gen", {"compiler/src/openride_compiler/worldgen/squares.py": "def carre(): return 2\n"})
+    _git(clone, "fetch", "-q", "origin")
+    cmd = f"{PY} -c \"import os; print('cache', os.environ.get('OPENRIDE_BANC_CACHES'))\""
+    etape = f'[[pr.etape]]\nid = "low"\ncommande = {json.dumps(cmd)}\n'
+    f = _file(tmp_path, clone, f'[[pr]]\nid = "defaut"\nbranche = "br"\n{etape}')
+    assert fb.lire_file(f).prs[0].cache == "separe"
+    assert fb.main(["lancer", str(f), "--sans-reseau"]) == 0
+    journal = (tmp_path / "sortie" / "defaut" / "low" / "journal.txt").read_text(encoding="utf-8")
+    assert str(tmp_path / "sortie" / "caches" / "defaut") in journal
+    g = _file(tmp_path, clone, f'[[pr]]\nid = "gen"\nbranche = "gen"\ncache = "reel"\n{etape}')
+    assert fb.main(["lancer", str(g), "--sans-reseau"]) == 1
+    v = _etat(tmp_path)["prs"]["gen"]["low"]
+    assert v["verdict"] == fb.ENV and "génération du monde ouvert" in v["detail"]
+    assert not (tmp_path / "sortie" / "gen" / "low" / "journal.txt").exists()    # rien lancé
+    h = _file(tmp_path, clone, f'[[pr]]\nid = "reel"\nbranche = "br"\ncache = "reel"\n{etape}')
+    assert fb.main(["lancer", str(h), "--sans-reseau"]) == 0   # écrit en toutes lettres, génération inchangée
+    assert "cache None" in (tmp_path / "sortie" / "reel" / "low" / "journal.txt").read_text(encoding="utf-8")
+
+
+def test_o2_13_amorce_naffecte_pas_le_dossier_du_cache_reel(tmp_path, depot, monkeypatch):
+    _, clone = depot
+    reel = tmp_path / "home" / "OpenRide" / "Cache" / "monde"
+    (reel / "brut" / "osm").mkdir(parents=True)
+    (reel / "brut" / "osm" / "fr.sqlite").write_text("x", encoding="utf-8")
+    con = sqlite3.connect(reel / "index.sqlite")
+    con.execute("PRAGMA journal_mode=WAL")
+    con.executescript("CREATE TABLE entries (key TEXT PRIMARY KEY, path TEXT);"
+                      "INSERT INTO entries VALUES ('osm:fr','brut/osm/fr.sqlite');"
+                      "INSERT INTO entries VALUES ('square:a','genere/a');")
+    con.commit()
+    con.close()
+    avant = sorted(p.name for p in reel.iterdir())
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    f = fb.lire_file(_file(tmp_path, clone, '[[pr]]\nid = "ow"\nbranche = "br"\n'))
+    monde = fb.cache_separe(f, f.prs[0], lambda *_: None) / "monde"
+    assert sorted(p.name for p in reel.iterdir()) == avant          # ni -shm ni -wal dans le cache réel
+    con = sqlite3.connect(monde / "index.sqlite")
+    assert con.execute("SELECT key FROM entries").fetchall() == [("osm:fr",)]
+    con.close()
+
+
+def test_signature_commune_aux_files_et_delais_internes():
+    """Lot DM1 : même mesure d'une file à l'autre (sorties et têtes ignorées) ; délais internes relevés."""
+    a = "python engine/tests/menu_bench.py --native --scenario ow_zone_lyon --qualite medium --out /x/a/banc"
+    b = "python engine/tests/menu_bench.py --scenario ow_zone_lyon --qualite medium --out /y/b"
+    assert fb.signature(a) == fb.signature(b) == "menu_bench.py scenario=ow_zone_lyon qualite=medium"
+    assert fb.signature("echo 1").startswith("commande:")
+    c = "timeout 300 godot --import; python3 scripts/controle_sol_route.py --out x --delai-s 1800"
+    assert sorted(fb.delais_internes(c)) == [300, 1800]
+
+
+def test_delai_tire_des_durees_mesurees(tmp_path):
+    d = fb.Durees(tmp_path / "d.json")
+    e = fb.Etape("zone", "python engine/tests/menu_bench.py --scenario ow_zone_grenoble", delai_min=30)
+    assert d.delai_min(e) == (30, "")
+    d.noter(e, fb.OK, 25 * 60, 30 * 60)                       # 25 min sur 30 : trop juste
+    assert d.delai_min(e)[0] == pytest.approx(37.5) and "1.5" in d.delai_min(e)[1]
+    d.noter(e, fb.OK, 200 * 60, 37.5 * 60)                    # plafond : 4 × delai_min
+    assert d.delai_min(e)[0] == 120
+    assert fb.Durees(tmp_path / "d.json").delai_min(e)[0] == 120   # relu d'une file à l'autre
+    f = fb.Etape("endurance", "python3 engine/tests/essai_endurance.py", delai_min=240)
+    d.noter(f, fb.DELAI, 240 * 60, 240 * 60)                  # DÉLAI sans durée connue : délai doublé
+    assert d.delai_min(f)[0] == 480 and "arrêté à 240 min" in d.delai_min(f)[1]
+    for _ in range(fb.DUREES_GARDEES):
+        d.noter(f, fb.OK, 100 * 60, 480 * 60)                 # les vieilles durées sortent
+    assert d.delai_min(f) == (240, "")
+
+
+def test_file_note_la_duree_et_allonge_le_delai(tmp_path, depot):
+    _, clone = depot
+    f = _file(tmp_path, clone, f"""
+[[pr]]
+id = "p"
+branche = "br"
+[[pr.etape]]
+id = "court"
+commande = "{PY} -c 'import time; time.sleep(1.5)'"
+delai_min = 0.02
+""")
+    assert fb.main(["lancer", str(f), "--sans-reseau"]) == 1                  # 1,2 s de délai : DÉLAI
+    assert _etat(tmp_path)["prs"]["p"]["court"]["verdict"] == fb.DELAI
+    assert fb.main(["relancer", str(f), "--sans-reseau"]) == 0                # 2,4 s : passe
+    r = _etat(tmp_path)["prs"]["p"]["court"]
+    assert r["verdict"] == fb.OK and r["delai_s"] >= 2
+
+
+# --- refuser plutôt que deviner (27 novembre, banc pile à-coups) ------------------------------------
+
+def test_sortie_parent_refuse_a_la_lecture(tmp_path, depot):
+    """`{sortie}/../w` de la fumée n'est pas celui des étapes : la file est refusée, avec le remède `{commun}`."""
+    _, clone = depot
+    f = _file(tmp_path, clone, """
+[[pr]]
+id = "p"
+branche = "br"
+fumee = "mkdir -p {sortie}/../w"
+[[pr.etape]]
+id = "low"
+commande = "ls {sortie}/../w"
+""")
+    with pytest.raises(fb.FileInvalide, match=r"\{commun\}"):
+        fb.lire_file(f)
+
+
+def test_etape_ne_peut_pas_sappeler_commun(tmp_path, depot):
+    _, clone = depot
+    f = _file(tmp_path, clone, f"""
+[[pr]]
+id = "p"
+branche = "br"
+[[pr.etape]]
+id = "commun"
+commande = {json.dumps(_cmd(0))}
+""")
+    with pytest.raises(fb.FileInvalide, match="commun"):
+        fb.lire_file(f)
+
+
+def test_commun_partage_par_la_fumee_et_les_etapes(tmp_path, depot):
+    """Ce que la fumée écrit dans `{commun}` (les mondes construits) est lu par chaque étape de la PR."""
+    _, clone = depot
+    # Scripts hors des f-strings : Python 3.11 n'y accepte ni barre oblique inverse ni guillemet extérieur (ruff).
+    script_ecrire = json.dumps('import pathlib,sys; pathlib.Path(sys.argv[1], "monde").write_text("ok")')
+    script_lire = json.dumps('import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1], "monde").is_file() else 1)')
+    ecrire = f"{PY} -c {script_ecrire} {{commun}}"
+    lire = f"{PY} -c {script_lire} {{commun}}"
+    f = _file(tmp_path, clone, f"""
+[[pr]]
+id = "p"
+branche = "br"
+fumee = {json.dumps(ecrire)}
+[[pr.etape]]
+id = "low"
+commande = {json.dumps(lire)}
+[[pr.etape]]
+id = "high"
+commande = {json.dumps(lire)}
+""")
+    r = fb.Runner(fb.lire_file(f), reseau=False, log=lambda *_: None)
+    assert r.lancer() == 0
+    etat = _etat(tmp_path)["prs"]["p"]
+    assert etat["low"]["verdict"] == fb.OK and etat["high"]["verdict"] == fb.OK
+    assert (tmp_path / "sortie" / "p" / "commun" / "monde").is_file()
+
+
+# --- témoin sur main (garde-fou 2, 27 novembre) ------------------------------------------------------
+
+def _selon_x(code_main, code_branche):
+    """Commande qui lit x.txt du worktree (« main » ou « branche ») et rend le code voulu, en comptant ses passages."""
+    script = ("import pathlib,sys; p=pathlib.Path(sys.argv[1]+'.n'); p.write_text(str(int(p.read_text())+1) if "
+              "p.exists() else '1'); x=pathlib.Path('x.txt').read_text(); print('[ÉCHEC] vitesse imposée : 49 km/h'); "
+              f"sys.exit({code_main} if x=='main' else {code_branche})")
+    return f"{PY} -c {json.dumps(script)} {{sortie}}"
+
+
+def test_echec_aussi_sur_main_ne_bloque_pas_la_pr(tmp_path, depot):
+    _, clone = depot
+    f = _file(tmp_path, clone, f"""
+[[pr]]
+id = "p"
+branche = "br"
+fumee = {json.dumps(_cmd(0))}
+[[pr.etape]]
+id = "medium"
+commande = {json.dumps(_selon_x(1, 1))}
+""", temoin=True)
+    journal = []
+    r = fb.Runner(fb.lire_file(f), reseau=False, log=journal.append)
+    assert r.lancer() == 0                      # défaut de l'outil ou de main : la PR n'est pas bloquée
+    v = _etat(tmp_path)["prs"]["p"]["medium"]
+    assert v["verdict"] == fb.ECHEC_MAIN and v["temoin_main"] == fb.ECHEC
+    assert "échoue aussi" in v["detail"]
+    lancees = [l.split()[1] for l in journal if l.startswith("→")]
+    assert lancees == ["p/fumee", "p/medium", "p/fumee.main", "p/medium.main"]
+    assert "ÉCHEC AUSSI SUR MAIN" in (tmp_path / "sortie" / "etat.md").read_text(encoding="utf-8")
+
+
+def test_echec_confirme_quand_main_passe(tmp_path, depot):
+    _, clone = depot
+    f = _file(tmp_path, clone, f"""
+[[pr]]
+id = "p"
+branche = "br"
+[[pr.etape]]
+id = "medium"
+commande = {json.dumps(_selon_x(0, 1))}
+""", temoin=True)
+    r = fb.Runner(fb.lire_file(f), reseau=False, log=lambda *_: None)
+    assert r.lancer() == 1
+    v = _etat(tmp_path)["prs"]["p"]["medium"]
+    assert v["verdict"] == fb.ECHEC and v["temoin_main"] == fb.OK and "main" in v["detail"]
+    # reprise sans changement : le témoin de ce commit de main n'est pas rejoué
+    r2 = fb.Runner(fb.lire_file(f), reseau=False, log=lambda *_: None)
+    assert r2.lancer() == 1
+    mains = [d for d in (tmp_path / "sortie" / "main").iterdir() if d.name != fb.COMMUN]
+    assert sum(int((d / "rapport.n").read_text()) for d in mains) == 1
+
+
+def test_temoin_coupe_par_la_file(tmp_path, depot):
+    _, clone = depot
+    f = _file(tmp_path, clone, f"""
+[[pr]]
+id = "p"
+branche = "br"
+[[pr.etape]]
+id = "medium"
+commande = {json.dumps(_selon_x(1, 1))}
+""")
+    r = fb.Runner(fb.lire_file(f), reseau=False, log=lambda *_: None)
+    assert r.lancer() == 1
+    assert _etat(tmp_path)["prs"]["p"]["medium"]["verdict"] == fb.ECHEC
+
+
+# --- auto-contrôle de l'outil (garde-fou 3, 27 novembre) -----------------------------------------------
+
+_UNE_PR = f"""
+[[pr]]
+id = "p"
+branche = "br"
+[[pr.etape]]
+id = "low"
+commande = {json.dumps(_cmd(0))}
+"""
+
+
+def test_autocontrole_en_defaut_ne_lance_rien(tmp_path, depot):
+    _, clone = depot
+    f = _file(tmp_path, clone, _UNE_PR, autocontrole=_cmd(1, "[ÉCHEC] pente envoyée = pente du parcours : 4,2 points"))
+    journal = []
+    r = fb.Runner(fb.lire_file(f), reseau=False, log=journal.append)
+    assert r.lancer() == fb.CODE_OUTIL_EN_DEFAUT
+    assert _passages(tmp_path, "p", "low") == 0
+    assert any("OUTIL DE BANC EN DÉFAUT" in l for l in journal)
+    assert "OUTIL DE BANC EN DÉFAUT" in (tmp_path / "sortie" / "etat.md").read_text(encoding="utf-8")
+
+
+def test_autocontrole_joue_une_fois_par_commit_de_main(tmp_path, depot):
+    _, clone = depot
+    f = _file(tmp_path, clone, _UNE_PR, autocontrole=_cmd(0))
+    journal = []
+    assert fb.Runner(fb.lire_file(f), reseau=False, log=journal.append).lancer() == 0
+    assert [l.split()[1] for l in journal if l.startswith("→")] == ["autocontrole/autocontrole", "p/low"]
+    journal.clear()
+    assert fb.Runner(fb.lire_file(f), reseau=False, log=journal.append).lancer() == 0
+    assert not [l for l in journal if "autocontrole/" in l]      # acquis sur ce commit de main
+    assert "Auto-contrôle de l'outil sur main" in (tmp_path / "sortie" / "etat.md").read_text(encoding="utf-8")
+
+
+def test_autocontrole_par_defaut_est_le_banc_simule_court(tmp_path, depot):
+    _, clone = depot
+    f = tmp_path / "file.toml"
+    f.write_text(f'[file]\ndepot = "{clone}"\nsortie = "{tmp_path / "sortie"}"\n{_UNE_PR}', encoding="utf-8")
+    auto = fb.lire_file(f).autocontrole
+    assert "sim_bench.py" in auto and "--scenario demo" in auto and "--speed-kmh" in auto and "--world demo" in auto
+    f.write_text(f.read_text(encoding="utf-8").replace("[file]\n", "[file]\nautocontrole = 3\n"), encoding="utf-8")
+    with pytest.raises(fb.FileInvalide):
+        fb.lire_file(f)

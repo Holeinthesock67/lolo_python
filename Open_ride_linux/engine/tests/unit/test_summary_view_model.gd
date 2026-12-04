@@ -163,6 +163,17 @@ func _init() -> void:
 		{"name": "Montée du col", "time": "6:42,3", "before": "avant 6:58,9"}],
 		"records battus : du dernier au premier, ancien temps ou premier temps (%s)" % str(recs))
 	_check(vm.records_beaten(full_summary).is_empty(), "records battus : aucun sans segments")
+	# lot PP4 : records de puissance après ceux des segments, du plus long au plus court, effort en mots
+	var pw := segs.duplicate(true)
+	pw["power_records"] = [{"s": 5, "w": 880, "prev_w": 860, "e": "libre"}, {"s": 1200, "w": 262.4, "prev_w": null, "e": "ERG"}]
+	var precs: Array = vm.records_beaten(pw, {"col": "Montée du col", "spr": "Sprint"})
+	_check(precs.size() == 4 and precs[2] == {"name": "Puissance 20 min · ERG", "time": "262 W", "before": "premier effort"}
+		and precs[3] == {"name": "Puissance 5 s · libre", "time": "880 W", "before": "avant 860 W"},
+		"records de puissance : durée, mot de l'effort, watts, ancien record (%s)" % str(precs))
+	_check(vm.ftp_review(full_summary).is_empty() and vm.verdict(full_summary).is_empty(), "FTP à revoir : rien sans signal")
+	var fr: Dictionary = vm.verdict({"ftp_review": {"estimate_w": 262, "ftp_set_w": 250, "delta_pct": 4.8, "confidence": "Fiable"}})
+	_check(fr["text"] == "FTP à revoir : ta FTP estimée est de 262 W, ta FTP réglée de 250 W (plus haute)."
+		and fr["tip"].begins_with("Pour la changer : « Qui roule ? › Ma puissance »"), "FTP à revoir : en watts et en mots (%s)" % str(fr))
 	_check(vm.ftp_result(full_summary).is_empty(), "FTP : pas de bandeau sans test")
 	_check(vm.ftp_result({"ftp_test": {"ftp_w": 251, "previous_ftp_w": 243, "warnings": [], "reliable": true}})
 		== {"value": "251 W", "before": "avant 243 W", "delta": "+8 W", "ok": true, "note": "effort fiable"}, "FTP : résultat fiable")
@@ -178,6 +189,28 @@ func _init() -> void:
 	var bl2: Array = SummaryViewModel.bots_lines({"elo": {"place": 4, "of": 5, "after": 1488, "delta": -12}})
 	_check(bl2.size() == 1 and bl2[0]["value"] == "1488 (−12), 4e sur 5", "cote en baisse : signe moins")
 	_check(SummaryViewModel.bots_lines({}).is_empty(), "sans bots ni cote : aucune ligne")
+
+	# Résultat commun en tête du bilan (lot RT2) : mêmes mots qu'en séance, encart extensible
+	var rc: Dictionary = vm.result_card({"gp": {"place": 3, "of": 8, "finished": true}})
+	_check(rc["tag"] == "★ RÉSULTAT" and rc["title"] == "ARRIVÉE · 3e sur 8" and rc["sub"] == "Grand Prix des objets"
+		and rc["tone"] == "place" and rc["extra"] == [], "bilan GP : arrivée (%s)" % str(rc))
+	rc = vm.result_card({"gp": {"place": 1, "of": 6, "finished": true, "mode": "race"}}, ["Ligue d'hiver : +25 pts", ""])
+	_check(rc["title"] == "VICTOIRE !" and rc["sub"] == "Course · 1er sur 6" and rc["tone"] == "win"
+		and rc["extra"] == ["Ligue d'hiver : +25 pts"], "bilan Course gagnée et lignes ajoutées (%s)" % str(rc))
+	_check(vm.result_card({"gp": {"place": 2, "of": 6, "finished": false}})["title"] == "COURSE NON FINIE",
+		"bilan GP arrêté avant la ligne")
+	_check(vm.result_card({"gp": {"place": 2, "of": 6}})["title"] == "ARRIVÉE · 2e sur 6",
+		"bilan GP d'avant la révision 1.34 : fini à l'arrivée")
+	_check(vm.result_card({"survivor": {"place": 4, "of": 8}})["title"] == "ÉLIMINÉ · 4e sur 8"
+		and vm.result_card({"survivor": {"place": 1, "of": 8}})["tone"] == "win", "bilan Dernier survivant")
+	_check(vm.result_card({"track": {"event": "elimination", "place": 1, "of": 8, "finished": true}})["title"] == "VICTOIRE !"
+		and vm.result_card({"track": {"event": "scratch", "place": 2, "of": 8, "finished": false}})["title"] == "ÉPREUVE NON FINIE",
+		"bilan piste")
+	_check(vm.result_card({"arrival": {"kind": "workout"}, "blocks": [{}]})["title"] == "ENTRAÎNEMENT TERMINÉ"
+		and vm.result_card({"blocks": [{}]})["title"] == "ENTRAÎNEMENT ARRÊTÉ", "bilan ERG fini ou arrêté")
+	_check(vm.result_card({"arrival": {"kind": "route"}})["title"] == "ARRIVÉE"
+		and vm.result_card({"distance_m": 1000.0})["title"] == "SÉANCE TERMINÉE", "bilan parcours et séance libre")
+	_check(vm.result_card({"rogue": {"result": "victory"}})["title"] == "VICTOIRE !", "bilan Cyber-Rogue")
 
 	# 7. Performance : aucun nœud créé
 	var nodes_after := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)

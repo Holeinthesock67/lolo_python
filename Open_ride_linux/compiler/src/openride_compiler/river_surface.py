@@ -9,7 +9,8 @@ Une seule règle, parcours compilés et monde ouvert :
 - **Niveau en un point** (`RiverLevels.at`) : MNT brut aux nœuds d'une grille de `RIVER_SAMPLE_M` alignée
   sur le repère, dans l'eau de la rivière (îles exceptées), à moins de `RIVER_LEVEL_RADIUS_M` du point ;
   plan ajusté à ces altitudes (la pente du cours ne biaise rien), puis quart le plus bas des écarts au plan
-  (`RIVER_LEVEL_QUANTILE`, écarte les nœuds de bord mêlés à la berge). Le MNT Copernicus aplanit les
+  (`RIVER_LEVEL_QUANTILE`, écarte les nœuds de bord mêlés à la berge), borné entre le plus bas et le plus
+  haut de ces nœuds (le plan n'est jamais prolongé au-delà, au bout d'un bras étroit sans nœud). Le MNT Copernicus aplanit les
   grandes rivières en marches qui descendent ; la fenêtre glissante les lisse en une pente. Moins de trois
   nœuds : MNT au point. C'est la règle des lacs (EA1, MNT dans l'eau, valeur basse) sur une fenêtre
   glissante au lieu du plan d'eau entier.
@@ -204,7 +205,9 @@ def clip_to_rect(outer: Sequence, holes: Sequence[Sequence], x0: float, z0: floa
         polys.append(o)
     elif chains:
         polys += _walk(chains, *rect)
-    elif rings_contain(np.array([x0]), np.array([z0]), [np.asarray(o)])[0]:
+    elif rings_contain(np.array([x0]), np.array([z0]), [np.asarray(o), *(np.asarray(h) for h in hs)])[0]:
+        # aucun anneau ne coupe le rectangle : tout eau, ou tout terre (hors du contour, ou sur une île qui
+        # le contient entier, K3-03)
         polys.append([(x0, z0), (x1, z0), (x1, z1), (x0, z1)])
     out = []
     for p in polys:
@@ -332,7 +335,10 @@ class RiverLevels:
                 # plan ajusté aux nœuds (la pente du cours ne biaise pas le quart bas), puis quart bas des écarts
                 a = np.column_stack((np.ones(len(idx)), self.nodes[idx, 0] - xs[i], self.nodes[idx, 1] - zs[i]))
                 coef = np.linalg.lstsq(a, ny, rcond=None)[0]
-                out[i] = float(coef[0] + np.quantile(ny - a @ coef, C.RIVER_LEVEL_QUANTILE))
+                y = float(coef[0] + np.quantile(ny - a @ coef, C.RIVER_LEVEL_QUANTILE))
+                # borné aux nœuds de la fenêtre (K3-02) : au bout d'un bras étroit sans nœud, le plan serait
+                # prolongé sans limite (eau des dizaines de mètres au-dessus du terrain, ou sol creusé dessous)
+                out[i] = min(max(y, float(ny.min())), float(ny.max()))
         miss = ~np.isfinite(out)
         if miss.any():
             out[miss] = np.asarray(self.height(xs[miss], zs[miss]), dtype=float)
@@ -416,8 +422,9 @@ def add_route_rivers(river_polys: list[tuple[str, list, list]], route: dict, axi
                      water_chunks: dict[int, dict[str, list[dict]]]) -> int:
     """Grandes rivières en surface d'un parcours compilé : chaque rivière est découpée par carré de 1 km
     du repère près de la route ; un morceau va au tronçon le plus proche de son centre (à moins de
-    `OSM_BAND_M`) ; les rubans des cours d'eau sont coupés dans la surface. Rend le nombre d'aires."""
-    from .osm_layers import nearest_chunk_and_y, ring_centroid
+    `OSM_BAND_M`), ou de son sommet le plus proche s'il n'entre dans le couloir que par un bord (K3-04 : rivière
+    large longée par la route) ; les rubans des cours d'eau sont coupés dans la surface. Rend le nombre d'aires."""
+    from .osm_layers import area_chunk_and_y
 
     cell = C.RIVER_CELL_M
     corridor = route_cells(route, C.OSM_BAND_M, cell)
@@ -428,7 +435,7 @@ def add_route_rivers(river_polys: list[tuple[str, list, list]], route: dict, axi
             pieces = clip_to_rect(outer, holes, x0, z0, x0 + cell, z0 + cell)
             for n, (po, ph) in enumerate(pieces):
                 o, hs = piece_rings(po, ph)
-                k, _ = nearest_chunk_and_y(*ring_centroid(o), route, axis, C.OSM_BAND_M)
+                k, _ = area_chunk_and_y(o, route, axis)
                 if k is not None:
                     placed.append((k, f"{item_id}_c{ci}_{cj}" + (f"_{n}" if len(pieces) > 1 else ""), o, hs))
     if not placed:

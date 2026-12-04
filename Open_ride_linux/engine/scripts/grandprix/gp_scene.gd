@@ -21,6 +21,9 @@ const Items := preload("res://scripts/grandprix/gp_items.gd")
 const MAX_RIDERS := 12
 const BOX_M := 0.6
 const BOX_HEIGHT_M := 0.9
+const SIGN_PX := [0.009, 0.003]       # symbole lisible de loin ; mot de 0,7 m au plus (voies de 0,77 m)
+const SIGN_UP_M := [0.95, 0.42]        # au-dessus de la boîte : symbole, puis mot
+const SIGN_STAGGER_M := 0.22           # mot de la voie du centre plus haut : les trois mots ne se touchent pas
 const BOX_SPIN := 1.2                 # rad/s
 const OBJ_HEIGHT_M := {"bottle": 0.12, "musette": 0.6, "homing": 0.8, "storm": 4.5}
 const RIDER_TOP_M := 1.9              # au-dessus du casque
@@ -36,6 +39,7 @@ var _boxes: MultiMeshInstance3D
 var _pools := {}                      # sorte -> [Node3D]
 var _rigs: Array = []                 # [{root, looks: {look: Node3D}, rain: CPUParticles3D, sparks: CPUParticles3D}]
 var _labels: Array = []               # Label3D des onomatopées
+var _box_signs: Array = []            # [symbole, mot] (Label3D) des boîtes : « + BONUS », « ? SURPRISE », « ! ATTAQUE »
 var _mats := {}
 var _active := false
 var _warm_left := -1                  # -1 : jamais préchauffé
@@ -61,8 +65,30 @@ func set_quality(q: String) -> void:
 		sparks.amount = maxi(Model.particles(q, "halo"), 1)
 
 
+## Fin de séance (main.gd hors séance, revue E11-03) : modèle vidé et scène cachée tout de suite, averses et
+## étincelles arrêtées ; sans cela, `step` n'étant plus appelé derrière les menus, boîtes, objets et effets
+## restaient figés dans le décor jusqu'à la séance suivante.
 func reset() -> void:
 	_model.reset()
+	_hide()
+
+
+func _hide() -> void:
+	_active = false
+	if visible:
+		visible = false
+	for rig in _rigs:   # appelé à chaque image hors séance : rien n'est reposé s'il est déjà arrêté
+		var rain: CPUParticles3D = rig["rain"]
+		if rain.emitting:
+			rain.emitting = false
+		var sparks: CPUParticles3D = rig["sparks"]
+		if sparks.emitting:
+			sparks.emitting = false
+
+
+## Pause de la séance : l'horloge des répétitions de `gp_hit` et `gp_event` s'arrête (revue E11-04).
+func set_paused(paused: bool, now_s: float) -> void:
+	_model.set_paused(paused, now_s)
 
 
 ## Message `gp_hit` du core ; vrai s'il est nouveau (onomatopée posée).
@@ -70,13 +96,18 @@ func on_hit(msg: Dictionary, now_s: float) -> bool:
 	return _model.on_hit(msg, now_s)
 
 
+func on_event(msg: Dictionary, now_s: float) -> bool:
+	return _model.on_event(msg, now_s)
+
+
 ## Une fois par image. `gp` : objet `gp` de la trame (null hors du mode) ; `riders` : [{id, pos (Vector3 au
 ## sol, ou null), heading (rad), fx}] du cycliste et des bots ; `camera` : pour le préchauffage.
 func step(gp, riders: Array, now_s: float, camera: Camera3D) -> void:
 	_active = gp is Dictionary and _route != null
-	visible = _active
 	if not _active:
+		_hide()
 		return
+	visible = true
 	if _warm_left < 0:
 		_warm_left = WARM_FRAMES
 	_step_boxes(gp, now_s)
@@ -107,6 +138,7 @@ func _build() -> void:
 	_mats["cloud"] = _flat(Color(0.55, 0.55, 0.62))
 	_mats["canvas"] = _flat(Color(0.86, 0.76, 0.56))
 	_mats["crate"] = _textured(_crate_image())
+	(_mats["crate"] as StandardMaterial3D).vertex_color_use_as_albedo = true   # teinte de la voie (MultiMesh)
 	_mats["star"] = _sprite(_star_image())
 	_mats["halo"] = _sprite(_ring_image())
 	_mats["rain"] = _sprite(_rain_image())
@@ -118,6 +150,7 @@ func _build() -> void:
 	_boxes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true   # couleur de la famille de la voie (lot GPO1)
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE * BOX_M
 	box.material = _mats["crate"]
@@ -153,6 +186,21 @@ func _build() -> void:
 		l.visible = false
 		add_child(l)
 		_labels.append(l)
+	for i in range(Model.MAX_ROWS * Model.LANE_CENTRES_M.size()):
+		var pair: Array = []
+		for k in range(2):   # symbole (gros), puis mot
+			var sign := Label3D.new()
+			sign.name = "GpBoxSign%d_%d" % [i, k]
+			sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			sign.font_size = 64
+			sign.pixel_size = SIGN_PX[k]
+			sign.outline_size = 16
+			sign.outline_modulate = Items.INK
+			sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sign.visible = false
+			add_child(sign)
+			pair.append(sign)
+		_box_signs.append(pair)
 	set_quality(quality)
 
 
@@ -272,6 +320,20 @@ func _step_boxes(gp: Dictionary, now_s: float) -> void:
 		var bob := 0.08 * sin(now_s * 2.0 + float(i))
 		var spin := Basis(Vector3.UP, now_s * BOX_SPIN + float(i)) * Basis(Vector3.RIGHT, 0.35)
 		mm.set_instance_transform(i, Transform3D(spin, t.origin + Vector3(0.0, BOX_HEIGHT_M + bob, 0.0)))
+		var lane := int(b.get("lane", 1))
+		mm.set_instance_color(i, Model.box_color(lane))
+		if i < _box_signs.size():
+			var words: Array = Model.box_sign(lane)
+			for k in range(2):
+				var sign: Label3D = _box_signs[i][k]
+				sign.text = str(words[k])
+				sign.modulate = Model.box_color(lane)
+				var up: float = SIGN_UP_M[k] + (SIGN_STAGGER_M if k == 1 and lane == 1 else 0.0)
+				sign.global_position = t.origin + Vector3(0.0, BOX_HEIGHT_M + BOX_M + up, 0.0)
+				sign.visible = true
+	for i in range(list.size(), _box_signs.size()):
+		for sign in _box_signs[i]:
+			(sign as Label3D).visible = false
 	mm.visible_instance_count = list.size()
 	_shown["boxes"] = list.size()
 
@@ -328,7 +390,7 @@ func _step_riders(riders: Array, now_s: float) -> void:
 		if sparks.emitting != sparks_on:
 			sparks.emitting = sparks_on
 	_shown["looks"] = looks_shown
-	# Onomatopées au-dessus des coureurs touchés
+	# Onomatopées au-dessus des coureurs touchés, mots des boîtes et des objets utilisés (tous les coureurs)
 	var pos_of := {}
 	for r in riders:
 		if r is Dictionary and r.get("pos") is Vector3:
@@ -343,7 +405,8 @@ func _step_riders(riders: Array, now_s: float) -> void:
 			continue
 		l.text = str(w["text"])
 		l.global_position = pos_of[w["target"]] + Vector3(0.0, RIDER_TOP_M + 0.6 + WORD_RISE_M * float(w["age"]), 0.0)
-		l.modulate.a = 1.0 - 0.6 * float(w["age"])
+		var c: Color = w.get("color", Items.WARM)
+		l.modulate = Color(c.r, c.g, c.b, 1.0 - 0.6 * float(w["age"]))
 		l.visible = true
 		shown += 1
 	_shown["words"] = shown

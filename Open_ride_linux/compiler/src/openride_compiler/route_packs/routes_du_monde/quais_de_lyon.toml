@@ -1,0 +1,14 @@
+# Plan C, vague 1 (lot PC2a) : zone du banc « Lyon ». Boucle par les quais : place Bellecour, Confluence,
+# Gerland, quais du Rhône, parc de la Tête d'Or, île Barbe, quais de Saône, retour à Bellecour.
+# 1er tour de correction (3/12, PC2b) : point de la Tête d'Or (dans le parc, à 357 m de toute route permise)
+# déplacé sur le quai du Rhône, au bord du parc. Mesurée le 3/12 (2e tour, relief IGN).
+name = "Quais de Lyon"
+description = "Boucle des quais de Lyon depuis Bellecour : Confluence, Gerland, le Rhône, la Tête d'Or, l'île Barbe et la Saône."
+region = "Lyon, Rhône"
+country = "France"
+side = "depuis Bellecour"
+waypoints = [[45.7578, 4.8320], [45.7400, 4.8180], [45.7300, 4.8320], [45.7810, 4.8480], [45.7960, 4.8350],
+             [45.7700, 4.8200], [45.7578, 4.8320]]
+ref_length_m = 22300
+ref_gain_m = 170
+tags = ["ville", "fleuve", "pont", "boucle"]

@@ -71,7 +71,9 @@ def test_history_sessions_carry_their_cards(home, monkeypatch):
     asyncio.run(s._send_history("list_history", {}, 3))
     (msg,) = of(frames, "history")
     cards = {x["id"]: x.get("cards") for x in msg["sessions"]}
-    assert cards == {"2025-10-12_10-00_demo.jsonl": ["ftp_premier"], "2025-10-09_10-00_demo.jsonl": ["premiere_seance"]}
+    # La première séance tient 200 W sur 20 min : trophée de puissance du lot PP7b.
+    assert cards == {"2025-10-12_10-00_demo.jsonl": ["ftp_premier"],
+                     "2025-10-09_10-00_demo.jsonl": ["premiere_seance", "watts_20min_200"]}
 
 
 def test_history_without_collection_still_answers(home, monkeypatch):
@@ -86,3 +88,24 @@ def test_history_without_collection_still_answers(home, monkeypatch):
     asyncio.run(s._send_history("list_history", {}, 3))
     (msg,) = of(frames, "history")
     assert len(msg["sessions"]) == 2 and all("cards" not in x for x in msg["sessions"])
+
+
+def test_reopening_history_joins_the_running_computation(home, monkeypatch):
+    """Lot HL1 : rouvrir l'Historique pendant « Chargement… » ne relance pas un second calcul ; chaque requête
+    reçoit la réponse avec son propre `request_cmd_id`."""
+    rides(home)
+    s, frames = make(home, monkeypatch)
+    calls = []
+    real = s._history_with_cards
+    monkeypatch.setattr(s, "_history_with_cards", lambda *a: calls.append(a[0]) or real(*a))
+
+    async def both():
+        await asyncio.gather(s._send_history("list_history", {}, 3), s._send_history("list_history", {}, 4))
+
+    asyncio.run(both())
+    msgs = of(frames, "history")
+    assert len(calls) == 1
+    assert sorted(m["request_cmd_id"] for m in msgs) == [3, 4]
+    assert msgs[0]["sessions"] == msgs[1]["sessions"]
+    asyncio.run(s._send_history("list_history", {}, 5))   # calcul fini : une nouvelle ouverture recalcule
+    assert len(calls) == 2

@@ -75,13 +75,14 @@ def test_record_once_and_only_this_week():
     assert s.results[0].places[ME] == 4 and s.results[0].source == "joueur"
 
 
-def test_missed_weeks_simulated_for_rivals_and_six_best():
+def test_missed_weeks_simulated_for_rivals_and_six_best(monkeypatch):
+    monkeypatch.setattr(league, "PLAYABLE_MODES", tuple({r.mode for r in league.ROUNDS}))   # tous les modes jouables
     s = _season()
     for i in range(6):
         s.record(i, _places(s, 2), _week(i))
     # Semaines 7 et 8 sautées : jokers, simulées pour les rivaux.
     done = s.advance(_week(8, 0))
-    assert done == [6, 7, league.WEEKS] and s.closed == "fin"
+    assert done == [6, 7] and s.closed == "fin" and s.classic is None   # classique non datée : pas simulée
     assert ME not in s.results[6].places and s.results[6].source == "simule"
     assert sorted(s.results[6].places.values()) == list(range(1, 12))
     me = next(r for r in s.standings() if r["id"] == ME)
@@ -322,3 +323,148 @@ def test_rivals_come_from_the_shared_roster():
     changed = [a.key for a, b in zip(s.rivals, nxt.rivals) if a.name != b.name]
     assert len(changed) == 11 - league.KEEP_RIVALS
     assert all(roster.get(r.key).name == r.name for r in nxt.rivals)
+
+
+def test_unplayable_week_is_neutral_for_everyone(monkeypatch):
+    """Revue F1-03 : une semaine dont le mode n'était pas jouable par le cycliste n'est pas simulée (sinon 0 point
+    définitif pour lui seul) : manche neutralisée, personne ne marque, relue telle quelle. Depuis CH3b, tous les
+    modes du calendrier sont jouables : le cas est rejoué avec la Course seule, comme avant CH3b."""
+    monkeypatch.setattr(league, "PLAYABLE_MODES", ("race",))
+    s = _season()
+    s.record(0, _places(s, 3), _week(0))
+    assert league.ROUNDS[1].mode not in league.PLAYABLE_MODES
+    done = s.advance(_week(2))
+    assert done == [1] and s.results[1].source == "neutre" and s.results[1].places == {}
+    assert all(r["rounds"][1] == 0 for r in s.standings())
+    again = league.Season.from_dict(json.loads(json.dumps(s.to_dict())))
+    assert again.results[1].source == "neutre"
+    bad = s.to_dict()
+    bad["results"]["1"]["places"] = {ME: 1}
+    with pytest.raises(LeagueError, match="neutralisée"):
+        league.Season.from_dict(bad)
+
+
+def test_classic_without_date_is_not_simulated():
+    """Revue F1-02 : sans date choisie (classique pas encore jouable, CH5), personne ne marque la classique."""
+    s = _season()
+    s.advance(_week(8))
+    assert s.closed == "fin" and s.classic is None
+    assert all(r["classic"] == 0 for r in s.standings())
+
+
+def test_round_started_sunday_counts_for_its_week():
+    """Revue F1-01 : la manche partie dimanche soir et finie après minuit est enregistrée au jour du départ."""
+    s = _season()
+    sunday = _week(0, 6)
+    s.record(0, _places(s, 1), sunday)
+    assert s.results[0].places[ME] == 1 and s.current_round(_week(1)) == 1
+
+
+@pytest.mark.parametrize("broken", [[1], {"0": 1}, {"0": {"places": [1], "source": "simule"}}])
+def test_from_dict_wrong_types_refused(broken):
+    """Revue F1-08 : types faux dans `ligue.json` : LeagueError (fichier mis de côté), jamais une autre exception."""
+    data = _season().to_dict()
+    data["results"] = broken
+    with pytest.raises(LeagueError):
+        league.Season.from_dict(data)
+
+
+# --- palmarès (lot CH6) ---------------------------------------------------------------------------
+
+
+def _closed(number: int, me_place: int) -> league.Season:
+    s = league.new_season(MON, seed=number)
+    s.number = number
+    for i in range(league.WEEKS):
+        s.record(i, _places(s, me_place), _week(i))
+    s.advance(_week(8))
+    assert s.closed == "fin"
+    return s
+
+
+def test_history_rows_from_archives_and_closed_current(tmp_path):
+    path = tmp_path / league.FILE_NAME
+    assert league.history(path) == []
+    first = _closed(1, 1)
+    league.save(league.archive_path(path, 1), first)
+    second = _closed(2, 3)
+    league.save(league.archive_path(path, 2), second)
+    third = _closed(3, 12)
+    rows = league.history(path, third)   # saison de ligue.json close, pas encore archivée
+    assert [r["number"] for r in rows] == [3, 2, 1]
+    assert rows[2]["place"] == 1 and rows[2]["winner_me"] and rows[2]["trophy"] == "Trophée d'or"
+    assert rows[1]["place"] == 3 and rows[1]["trophy"] == "Trophée de bronze" and not rows[1]["winner_me"]
+    assert rows[0]["place"] == 12 and rows[0]["trophy"] == "Trophée de régularité"   # 8 manches courues
+    assert rows[0]["end"] == "2027-01-17" and rows[0]["winner_points"] >= rows[0]["points"]
+    running = league.new_season(MON, seed=9)
+    assert [r["number"] for r in league.history(path, running)] == [2, 1]   # saison en cours : pas au palmarès
+
+
+def test_history_skips_unreadable_and_caps(tmp_path):
+    path = tmp_path / league.FILE_NAME
+    bad = league.archive_path(path, 4)
+    bad.write_text("{abîmé", encoding="utf-8")
+    for n in range(1, 4):
+        league.save(league.archive_path(path, n + 10), _closed(n + 10, 2))
+    rows = league.history(path)
+    assert [r["number"] for r in rows] == [13, 12, 11] and bad.is_file()   # jamais déplacé
+    for n in range(20, 30):
+        league.save(league.archive_path(path, n), _closed(n, 5))
+    assert len(league.history(path)) == league.HISTORY_MAX
+
+
+def test_status_with_history_fits_the_datagram(tmp_path):
+    from openride_core.ipc_budget import encode
+
+    path = tmp_path / league.FILE_NAME
+    for n in range(1, 12):
+        league.save(league.archive_path(path, n), _closed(n, 4))
+    s = league.new_season(MON, seed=1)
+    msg = league.status(s, _week(0), 3, past=league.history(path, s))
+    assert len(msg["history"]) == league.HISTORY_MAX
+    assert len(encode(msg)) <= 4096, len(encode(msg))
+    assert "history" not in league.status(s, _week(0), 3)
+
+
+# --- écriture sûre de ligue.json (endurance du 29 novembre : « ligue.json.tmp introuvable ») ----------
+
+def test_save_concurrent_writers_never_lose_the_file(tmp_path):
+    """Deux fils qui écrivent `ligue.json` en même temps ne partagent plus le temporaire : aucune `OSError`,
+    un fichier lisible à la fin et aucun temporaire laissé."""
+    import threading
+
+    path = tmp_path / league.FILE_NAME
+    season = _season()
+    errors: list[BaseException] = []
+
+    def writer() -> None:
+        for _ in range(40):
+            try:
+                league.save(path, season)
+            except BaseException as exc:   # noqa: BLE001 - le test compte toute erreur
+                errors.append(exc)
+
+    threads = [threading.Thread(target=writer) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert league.load(path).to_dict() == season.to_dict()
+    assert sorted(p.name for p in tmp_path.iterdir()) == [league.FILE_NAME]
+
+
+def test_save_failure_keeps_previous_file_and_leaves_no_temp(tmp_path, monkeypatch):
+    path = tmp_path / league.FILE_NAME
+    season = _season()
+    league.save(path, season)
+    before = path.read_bytes()
+
+    def boom(src, dst):
+        raise OSError("disque plein (fictif)")
+
+    monkeypatch.setattr(league.os, "replace", boom)
+    with pytest.raises(OSError):
+        league.save(path, _season(seed=8))
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == [league.FILE_NAME]

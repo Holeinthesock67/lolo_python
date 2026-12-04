@@ -10,6 +10,7 @@ const Model := preload("res://scripts/grandprix/gp_scene_model.gd")
 const Sounds := preload("res://scripts/grandprix/gp_sound_model.gd")
 const Scene := preload("res://scripts/grandprix/gp_scene.gd")
 const EventSounds := preload("res://scripts/event_sounds_model.gd")
+const Items := preload("res://scripts/grandprix/gp_items.gd")
 
 var _failures := 0
 var _checked := 0
@@ -50,6 +51,45 @@ func _run() -> void:
 	var taken: Array = Model.boxes({"boxes": [1950, 3450], "boxes_gone": [[0, 1], [1, 0], [1, 2]]})
 	_check(taken.size() == 3 and taken.filter(func(b): return b["row"] == 0).size() == 2
 		and taken.filter(func(b): return b["row"] == 1).size() == 1, "boîtes prises : pas posées jusqu'à leur retour (lot GP14)")
+
+	# Boîtes de famille par voie (lot GPO1, révision 1.32) : gauche s'aider, centre tout, droite attaquer
+	_check(bx[0]["lane"] == 0 and bx[2]["lane"] == 2, "boîtes : voie donnée")
+	_check(Model.box_color(0) == Items.SPARK and Model.box_color(1) == Color(1, 1, 1) and Model.box_color(2) == Items.HOT
+		and Model.box_color(7) == Color(1, 1, 1), "boîtes : couleur de la famille de la voie")
+	_check(Model.box_sign(0) == ["+", "BONUS"] and Model.box_sign(1) == ["?", "SURPRISE"] and Model.box_sign(2) == ["!", "ATTAQUE"]
+		and Model.box_sign(-1) == ["?", "SURPRISE"], "boîtes : signe écrit au-dessus (symbole et mot)")
+
+	# Boîte prise et objet utilisé (gp_event) : même mot pour le cycliste et les bots, doublons écartés
+	var ev_model = Model.new()
+	_check(ev_model.on_event({"type": "gp_event", "kind": "box", "item": "musette", "rider": "b1"}, 10.0), "gp_event : nouveau")
+	_check(not ev_model.on_event({"type": "gp_event", "kind": "box", "item": "musette", "rider": "b1"}, 11.0), "gp_event : doublon")
+	ev_model.on_event({"type": "gp_event", "kind": "use", "item": "gel", "rider": "me"}, 11.0)
+	var ev_words: Array = ev_model.words(11.1)
+	_check(ev_words.size() == 2 and ev_words[0]["text"] == Model.BOX_WORD and ev_words[0]["target"] == "b1"
+		and ev_words[0]["color"] == Items.color("musette") and ev_words[1]["text"] == Items.label("gel")
+		and ev_words[1]["target"] == "me", "gp_event : HOP ! puis nom de l'objet, couleur de sa famille")
+	_check(ev_model.on_event({"type": "gp_event", "kind": "use", "item": "zzz", "rider": "b1"}, 11.05)
+		and ev_model.words(11.1).size() == 2, "gp_event : objet inconnu sans mot")
+	# Parade (lot GPO1) : « PARÉ ! » au-dessus du coureur qui arrête l'objet, ding de la sonnette pour tous
+	var pm = Model.new()
+	_check(pm.on_event({"type": "gp_event", "kind": "parry", "item": "homing", "rider": "b1", "by": "me"}, 30.0)
+		and pm.words(30.1)[0]["text"] == Model.PARRY_WORD and pm.words(30.1)[0]["target"] == "b1", "parade : PARÉ ! au-dessus du bot")
+	_check(Sounds.on_event({"kind": "parry", "item": "homing", "rider": "me"}) == "gp_sonnette", "parade : son pour tous")
+	# Temps perdu écrit avec le coup reçu
+	_check(Model.hit_text("ZIOUF !", 5.3) == "ZIOUF ! −5 s" and Model.hit_text("ZIOUF !", 0.2) == "ZIOUF !", "coup reçu : temps perdu affiché")
+	# Sons des bots : mêmes sons, proches seulement, espacés, après ceux du cycliste
+	_check(Sounds.on_event({"kind": "box", "item": "gel", "rider": "b1"}) == "gp_roulette"
+		and Sounds.on_event({"kind": "use", "item": "bell", "rider": "b1"}) == "gp_sonnette"
+		and Sounds.on_event({"kind": "use", "item": "musette", "rider": "b1"}) == "gp_lancer"
+		and Sounds.on_event({"kind": "use", "item": "gel", "rider": "me"}) == "", "son gp_event : celui de l'objet, pas pour le cycliste")
+	_check(Sounds.bot_hit({"item": "bottle", "target": "b2"}) == "gp_glissade" and Sounds.bot_hit({"item": "bottle", "target": "me"}) == "",
+		"son d'un bot touché : celui du cycliste")
+	var bs = Sounds.new()
+	_check(bs.bot_sound("gp_lancer", 10.0, 20.0), "son de bot : proche, joué")
+	_check(not bs.bot_sound("gp_lancer", 10.0, 20.2), "son de bot : espacé de 0,5 s")
+	_check(not bs.bot_sound("gp_lancer", 40.0, 21.0), "son de bot : loin, muet")
+	bs.me_played(22.0)
+	_check(not bs.bot_sound("gp_lancer", 5.0, 22.3) and bs.bot_sound("gp_lancer", 5.0, 23.0), "son de bot : après celui du cycliste")
 
 	# Objets : voie, toute la route, sortes inconnues ignorées, douze au plus
 	var gp := {"obj": [[17, "bottle", 1520.4, 2], [18, "musette", 1610.0, 0], [19, "storm", 1700.0, -1], [20, "gel", 1.0, 1],
@@ -95,11 +135,27 @@ func _run() -> void:
 	var hit := {"item": "bottle", "by": "bot2", "target": "me", "loss_s": 1.8}
 	_check(m.on_hit(hit, 10.0) and not m.on_hit(hit, 11.0) and not m.on_hit(hit, 12.0), "gp_hit répété : une fois")
 	var w: Array = m.words(10.5)
-	_check(w.size() == 1 and w[0]["text"] == "ZIOUF !" and w[0]["target"] == "me", "glissade : « ZIOUF ! »")
+	_check(w.size() == 1 and w[0]["text"] == "ZIOUF ! −2 s" and w[0]["target"] == "me", "glissade : « ZIOUF ! −2 s » (temps perdu)")
 	_check(m.words(10.0 + Model.WORD_S + 0.1).is_empty(), "onomatopée effacée")
 	_check(m.on_hit(hit, 20.0), "même coup plus tard : nouveau")
+	# E11-04 : deux charges du même objet à 1 s d'écart (copies à t, t+1, t+1, t+2, t+2, t+3) : deux mots, pas trois
+	var em = Model.new()
+	var use := {"type": "gp_event", "kind": "use", "item": "musette_x3", "rider": "bot4"}
+	var news := 0
+	for t in [50.0, 51.0, 51.0, 52.0, 52.0, 53.0]:
+		if em.on_event(use, t):
+			news += 1
+	_check(news == 2, "deux usages rapprochés du même objet : deux mots (%d)" % news)
+	# pause de 10 s entre la 1re et la 2e copie : les copies restantes ne sont pas rejouées
+	var pm2 = Model.new()
+	var box := {"type": "gp_event", "kind": "box", "item": "gel", "rider": "bot2"}
+	_check(pm2.on_event(box, 60.0), "boîte prise : nouveau")
+	pm2.set_paused(true, 60.5)
+	pm2.set_paused(false, 70.5)
+	_check(not pm2.on_event(box, 71.0) and not pm2.on_event(box, 72.0), "après une pause : copies restantes ignorées")
+	_check(pm2.on_event(box, 80.0), "même boîte bien plus tard : nouvelle")
 	m.on_hit({"item": "storm", "by": "bot1", "target": "bot3", "loss_s": 2.0}, 20.1)
-	_check(m.words(20.2).back()["text"] == "SPLASH !", "orage : « SPLASH ! »")
+	_check(m.words(20.2).back()["text"] == "SPLASH ! −2 s", "orage : « SPLASH ! »")
 
 	# Sons
 	var s = Sounds.new()
@@ -147,6 +203,13 @@ func _run() -> void:
 	_check(_count_nodes(sc) == before, "aucune création de nœud en course (%d nœuds)" % before)
 	sc.step(null, riders, 1.0, cam)
 	_check(not sc.visible, "hors du mode : scène cachée")
+	# E11-03 : fin de séance (main.gd n'appelle plus step derrière les menus) : reset cache tout, averses coupées
+	sc.set_quality("high")
+	sc.step(full_gp, riders, 2.0, cam)
+	_check(sc.visible and (sc._rigs[0]["rain"] as CPUParticles3D).emitting, "en course : scène et averse")
+	sc.reset()
+	_check(not sc.visible and not sc.test_info()["active"] and not (sc._rigs[0]["rain"] as CPUParticles3D).emitting
+		and not (sc._rigs[0]["sparks"] as CPUParticles3D).emitting, "fin de séance : scène cachée, particules arrêtées")
 	sc.queue_free()
 	cam.queue_free()
 

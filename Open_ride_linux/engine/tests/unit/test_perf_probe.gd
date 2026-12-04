@@ -39,6 +39,11 @@ func _init() -> void:
 	_check(cells[0] == "1.00" and cells[PerfProbe.COLUMNS.find("fps")] == "59.94" and cells[PerfProbe.COLUMNS.find("draw_calls")] == "120",
 		"nombres écrits (réels à 2 décimales)")
 	_check(cells[PerfProbe.COLUMNS.find("gpu_ms")] == "" and cells[cells.size() - 1] == "low", "colonne absente vide, préréglage en fin")
+	# Lot EC10 (revue E12-51) : phase, force et rafale du vent écrites chaque seconde (wind_phase_check.py)
+	var wl: String = PerfProbe.csv_line({"wind_phase": 1234.5, "wind_strength": 0.42, "wind_gust": 0.3, "preset": "low"})
+	var wind_cells := wl.split(";")
+	_check(wind_cells[PerfProbe.COLUMNS.find("wind_phase")] == "1234.50" and wind_cells[PerfProbe.COLUMNS.find("wind_strength")] == "0.42"
+		and wind_cells[PerfProbe.COLUMNS.find("wind_gust")] == "0.30", "colonnes du vent écrites (lot EC10)")
 
 	var rc: Dictionary = PerfProbe.render_counters()
 	var keys_ok := true
@@ -136,6 +141,14 @@ func _init() -> void:
 	_check(PerfProbe.saccade_cause([], 140.0, 0, 60.0)["cause"] == "scripts"
 		and PerfProbe.saccade_cause([], 140.0, 0, 10.0)["cause"] == "inconnue",
 		"scripts non notés (process_ms au moins le quart) : scripts ; sinon inconnue (rendu)")
+	# Lot AC1 (à-coups de main, 21/11) : l'image qui suit une capture du banc est comptée avec la capture, sauf
+	# si une étape à elle ou des shaders compilés l'expliquent.
+	_check(PerfProbe.saccade_cause([], 70.0, 0, 290.0, true)["cause"] == "capture"
+		and PerfProbe.saccade_cause([["arbres", "1", 50.0]], 70.0, 0, 0.0, true)["cause"] == "arbres"
+		and PerfProbe.saccade_cause([], 70.0, 2, 0.0, true)["cause"] == "shaders",
+		"image après une capture : capture ; étape longue et shaders d'abord")
+	_check(PerfProbe.has_capture_step([["osm", "4", 1.0], ["capture", "", 277.0]])
+		and not PerfProbe.has_capture_step([["osm", "4", 1.0]]), "étape capture repérée dans une image")
 	# Temps d'image : Godot borne delta à 8 pas de physique (133 ms) ; le temps réel donne la vraie durée.
 	_check(is_equal_approx(PerfProbe.frame_time_ms(0.1333, 1_000_000, 1_420_000), 420.0),
 		"blocage de 420 ms, delta borné à 133 ms : 420 ms")
@@ -177,6 +190,31 @@ func _init() -> void:
 	_check(tasks.size() == 2 and tasks[1].ends_with(";arbres;1:2;7.25"), "tâche de fond écrite à la seconde (%s)" % tasks[-1])
 	_check(FileAccess.get_file_as_string(dir.path_join("demarrage.txt")).begins_with("Démarrage : première image jouable à "),
 		"demarrage.txt écrit")
+	# Lot AC1 : capture, image lente juste après (héritait des ~290 ms de la capture : « scripts »), puis une
+	# image lente sans étape plus loin, qui garde sa cause.
+	probe = PerfProbe.new()
+	_check(probe.open(csv, null, "low"), "sonde rouverte pour les captures")
+	probe.route_ready()
+	probe.distance_m = 98.0
+	probe.mark_capture(277.0)
+	probe._frame_x15(299.0, 144.0, 0, 30.0)   # image de la capture
+	probe._frame_x15(72.0, 72.0, 0, 295.0)    # image suivante : TIME_PROCESS encore celui de la capture
+	probe._frame_x15(16.0, 16.0, 0, 20.0)     # image normale : seconde lecture de l'image suivante
+	probe._frame_x15(60.0, 60.0, 0, 5.0)      # image lente sans capture avant elle
+	probe._frame_x15(16.0, 16.0, 0, 5.0)
+	probe.close()
+	var sac_ac := FileAccess.get_file_as_string(dir.path_join("saccades.csv")).strip_edges().split("\n")
+	var causes_ac := PackedStringArray()
+	var proc_ac := PackedStringArray()
+	for i in range(1, sac_ac.size()):
+		causes_ac.append(sac_ac[i].split(";")[4])
+		proc_ac.append(sac_ac[i].split(";")[8])
+	_check(causes_ac == PackedStringArray(["capture", "capture", "inconnue"]),
+		"capture, image suivante comptée avec elle, image lente plus loin gardée (%s)" % ",".join(causes_ac))
+	_check(proc_ac.size() == 3 and proc_ac[1] == "20.0",
+		"image après la capture : process_ms de sa propre lecture, pas celui de la capture (%s)" % ",".join(proc_ac))
+	_pm3(csv, dir)
+	_pm3_kinds()
 	for f in ["saccades.csv", "taches.csv", "demarrage.txt"]:
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(csv)
@@ -184,3 +222,78 @@ func _init() -> void:
 
 	print("test_perf_probe : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(0 if _failures == 0 else 1)
+
+
+## Lot PM3 : sortes de pipelines compilés, nommées ; 2D devenu visible.
+func _pm3_kinds() -> void:
+	var layer := Control.new()
+	layer.name = "Hud"
+	var a := Label.new()
+	a.name = "Vitesse"
+	var b := Label.new()
+	b.name = "Courbes"
+	b.visible = false
+	layer.add_child(a)
+	layer.add_child(b)
+	var before: Dictionary = PerfProbe.visible_canvas(layer)
+	_check(before.size() == 2, "visibles : le parent et l'étiquette montrée, pas la cachée (%d)" % before.size())
+	b.visible = true
+	var now: Dictionary = PerfProbe.visible_canvas(layer)
+	_check(PerfProbe.newly_visible(before, now, 8) == ["Label Courbes <Hud"], "nouveau visible nommé (%s)" % str(PerfProbe.newly_visible(before, now, 8)))
+	_check(PerfProbe.newly_visible({}, now, 1).size() == 2 and PerfProbe.newly_visible({}, now, 1)[1] == "+2",
+		"au-delà de la limite : compté (%s)" % str(PerfProbe.newly_visible({}, now, 1)))
+	layer.visible = false
+	_check(PerfProbe.visible_canvas(layer).is_empty(), "parent caché : rien de visible")
+	layer.free()
+	_check(PerfProbe.pipeline_kinds([3, 5, 0, 0, 1], [4, 5, 2, 0, 1]) == ["canevas 1", "surface 2"],
+		"sortes de pipelines : canevas et surface (%s)" % str(PerfProbe.pipeline_kinds([3, 5, 0, 0, 1], [4, 5, 2, 0, 1])))
+	_check(PerfProbe.pipeline_kinds([1, 1, 1, 1, 1], [1, 1, 1, 1, 1]).is_empty(), "rien de compilé : aucune sorte")
+	_check(PerfProbe.pipeline_counts().size() == PerfProbe.PIPELINE_KINDS.size(), "un nom par compteur")
+
+
+## Lot PM3 : objets entrés dans la scène et évènements nommés dans les étapes de l'image lente.
+func _pm3(csv: String, dir: String) -> void:
+	var parent := Node3D.new()
+	parent.name = "Portiques"
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Panneau"
+	parent.add_child(mesh)
+	var anon := MeshInstance3D.new()
+	parent.add_child(anon, true)
+	_check(PerfProbe.describe(mesh) == "MeshInstance3D Panneau <Portiques", "ajout nommé : classe, nom, parent (%s)" % PerfProbe.describe(mesh))
+	var anon_name := str(anon.name)
+	_check(not PerfProbe.describe(anon).contains("@"), "nœud sans nom : pas de numéro de Godot (%s, nom %s)" % [PerfProbe.describe(anon), anon_name])
+	var probe = PerfProbe.new()
+	_check(probe.open(csv, null, "low"), "sonde rouverte (lot PM3)")
+	var plain := Node.new()
+	PerfProbe.note_added(plain)   # pas dessiné : ignoré
+	plain.free()
+	for i in 5:
+		PerfProbe.note_added(mesh)
+	PerfProbe.event("feux verts")
+	probe._frame_x15(80.0, 80.0, 1, 5.0)
+	probe._frame_x15(16.0, 16.0, 0, 5.0)
+	PerfProbe.note_added(mesh)
+	probe._frame_x15(70.0, 70.0, 1, 5.0)
+	probe._frame_x15(16.0, 16.0, 0, 5.0)
+	probe.close()
+	var rows := FileAccess.get_file_as_string(dir.path_join("saccades.csv")).strip_edges().split("\n")
+	_check(rows.size() == 3, "deux images lentes écrites (%d lignes)" % rows.size())
+	if rows.size() == 3:
+		var first := rows[1].split(";")
+		var steps := first[5]
+		_check(first[4] == "shaders", "cause « shaders » gardée (%s)" % first[4])
+		_check(steps.count("ajout MeshInstance3D Panneau <Portiques 0.0") == PerfProbe.ADDED_PER_FRAME,
+			"les %d premiers ajouts nommés (%s)" % [PerfProbe.ADDED_PER_FRAME, steps])
+		_check(steps.contains("ajouts +2 0.0"), "le reste compté (%s)" % steps)
+		_check(steps.contains("évènement feux verts 0.0"), "feux verts notés (%s)" % steps)
+		var second := rows[2].split(";")[5]
+		_check(second.count("ajout ") == 1 and not second.contains("ajouts"), "compte remis à zéro à chaque image (%s)" % second)
+	# Branchement sur l'arbre (pendant _init, la vue racine n'a pas encore d'arbre : branché à la main).
+	var live = PerfProbe.new()
+	_check(live.open(csv, null, "low"), "sonde rouverte pour l'arbre")
+	live.watch_tree(self)
+	_check(node_added.is_connected(live._on_node_added), "ouverte : signal node_added de l'arbre branché")
+	live.close()
+	_check(not node_added.is_connected(live._on_node_added), "fermée : signal débranché")
+	parent.free()

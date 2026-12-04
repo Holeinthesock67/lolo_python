@@ -55,8 +55,9 @@ const LOOK := {
 }
 ## Glow des préréglages qui l'activent : léger, seulement sur ce qui dépasse le blanc (ciel, soleil).
 ## Trois premiers niveaux seulement, agrandis en linéaire (étude du rendu du 6 novembre : −0,45 ms en medium,
-## halo à peine moins large).
-const GLOW := {"intensity": 0.6, "strength": 1.0, "bloom": 0.0, "hdr_threshold": 1.0, "levels": 3, "bicubic": false}
+## halo à peine moins large). Intensité 0,6 → 0,4 (lot BH1, 23 novembre) : le halo blanchissait encore le ciel
+## en medium et high (« un peu trop de brouillard/halo », Grand Prix compris). Coût inchangé.
+const GLOW := {"intensity": 0.4, "strength": 1.0, "bloom": 0.0, "hdr_threshold": 1.0, "levels": 3, "bicubic": false}
 
 const AO_QUALITY := {
 	"low": RenderingServer.ENV_SSAO_QUALITY_LOW,
@@ -79,9 +80,12 @@ const SHADOW_FILTER := {
 ## portée en m, densité minimale et anisotropie (le soleil éclaire la brume vers l'avant, rayons dans
 ## les trouées des arbres). Les densités des thèmes (0,0004 à 0,0012) ne se voient pas à ces portées :
 ## celle du thème ne l'emporte que si elle est plus forte. La brume prend la couleur de l'horizon.
+## Densités divisées par deux (lot BH1, 23 novembre : 0,004 → 0,002 et 0,006 → 0,003) : voile bleu-gris au loin
+## et ciel laiteux en medium et high, absents en low (captures du Grand Prix et du Cyber-Rogue, nuit du 22 au
+## 23 novembre). La jungle (0,0018) reste juste sous le plancher. Coût inchangé (grille et portée identiques).
 const VOLUMETRIC := {
-	"light": {"grid": 48, "length_m": 600.0, "density": 0.004, "anisotropy": 0.6},
-	"full": {"grid": 64, "length_m": 1200.0, "density": 0.006, "anisotropy": 0.6},
+	"light": {"grid": 48, "length_m": 600.0, "density": 0.002, "anisotropy": 0.6},
+	"full": {"grid": 64, "length_m": 1200.0, "density": 0.003, "anisotropy": 0.6},
 }
 ## Part de la lumière du ciel injectée dans la brume volumétrique : sans elle, la brume assombrit tout ce qui est
 ## au-delà de sa portée (montagnes noires, 5 novembre) ; à 1, elle voile l'image (trop claire, 6 novembre) :
@@ -127,6 +131,12 @@ static func apply_preset(preset_name: String, camera: Camera3D, light: Direction
 			streamer.forest_impostors.set_preset(key)   # forêts lointaines (lot Y5)
 
 
+## Saturation de l'étalonnage posée par les préréglages, essai `saturation=F` compris : celle que le style
+## graphique « réaliste » garde (graphic_style.gd, lot CS1).
+static func look_saturation() -> float:
+	return RenderDiag.number("saturation", LOOK["saturation"])
+
+
 ## Qualité d'image (lot Y13) : anticrénelage, filtrage, occlusion ambiante, glow, ombres, LOD, et rendu
 ## des tons commun (LOOK). La résolution reste celle de l'écran : aucune mise à l'échelle 3D.
 static func apply_image(img: Dictionary, light: DirectionalLight3D, env: Environment, viewport: Viewport,
@@ -139,10 +149,7 @@ static func apply_image(img: Dictionary, light: DirectionalLight3D, env: Environ
 	viewport.scaling_3d_scale = 1.0
 
 	var half := bool(img["ao_half_size"])
-	var ssao := str(img["ssao"])
-	env.ssao_enabled = forward_plus and AO_QUALITY.has(ssao)
-	if env.ssao_enabled:
-		RenderingServer.environment_set_ssao_quality(AO_QUALITY[ssao], half, 0.5, 2, 50.0, 300.0)
+	apply_ao_shadows(img, env, forward_plus)
 	var ssil := str(img["ssil"])
 	env.ssil_enabled = forward_plus and SSIL_QUALITY.has(ssil)
 	if env.ssil_enabled:
@@ -178,12 +185,24 @@ static func apply_image(img: Dictionary, light: DirectionalLight3D, env: Environ
 	env.adjustment_color_correction = s_curve(LOOK["s_curve"]) if forward_plus else null
 
 	RenderingServer.directional_shadow_atlas_set_size(int(img["shadow_atlas"]), true)
+	light.directional_shadow_mode = (DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(img["shadow_splits"]) == 4
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
+
+
+## Occlusion ambiante et filtre des ombres du soleil de la qualité d'image : partie d'apply_image que le style
+## « dessin animé » repose seule à son changement (style_outline.gd, lot CS4 : occlusion coupée, ombres nettes).
+## Lot CS5 : `env` est celui du monde classique, même pendant une run Cyber-Rogue (qui a le sien).
+static func apply_ao_shadows(img: Dictionary, env: Environment, forward_plus: bool) -> void:
+	if env != null:
+		var ssao := str(img["ssao"])
+		env.ssao_enabled = forward_plus and AO_QUALITY.has(ssao)
+		if env.ssao_enabled:
+			RenderingServer.environment_set_ssao_quality(AO_QUALITY[ssao], bool(img["ao_half_size"]), 0.5, 2, 50.0,
+				300.0)
 	# Le filtre doux de Compatibility tire un bruit différent à chaque image (grain qui scintille) :
 	# ombres dures sans RenderingDevice, comme pour SSAO et SSIL.
 	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[str(img["shadow_filter"])] if forward_plus
 		else RenderingServer.SHADOW_QUALITY_HARD)
-	light.directional_shadow_mode = (DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(img["shadow_splits"]) == 4
-		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
 
 
 ## Essais de rendu sur le PC (OPENRIDE_RENDER_DIAG, render_diag.gd) : qualité d'image du préréglage modifiée

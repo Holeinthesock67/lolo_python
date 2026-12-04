@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Ligue d'hiver au menu (série CH, lot CH4a, maquettes CH0 01 à 03) : ligne de l'accueil après la séance
 ## conseillée, écran de la ligue (classement, « Toi » écrit et encadré), écran Prêt d'une manche sur une boucle
-## (`start` {mode race, league}), saison à commencer, encart du bilan. Message `league` au format de
+## (`start` {mode race, league} ; lot CH4c : mode et parcours de chaque manche), saison à commencer, encart du bilan. Message `league` au format de
 ## league.status() (rivaux et équipes fictifs, FTP fictive 250 W).
 ## Lancement : godot --headless --path engine --script res://tests/unit/test_league_menu.gd
 
@@ -65,8 +65,10 @@ func _init() -> void:
 	_test_model()
 	_test_flow()
 	_test_grand_prix_loop()
+	_test_other_modes()
 	_test_card()
 	_test_summary()
+	_test_palmares()
 	print("test_league_menu : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -174,13 +176,62 @@ func _test_grand_prix_loop() -> void:
 	f.menu.focus_item("change_route")
 	f.handle("A_LONG")
 	st = f.state()
-	_check(st["screen"] == MenuModel.ROUTES and "demo-circuit" in _ids(st) and not "demo" in _ids(st),
-		"Changer de parcours : liste du Grand Prix (%s)" % str(_ids(st)))
-	f.menu.focus_item("vignes")
-	f.handle("A_LONG")
-	st = f.state()
-	_check(st["screen"] == MenuModel.READY and not _item(st, "start")["enabled"]
-		and "boucle" in str(_item(st, "start")["detail"]), "parcours en ligne : Démarrer grisé, expliqué")
+	# Lot GPL1 : un parcours de mode est une boucle ; la trace en ligne étiquetée « grandprix » reste libre, hors de
+	# la liste du Grand Prix (Démarrer grisé sur un parcours en ligne : vérifié plus haut par LeagueViewModel.ready)
+	_check(st["screen"] == MenuModel.ROUTES and "demo-circuit" in _ids(st) and not "demo" in _ids(st)
+		and not "vignes" in _ids(st), "Changer de parcours : liste du Grand Prix, boucles seulement (%s)" % str(_ids(st)))
+
+
+static func _round_msg(index: int, mode: String, terrain: String, short: String) -> Dictionary:
+	var msg := _msg()
+	msg["season"]["week"] = index + 1
+	msg["season"]["round"].merge({"index": index, "mode": mode, "terrain": terrain, "short": short, "title": short,
+		"event": "elimination" if mode == "track" else null}, true)
+	return msg
+
+
+func _flow_with_routes():
+	var f = MenuFlow.new()
+	f.connect_done = true
+	f.menu.set_modes(["ride", "erg", "grandprix", "race", "track"])
+	f.menu.set_mode_routes({"track": "velodrome", "grandprix": "grandprix"})
+	f.set_routes([{"id": "ligne", "name": "Col en ligne", "status": "ready", "length_m": 12000, "route_type": "open"},
+		{"id": "boucle", "name": "Boucle des Prés", "status": "ready", "length_m": 4000, "route_type": "loop"},
+		{"id": "piste", "name": "Vélodrome", "status": "ready", "length_m": 250, "route_type": "loop",
+			"library": {"tags": ["velodrome"]}}])
+	f.on_state({"session_state": "IDLE"})
+	return f
+
+
+## Lot CH4c : chaque manche part dans son mode (`start.mode`) sur un parcours qui va à son terrain.
+func _test_other_modes() -> void:
+	var cases := [[1, "survivor", "boucle", "Dernier survivant", "boucle"],
+		[2, "grandprix", "grandprix", "Grand Prix", "boucle"],
+		[3, "track", "piste", "Élimination", "piste"],
+		[4, "race", "arrivee_cote", "Arrivée en côte", "ligne"]]
+	for c in cases:
+		var f = _flow_with_routes()
+		f.on_league(_round_msg(c[0], c[1], c[2], c[3]))
+		f.menu.focus_item("league")
+		f.handle("A_LONG")
+		var act: Dictionary = f.handle("A_LONG")
+		var st: Dictionary = f.state()
+		_check(act.get("list", [{}])[0] == {"action": "select_route", "route_id": c[4]} and st["screen"] == MenuModel.READY
+			and _item(st, "start")["enabled"], "manche %d (%s) : parcours %s (%s)" % [c[0] + 1, c[1], c[4], str(act)])
+		act = f.handle("A_LONG")
+		_check(act == {"action": "start", "args": {"mode": c[1], "league": true}},
+			"manche %d : Démarrer en mode %s (%s)" % [c[0] + 1, c[1], str(act)])
+	var m = League.new()
+	m.on_league(_round_msg(3, "track", "piste", "Élimination"))
+	_check(not m.ready({"route_type": "loop"})["enabled"] and "vélodrome" in m.ready({"route_type": "loop"})["detail"],
+		"élimination sur une boucle : grisée, « vélodrome » écrit")
+	m.on_league(_round_msg(4, "race", "arrivee_cote", "Arrivée en côte"))
+	_check(not m.ready({"route_type": "loop"})["enabled"] and "en ligne" in m.ready({"route_type": "loop"})["detail"],
+		"arrivée en côte sur une boucle : grisée, « en ligne » écrit")
+	m.on_league(_msg())
+	_check(not m.ready({"route_type": "loop"}, "track")["enabled"], "course en tours au vélodrome : grisée")
+	_check(League.RECORD_HINT in m.sheet(250.0)["lines"] and "Y puis A maintenu" in m.ready_text(),
+		"fiche et Démarrer : la manche compte au bilan, geste écrit")
 
 
 func _test_card() -> void:
@@ -208,3 +259,36 @@ func _test_summary() -> void:
 	var ml: Array = s.mode_lines({"league": lg})
 	_check(ml.size() >= 5 and ml[0]["label"] == "Ligue d'hiver", "bilan : lignes du mode")
 	_check(League.summary_lines({}).is_empty(), "séance hors ligue : rien")
+
+
+## Lot CH6 : palmarès des saisons closes (`history`), ligne « Palmarès » et fiche écrite au focus.
+func _test_palmares() -> void:
+	var m = League.new()
+	m.on_league(_msg())
+	_check(not "league_palmares" in m.items().map(func(it): return str(it["id"])), "sans saison close : pas de palmarès")
+	var msg := _msg(false, true, "fin")
+	msg["history"] = [
+		{"number": 2, "start": "2027-01-18", "end": "2027-03-14", "closed": "fin", "place": 1, "of": 12, "points": 150.0,
+			"winner": "Toi", "winner_points": 150.0, "winner_me": true, "trophy": "Trophée d'or"},
+		{"number": 1, "start": "2026-11-23", "end": "2027-01-17", "closed": "fin", "place": 3, "of": 12, "points": 142.0,
+			"winner": "Fabien Lacroix", "winner_points": 188.5, "winner_me": false, "trophy": "Trophée de bronze"}]
+	m.on_league(msg)
+	var ids: Array = m.items().map(func(it): return str(it["id"]))
+	_check(ids == [League.NEW_ID, League.PALMARES_ID] and m.items()[1]["detail"] == "2 saisons closes",
+		"saison close : « Commencer la saison » puis « Palmarès » (%s)" % str(ids))
+	var sh: Dictionary = m.sheet(250.0, League.PALMARES_ID)
+	_check(sh["title"] == "Palmarès" and sh["lines"].size() == 2
+		and sh["lines"][1] == "Saison 1 (23 nov. 2026 – 17 janv. 2027) : 3e sur 12, 142 pts · Trophée de bronze · vainqueur Fabien Lacroix, 188,5 pts",
+		"fiche : saison 1 écrite (%s)" % str(sh["lines"]))
+	_check("tu as gagné la saison" in sh["lines"][0] and sh["lines"][0].begins_with("Saison 2 (18 janv. 2027"),
+		"fiche : victoire écrite en mots")
+	_check(m.sheet(250.0, League.NEW_ID).get("title", "") != "Palmarès", "autre ligne : fiche de la ligue")
+	var f = MenuFlow.new()
+	f.connect_done = true
+	f.on_state({"session_state": "IDLE"})
+	f.on_league(msg)
+	f.menu.focus_item("league")
+	f.handle("A_LONG")
+	f.menu.focus_item(League.PALMARES_ID)
+	_check(str(f.card(f.state()).get("title", "")) == "Palmarès", "écran de la ligue : fiche du palmarès au focus")
+

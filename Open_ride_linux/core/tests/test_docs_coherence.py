@@ -140,7 +140,7 @@ def check_claude_architecture_modules(claude_text: str) -> list[str]:
     }
     existing_compiler = {
         p.name
-        for p in COMPILER_SRC_DIR.glob("*.py")
+        for p in COMPILER_SRC_DIR.rglob("*.py")          # sous-paquets compris (worldgen/, 21 novembre)
         if p.name not in ("__init__.py", "__main__.py")
     }
     all_existing = existing_core | existing_tools | existing_compiler
@@ -573,6 +573,18 @@ CITED_PATH_EXCEPTIONS: dict[str, str] = {
     "core/plans": "copie retirée (audit du 22/11, C12), citée par les cahiers livrés et l'historique : "
                   "aujourd'hui core/src/openride_core/data/plans/",
 }
+# Séance en monde ouvert retirée (lot MO2, 30/11 : mode abandonné le 27/11) : citée par les cahiers livrés de la
+# série W et par l'historique du suivi.
+CITED_PATH_EXCEPTIONS.update({p: "séance en monde ouvert retirée au lot MO2 (mode abandonné le 27/11)" for p in (
+    "core/src/openride_core/open_world.py", "core/src/openride_core/open_world_save.py",
+    "core/src/openride_core/open_world_segments.py", "core/src/openride_core/worldgen_client.py",
+    "core/tests/test_open_world_session.py", "core/tests/test_open_world_save.py",
+    "core/tests/test_open_world_segments.py", "core/tests/data/stub_worldgen.py",
+    # carrefours et mini-carte de la balade retirés de l'engine (lot MO2b)
+    "engine/scripts/junction_view.gd", "engine/scripts/junction_view_model.gd",
+    "engine/scripts/minimap_model.gd", "engine/scripts/minimap_view.gd",
+    "engine/tests/unit/test_junction_view_model.gd", "engine/tests/unit/test_minimap_model.gd",
+    "engine/tests/menu_scenarios/ow_minicarte.json")})
 
 
 def _cited_exception(path: str) -> bool:

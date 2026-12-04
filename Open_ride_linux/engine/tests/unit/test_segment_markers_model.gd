@@ -234,6 +234,52 @@ func _render() -> void:
 	cam.queue_free()
 	_two_faces(view)
 	view.queue_free()
+	_paced()
+
+
+## Lot PM1 (sonde Alpe d'Huez du 30/11) : avec `paced`, rien n'est posé avant la fin du préchauffage, puis une
+## marque par image ; une sorte jamais dessinée passe d'abord en exemplaire ; garde-fou sans préchauffage.
+func _paced() -> void:
+	var route = RouteDataScript.new()
+	route.load_world_dir("res://demo/demo.world")
+	var view = SegmentMarkers.new()
+	view.paced = true
+	root.add_child(view)
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	view.set_route(route, 5000.0, 6.0)
+	for i in 5:
+		view.update(0.0, true)
+	_check(view.shown().is_empty(), "lot PM1 : rien de posé avant le préchauffage")
+	var n: int = view.warm_up(cam)
+	for i in SegmentMarkers.WARM_FRAMES - 1:
+		view.update(0.0, true)
+	_check(n > 0 and view.warm_count() == n and view.shown().is_empty(),
+		"lot PM1 : toujours rien pendant le préchauffage")
+	view.update(0.0, true)
+	_check(view.shown().size() == 1, "lot PM1 : une marque quand le préchauffage part (%d)" % view.shown().size())
+	view.update(0.0, true)
+	_check(view.shown().size() == 2, "lot PM1 : la suivante à l'image d'après (%d)" % view.shown().size())
+	# Sorte jamais dessinée (monde ouvert : montée trouvée en roulant) : exemplaire d'abord, la vraie marque ensuite.
+	view._warmed.erase(SegmentMarkers.kind_key(view.marks[view.marks.size() - 1]))
+	var last: Dictionary = view.marks[view.marks.size() - 1]
+	var s_last := float(last["s"]) - 50.0
+	view.update(s_last, true)
+	_check(view.warm_count() == 1 and not _summary(view.shown()).has("%s@%d" % [last["kind"], int(last["s"])]),
+		"lot PM1 : sorte nouvelle, exemplaire devant la caméra d'abord (%d)" % view.warm_count())
+	for i in SegmentMarkers.WARM_FRAMES + 3:
+		view.update(s_last, true)
+	_check(view.warm_count() == 0 and _summary(view.shown()).has("%s@%d" % [last["kind"], int(last["s"])]),
+		"lot PM1 : puis la vraie marque (%s)" % str(_summary(view.shown())))
+	# Garde-fou : préchauffage jamais demandé, marques posées au bout de HOLD_MAX_FRAMES images.
+	view.set_route(route, 5000.0, 6.0)
+	for i in SegmentMarkers.HOLD_MAX_FRAMES - 1:
+		view.update(0.0, true)
+	_check(view.shown().is_empty(), "lot PM1 : en attente du préchauffage")
+	view.update(0.0, true)
+	_check(view.shown().size() == 1, "lot PM1 : garde-fou au bout de %d images" % SegmentMarkers.HOLD_MAX_FRAMES)
+	cam.queue_free()
+	view.queue_free()
 
 
 ## Demi-tour (lot N17) : bandeau imprimé des deux côtés, dos du départ d'un parcours en ligne « Arrivée ».

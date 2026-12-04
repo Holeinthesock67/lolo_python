@@ -37,12 +37,13 @@ def test_unreadable_plan_is_named(tmp_path):
         tool.read_plan(spec)
 
 
-@pytest.mark.parametrize("modes", [("sim", "erg"), ("rogue",), ("monde",)])
+@pytest.mark.parametrize("modes", [("sim", "erg"), ("rogue",)])
 def test_every_button_in_every_phase_follows_the_plan(modes):
     rep = tool.run("boutons", modes)
     assert rep.cells and not failed(rep), failed(rep)
     phases = {c.phase for c in rep.cells}
-    assert {"pause", "bilan"} <= phases or modes == ("monde",)
+    assert {"pause", "bilan"} <= phases
+    assert not rep.missing, rep.missing
     if "erg" in modes:
         assert {"bloc FreeRide", "dernier bloc", "fin de l'entraînement"} <= phases
     if "rogue" in modes:
@@ -119,10 +120,10 @@ def test_keyboard_plan_is_read_and_matches_key_map(tmp_path):
 
 
 def test_keys_in_session_and_left_unit_backup():
-    rep = tool.run("boutons", ("sim", "rogue", "monde"))
+    rep = tool.run("boutons", ("sim", "rogue"))
     keyed = [c for c in rep.cells if c.source != "Click"]
     assert keyed and not failed(rep), failed(rep)
-    assert {c.phase for c in keyed} >= {"en route", "salle", "couloir, carte choisie", "carrefour"}
+    assert {c.phase for c in keyed} >= {"en route", "salle", "couloir, carte choisie"}
     assert not {c.phase for c in keyed} & {"prêt", "pause", "bilan"}       # menu affiché : banc des menus
     assert any(c.event == "Z_LONG" and "Maj+Z" in c.source for c in keyed)
     assert rep.backup[0].event == "B" and rep.backup[0].ok                    # B lu comme « − »
@@ -149,3 +150,17 @@ def test_bad_call_and_exit_codes(capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["clavier"] and out["boitier_gauche"]
     assert len([c for c in out["boutons"] if c["source"] == "Click"]) == len(InputEvent) * len(out["phases"])
+
+
+def test_refused_rogue_run_is_a_failure(monkeypatch):
+    monkeypatch.setattr(session_mod.CoreSession, "_on_command", _refuse_start_run(session_mod.CoreSession._on_command))
+    rep = tool.run("boutons", ("rogue",))
+    assert not rep.ok and rep.missing and "start_run" in rep.missing[0].detail
+
+
+def _refuse_start_run(orig):
+    def on_command(self, name, args, cmd_id):
+        if name == "start_run":
+            return None
+        return orig(self, name, args, cmd_id)
+    return on_command

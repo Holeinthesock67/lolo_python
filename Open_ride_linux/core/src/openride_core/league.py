@@ -35,6 +35,7 @@ import json
 import math
 import os
 import random
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -97,7 +98,7 @@ PROFILE_LABELS = {"climber": "Grimpeur", "rouleur": "Rouleur", "sprinter": "Spri
 
 TROPHIES = {1: ("or", "Trophée d'or"), 2: ("argent", "Trophée d'argent"), 3: ("bronze", "Trophée de bronze")}
 REGULARITY = ("regularite", "Trophée de régularité")
-ROUND_SOURCES = ("joueur", "simule")
+ROUND_SOURCES = ("joueur", "simule", "neutre")   # neutre : manche pas jouable cette semaine-là, personne ne marque
 
 
 class LeagueError(ValueError):
@@ -217,7 +218,8 @@ class Season:
         return i
 
     def record(self, index: int, places: Mapping[str, int], today: date, easy: bool = False) -> RoundResult:
-        """Résultat de la course du cycliste pour la manche `index` (premier résultat seulement)."""
+        """Résultat de la course du cycliste pour la manche `index` (premier résultat seulement). `today` : jour
+        du départ de la manche (une manche partie dimanche soir et finie après minuit compte pour sa semaine)."""
         if self.closed:
             raise LeagueError("saison close")
         if self.paused:
@@ -291,11 +293,16 @@ class Season:
         last = min(self.week_index(today), WEEKS)
         for i in range(last):
             if i not in self.results:
-                self.results[i] = RoundResult(self._check_places(sim(self, ROUNDS[i], i), with_me=False), "simule",
-                                              day=today.isoformat())
+                if ROUNDS[i].mode not in PLAYABLE_MODES:   # le cycliste ne pouvait pas la courir : neutralisée
+                    self.results[i] = RoundResult({}, "neutre", day=today.isoformat())
+                else:
+                    self.results[i] = RoundResult(self._check_places(sim(self, ROUNDS[i], i), with_me=False),
+                                                  "simule", day=today.isoformat())
                 done.append(i)
         if last >= WEEKS:
-            if self.classic is None:
+            # Classique simulée seulement si le cycliste l'a datée (plan §3.2 : la manquer ne coûte rien ; tant
+            # qu'elle n'est pas jouable, lot CH5, personne ne la marque).
+            if self.classic is None and self.classic_day is not None:
                 self.classic = RoundResult(self._check_places(sim(self, CLASSIC, WEEKS), with_me=False), "simule",
                                            day=today.isoformat())
                 done.append(WEEKS)
@@ -424,14 +431,20 @@ class Season:
             if data.get("last_seen"):
                 s.last_seen = date.fromisoformat(data["last_seen"])
             return s
-        except (KeyError, TypeError, ValueError) as e:   # LeagueError est un ValueError
+        except (KeyError, TypeError, ValueError, AttributeError) as e:   # LeagueError est un ValueError
             raise LeagueError(f"saison illisible : {e}") from e
 
 
 def _result_from(season: Season, r: Any) -> RoundResult:
+    if not isinstance(r, dict) or not isinstance(r.get("places"), dict):
+        raise LeagueError(f"résultat mal écrit : {r!r}")
     source = r.get("source")
     if source not in ROUND_SOURCES:
         raise LeagueError(f"source inconnue : {source!r}")
+    if source == "neutre":
+        if r["places"]:
+            raise LeagueError("manche neutralisée avec des places")
+        return RoundResult({}, source, False, str(r.get("day", "")))
     places = season._check_places(r["places"], with_me=ME in r["places"])
     return RoundResult(places, source, bool(r.get("easy", False)), str(r.get("day", "")))
 
@@ -537,12 +550,75 @@ def load(path: Path) -> Season | None:
         return None
 
 
-def save(path: Path, season: Season) -> None:
-    """Écriture sûre (fichier temporaire puis remplacement) ; lève `OSError`."""
+# --- palmarès (lot CH6) -----------------------------------------------------------------------------
+
+ARCHIVE_NAME = "ligue_saison_{n}.json"   # saison close gardée à part par `league_new` (revue F1-07)
+HISTORY_MAX = 8                           # saisons du palmarès au plus (message `league` sous 4 096 octets)
+
+
+def archive_path(path: Path, number: int) -> Path:
+    """Fichier de la saison close `number`, à côté de `ligue.json`."""
+    return path.with_name(ARCHIVE_NAME.format(n=int(number)))
+
+
+def _read_only(path: Path) -> Season | None:
+    """Saison d'un fichier du palmarès, sans jamais le déplacer (illisible : sautée)."""
+    try:
+        return Season.from_dict(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+
+
+def history_row(season: Season) -> dict[str, Any]:
+    """Ligne du palmarès d'une saison close : ta place et tes points, le vainqueur et ses points, ton trophée."""
+    rows = season.standings()
+    me = next(r for r in rows if r["id"] == ME)
+    top = rows[0]
+    t = season.trophy()
+    return {"number": season.number, "start": season.start.isoformat(),
+            "end": (season.start + timedelta(weeks=WEEKS, days=-1)).isoformat(),
+            "closed": season.closed, "place": me["place"], "of": len(rows), "points": me["points"],
+            "winner": top["name"], "winner_points": top["points"], "winner_me": top["id"] == ME,
+            "trophy": t[1] if t else None}
+
+
+def history(path: Path, current: Season | None = None) -> list[dict[str, Any]]:
+    """Palmarès : saisons closes (fichiers `ligue_saison_<n>.json`, plus la saison de `ligue.json` si elle est
+    close), la plus récente d'abord, `HISTORY_MAX` au plus."""
+    seasons: dict[int, Season] = {}
+    for f in path.parent.glob(ARCHIVE_NAME.format(n="*")):
+        s = _read_only(f)
+        if s is not None and s.closed:
+            seasons[s.number] = s
+    if current is not None and current.closed:
+        seasons[current.number] = current
+    return [history_row(seasons[n]) for n in sorted(seasons, reverse=True)[:HISTORY_MAX]]
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Écrit `path` d'un coup : fichier temporaire au nom unique à côté (`.<nom>.<hasard>.tmp`), vidé sur le
+    disque, puis renommé ; lève `OSError`. Deux écritures en même temps (fil de `league_status` et fin de manche,
+    endurance du 29 novembre : « ligue.json.tmp introuvable ») ne partagent plus le même temporaire ; un échec
+    ne laisse aucun temporaire et ne touche jamais au fichier en place."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(season.to_dict(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def save(path: Path, season: Season) -> None:
+    """Écriture sûre (`write_atomic`) ; lève `OSError`."""
+    write_atomic(path, json.dumps(season.to_dict(), ensure_ascii=False, indent=1) + "\n")
 
 
 # --- calibrage à 10 % de victoire (lot CH2) -------------------------------------------------------
@@ -637,7 +713,10 @@ def rider_update(book: Any, places: Mapping[str, int], ratings: Mapping[str, flo
 
 # --- manche lancée par la séance (lot CH3) --------------------------------------------------------
 
-PLAYABLE_MODES = ("race",)      # modes déjà branchés (CH3a : la Course) ; les autres manches attendent CH3b
+PLAYABLE_MODES = ("race", "survivor", "grandprix", "track")   # CH3a : la Course ; CH3b : les trois autres modes
+FIELD_SIZE = sum(n for _, n in FIELD)   # 11 rivaux
+TRACK_EVENT = "elimination"     # manche du vélodrome (CH3b) : une élimination contre les 11 rivaux
+SURVIVOR_SPACINGS_KM = (1, 2, 3)   # écarts entre arches du Dernier survivant (`survivor.SPACINGS_KM`)
 RACE_TARGET_S = 27 * 60.0       # course de 25 à 30 min (manche de 45 min tout compris, plan §3.1)
 RACE_LAPS = (1, 10)             # bornes de `race.laps`
 EASY_OBJECTIVES = ("recovery", "endurance")   # intensité « facile » de R1 : mention au classement de la manche
@@ -649,6 +728,22 @@ def laps_for(lap_m: float, speed_ms: float, target_s: float | None = None) -> in
     if lap_m <= 0 or speed_ms <= 0:
         return RACE_LAPS[0]
     return int(min(max(round(target_s * speed_ms / lap_m), RACE_LAPS[0]), RACE_LAPS[1]))
+
+
+def survivor_spacing_km(speed_ms: float, target_s: float | None = None) -> int:
+    """Écart entre arches d'une manche « Dernier survivant » (une arche par rival) pour environ `target_s`."""
+    target_s = RACE_TARGET_S if target_s is None else target_s
+    if speed_ms <= 0:
+        return SURVIVOR_SPACINGS_KM[0]
+    km = target_s * speed_ms / FIELD_SIZE / 1000.0
+    return min(SURVIVOR_SPACINGS_KM, key=lambda x: (abs(x - km), x))
+
+
+def track_settings() -> dict[str, Any]:
+    """Réglages de l'élimination de la ligue : les 11 rivaux, défauts de l'épreuve pour le reste."""
+    from . import track as track_mod
+
+    return track_mod.check(TRACK_EVENT, {"opponents": FIELD_SIZE})
 
 
 def places_from_order(order: Sequence[Sequence[str]]) -> dict[str, int]:
@@ -674,9 +769,13 @@ def standings_rows(season: Season, rows: list[dict[str, Any]] | None = None) -> 
     return out
 
 
-def status(season: Season | None, today: date, request_cmd_id: int = 0) -> dict[str, Any]:
-    """Message `league` (révision 1.30) : saison en cours ou None, manche de la semaine, classement."""
-    head = {"type": "league", "v": 1, "request_cmd_id": int(request_cmd_id)}
+def status(season: Season | None, today: date, request_cmd_id: int = 0,
+           past: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Message `league` (révision 1.30) : saison en cours ou None, manche de la semaine, classement ; révision 1.40
+    (lot CH6) : `history`, palmarès des saisons closes (`history()`), quand `past` est donné."""
+    head: dict[str, Any] = {"type": "league", "v": 1, "request_cmd_id": int(request_cmd_id)}
+    if past is not None:
+        head["history"] = past
     if season is None:
         return {**head, "season": None}
     i = min(season.week_index(today), WEEKS - 1)
@@ -713,4 +812,8 @@ def round_summary(season: Season, index: int, before: list[dict[str, Any]], easy
     lo = max(0, min(k - 2, len(after) - 5))
     return {"round": index + 1, "of_rounds": WEEKS, "title": ROUNDS[index].title, "place": res.places[ME],
             "of": len(res.places), "points": points_for(res.places[ME]), "general_before": was,
-            "general_after": now, "moved": moved, "easy": easy, "rows": standings_rows(season, after[lo:lo + 5])}
+            "general_after": now, "moved": moved, "easy": easy,
+            # Lignes réduites (revue F1-04) : la trame d'arrivée reste sous 4 096 octets ; caractère, équipe et
+            # couleur sont dans le message `league`.
+            "rows": [{"place": r["place"], "name": r["name"], "points": round(float(r["points"]), 1), "me": r["id"] == ME}
+                     for r in after[lo:lo + 5]]}

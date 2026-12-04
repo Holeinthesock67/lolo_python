@@ -66,3 +66,31 @@ def test_nothing_to_check_or_no_godot(tmp_path, monkeypatch):
     g.parent.mkdir(parents=True)
     g.write_text("")
     assert cs.find_godot(tmp_path / "pas-de-godot") == g
+
+
+def test_balades_seules_skips_installed_routes(tmp_path, capsys):
+    """26/11 : rZONES contrôlait les 40 parcours installés après chaque zone ; `--balades-seules` ne garde que la balade."""
+    routes = tmp_path / "routes"
+    _world(routes / "demo.world")
+    out = tmp_path / "sortie"
+    args = ["--out", str(out), "--routes", str(routes), "--seances", str(tmp_path / "s"), "--godot", str(tmp_path / "g")]
+    assert cs.main(args) == 2 and "mondes trouvés : 1" in capsys.readouterr().out          # le parcours installé compte
+    assert cs.main([*args, "--balades-seules"]) == 2
+    assert "mondes trouvés : 0" in capsys.readouterr().out
+
+
+def test_timeout_log_is_text_not_bytes_repr(tmp_path, monkeypatch):
+    """rPLANC du 3/12 : au délai dépassé, la sortie partielle arrive en octets ; le journal doit rester lisible."""
+    w = _world(tmp_path / "corniche-basque.world")
+    godot = tmp_path / "godot"
+    godot.write_text("")
+
+    def slow(cmd, **kw):
+        raise cs.subprocess.TimeoutExpired(cmd, kw.get("timeout"), output="[OK] corniche-basque.world : sol\n".encode(),
+                                           stderr=b"")
+
+    monkeypatch.setattr(cs.subprocess, "run", slow)
+    out = tmp_path / "sortie"
+    assert cs.main(["--out", str(out), "--godot", str(godot), "--delai-s", "5", str(w)]) == 1
+    log = (out / "controle.log").read_text(encoding="utf-8")
+    assert log.startswith("[OK] corniche-basque.world : sol") and "DÉLAI DÉPASSÉ (5 s)" in log and "b'" not in log

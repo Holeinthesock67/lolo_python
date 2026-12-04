@@ -213,7 +213,7 @@ static func make_material(sp: String) -> ShaderMaterial:
 	mat.set_shader_parameter("mode", 0 if sp in BIRD_SPECIES else 1)
 	mat.set_shader_parameter("albedo", ALBEDO[sp])
 	mat.set_shader_parameter("accent", ACCENT[sp])
-	mat.set_shader_parameter("light", LIGHT[sp])
+	mat.set_shader_parameter("light_tone", LIGHT[sp])   # « light » est pris par light() du dessin animé (lot CS2)
 	mat.set_shader_parameter("patches", PATCHES[sp])
 	mat.set_shader_parameter("stripes", float(STRIPES.get(sp, 0.0)))
 	mat.set_shader_parameter("graze_m", float(GRAZE_M.get(sp, DEFAULT_GRAZE_M)))

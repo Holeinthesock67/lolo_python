@@ -258,8 +258,38 @@ def percentile(vals: list[float], q: float) -> float:
     return s[min(int(len(s) * q), len(s) - 1)]
 
 
-def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Médiane, p99 et maximum de chaque mesure ; dérive (dernière minute − première minute)."""
+Window = tuple[float | None, float | None]   # roulage en heures Unix : (premier mètre, ordre end_session)
+
+
+def _unix(row: dict[str, Any]) -> float | None:
+    u = row.get("unix_s")
+    return float(u) if isinstance(u, (int, float)) else None
+
+
+def phase_of(row: dict[str, Any], window: Window | None) -> str:
+    """« avant » (préparation, avant le premier mètre), « roulage » ou « après » (écran de bilan, après
+    `end_session`) d'une ligne datée en heure Unix ; sans fenêtre ou sans heure : « roulage »."""
+    u = _unix(row)
+    if window is None or u is None:
+        return "roulage"
+    start, end = window
+    if start is not None and u < start:
+        return "avant"
+    if end is not None and u > end:
+        return "après"
+    return "roulage"
+
+
+def until_end(rows: list[dict[str, Any]], window: Window | None) -> list[dict[str, Any]]:
+    """Lignes jusqu'à l'ordre `end_session` (fil « Bilan des à-coups », 27 novembre) : l'écran de bilan n'est
+    plus jugé avec le roulage. Le début n'est pas coupé : chargement et départ ont leurs propres seuils."""
+    return [r for r in rows if phase_of(r, window) != "après"]
+
+
+def summarize(rows: list[dict[str, Any]], window: Window | None = None) -> dict[str, Any]:
+    """Médiane, p99 et maximum de chaque mesure ; dérive (dernière minute − première minute). Avec `window`, la
+    première minute est celle qui suit le premier mètre (l'écran de chargement à froid n'y est plus) et la
+    dernière celle qui précède `end_session`."""
     out: dict[str, Any] = {"rows": len(rows), "duration_s": 0.0, "stats": {}, "drift": {}}
     ts = values(rows, "t_s")
     if ts:
@@ -273,11 +303,15 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     cap = values(rows, "capture")
     if cap and sum(cap) > 0:
         out["captures"] = {"frames": int(sum(cap)), "max_ms": max(values(rows, "capture_max_ms"), default=0.0)}
-    if ts and out["duration_s"] >= 120.0:
-        t_first, t_last = min(ts) + 60.0, max(ts) - 60.0
+    riding = [r for r in rows if isinstance(r.get("t_s"), (int, float)) and phase_of(r, window) == "roulage"]
+    rts = values(riding, "t_s")
+    if window is not None and window != (None, None):
+        out["drift_window"] = "roulage"
+    if rts and max(rts) - min(rts) >= 120.0:
+        t_first, t_last = min(rts) + 60.0, max(rts) - 60.0
         for key in DRIFT:
-            first = [float(r[key]) for r in rows if isinstance(r.get(key), (int, float)) and r["t_s"] <= t_first]
-            last = [float(r[key]) for r in rows if isinstance(r.get(key), (int, float)) and r["t_s"] >= t_last]
+            first = [float(r[key]) for r in riding if isinstance(r.get(key), (int, float)) and r["t_s"] <= t_first]
+            last = [float(r[key]) for r in riding if isinstance(r.get(key), (int, float)) and r["t_s"] >= t_last]
             if first and last:
                 out["drift"][key] = statistics.median(last) - statistics.median(first)
     return out
@@ -342,6 +376,16 @@ def slope_per_hour(rows: list[dict[str, Any]], key: str, after_s: float = 0.0) -
     return sum((t - mt) * (v - mv) for t, v in pts) / den * 3600.0
 
 
+def unmeasured(rows: list[dict[str, Any]], warmup_s: float) -> str:
+    """Libellé d'un budget sans mesure après la chauffe (O3-02, revue de code vague 5) : secondes mesurées en
+    tout et secondes jugées, pour qu'un banc trop court se voie au rapport."""
+    ts = values(rows, "t_s")
+    span = (max(ts) - min(ts) + 1.0) if ts else 0.0
+    judged = sum(1 for t in ts if t >= min(ts) + warmup_s) if ts else 0
+    return (f"pas de mesure après la chauffe de {warmup_s:.0f} s ({len(ts)} relevé(s) sur {span:.0f} s, "
+            f"{judged} jugé(s))")
+
+
 def endurance_checks(rows: list[dict[str, Any]], real_window: bool,
                      limits: dict[str, Any] | None = None) -> list[tuple[bool | None, str, str]]:
     """Vérifications de l'essai d'endurance : (réussi, libellé, mesure) ; réussi vaut None pour une mesure
@@ -365,6 +409,8 @@ def endurance_checks(rows: list[dict[str, Any]], real_window: bool,
             drop = (1.0 - statistics.median(last) / statistics.median(first)) * 100.0 if statistics.median(first) else 0.0
             out.append((drop <= lim["max_fps_drop_pct"] if real_window else None, "endurance : images/s dans la durée",
                         f"{statistics.median(first):.1f} au début, {statistics.median(last):.1f} à la fin ({drop:+.0f} %)"))
+    else:   # O3-02 : un essai d'endurance dont toute la mesure tombe dans la chauffe n'a rien jugé
+        out.append((False if real_window else None, "endurance : images/s", unmeasured(rows, lim["warmup_s"])))
     worst = values(steady, "frame_max_ms")
     if worst:
         stutters = sum(w > lim["stutter_ms"] for w in worst)
@@ -379,6 +425,8 @@ def endurance_checks(rows: list[dict[str, Any]], real_window: bool,
                     f" (seuil {lim['max_stutters_per_h']:.0f}"
                     + (f", soit {allowed:.0f} sur un essai de moins d'une heure)" if hours < 1.0 else ")")
                     + (f" ; {shots} autre(s) due(s) aux captures d'écran, non comptée(s)" if shots else "")))
+    else:
+        out.append((False if real_window else None, "endurance : saccades", unmeasured(rows, lim["warmup_s"])))
     long_enough = max(ts) - warm >= lim["min_slope_span_s"]
     labels = {k: lab for k, lab, _ in SUMMARY}
     for key, max_slope in lim["slopes_mb_per_h"].items():
@@ -464,7 +512,9 @@ def budget_checks(rows: list[dict[str, Any]], targets: dict[str, Any] | None = N
                   real_window: bool = True) -> list[tuple[bool | None, str, str]]:
     """Vérifications des budgets du préréglage noté par l'engine dans la sonde (pas celui de la ligne de
     commande : lot X32) : (réussi, libellé, mesure). Réussi vaut None sous Xvfb (rendu logiciel, à titre
-    indicatif) et pour une mesure absente (pas de nvidia-smi)."""
+    indicatif) et pour la charge du GPU sans nvidia-smi. Un budget de l'engine (images/s, p99, GPU de la vue)
+    sans aucune seconde après la chauffe est un échec en fenêtre réelle (O3-02) : un banc trop court ou une
+    colonne absente ne passe plus pour un banc réussi."""
     t = targets or load_targets()
     presets = presets_of(rows)
     if len(presets) != 1:
@@ -482,7 +532,8 @@ def budget_checks(rows: list[dict[str, Any]], targets: dict[str, Any] | None = N
 
     def judge(label: str, vals: list[float], ok_of: Callable[[float], bool], text: Callable[[float], str]) -> None:
         if not vals:
-            out.append((None, label, "pas de mesure"))
+            out.append((False if real_window else None, label,
+                        unmeasured(rows, float(t.get("warmup_s", 0))) + note))
             return
         v = statistics.median(vals)
         out.append((ok_of(v) if real_window else None, label, text(v) + note))
@@ -550,12 +601,21 @@ def hitch_period(distances: list[float], min_m: float = 10.0, max_m: float = 100
 
 
 START_DISTANCE_M = 1.0   # image lente à moins de 1 m : le cycliste n'a pas encore roulé (départ)
+# Étape notée par l'engine à chaque image de la préparation des graphismes (lot PG1, graphics_prep.gd PROBE_KIND et
+# PROBE_ID) : image sous la barre de préparation, le parcours n'est pas encore chargé (banc j26r2).
+PREP_STEP = "préparation graphismes"
+
+
+def is_prep_saccade(sac: dict[str, Any]) -> bool:
+    """Image lente de saccades.csv prise pendant la préparation des graphismes (étape PREP_STEP)."""
+    return PREP_STEP in str(sac.get("steps") or "")
 
 
 def _start_or_capture(steady: list[dict[str, Any]], saccades: list[dict[str, Any]], hitch_ms: float) -> dict[int, str]:
-    """Secondes lentes du régime établi (id de la ligne -> « départ » ou « capture ») dont la pire image de
-    saccades.csv, à moins d'une seconde, est une capture du banc ou une image d'avant le départ (moins de
-    `START_DISTANCE_M` parcourus). Les autres restent jugées."""
+    """Secondes lentes du régime établi (id de la ligne -> « préparation », « capture » ou « départ ») dont la pire
+    image de saccades.csv, à moins d'une seconde, est une image de la préparation des graphismes (PREP_STEP), une
+    capture du banc ou une image d'avant le départ (moins de `START_DISTANCE_M` parcourus). Les autres restent
+    jugées."""
     sac = [r for r in saccades if isinstance(r.get("t_s"), float) and isinstance(r.get("frame_ms"), float)]
     out: dict[int, str] = {}
     for row in steady:
@@ -566,7 +626,9 @@ def _start_or_capture(steady: list[dict[str, Any]], saccades: list[dict[str, Any
         if not near:
             continue
         top = max(near, key=lambda r: r["frame_ms"])
-        if str(top.get("cause") or "") == "capture":
+        if is_prep_saccade(top):
+            out[id(row)] = "préparation"
+        elif str(top.get("cause") or "") == "capture":
             out[id(row)] = "capture"
         elif isinstance(top.get("distance_m"), float) and top["distance_m"] < START_DISTANCE_M:
             out[id(row)] = "départ"
@@ -574,13 +636,16 @@ def _start_or_capture(steady: list[dict[str, Any]], saccades: list[dict[str, Any
 
 
 def hitch_checks(rows: list[dict[str, Any]], saccades: list[dict[str, Any]] | None = None,
-                 targets: dict[str, Any] | None = None, real_window: bool = True) -> list[tuple[bool | None, str, str]]:
+                 targets: dict[str, Any] | None = None, real_window: bool = True,
+                 shaders: str = "chaud") -> list[tuple[bool | None, str, str]]:
     """À-coups en régime établi (après `warmup_s` du bloc) : secondes dont la pire image dépasse `hitch_ms` (au plus
     `max_per_min` par minute), aucune image au-delà de `freeze_ms`, et pas d'à-coups qui reviennent à
     distance régulière (saccades.csv, captures du banc écartées) ; départ (fin du chargement à `warmup_s`
     du bloc) : aucune image au-delà de `start_freeze_ms`. Une seconde lente du régime établi que saccades.csv
     explique par une capture du banc est écartée, par une image d'avant le départ (cycliste à 0 m) jugée avec le
-    départ (lot PL1 : chargement du peloton plus long que `warmup_s`). Seuils `hitches` de perf_targets.json."""
+    départ (lot PL1 : chargement du peloton plus long que `warmup_s`). Seuils `hitches` de perf_targets.json.
+    Lot BF1 : `shaders` « froid » (premier lancement, caches vides) juge le départ à `cold_start_freeze_ms` et
+    relève le chargement à titre indicatif ; une image de la séance jusqu'à `freeze_tolerated_ms` est tolérée."""
     t = targets or load_targets()
     lim = t.get("hitches", {})
     hitch_ms, per_min = float(lim.get("hitch_ms", 50.0)), float(lim.get("max_per_min", 3.0))
@@ -588,26 +653,41 @@ def hitch_checks(rows: list[dict[str, Any]], saccades: list[dict[str, Any]] | No
     warmup_s = float(lim.get("warmup_s", t.get("warmup_s", 0)))
     ts = values(rows, "t_s")
     if not ts:
-        return []
+        return [(False if real_window else None, "à-coups", "aucune seconde datée dans la sonde")]
     warm = min(ts) + warmup_s
     steady = [r for r in rows if isinstance(r.get("t_s"), (int, float)) and r["t_s"] >= warm]
     # Lot PL1 : une seconde lente du régime établi que saccades.csv explique par une capture du banc (déjà mise à
     # part) ou par une image d'avant le départ (cycliste encore à 0 m : chargement plus long, peloton) n'en est pas.
-    held = _start_or_capture(steady, saccades, hitch_ms) if saccades is not None else {}
+    loaded = min(ts) + float(t.get("warmup_s", 0))
+    # Banc j26r2 : les secondes de la préparation des graphismes (barre affichée, parcours pas encore chargé) sont
+    # mises à part dès la fin du chargement, départ compris.
+    timed = [r for r in rows if isinstance(r.get("t_s"), (int, float)) and r["t_s"] >= loaded]
+    held = _start_or_capture(timed, saccades, hitch_ms) if saccades is not None else {}
+    prep = values([r for r in timed if held.get(id(r)) == "préparation"], "frame_max_ms")
     worst = values([r for r in steady if id(r) not in held], "frame_max_ms")
     note = "" if real_window else ", indicatif sous Xvfb"
     out: list[tuple[bool | None, str, str]] = []
     # Départ : après le chargement (warmup_s général), avant le régime établi ; seuil propre, plus large.
-    start_ms = float(lim.get("start_freeze_ms", 150.0))
-    loaded = min(ts) + float(t.get("warmup_s", 0))
-    start = values([r for r in rows if isinstance(r.get("t_s"), (int, float))
-                    and (loaded <= r["t_s"] < warm or held.get(id(r)) == "départ")], "frame_max_ms")
+    cold = shaders.startswith("froid")   # froid, froid-pilote, froid-godot (sim_bench)
+    start_ms = float(lim.get("cold_start_freeze_ms", 1000.0) if cold else lim.get("start_freeze_ms", 150.0))
+    if cold:   # premier lancement : écran du chargement, indicatif (lot BF1)
+        load = values([r for r in rows if isinstance(r.get("t_s"), (int, float)) and r["t_s"] < loaded],
+                      "frame_max_ms")
+        if load:
+            out.append((None, "à-coups : chargement à froid",
+                        f"pire image {max(load):.0f} ms avant {loaded - min(ts):.0f} s (indicatif, écran de chargement)"))
+    if prep:
+        out.append((None, "à-coups : préparation des graphismes",
+                    f"pire image {max(prep):.0f} ms sur {len(prep)} seconde(s) lente(s) "
+                    "(indicatif, barre de préparation, parcours pas encore chargé)"))
+    start = values([r for r in timed if (r["t_s"] < warm and held.get(id(r)) != "préparation")
+                    or (r["t_s"] >= warm and held.get(id(r)) == "départ")], "frame_max_ms")
     if start:
         top_start = max(start)
         out.append(((top_start <= start_ms) if real_window else None, "à-coups : départ",
                     f"pire image {top_start:.0f} ms de {loaded - min(ts):.0f} à {warmup_s:.0f} s "
                     + ("et avant le premier mètre " if "départ" in held.values() else "")
-                    + f"(au plus {start_ms:.0f} ms){note}"))
+                    + f"(au plus {start_ms:.0f} ms" + (", shaders froids" if cold else "") + f"){note}"))
     if worst:
         minutes = max(len(steady) / 60.0, 1.0)
         n = sum(w > hitch_ms for w in worst)
@@ -615,8 +695,17 @@ def hitch_checks(rows: list[dict[str, Any]], saccades: list[dict[str, Any]] | No
                     f"{n} seconde(s) avec une image de plus de {hitch_ms:.0f} ms en {len(steady) / 60.0:.1f} min, "
                     f"{n / minutes:.1f} par minute (au plus {per_min:g}){note}"))
         top = max(worst)
-        out.append(((top <= freeze_ms) if real_window else None, "à-coups : pire image",
-                    f"{top:.0f} ms (au plus {freeze_ms:.0f} ms){note}"))
+        # Lot BF1 : une image isolée un peu au-delà de freeze_ms (101 à 139 ms en 18 min, bancs w24) est tolérée.
+        tol_ms = float(lim.get("freeze_tolerated_ms", freeze_ms))
+        tol_n = int(lim.get("freeze_tolerated_count", 0))
+        over = [w for w in worst if w > freeze_ms]
+        tolerated = top > freeze_ms and top <= tol_ms and len(over) <= tol_n
+        out.append(((top <= freeze_ms or tolerated) if real_window else None, "à-coups : pire image",
+                    f"{top:.0f} ms (au plus {freeze_ms:.0f} ms"
+                    + (f" ; {len(over)} image(s) jusqu'à {tol_ms:.0f} ms tolérée(s)" if tolerated else "")
+                    + f"){note}"))
+    else:   # O3-02 : toutes les secondes dans la chauffe des à-coups (ou mises à part) : rien de jugé
+        out.append((False if real_window else None, "à-coups : images lentes", unmeasured(rows, warmup_s) + note))
     if saccades is not None:
         t0 = min((float(r["t_s"]) for r in saccades if isinstance(r.get("t_s"), float)), default=0.0)
         hits = [r for r in saccades if isinstance(r.get("frame_ms"), float) and r["frame_ms"] > hitch_ms
@@ -685,9 +774,23 @@ def read_stalls(engine_dir: Path) -> dict[str, Any] | None:
     return {"saccades": read_engine_csv(sac), "tasks": read_engine_csv(tasks), "startup_ms": startup}
 
 
-def stall_summary(stalls: dict[str, Any]) -> dict[str, Any]:
-    """Compte des saccades par cause (nombre, pire), les STALL_TOP pires, durées des tâches par type."""
-    sac = [r for r in stalls["saccades"] if isinstance(r.get("frame_ms"), float)]
+PHASE_LABELS = {"avant": "avant le premier mètre (préparation)", "après": "après end_session (écran de bilan)"}
+
+
+def stall_summary(stalls: dict[str, Any], window: Window | None = None) -> dict[str, Any]:
+    """Compte des saccades par cause (nombre, pire), les STALL_TOP pires, durées des tâches par type. Avec
+    `window`, les totaux par cause et les pires ne gardent que le roulage ; la préparation et l'écran de bilan
+    sont comptés à part (`phases`)."""
+    every = [r for r in stalls["saccades"] if isinstance(r.get("frame_ms"), float)]
+    phases: dict[str, dict[str, float]] = {}
+    for r in every:
+        ph = phase_of(r, window)
+        if ph != "roulage":
+            c = phases.setdefault(ph, {"count": 0, "worst_ms": 0.0, "total_ms": 0.0})
+            c["count"] += 1
+            c["worst_ms"] = max(c["worst_ms"], r["frame_ms"])
+            c["total_ms"] += r["frame_ms"]
+    sac = [r for r in every if phase_of(r, window) == "roulage"]
     causes: dict[str, dict[str, float]] = {}
     for r in sac:
         c = causes.setdefault(str(r.get("cause") or "inconnue"), {"count": 0, "worst_ms": 0.0, "total_ms": 0.0})
@@ -707,15 +810,20 @@ def stall_summary(stalls: dict[str, Any]) -> dict[str, Any]:
             "top": sorted(sac, key=lambda r: -r["frame_ms"])[:STALL_TOP], "tasks": tasks,
             "startup_ms": stalls["startup_ms"], "clipped": len(clipped),
             "pipelines": sum(pipes) if pipes else None,
-            "with_pipelines": sum(1 for n in pipes if n > 0)}
+            "with_pipelines": sum(1 for n in pipes if n > 0),
+            "phases": {k: phases[k] for k in ("avant", "après") if k in phases}}
 
 
 def stall_text(st: dict[str, Any]) -> str:
     lines = ["Démarrage : " + (f"première image jouable à {st['startup_ms'] / 1000:.1f} s"
                                if st["startup_ms"] is not None else "pas de première image jouable notée"),
-             "", f"Saccades (images de plus de 33 ms) : {st['count']}"]
+             "", f"Saccades (images de plus de 33 ms) : {st['count']}"
+             + (" pendant le roulage" if st.get("phases") else "")]
     for cause, c in st["causes"].items():
         lines.append(f"  {cause:<10} {c['count']:>5} image(s), pire {c['worst_ms']:.0f} ms, total {c['total_ms'] / 1000:.1f} s")
+    for ph, c in (st.get("phases") or {}).items():
+        lines.append(f"  hors roulage, {PHASE_LABELS[ph]} : {c['count']} image(s), pire {c['worst_ms']:.0f} ms, "
+                     f"total {c['total_ms'] / 1000:.1f} s")
     if st.get("pipelines") is not None:
         lines.append(f"  pipelines compilés pendant les saccades : {st['pipelines']} "
                      f"(dans {st['with_pipelines']} image(s))")
@@ -780,26 +888,55 @@ def svg_chart(rows: list[dict[str, Any]], title: str, series: tuple[tuple[str, s
     return "".join(parts)
 
 
+SHADERS_MARK = "shaders.txt"   # lot BF2 : « froid » ou « chaud », posé par le banc à côté de moteur.csv
+SHADER_MODES = ("chaud", "froid", "froid-pilote", "froid-godot")
+
+
+def write_shaders_mark(directory: Path, mode: str) -> None:
+    """Note à côté de la sonde l'état des caches de shaders au départ (lot BF2, banc des menus)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / SHADERS_MARK).write_text(mode + "\n", encoding="utf-8")
+
+
+def read_shaders_mark(directory: Path) -> str | None:
+    """État des caches noté par le banc (`write_shaders_mark`), ou None (pas de marque, ou marque inconnue)."""
+    try:
+        mode = (directory / SHADERS_MARK).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return mode if mode in SHADER_MODES else None
+
+
 def write_report(rows: list[dict[str, Any]], out: Path, title: str = "Sonde de performance du moteur",
-                 real_window: bool = True, engine_dir: Path | None = None) -> dict[str, Any]:
+                 real_window: bool = True, engine_dir: Path | None = None, shaders: str = "chaud",
+                 window: Window | None = None) -> dict[str, Any]:
     """Écrit sonde.csv, sonde.txt et rapport.html dans `out` ; renvoie le résumé. Avec `engine_dir` (dossier
     du fichier de l'engine), y ajoute les saccades, les tâches de fond et le démarrage (lot X15), recopiés
-    dans `out`."""
+    dans `out`. Avec `window` (heures Unix du premier mètre et de `end_session`, sim_bench), budgets et
+    à-coups s'arrêtent à `end_session`, la dérive part du premier mètre et les saccades de la préparation et de
+    l'écran de bilan sont relevées à part (fil « Bilan des à-coups », 27 novembre). sonde.csv reste entier."""
     out.mkdir(parents=True, exist_ok=True)
     write_csv(rows, out / "sonde.csv")
-    summary = summarize(rows)
+    summary = summarize(rows, window)
+    judged = until_end(rows, window)
     text = summary_text(summary, title)
-    summary["budgets"] = budget_checks(rows, real_window=real_window) if values(rows, "fps") else []
+    # O3-02 : budgets jugés dès qu'il y a des relevés, même sans colonne d'images/s (échec « pas de mesure »).
+    summary["budgets"] = budget_checks(judged, real_window=real_window) if judged else []
     if summary["budgets"]:
         text += "\nBudgets du préréglage (engine/tests/perf_targets.json, lot X14) :\n" + budget_text(summary["budgets"]) + "\n"
     stalls = read_stalls(engine_dir) if engine_dir is not None else None
-    hitches = hitch_checks(rows, stalls["saccades"] if stalls is not None else None, real_window=real_window) \
-        if values(rows, "frame_max_ms") else []
+    hitches = hitch_checks(judged, until_end(stalls["saccades"], window) if stalls is not None else None,
+                           real_window=real_window, shaders=shaders) \
+        if judged else []
+    after = values([r for r in rows if phase_of(r, window) == "après"], "frame_max_ms")
+    if after and hitches:   # écran de bilan relevé à part, jamais jugé (fil « Bilan des à-coups »)
+        hitches.append((None, "à-coups : écran de bilan", f"pire image {max(after):.0f} ms sur {len(after)} s "
+                                                          "après end_session (relevé, non jugé)"))
     if hitches:
         summary["budgets"] += hitches
         text += "\nÀ-coups (seuils « hitches » de perf_targets.json) :\n" + budget_text(hitches) + "\n"
     if stalls is not None:
-        summary["stalls"] = stall_summary(stalls)
+        summary["stalls"] = stall_summary(stalls, window)
         text += "\n" + stall_text(summary["stalls"])
         for name in ("saccades.csv", "taches.csv", "demarrage.txt"):
             if (engine_dir / name).is_file() and (engine_dir / name).resolve() != (out / name).resolve():
@@ -829,10 +966,16 @@ def watch(engine_csv: Path, out: Path, duration_s: float | None, wait_s: float =
           idle_stop_s: float = IDLE_STOP_S, period_s: float = 1.0, quality: str | None = None) -> int:
     print(f"Sonde : attente du fichier de l'engine {engine_csv} …", flush=True)
     t0 = time.monotonic()
-    while not engine_csv.is_file() and time.monotonic() - t0 < wait_s:
+    # O3-01 : un fichier laissé par une séance précédente n'est pas une mesure. L'engine le vide à son démarrage
+    # puis y écrit chaque seconde : on attend un fichier modifié après le départ de la sonde.
+    since = time.time() - 1.0
+    if engine_csv.is_file() and not _fresh(engine_csv, since):
+        print("Sonde : fichier d'une séance précédente ignoré, attente de l'engine (pour relire une ancienne "
+              "séance : perf_probe.py report).", flush=True)
+    while not _fresh(engine_csv, since) and time.monotonic() - t0 < wait_s:
         time.sleep(0.5)
-    if not engine_csv.is_file():
-        print(f"Pas de fichier en {wait_s:.0f} s : l'engine est-il lancé avec --perf-probe ou OPENRIDE_PERF_PROBE ?")
+    if not _fresh(engine_csv, since):
+        print(f"Pas de fichier écrit en {wait_s:.0f} s : l'engine est-il lancé avec --perf-probe ou OPENRIDE_PERF_PROBE ?")
         return 1
     sampler = SystemSampler(period_s)
     sampler.start()
@@ -854,15 +997,31 @@ def watch(engine_csv: Path, out: Path, duration_s: float | None, wait_s: float =
         print()
     sampler.stop()
     rows = merge(read_engine_csv(engine_csv), sampler.rows)
-    summary = write_report(rows, out, engine_dir=engine_csv.parent)
+    summary = write_report(rows, out, engine_dir=engine_csv.parent,
+                           shaders=read_shaders_mark(engine_csv.parent) or "chaud")
     print((out / "sonde.txt").read_text(encoding="utf-8"), end="")
     print(f"Rapport : {out / 'rapport.html'}")
     return max(_quality_verdict(summary, quality), _budget_verdict(summary, budgets))
 
 
+def _fresh(path: Path, since: float) -> bool:
+    """Fichier présent et modifié depuis `since` (heure murale)."""
+    try:
+        return path.stat().st_mtime >= since
+    except OSError:
+        return False
+
+
 def _budget_verdict(summary: dict[str, Any], strict: bool) -> int:
-    """Code 1 si un budget est dépassé et que `--budgets` est demandé."""
-    return 1 if strict and any(ok is False for ok, _, _ in summary.get("budgets", [])) else 0
+    """Code 1 si un budget est dépassé ou non mesuré et que `--budgets` est demandé ; aucun budget jugé
+    (aucun relevé) compte aussi comme un échec (O3-02)."""
+    if not strict:
+        return 0
+    checks = summary.get("budgets", [])
+    if not checks:
+        print("[ÉCHEC] budgets demandés : aucun relevé à juger")
+        return 1
+    return 1 if any(ok is False for ok, _, _ in checks) else 0
 
 
 def _quality_verdict(summary: dict[str, Any], quality: str | None) -> int:
@@ -889,6 +1048,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--quality", help="préréglage voulu : échec si une seconde a été mesurée dans un autre (lot X32)")
     r.add_argument("--budgets", action="store_true", help="code 1 si un budget de perf_targets.json est dépassé (lot X14)")
     r.add_argument("--xvfb", action="store_true", help="mesure sous Xvfb : budgets en INFO")
+    r.add_argument("--shaders", choices=SHADER_MODES,
+                   help="caches de shaders au départ (défaut : marque shaders.txt du banc à côté de la sonde, sinon "
+                        "chaud) ; à froid, départ jugé à cold_start_freeze_ms (lot BF2)")
     c = sub.add_parser("chauffe", help="temps GPU, charge, température et fréquence par tranche (dossier ou sonde.csv)")
     c.add_argument("source", type=Path)
     c.add_argument("--tranche-min", type=float, default=10.0, help="durée d'une tranche en minutes (défaut 10)")
@@ -905,7 +1067,10 @@ def main(argv: list[str] | None = None) -> int:
         print(heat_text(heat_windows(rows, args.tranche_min * 60.0)), end="")
         return 0
     out = args.out or (args.source if args.source.is_dir() else args.source.parent)
-    summary = write_report(rows, out, real_window=not args.xvfb, engine_dir=src.parent)
+    shaders = args.shaders or read_shaders_mark(src.parent) or "chaud"
+    print(f"Caches de shaders au départ : {shaders}"
+          + ("" if args.shaders else " (marque du banc)" if read_shaders_mark(src.parent) else " (par défaut)"))
+    summary = write_report(rows, out, real_window=not args.xvfb, engine_dir=src.parent, shaders=shaders)
     print((out / "sonde.txt").read_text(encoding="utf-8"), end="")
     return max(_quality_verdict(summary, args.quality), _budget_verdict(summary, args.budgets))
 

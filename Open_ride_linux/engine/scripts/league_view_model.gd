@@ -10,11 +10,18 @@ const SCREEN := "league"
 const SCREENS := [SCREEN]
 const RUN_ID := "league_run"
 const NEW_ID := "league_new"
+const PALMARES_ID := "league_palmares"   # lot CH6 : saisons closes, fiche à droite au focus
+const MONTHS := ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+## Comment la manche s'enregistre (fin de séance commune RT2 : après l'arrivée on roule encore, « A maintenu =
+## bilan ») : écrit sur la fiche de la ligue et sur la ligne « Démarrer ».
+const RECORD_HINT := "La manche compte au bilan : après l'arrivée, Y puis A maintenu."
 const STYLES := {"climber": "grimpeur", "rouleur": "rouleur", "sprinter": "sprinteur", "diesel": "diesel"}
 
 ## Saison du dernier message `league` (null : pas de saison) ; `loaded` : un message est arrivé (sinon, core sans
 ## ligue : la ligne de l'accueil n'apparaît pas).
 var season = null
+## Palmarès (`history` du message `league`, révision 1.40, lot CH6) : saisons closes, la plus récente d'abord.
+var history: Array = []
 var loaded := false
 var message := ""
 ## Jour de la semaine (0 dimanche … 6 samedi, comme Time) ; -1 : celui du système (tests : jour imposé).
@@ -24,6 +31,7 @@ var weekday := -1
 func on_league(msg: Dictionary) -> void:
 	loaded = true
 	season = msg.get("season") if msg.get("season") is Dictionary else null
+	history = (msg.get("history") as Array).duplicate() if msg.get("history") is Array else []
 	message = ""
 
 
@@ -43,6 +51,14 @@ func _round() -> Dictionary:
 ## Éléments de l'écran de la ligue : courir la manche de la semaine (grisée et expliquée sinon), ou commencer une
 ## saison quand il n'y en a pas (ou qu'elle est finie).
 func items() -> Array:
+	var out := _run_items()
+	if not history.is_empty():   # lot CH6 : palmarès dès qu'une saison est close
+		out.append(_item(PALMARES_ID, "Palmarès", true,
+			"%d saison%s close%s" % [history.size(), "s" if history.size() > 1 else "", "s" if history.size() > 1 else ""]))
+	return out
+
+
+func _run_items() -> Array:
 	if season == null or season.get("closed") != null:
 		var n := 1 if season == null else int(season.get("number", 0)) + 1
 		return [_item(NEW_ID, "Commencer la saison %d" % n, true, "8 semaines, une manche par semaine")]
@@ -98,7 +114,9 @@ static func table_rows(rows: Array, ftp_w: float, weeks := 8) -> Array:
 
 
 ## Fiche de droite de l'écran de la ligue (maquette 02) : classement général et lignes d'explication.
-func sheet(ftp_w: float) -> Dictionary:
+func sheet(ftp_w: float, focused := "") -> Dictionary:
+	if focused == PALMARES_ID:
+		return palmares_sheet()
 	if season == null:
 		return {"title": "Ligue d'hiver", "name": "Une saison de 8 semaines",
 			"lines": ["Une manche par semaine, contre les mêmes 11 rivaux.",
@@ -113,6 +131,7 @@ func sheet(ftp_w: float) -> Dictionary:
 	lines.append("Manche %d : %s, environ 27 min de course." % [int(r.get("index", 0)) + 1, str(r.get("title", ""))])
 	if bool(r.get("open", false)):
 		lines.append(_deadline())
+	lines.append(RECORD_HINT)
 	lines.append("Comptent : tes 6 meilleures manches sur 8.")
 	lines.append("Classique : pas encore datée." if season.get("classic_day") == null
 		else "Classique : le %s." % str(season["classic_day"]))
@@ -121,9 +140,70 @@ func sheet(ftp_w: float) -> Dictionary:
 		"table": table_rows(season.get("standings", []), ftp_w, int(season.get("weeks", 8))), "lines": lines}
 
 
-## Ligne « Démarrer » de l'écran Prêt d'une manche sur `route` (entrée de la liste des parcours) : {enabled,
-## detail} ; grisée et expliquée sur un parcours qui n'est pas une boucle, une manche courue ou pas jouable.
-func ready(route: Dictionary) -> Dictionary:
+## Fiche du palmarès (lot CH6) : une ligne écrite par saison close, la plus récente d'abord.
+func palmares_sheet() -> Dictionary:
+	var lines: Array = []
+	for h in history:
+		if h is Dictionary:
+			lines.append(palmares_line(h))
+	return {"title": "Palmarès", "name": "Tes saisons de la ligue d'hiver", "lines": lines}
+
+
+## Ligne d'une saison : « Saison 1 (23 nov. – 17 janv.) : 3e sur 12, 142 pts · Trophée de bronze · vainqueur
+## Alain Asphalte, 188 pts » ; « tu as gagné la saison » quand le vainqueur est le cycliste.
+static func palmares_line(h: Dictionary) -> String:
+	var parts: Array = ["%s sur %d, %s" % [ordinal(int(h.get("place", 0))), int(h.get("of", 12)), _points(h.get("points", 0))]]
+	if h.get("trophy") != null:
+		parts.append(str(h["trophy"]))
+	if bool(h.get("winner_me", false)):
+		parts.append("tu as gagné la saison")
+	else:
+		parts.append("vainqueur %s, %s" % [str(h.get("winner", "")), _points(h.get("winner_points", 0))])
+	if str(h.get("closed", "")) == "pause":
+		parts.append("close après une longue pause")
+	return "Saison %d (%s – %s) : %s" % [int(h.get("number", 0)), _short_date(str(h.get("start", ""))),
+		_short_date(str(h.get("end", ""))), " · ".join(parts)]
+
+
+static func _short_date(iso: String) -> String:
+	var p := iso.split("-")
+	if p.size() != 3:
+		return iso
+	return "%d %s %s" % [int(p[2]), MONTHS[clampi(int(p[1]) - 1, 0, 11)], p[0]]
+
+
+## Mode de course de la manche de la semaine (`start.mode`, lot CH4c) : race, survivor, grandprix ou track.
+func round_mode() -> String:
+	return str(_round().get("mode", "race"))
+
+
+## Terrain voulu par la manche (`round.terrain` du core) : boucle, arrivee_cote, grandprix ou piste.
+func terrain() -> String:
+	return str(_round().get("terrain", "boucle"))
+
+
+## Raison écrite pour laquelle `route` ne convient pas au terrain de la manche ("" : il convient) ; `rmode` : mode du
+## parcours ("track" pour un vélodrome, "" libre).
+func route_problem(route: Dictionary, rmode := "") -> String:
+	var loop := str(route.get("route_type", "")) == "loop"
+	match terrain():
+		"piste":
+			return "" if rmode == "track" else "choisis le vélodrome (« Changer de parcours »)"
+		"arrivee_cote":
+			if rmode == "track" or loop:
+				return "choisis un parcours en ligne (« Changer de parcours »)"
+		"grandprix":
+			if rmode == "track":
+				return "choisis un parcours sur route (« Changer de parcours »)"
+		_:
+			if rmode == "track" or not loop:
+				return "choisis une boucle (« Changer de parcours »)"
+	return ""
+
+
+## Ligne « Démarrer » de l'écran Prêt d'une manche sur `route` (entrée de la liste des parcours, `rmode` : son mode) :
+## {enabled, detail} ; grisée et expliquée sur un parcours qui ne va pas au terrain, une manche courue ou pas jouable.
+func ready(route: Dictionary, rmode := "") -> Dictionary:
 	var r := _round()
 	if season == null or r.is_empty():
 		return {"enabled": false, "detail": "pas de saison en cours"}
@@ -131,8 +211,9 @@ func ready(route: Dictionary) -> Dictionary:
 		return {"enabled": false, "detail": "manche déjà courue cette semaine"}
 	if not bool(r.get("playable", false)):
 		return {"enabled": false, "detail": "pas encore jouable dans cette version"}
-	if str(route.get("route_type", "")) != "loop":
-		return {"enabled": false, "detail": "choisis une boucle (« Changer de parcours »)"}
+	var why := route_problem(route, rmode)
+	if why != "":
+		return {"enabled": false, "detail": why}
 	return {"enabled": true, "detail": ready_text()}
 
 
@@ -160,6 +241,30 @@ static func pick_loop(routes: Array, current: String, mode_of: Callable) -> Stri
 	return ""
 
 
+## Parcours où courir la manche selon son terrain (lot CH4c) : `current` s'il convient, sinon le premier qui
+## convient, parcours libres d'abord, puis ceux du Grand Prix, puis les vélodromes (Grand Prix : boucles d'abord) ;
+## "" : aucun.
+func pick_route(routes: Array, current: String, mode_of: Callable) -> String:
+	if _fits(routes, current, mode_of):
+		return current
+	# Grand Prix : une boucle d'abord (tours de la ligue, environ 27 min), un parcours en ligne sinon.
+	for loop_only in ([true, false] if terrain() == "grandprix" else [false]):
+		for m in ["", "grandprix", "track"]:
+			for r in routes:
+				var id := str(r.get("id", "")) if r is Dictionary else ""
+				if id != "" and str(mode_of.call(id)) == m and _fits(routes, id, mode_of) \
+						and (not loop_only or str(r.get("route_type", "")) == "loop"):
+					return id
+	return ""
+
+
+func _fits(routes: Array, id: String, mode_of: Callable) -> bool:
+	for r in routes:
+		if r is Dictionary and str(r.get("id", "")) == id and id != "":
+			return str(r.get("status", "ready")) == "ready" and route_problem(r, str(mode_of.call(id))) == ""
+	return false
+
+
 static func is_loop(routes: Array, id: String) -> bool:
 	for r in routes:
 		if r is Dictionary and str(r.get("id", "")) == id:
@@ -170,7 +275,7 @@ static func is_loop(routes: Array, id: String) -> bool:
 ## Texte de la ligne « Démarrer » de l'écran Prêt d'une manche.
 func ready_text() -> String:
 	var r := _round()
-	return "manche %d sur %d · environ 27 min · %s" % [int(r.get("index", 0)) + 1,
+	return "manche %d sur %d · environ 27 min · %s · comptée au bilan (Y puis A maintenu)" % [int(r.get("index", 0)) + 1,
 		int(season.get("weeks", 8)) if season is Dictionary else 8, str(r.get("title", ""))]
 
 

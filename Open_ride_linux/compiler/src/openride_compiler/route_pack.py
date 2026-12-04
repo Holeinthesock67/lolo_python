@@ -2,7 +2,8 @@
 
 Un pack contient des traces (GPX, FIT, TCX et exports Garmin compressés, mêmes extensions que
 `track_formats.TRACK_SUFFIXES`), leurs fiches `<trace>.toml` facultatives et un `pack.toml`
-facultatif (`name`, `description`, `license`, `credits`). Tout est contrôlé avant la moindre
+facultatif (`name`, `description`, `license`, `credits` ; `layers` : couches compilées pour toutes ses traces,
+`route` comprise, au lieu des couches par défaut, lot AN1 : eau et maisons d'un tour de lac). Tout est contrôlé avant la moindre
 écriture (même forme que les packs de thèmes du lot N10) : chemins sûrs, pas de lien
 symbolique, taille maximale, fiches valides, aucun autre fichier. Le pack est copié dans
 `<gpx_dir>/<pack>/`, que le catalogue lit ; `build-all` compile ensuite ses traces.
@@ -10,6 +11,7 @@ symbolique, taille maximale, fiches valides, aucun autre fichier. Le pack est co
 
 from __future__ import annotations
 
+import json
 import shutil
 import stat
 import tempfile
@@ -18,6 +20,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from . import constants as C
 from .errors import CompileError
 from .route_stats import LibraryError, load_library, sidecar_path
 from .track_formats import track_stem
@@ -29,15 +32,33 @@ PACK_FILE = "pack.toml"
 PACK_KEYS = {"name": 80, "description": 500, "license": 120, "credits": 200}
 
 
-def _check_pack_meta(path: Path) -> dict[str, str]:
+def _check_layers(value: Any) -> tuple[str, ...]:
+    """Couches `layers` d'un pack.toml : noms de `C.WORLD_LAYERS`, `route` comprise, sans doublon."""
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+        raise CompileError(f"{PACK_FILE} : layers : liste de noms de couches attendue")
+    layers = tuple(dict.fromkeys(v.strip() for v in value))
+    unknown = [la for la in layers if la not in C.WORLD_LAYERS]
+    if unknown or "route" not in layers:
+        raise CompileError(f"{PACK_FILE} : layers : couches possibles {', '.join(C.WORLD_LAYERS)} (route obligatoire) ; "
+                           f"reçu {', '.join(layers)}")
+    return layers
+
+
+def _check_pack_meta(path: Path) -> dict[str, Any]:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise CompileError(f"{PACK_FILE} invalide : {exc}") from exc
-    unknown = sorted(set(data) - set(PACK_KEYS))
+    unknown = sorted(set(data) - set(PACK_KEYS) - {"layers", "relief"})
     if unknown:
         raise CompileError(f"{PACK_FILE} : clé(s) inconnue(s) : {', '.join(unknown)}")
-    out = {}
+    out: dict[str, Any] = {}
+    if "layers" in data:
+        out["layers"] = _check_layers(data["layers"])
+    if "relief" in data:
+        if data["relief"] not in RELIEFS:
+            raise CompileError(f"{PACK_FILE} : relief : {', '.join(RELIEFS)} attendu, pas {data['relief']!r}")
+        out["relief"] = data["relief"]
     for key, limit in PACK_KEYS.items():
         if key in data:
             value = data[key]
@@ -45,6 +66,27 @@ def _check_pack_meta(path: Path) -> dict[str, str]:
                 raise CompileError(f"{PACK_FILE} : {key} : texte non vide de {limit} caractères au plus attendu")
             out[key] = value.strip()
     return out
+
+
+RELIEFS = ("copernicus", "fabdem", "ign")
+
+
+def pack_relief(folder: Path) -> str | None:
+    """Relief demandé par un pack (`relief` du pack.toml du dossier : copernicus, fabdem ou ign ; lot RL4),
+    None sans pack ni clé. `folder` : dossier du pack (recettes ou traces installées)."""
+    meta = Path(folder) / PACK_FILE
+    if not meta.is_file():
+        return None
+    return _check_pack_meta(meta).get("relief")
+
+
+def pack_layers(track: Path) -> tuple[str, ...] | None:
+    """Couches demandées par le pack d'une trace (`layers` du pack.toml de son dossier), None sans pack ni clé.
+    Un pack.toml invalide est refusé : il l'aurait été à l'installation."""
+    meta = Path(track).parent / PACK_FILE
+    if not meta.is_file():
+        return None
+    return _check_pack_meta(meta).get("layers")
 
 
 def _extract_zip(zip_path: Path, target: Path) -> None:
@@ -125,6 +167,26 @@ def _check_content(root: Path) -> tuple[list[Path], dict[str, str]]:
     return tracks, meta
 
 
+INSTALLED_FILE = ".fichiers_du_pack.json"    # fichiers posés par l'installation (revue de code K4-05)
+
+
+def _keep_user_files(old: Path, new: Path) -> None:
+    """Recopie dans `new` les fichiers de `old` que l'installation précédente n'avait pas posés (fiche de
+    segments écrite à la main, trace personnelle) : une réinstallation forcée ne les efface plus. Sans liste
+    de l'installation précédente, tout fichier absent du nouveau pack est gardé."""
+    try:
+        previous = set(json.loads((old / INSTALLED_FILE).read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        previous = set()
+    for p in sorted(old.iterdir()):
+        if p.name == INSTALLED_FILE or p.name in previous or (new / p.name).exists():
+            continue
+        if p.is_dir() and not p.is_symlink():
+            shutil.copytree(p, new / p.name, symlinks=True)
+        elif p.is_file() or p.is_symlink():
+            shutil.copy2(p, new / p.name, follow_symlinks=False)
+
+
 def install_pack(source: Path, gpx_dir: Path, name: str | None = None,
                  force: bool = False) -> tuple[str, int, Path]:
     """Contrôle puis installe un pack ; renvoie son nom, son nombre de traces et son dossier."""
@@ -160,6 +222,10 @@ def install_pack(source: Path, gpx_dir: Path, name: str | None = None,
                     shutil.copy2(side, tmp_target / side.name)
             if (root / PACK_FILE).is_file():
                 shutil.copy2(root / PACK_FILE, tmp_target / PACK_FILE)
+            installed = sorted(p.name for p in tmp_target.iterdir())
+            if target.is_dir():
+                _keep_user_files(target, tmp_target)
+            (tmp_target / INSTALLED_FILE).write_text(json.dumps(installed, ensure_ascii=False), encoding="utf-8")
         except OSError as exc:
             shutil.rmtree(tmp_target, ignore_errors=True)
             raise CompileError(f"installation du pack impossible : {exc}") from exc

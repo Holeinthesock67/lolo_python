@@ -49,10 +49,13 @@ const SIDE_HEIGHT_M := 1.6
 const SIDE_AHEAD_M := 2.0
 ## Champ de vision selon la pente affichée (lot Y15) : écart maximal atteint à FOV_FULL_PITCH_DEG d'inclinaison.
 ## Part de l'inclinaison de la route suivie par la caméra (lot Y15) ; 1,0 jusque-là.
-const CAMERA_PITCH_FOLLOW := 0.5
+## Lot RP3 (relief perçu, version courte) : avec le relief à 150 % au lieu de 250 %, la caméra marque un peu plus la
+## pente. Regard moins incliné (0,5 → 0,4 : la rampe monte davantage dans l'image) et plein effet du champ de vision
+## dès 6° affichés (10° avant), soit vers 7 % réels à 150 %, à peu près la même pente réelle qu'à 250 %.
+const CAMERA_PITCH_FOLLOW := 0.4
 const FOV_CLIMB_DEG := 5.0
 const FOV_DESCENT_DEG := 6.0
-const FOV_FULL_PITCH_DEG := 10.0
+const FOV_FULL_PITCH_DEG := 6.0
 ## Hauteur visée sur le cycliste en vue de suivi ou latérale.
 const TARGET_HEIGHT_M := 1.0
 

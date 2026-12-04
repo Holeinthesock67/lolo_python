@@ -2,7 +2,7 @@
 """Banc d'essai simulé : vrai core sur Bluetooth simulé, vrai engine, captures et rapport.
 
 Usage :
-    sim_bench.py --godot CHEMIN [--scenario NOM|FICHIER.json]... [--world demo|demo_long|village|osm|ouvert|DOSSIER.world]
+    sim_bench.py --godot CHEMIN [--scenario NOM|FICHIER.json]... [--world demo|demo_long|circuit|village|osm|pont|tunnel|ouvert|DOSSIER.world]
                  [--workout erg_court|FICHIER.zwo] [--duration S] [--every S] [--difficulty PCT]
                  [--size 1280x720] [--quality low] [--native] [--display windowed|borderless|fullscreen] [--camera subjective|follow_near|follow_far|side] [--camera-height M]
                  [--culling on|off] [--forest on|off] [--crowd climbs|all] [--load-guard on|off] [--probe] [--speed-kmh V] [--biome ID] [--at-m M1,M2…] [--out DOSSIER] [--list]
@@ -87,6 +87,7 @@ sys.path.insert(0, str(TESTS_DIR))
 sys.path.insert(0, str(REPO / "core" / "src"))
 
 from e2e_check import Proc, free_udp_ports, now, send_cmd, snapshot_home  # noqa: E402
+import bancs_processus  # noqa: E402
 import perf_probe  # noqa: E402
 import quality_guard  # noqa: E402
 import rendu_jeu  # noqa: E402
@@ -102,11 +103,21 @@ DECOR_KINDS = {"birds": ("oiseaux", "#2980b9"), "animals": ("animaux", "#8e5a2b"
                "aircraft": ("ciel", "#8e44ad"), "boats": ("bateaux", "#16a085")}
 CMD_ID_BASE = 20_000
 SETTLE_S = 5.0          # après route_loaded : premières tuiles et premier décor avant la première capture
+PREP_TIMEOUT_S = 300.0   # préparation des graphismes au premier lancement (lot PG1) : 49 doublures, ~25 s sur la GTX 1060
 SHOT_TIMEOUT_S = 5.0    # attente de la réponse d'une capture, une fois redemandée
 SPEED_TOLERANCE = 0.10  # vitesse imposée : médiane à ± 10 %
 LATENCY_MIN_PRESSES = 10   # lot X7 : appuis du Click appariés de bout en bout
 LATENCY_P95_MS = 150.0     # notification → image affichée, p95 (strict en fenêtre réelle)
 SPEED_WARMUP_S = 20.0   # départ arrêté : hors médiane de la vitesse
+# Vitesse imposée sur un parcours vallonné (monde ouvert, ± 13 %) : le cycliste simulé ne freine pas. En descente
+# et à l'abri d'un cycliste du décor il va plus vite que la vitesse imposée, puis il garde cet élan longtemps
+# (constante de temps de l'ordre de 25 s sur le plat). Ces échantillons-là ne disent rien de la vitesse tenue.
+SPEED_DESCENT_PCT = 0.0     # pente envoyée sous ce seuil : descente, hors médiane
+SPEED_DRAFT_MAX = 0.02      # abri au-delà : hors médiane
+SPEED_COAST_S = 15.0        # élan gardé après une descente ou un abri : hors médiane
+SPEED_MIN_SAMPLES = 30      # en dessous : médiane sur tout le parcours, avec la mention
+SPEED_DROPPED_ACTIONS = ("press", "rider")   # vitesse imposée : actions du scénario retirées (braquet neutre)
+GRADE_GAP_MAX = 0.5         # vitesse imposée : écart médian toléré entre pente envoyée et pente du parcours (points)
 RELAUNCH_CMD_ID_BASE = 10_000   # relances de l'essai d'endurance, sous end_session
 # Changement d'état de la séance au journal du core (« Séance : RUNNING -> FINISHED ») : l'état lu est le
 # NOUVEL état, après la flèche, jamais le premier mot de la ligne.
@@ -151,11 +162,17 @@ SHADER_CACHE_DIR = Path.home() / ".cache" / "openride-bench" / "shaders"
 
 def link_shader_caches(home: Path, mode: str, root: Path) -> list[Path]:
     """Mode « chaud » : liens du HOME temporaire `home` vers les caches gardés dans `root` (créés au besoin) ;
-    « froid » : rien (caches vides). Renvoie les liens posés."""
-    if mode != "chaud":
+    « froid » : rien (caches vides). Renvoie les liens posés. Lot BF1, pour savoir quelle étape coûte à froid :
+    « froid-pilote » garde seulement le cache de Godot (shaders déjà traduits en SPIR-V, celui qu'un export pourrait
+    livrer) et vide ceux du pilote et des pipelines Vulkan ; « froid-godot » fait l'inverse."""
+    if mode == "froid":
         return []
+    keep = {"chaud": None, "froid-pilote": {"godot_shader_cache"},
+            "froid-godot": {"godot_vulkan", "nvidia", "mesa", "mesa_db"}}[mode]
     out = []
     for rel, name in SHADER_CACHE_LINKS:
+        if keep is not None and name not in keep:
+            continue
         target = root / name
         target.mkdir(parents=True, exist_ok=True)
         link = home / rel
@@ -163,6 +180,15 @@ def link_shader_caches(home: Path, mode: str, root: Path) -> list[Path]:
         link.symlink_to(target, target_is_directory=True)
         out.append(link)
     return out
+
+
+def caches_empty(mode: str, root: Path) -> bool:
+    """Vrai si les caches que le mode `mode` garde (tous en « chaud ») n'ont encore aucun fichier : ce passage
+    compilera tout, comme un premier lancement (lot BF1)."""
+    keep = {"chaud": None, "froid-pilote": {"godot_shader_cache"},
+            "froid-godot": {"godot_vulkan", "nvidia", "mesa", "mesa_db"}}.get(mode, set())
+    names = [name for _, name in SHADER_CACHE_LINKS if keep is None or name in keep]
+    return not any(p.is_file() for name in names if (root / name).is_dir() for p in (root / name).rglob("*"))
 
 
 class BenchProc(Proc):
@@ -265,6 +291,11 @@ def toml_text(table: dict[str, Any]) -> str:
 
 DEMO_LONG_NAME = "demo-long"
 DEMO_LONG_M = 12_000.0
+# Circuit des Prés (lot O38), boucle de 3 km du jeu de base : monde des bancs du Grand Prix des objets, qui se court
+# sur une boucle seulement (lot GPL1) ; écrit par le générateur des démonstrations (`make_biome_world.py --circuit`).
+CIRCUIT_NAME = "demo-circuit"
+CIRCUIT_M = 3000.0   # longueur d'un tour (`openride_compiler.demo_biomes.CIRCUIT_M`, vérifiée par les tests du core)
+LAP_JUMP_M = 500.0   # recul de `s` entre deux positions de la caméra (1/20 s) qui ne peut être qu'un tour bouclé
 
 
 def prepare_world(kind: str, routes: Path, tmp: Path) -> str:
@@ -272,7 +303,7 @@ def prepare_world(kind: str, routes: Path, tmp: Path) -> str:
     routes.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "PYTHONPATH": str(REPO / "core" / "src")}
     if kind == "demo":
-        subprocess.run([sys.executable, "-m", "openride_core.tools.fake_world", "--demo", "--terrain",
+        subprocess.run([sys.executable, "-m", "openride_core.tools.fake_world", "--demo", "--recette", "--terrain",
                         "--out", str(routes)], check=True, env=env, stdout=subprocess.DEVNULL)
         return "demo"
     if kind == "demo_long":
@@ -293,8 +324,19 @@ def prepare_world(kind: str, routes: Path, tmp: Path) -> str:
         world = next(work.glob("*.world"))
         shutil.copytree(world, routes / world.name, dirs_exist_ok=True)
         return world.stem
-    if kind in ("village", "osm", "pont"):
-        script = {"village": "make_sim_world.py", "osm": "make_osm_world.py", "pont": "make_bridge_world.py"}[kind]
+    if kind == "circuit":
+        problem = compiler_problem(())
+        if problem:
+            print(f"ÉCHEC monde circuit : {problem}", file=sys.stderr)
+            raise SystemExit(2)
+        work = tmp / "world-circuit"
+        subprocess.run([sys.executable, str(TESTS_DIR / "make_biome_world.py"), "--out", str(work), "--circuit",
+                        "--name", CIRCUIT_NAME, "--title", "Circuit des Prés"], check=True, stdout=subprocess.DEVNULL)
+        shutil.copytree(work / f"{CIRCUIT_NAME}.world", routes / f"{CIRCUIT_NAME}.world", dirs_exist_ok=True)
+        return CIRCUIT_NAME
+    if kind in ("village", "osm", "pont", "tunnel"):
+        script = {"village": "make_sim_world.py", "osm": "make_osm_world.py", "pont": "make_bridge_world.py",
+                  "tunnel": "make_tunnel_world.py"}[kind]
         problem = compiler_problem(world_layers(kind))
         if problem:
             print(f"ÉCHEC monde {kind} : {problem}", file=sys.stderr)
@@ -307,18 +349,22 @@ def prepare_world(kind: str, routes: Path, tmp: Path) -> str:
         return world.stem
     src = Path(kind).expanduser()
     if not (src / "manifest.json").is_file():
-        raise SystemExit(f"parcours introuvable : {kind} (demo, demo_long, village, osm, pont, ouvert ou dossier .world)")
+        # Code 2 (environnement) et non 1 : le banc n'a rien mesuré, la PR n'est pas en cause (27 novembre).
+        print(f"ENVIRONNEMENT parcours introuvable : {kind} (demo, demo_long, circuit, village, osm, pont, tunnel, "
+              "ouvert ou dossier .world)", file=sys.stderr)
+        raise SystemExit(2)
     shutil.copytree(src, routes / src.name, dirs_exist_ok=True)
     return src.stem
 
 
 def world_layers(kind: str) -> tuple[str, ...]:
-    """Couches que le script du monde `village`, `osm` ou `pont` (lot EA4) demande au compilateur."""
+    """Couches que le script du monde `village`, `osm`, `pont` (lot EA4) ou `tunnel` (lot EA5) demande au compilateur."""
     import make_bridge_world
     import make_osm_world
     import make_sim_world
+    import make_tunnel_world
     return ("route", "terrain") + {"village": make_sim_world.LAYERS, "osm": make_osm_world.LAYERS,
-                                   "pont": make_bridge_world.LAYERS}[kind]
+                                   "pont": make_bridge_world.LAYERS, "tunnel": make_tunnel_world.LAYERS}[kind]
 
 
 def missing_layers(wanted: tuple[str, ...], known: tuple[str, ...]) -> list[str]:
@@ -348,6 +394,12 @@ class Bench:
         self.spec = spec
         self.scenario_arg = scenario_arg
         # --world donné explicitement l'emporte sur le monde du scénario (même scénario, autre parcours).
+        # Refuser plutôt que deviner (27 novembre) : un --world vide (W=$(find …) qui ne trouve rien) n'est jamais
+        # remplacé par le parcours du scénario ni par demo ; banc d'environnement invalide (code 2).
+        if args.world is not None and not str(args.world).strip():
+            print(f"ENVIRONNEMENT {name} : --world vide (monde introuvable avant le banc ?) : aucun parcours "
+                  "par défaut, banc non lancé", file=sys.stderr)
+            raise SystemExit(2)
         self.world = str(args.world or settings.get("world") or "demo")
         # Biome forcé (lot U17) : `--biome=` de l'engine, sur tout le parcours ; --biome l'emporte sur `bench.biome`.
         self.biome = str(getattr(args, "biome", None) or settings.get("biome") or "")
@@ -361,8 +413,16 @@ class Bench:
                 raise SystemExit(f"{name} : vitesse imposée avec la difficulté {self.difficulty} % : la vitesse "
                                  "imposée demande la difficulté 100 % (pente reçue = pente du parcours)")
             self.difficulty = 100.0
-            self.spec = {**spec, "rider": {"strategy": "vitesse", "speed_kmh": float(self.speed_kmh)}}
+            # Braquet neutre tenu (27 novembre, banc rDPS1 à 49 km/h pour 40, sur main aussi) : le cycliste simulé
+            # règle ses watts sur la pente REÇUE, le jeu fait la vitesse sur la pente du PARCOURS ; les 30 appuis du
+            # Click du scénario `demo` montaient le braquet de ~10 crans (+5 points reçus). Appuis du Click et
+            # changements de watts du cycliste retirés : sans effet voulu sur une vitesse imposée.
+            events = [ev for ev in spec.get("events", []) if ev.get("action") not in SPEED_DROPPED_ACTIONS]
+            self.speed_dropped = len(spec.get("events", [])) - len(events)
+            self.spec = {**spec, "events": events,
+                         "rider": {"strategy": "vitesse", "speed_kmh": float(self.speed_kmh)}}
             self.scenario_arg = ""   # scénario modifié : écrit dans un fichier
+        self.env_invalid: list[str] = []   # banc faussé par l'outil : code 2 (ENVIRONNEMENT), pas un échec de la PR
         self.ready_at = SETTLE_S     # temps relatif de la première capture comptée (après le chargement)
         self.duration = float(args.duration or settings.get("duration_s") or
                               min(max(scenario_duration(spec) + 15.0, 45.0), 600.0))
@@ -423,6 +483,12 @@ class Bench:
         home = tmp / "home"
         home.mkdir()
         self.home = home
+        # Lot BF1 (banc PC du 26/11) : un passage « chaud » sur des caches encore vides (premier passage d'une PR,
+        # cache séparé par PR) est un premier lancement : jugé à froid, et dit au journal.
+        self.shaders_judged = a.shaders
+        if a.shaders != "froid" and caches_empty(a.shaders, a.shader_cache_dir):
+            self.shaders_judged = "froid"
+            r.check(None, "caches de shaders", f"vides avant ce passage « {a.shaders} » : premier lancement, jugé à froid")
         link_shader_caches(home, a.shaders, a.shader_cache_dir)
         for name, table in (("powerups.toml", self.powerups), ("grandprix.toml", self.grandprix)):
             if table is not None:
@@ -430,6 +496,9 @@ class Bench:
                 (home / "OpenRide" / name).write_text(toml_text(table), encoding="utf-8")
         routes = home / ".local" / "share" / "openride" / "routes"
         route_id = prepare_world(self.world, routes, tmp)
+        # Garde-fou 4 (27 novembre) : ce que le banc a réellement utilisé, en tête du journal et du rapport.
+        self.provenance = provenance(self.world, route_id)
+        r.check(None, "banc joué sur", provenance_text(self.provenance))
         state_port, cmd_port = free_udp_ports(2)
         cfg_lines = [f"[ipc]\nport_state = {state_port}\nport_commands = {cmd_port}\n"]
         # Le core renvoie [render] quality à l'engine au démarrage (réglages O4) : sans cette ligne, sa valeur
@@ -438,8 +507,10 @@ class Bench:
                                         getattr(a, "month", None)))
         if self.difficulty is not None:
             cfg_lines.append(f"[trainer]\ndifficulty_pct = {float(self.difficulty)}\n")
-        if self.config:
-            cfg_lines.append(toml_text(self.config))
+        # Échauffement avant une course (lot EL1) : un banc mesure la course, pas les 10 min d'échauffement ;
+        # `bench.config` {"depart": {"echauffement_min": N}} le remet.
+        conf = {**self.config, "depart": {"echauffement_min": 0, **self.config.get("depart", {})}}
+        cfg_lines.append(toml_text(conf))
         cfg = tmp / "config.toml"
         cfg.write_text("\n".join(cfg_lines), encoding="utf-8")
         argv = [sys.executable, "-m", "openride_core", "run", "--config", str(cfg), "--trainer", "sim",
@@ -490,7 +561,8 @@ class Bench:
             cmd += ["--", f"--ipc-state-port={state_port}", f"--ipc-cmd-port={cmd_port}",
                     f"--routes-dir={routes}", "--test-mode", f"--quality={a.quality}",
                     f"--display={a.display}", f"--camera={a.camera}", f"--culling={a.culling}",
-                    f"--forest={a.forest}", f"--load-guard={a.load_guard}", f"--crowd={a.crowd}"]
+                    f"--forest={a.forest}", f"--load-guard={a.load_guard}", f"--crowd={a.crowd}",
+                    "--graphics-prep=on"]   # lot PG1 : le banc mesure le jeu tel quel, préparation comprise
             if a.camera_height is not None:   # vue follow_far plus haute (lot Y5 : voir les forêts lointaines)
                 cmd.append(f"--camera-height={a.camera_height:g}")
             if self.biome:
@@ -503,6 +575,13 @@ class Bench:
             ack = engine.wait_for(r"hello_ack reçu", 30.0)
             r.check(ack is not None, "engine relié au core",
                     f"hello_ack {self.rel(ack[0]):.1f} s après le démarrage du core" if ack else "pas de hello_ack en 30 s")
+            if engine.matching(r"Préparation des graphismes : \d+ doublures"):
+                # Lot PG1 : au premier lancement, le parcours attend la préparation des graphismes (une doublure par
+                # image) ; ses 30 s comptent depuis la fin de la préparation, notée à part (banc r1097 du 26/11).
+                prep = engine.wait_for(r"Préparation des graphismes (finie|interrompue)", PREP_TIMEOUT_S)
+                r.check(None, "préparation des graphismes",
+                        f"{prep[1].group(1)} à {self.rel(prep[0]):.1f} s" if prep
+                        else f"pas finie en {PREP_TIMEOUT_S:.0f} s")
             loaded = engine.wait_for(rf"route_loaded id={re.escape(route_id)}", 30.0)
             r.check(loaded is not None, "parcours chargé par l'engine",
                     f"{route_id} à {self.rel(loaded[0]):.1f} s" if loaded else f"{route_id} non chargé en 30 s")
@@ -527,6 +606,7 @@ class Bench:
             r.check(alive, "engine vivant jusqu'à la fin",
                     f"{self.duration:.0f} s" if alive else f"code de sortie {engine.p.returncode}")
             t_end = now()
+            self.end_unix = time.time()   # fin du roulage jugé par la sonde (fenêtre des à-coups, 27 novembre)
             send_cmd(cmd_port, CMD_ID_BASE, "end_session", {"save": True})
             core.wait_for(r"Séance : \S+ -> FINISHED", 10.0, after=t_end)
             time.sleep(1.0)
@@ -538,6 +618,9 @@ class Bench:
         finally:
             for p in (engine,):
                 if p is not None:
+                    # xvfb-run ne transmet pas SIGTERM à Godot : Godot et Xvfb d'abord (revue vague 5, O3-05).
+                    if p.p.poll() is None:
+                        bancs_processus.arreter_descendants(p.p.pid)
                     p.stop(signal.SIGTERM, timeout=5.0)
             if self.sampler is not None:
                 self.sampler.stop()
@@ -612,6 +695,9 @@ class Bench:
         next_m = self.first_m if self.every_m > 0.0 else math.inf
         marks = list(self.at_m)
         cam_after = 0.0
+        # Distance parcourue sur une boucle (lot GPL1, Grand Prix sur le Circuit des Prés) : `s` de la caméra
+        # repart de 0 à chaque tour ; un saut en arrière de plus de LAP_JUMP_M ajoute le tour fini.
+        last_s, lap_offset = 0.0, 0.0
         while True:
             t_rel = now() - self.t_core
             if t_rel >= self.duration:
@@ -631,7 +717,11 @@ class Bench:
             if got is None:
                 continue
             cam_after = got[0] + 1e-6
-            s_m = float(got[1].group(1))
+            raw_s = float(got[1].group(1))
+            if raw_s < last_s - LAP_JUMP_M:
+                lap_offset += last_s - raw_s
+            last_s = raw_s
+            s_m = raw_s + lap_offset
             if s_m >= next_m and t_rel >= self.ready_at:   # pas de capture comptée pendant le chargement (X35)
                 self._shot(engine, port, f"d{int(next_m):05d}")
                 while next_m <= s_m:
@@ -706,10 +796,20 @@ class Bench:
         a = self.args
         if self.sampler is not None:
             rows = perf_probe.merge(perf_probe.read_engine_csv(self.out / "moteur.csv"), self.sampler.rows)
+            journals = sorted((home / "OpenRide" / "Activities" / ".journal").glob("*.jsonl"))
+            window = riding_window(journals[-1] if journals else None, getattr(self, "end_unix", None))
             self.probe_summary = perf_probe.write_report(rows, self.out / "sonde", f"Sonde de performance : {self.name}",
-                                                         real_window=a.native, engine_dir=self.out)
+                                                         real_window=a.native, engine_dir=self.out,
+                                                         shaders=getattr(self, "shaders_judged", a.shaders),   # lot BF1
+                                                         window=window)
             r.check(self.probe_summary["rows"] > 0, "sonde de performance",
                     f"{self.probe_summary['rows']} relevés, rapport sonde/rapport.html")
+            if window is not None:
+                start, end = window
+                r.check(None, "fenêtre jugée par la sonde",
+                        ("du premier mètre" if start is not None else "du début (premier mètre non trouvé au journal)")
+                        + (" à l'ordre end_session" if end is not None else " à la fin des relevés")
+                        + " ; préparation et écran de bilan relevés à part")
             if self.endurance:
                 for ok, label, measure in perf_probe.endurance_checks(rows, real_window=a.native):
                     r.check(ok, label, measure)
@@ -749,6 +849,13 @@ class Bench:
             self.t0_wall = time.mktime(time.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")) + int(m.group(2)) / 1000
         tb = core_log.count("Traceback")
         r.check(tb == 0, "exceptions du core", f"{tb} trace(s) Python dans core.log")
+        loaded = ROUTE_LOADED.findall(core_log)
+        prov = getattr(self, "provenance", None)
+        if prov is not None:
+            prov["charge"] = [(rid, float(m)) for rid, m in loaded]
+            ok = bool(loaded) and loaded[0][0] == prov["parcours"]   # le premier ; un enchaînement en ajoute d'autres
+            r.check(ok, "parcours chargé par le core = parcours demandé",
+                    ", ".join(f"{rid} ({m / 1000:.1f} km)" for rid, m in prov["charge"]) or "aucun « Parcours … chargé »")
         # Journal de séance, FIT, bilan et log_report.
         journals = sorted((home / "OpenRide" / "Activities" / ".journal").glob("*.jsonl"))
         fits = sorted((home / "OpenRide" / "Activities").glob("*.fit"))
@@ -858,6 +965,13 @@ class Bench:
                 print(f"   pente du parcours {min(grades):.1f} à {max(grades):.1f} %, "
                       f"pente envoyée {min(sent):.1f} à {max(sent):.1f} %")
         if self.speed_kmh:
+            if getattr(self, "speed_dropped", 0):
+                r.check(None, "vitesse imposée : braquet neutre tenu",
+                        f"{self.speed_dropped} appui(s) du Click ou changement(s) de watts du scénario retirés")
+            coherent, measure = grade_coherence(recs)
+            label = "pente envoyée = pente du parcours (vitesse imposée)"
+            if not r.check(coherent, label, measure):
+                self.env_invalid.append(label)
             r.check(*speed_check(recs, float(self.speed_kmh)), f"vitesse imposée {float(self.speed_kmh):.0f} km/h")
         self._decor_checks()
         self._input_checks()
@@ -939,19 +1053,109 @@ def shot_timing(s: dict[str, Any]) -> str:
 
 def speed_check(recs: list[dict[str, Any]], target_kmh: float, tolerance: float = SPEED_TOLERANCE,
                 warmup_s: float = SPEED_WARMUP_S) -> tuple[bool, str]:
-    """Vitesse médiane du journal (m/s, 1 Hz) après la mise en vitesse, comparée à la vitesse imposée."""
+    """Vitesse médiane du journal (m/s, 1 Hz) après la mise en vitesse, comparée à la vitesse imposée.
+
+    Seuls comptent les échantillons où la vitesse imposée se tient : ni descente, ni abri, ni élan d'une
+    descente ou d'un abri des `SPEED_COAST_S` dernières secondes (le cycliste simulé ne freine pas)."""
     ts = [x["ts"] for x in recs if isinstance(x.get("ts"), (int, float))]
     if not ts:
         return False, "aucun échantillon de vitesse au journal"
     t0 = min(ts)
-    v = sorted(float(x["speed"]) * 3.6 for x in recs if isinstance(x.get("speed"), (int, float))
-               and isinstance(x.get("ts"), (int, float)) and x["ts"] - t0 >= warmup_s)
-    if not v:
+    rows = sorted((x for x in recs if isinstance(x.get("speed"), (int, float))
+                   and isinstance(x.get("ts"), (int, float)) and x["ts"] - t0 >= warmup_s), key=lambda x: x["ts"])
+    if not rows:
         return False, f"aucun échantillon de vitesse après {warmup_s:.0f} s"
+    held, last_free = [], -math.inf
+    for x in rows:
+        grade = x.get("grade_sent", x.get("grade"))
+        draft = x.get("draft")
+        free = (isinstance(grade, (int, float)) and grade < SPEED_DESCENT_PCT) or \
+            (isinstance(draft, (int, float)) and draft > SPEED_DRAFT_MAX)
+        if free:
+            last_free = x["ts"]
+        elif x["ts"] - last_free > SPEED_COAST_S:
+            held.append(float(x["speed"]) * 3.6)
+    every = sorted(float(x["speed"]) * 3.6 for x in rows)
+    if len(held) >= SPEED_MIN_SAMPLES:
+        v, note = sorted(held), (f" ; hors descentes, abri et élan : {len(held)}/{len(every)} s retenues"
+                                 if len(held) < len(every) else "")
+    else:
+        v, note = every, f" ; pas assez de plat ni de montée tenus ({len(held)} s) : tout le parcours compté"
     med = v[len(v) // 2]
     ok = abs(med - target_kmh) <= tolerance * target_kmh
     return ok, (f"médiane {med:.1f} km/h sur {len(v)} s (attendu {target_kmh:.1f} ± {tolerance * target_kmh:.1f}), "
-                f"de {v[0]:.1f} à {v[-1]:.1f} km/h")
+                f"de {v[0]:.1f} à {v[-1]:.1f} km/h{note}")
+
+
+def riding_window(journal: Path | None, end_unix: float | None) -> tuple[float | None, float | None] | None:
+    """Fenêtre du roulage pour la sonde (fil « Bilan des à-coups », 27 novembre) : premier enregistrement du journal à
+    1 m parcouru au moins, jusqu'à l'envoi de `end_session` (heures Unix). L'écran de bilan (29 à 37 images « menu
+    affichage summary » à chaque passage) et la barre de préparation ne sont plus jugés avec le roulage."""
+    start = None
+    if journal is not None and journal.is_file():
+        for line in journal.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if row.get("kind") == "record" and isinstance(row.get("distance"), (int, float)) \
+                    and row["distance"] >= perf_probe.START_DISTANCE_M and isinstance(row.get("ts"), (int, float)):
+                start = float(row["ts"])
+                break
+    if start is None and end_unix is None:
+        return None
+    return start, end_unix
+
+
+# --- provenance (garde-fou 4) -------------------------------------------------------------------
+
+ROUTE_LOADED = re.compile(r"Parcours « ([^»]+) » chargé : (\d+) m")
+
+
+def _git(*args: str) -> str:
+    try:
+        p = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
+def provenance(world: str, route_id: str) -> dict[str, Any]:
+    """Monde demandé, parcours préparé, têtes réellement utilisées (27 novembre : un banc qui s'était trompé de monde
+    ne se voyait qu'en relisant les saccades). `main` : point de départ de la tête sur origin/main (ou main)."""
+    head = _git("rev-parse", "HEAD")
+    main = _git("merge-base", "HEAD", "origin/main") or _git("merge-base", "HEAD", "main")
+    return {"monde": world, "parcours": route_id, "tete": head[:8] or "?",
+            "branche": _git("rev-parse", "--abbrev-ref", "HEAD") or "?", "main": main[:8] or "?",
+            "modifie": bool(_git("status", "--porcelain", "--untracked-files=no")), "charge": []}
+
+
+def provenance_text(p: dict[str, Any]) -> str:
+    world = p["monde"] if p["monde"] == p["parcours"] else f"{p['monde']} → parcours {p['parcours']}"
+    return (f"monde {world} ; tête {p['tete']} ({p['branche']}{', fichiers modifiés' if p['modifie'] else ''}), "
+            f"partie de main {p['main']}")
+
+
+def grade_coherence(recs: list[dict[str, Any]], warmup_s: float = SPEED_WARMUP_S,
+                    gap_max: float = GRADE_GAP_MAX) -> tuple[bool, str]:
+    """Vitesse imposée : la stratégie `vitesse` du cycliste simulé règle ses watts sur la pente reçue, la vitesse du
+    jeu se fait sur la pente du parcours. Les deux doivent rester égales (braquet neutre, difficulté 100 %), hors
+    abri (supplément de pente voulu) : écart médian au plus `gap_max` points, sinon le verdict de vitesse est faussé
+    par l'outil (27 novembre : +1,3 à +5,2 points sur rDPS1)."""
+    ts = [x["ts"] for x in recs if isinstance(x.get("ts"), (int, float))]
+    if not ts:
+        return False, "aucun échantillon de pente au journal"
+    t0 = min(ts)
+    gaps = sorted(abs(float(x["grade_sent"]) - float(x["grade"])) for x in recs
+                  if isinstance(x.get("grade_sent"), (int, float)) and isinstance(x.get("grade"), (int, float))
+                  and isinstance(x.get("ts"), (int, float)) and x["ts"] - t0 >= warmup_s
+                  and not (isinstance(x.get("draft"), (int, float)) and x["draft"] > SPEED_DRAFT_MAX))
+    if not gaps:
+        return False, "aucun échantillon de pente envoyée hors abri"
+    med = gaps[len(gaps) // 2]
+    ok = med <= gap_max
+    return ok, (f"écart médian {med:.2f} point(s) sur {len(gaps)} s (au plus {gap_max:.1f}), jusqu'à {gaps[-1]:.1f}"
+                + ("" if ok else " : vitesse jugée sur une autre pente que celle du jeu, banc faussé (ENVIRONNEMENT)"))
 
 
 # --- rapport HTML ------------------------------------------------------------------------------
@@ -1084,6 +1288,7 @@ figcaption {{ font-size:12px; padding:4px 6px; color:var(--muted); }}
 pre {{ background:var(--card); border:1px solid var(--line); padding:8px; overflow:auto; max-height:360px; font-size:12px; }}
 </style></head><body>
 <h1>Banc simulé : {html.escape(b.name)}</h1>
+{provenance_html(getattr(b, "provenance", None))}
 <p>{html.escape(str(b.spec.get("description", "")))}<br>Parcours <b>{html.escape(b.world)}</b>,
 {f"ERG {html.escape(str(b.workout))}" if b.workout else "SIM"}, {b.duration:.0f} s,
 {f"difficulté {b.difficulty} %, " if b.difficulty is not None else ""}{b.args.size} {html.escape(b.applied_quality or "?")} (qualité appliquée ; demandée {b.args.quality}){html.escape(cycle_note(b.args))}
@@ -1101,16 +1306,28 @@ pre {{ background:var(--card); border:1px solid var(--line); padding:8px; overfl
     (b.out / "rapport.html").write_text(doc, encoding="utf-8")
 
 
+def provenance_html(p: dict[str, Any] | None) -> str:
+    """Encadré en tête du rapport : sur quoi le banc a réellement roulé (garde-fou 4)."""
+    if not p:
+        return ""
+    charge = ", ".join(f"{rid} ({m / 1000:.1f} km)" for rid, m in p.get("charge", [])) or "inconnu"
+    return (f'<p style="border:2px solid var(--line);padding:6px 10px"><b>Joué sur :</b> {html.escape(provenance_text(p))}'
+            f"<br><b>Parcours chargé par le core :</b> {html.escape(charge)}</p>")
+
+
 def write_index(out: Path, results: list[tuple[str, Report]]) -> None:
+    def joue(r: Report) -> str:   # garde-fou 4 : ligne « banc joué sur » du passage
+        return next((m for _, label, m in r.rows if label == "banc joué sur"), "")
     rows = "".join(f'<tr><td><a href="{html.escape(n)}/rapport.html">{html.escape(n)}</a></td>'
-                   f'<td>{len(r.rows) - r.failed}/{len(r.rows)}</td><td>{"OK" if not r.failed else "ÉCHEC"}</td></tr>'
+                   f'<td>{len(r.rows) - r.failed}/{len(r.rows)}</td><td>{"OK" if not r.failed else "ÉCHEC"}</td>'
+                   f'<td>{html.escape(joue(r))}</td></tr>'
                    for n, r in results)
     (out / "index.html").write_text(
         '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Banc simulé</title>'
         '<style>body{font:15px system-ui;margin:16px;background:#fafafa;color:#222}td{padding:4px 10px;'
         'border-bottom:1px solid #ddd}@media (prefers-color-scheme: dark){body{background:#16181b;color:#eee}'
         'a{color:#8cf}}</style></head><body><h1>Banc simulé</h1><table><tr><th>Scénario</th><th>Vérifications</th>'
-        f"<th>Résultat</th></tr>{rows}</table></body></html>", encoding="utf-8")
+        f"<th>Résultat</th><th>Joué sur</th></tr>{rows}</table></body></html>", encoding="utf-8")
 
 
 
@@ -1153,7 +1370,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--godot", type=Path, default=Path(os.environ.get(
         "GODOT", Path.home() / "Applications/godot/Godot_v4.7.2-stable_linux.x86_64")))
     ap.add_argument("--scenario", action="append", help="scénario (répétable ; défaut : demo)")
-    ap.add_argument("--world", help="demo (défaut), demo_long (la démonstration étirée à 12 km, lot DS8), village (bâtiments, montée et descente), osm, pont (ponts dessinés, lot EA4), ouvert (monde vivant synthétique de 20 km, lot W16a), ou dossier .world ; "
+    ap.add_argument("--world", help="demo (défaut), demo_long (la démonstration étirée à 12 km, lot DS8), circuit (Circuit des Prés, boucle de 3 km du Grand Prix, lot GPL1), village (bâtiments, montée et descente), osm, pont (ponts dessinés, lot EA4), tunnel (tunnel sous une crête, lot EA5), ouvert (monde vivant synthétique de 20 km, lot W16a), ou dossier .world ; "
                     "l'emporte sur le monde du scénario")
     ap.add_argument("--biome", help="biome forcé sur tout le parcours (lot U17, ex. sand_desert) ; "
                     "l'emporte sur le biome du scénario (scénarios biome_*)")
@@ -1202,9 +1419,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="sonde de performance du moteur (lot X13) : rapport dans <scénario>/sonde/")
     ap.add_argument("--out", type=Path, default=Path.home() / "OpenRide" / "sim_bench" / time.strftime("%Y-%m-%d_%H%M%S"))
     ap.add_argument("--keep", action="store_true", help="garder le HOME temporaire")
-    ap.add_argument("--shaders", default="chaud", choices=("chaud", "froid"),
+    ap.add_argument("--shaders", default="chaud", choices=("chaud", "froid", "froid-pilote", "froid-godot"),
                     help="caches de shaders : chaud (défaut, gardés d'un passage à l'autre comme au quotidien) ou "
-                         "froid (vides, premier lancement après une installation) (lot PI1)")
+                         "froid (vides, premier lancement après une installation) (lot PI1) ; froid-pilote : seul "
+                         "le cache de Godot gardé, froid-godot : seuls ceux du pilote et de Vulkan (lot BF1)")
     ap.add_argument("--shader-cache-dir", type=Path, default=SHADER_CACHE_DIR,
                     help="dossier des caches de shaders gardés en mode chaud (défaut ~/.cache/openride-bench/shaders)")
     ap.add_argument("--list", action="store_true", help="énumérer les scénarios et quitter")
@@ -1225,6 +1443,7 @@ def main(argv: list[str] | None = None) -> int:
     real_home = Path.home()
     before = snapshot_home(real_home)
     results: list[tuple[str, Report]] = []
+    env_invalid: list[tuple[str, str]] = []
     # Bip au départ de chaque scénario et au verdict, journal guide.jsonl : utile pour l'endurance
     # d'une heure (lot X16), qu'on lance avant de faire autre chose.
     guide = Guide("Banc simulé", args.out / "guide.jsonl", sound=False if args.muet else None, screen=False)
@@ -1236,6 +1455,7 @@ def main(argv: list[str] | None = None) -> int:
                    "endurance : rien à faire, ne pas mettre le PC en veille" if bench.endurance else "",
                    index=k + 1, total=len(names))
         rep = bench.run()
+        env_invalid += [(sname, label) for label in bench.env_invalid]
         guide.measure(sname, "OK" if not rep.failed else f"{rep.failed} échec(s)", ok=not rep.failed)
         results.append((sname, rep))
     changed = home_changes(before, snapshot_home(real_home), args.out, real_home)
@@ -1249,6 +1469,10 @@ def main(argv: list[str] | None = None) -> int:
     guide.finish(not failed, f"Banc fini : {verdict}")
     guide.close()
     print("RÉSULTAT : " + verdict)
+    invalid = [f"{name} : {label}" for name, label in env_invalid]
+    if invalid:
+        print("ENVIRONNEMENT banc faussé par l'outil : " + " ; ".join(invalid), file=sys.stderr)
+        return 2
     return 0 if not failed else 1
 
 
@@ -1256,6 +1480,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(REPO / "scripts"))
     from isolation_tests import verrou_suite   # une seule suite de tests ou banc à la fois
 
+    bancs_processus.signaux_en_exception()   # SIGTERM, SIGHUP : nettoyage des `finally` (O3-08)
     with verrou_suite("sim_bench"):
         code = main()
     sys.exit(code)

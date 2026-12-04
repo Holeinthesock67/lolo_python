@@ -76,8 +76,11 @@ extends RefCounted
 ## Course (lot CR1, contrat 1.23) : « Course » à l'accueil ouvre l'écran Prêt du mode comme le Dernier survivant,
 ## sur les parcours libres : réglages `race.*` et « Niveau des bots » (tours sur une boucle ; en ligne, jusqu'à
 ## l'arrivée), « Lancer » avec la longueur ; `start` part avec `mode` « race » sans `bots`.
+## Aide du Grand Prix (lot GPH1) : « Comment ça marche ? », dernière ligne de son écran Prêt, met le résumé du mode
+## dans la carte et ouvre l'écran « Aide Grand Prix » (grandprix/gp_help.gd), un sujet par ligne.
 
 const MenuModel := preload("res://scripts/menu_model.gd")
+const RefusalModel := preload("res://scripts/refusal_model.gd")
 const CatalogModel := preload("res://scripts/catalog_model.gd")
 const RiddenDistance := preload("res://scripts/ridden_distance.gd")
 const SummaryViewModel := preload("res://scripts/summary_view_model.gd")
@@ -87,7 +90,6 @@ const SettingsViewModel := preload("res://scripts/settings_view_model.gd")
 const WorkoutBuilder := preload("res://scripts/workout_builder.gd")
 const PlanBuilder := preload("res://scripts/plan_builder.gd")
 const WorkoutHelp := preload("res://scripts/workout_help.gd")
-const QwkEditor := preload("res://scripts/qwk_editor.gd")
 const RouteHelp := preload("res://scripts/route_help.gd")
 const RecordsViewModel := preload("res://scripts/records_view_model.gd")
 const RogueMenuModel := preload("res://scripts/rogue/rogue_menu_model.gd")
@@ -95,27 +97,38 @@ const GarageViewModel := preload("res://scripts/garage_view_model.gd")
 const ProgressViewModel := preload("res://scripts/progress_view_model.gd")
 const WtfRulesModel := preload("res://scripts/wtf/wtf_rules_model.gd")
 const GpItemsMenuModel := preload("res://scripts/grandprix/gp_items_menu_model.gd")
+const GpHelp := preload("res://scripts/grandprix/gp_help.gd")
 ## Dernier survivant (lot DS7) : réglages de l'écran Prêt du mode, dans l'ordre du plan (§4).
 const SURVIVOR_OPPONENTS := [2, 11]     # bornes de survivor.opponents et survivor.spacing_km (config.py)
 const SURVIVOR_SPACING_KM := [1, 3]
 ## Aide des touches sur une ligne de réglage de l'écran Prêt d'un mode (essai du 4 novembre).
 const MODE_EDIT_HELP := "Changer une ligne : A maintenu, puis − / + pour la valeur, A maintenu pour enregistrer, Y pour annuler."
-const SURVIVOR_KEYS := ["survivor.opponents", "survivor.spacing_km", "bots.level_pct", "survivor.spread",
-	"survivor.after_out"]
+## Lot NI3 : plus de « Niveau des bots » ; la force se choisit sur la ligne « Intensité du jour » seule.
+const SURVIVOR_KEYS := ["survivor.opponents", "survivor.spacing_km", "survivor.spread", "survivor.after_out"]
 const SURVIVOR_PREFIX := "Survivant : "
-## Course en ligne la plus courte du Grand Prix (lot GP14, `grandprix.boxes.MIN_COURSE_M` du core).
+## Grand Prix des objets (lot GP9) : réglages de l'écran Prêt dans l'ordre du plan (§4.4), tours du circuit
+## seulement (lot GPL1 : le Grand Prix se court sur une boucle), et préfixe des libellés du core.
+## Objectif des bots : ligne « Intensité » (lot R1) ; lot NI3 : plus de « Niveau des bots », la force se choisit
+## sur la ligne « Intensité du jour » seule.
+const GRANDPRIX_KEYS := ["grandprix.opponents", "grandprix.laps", "grandprix.chaos", "grandprix.box_every_m"]
+## Course (lot CR1) en ligne la plus courte (`grandprix.boxes.MIN_COURSE_M` du core) ; le Grand Prix des objets
+## se court sur une boucle (lot GPL1).
 const GP_MIN_COURSE_M := 1000.0
-## Grand Prix des objets (lot GP9) : préfixe des libellés du core.
 const GP_PREFIX := "Grand Prix : "
 ## Course (lot CR1) : préfixe des libellés du core.
 const RACE_PREFIX := "Course : "
 const ProfilesViewModel := preload("res://scripts/profiles_view_model.gd")
 const HistoryViewModel := preload("res://scripts/history_view_model.gd")
+const PowerViewModel := preload("res://scripts/power_view_model.gd")
 const CollectionViewModel := preload("res://scripts/collection_view_model.gd")
 const CoachViewModel := preload("res://scripts/coach_view_model.gd")
 const LeagueViewModel := preload("res://scripts/league_view_model.gd")
 const ContentsViewModel := preload("res://scripts/contents_view_model.gd")
+const DiagnosticViewModel := preload("res://scripts/diagnostic_view_model.gd")   # lot DG1
+const SauvegardeViewModel := preload("res://scripts/sauvegarde_view_model.gd")   # lot J9-R6
+const LisezmoiHelp := preload("res://scripts/lisezmoi_help.gd")   # lot J9-R6
 
+const OW_PREFIX := "ow:"   # balade du monde ouvert : pas un parcours du catalogue
 const SUMMARY := "summary"
 const CONNECT := "connect"
 const PAIRING := PairingViewModel.SCREEN
@@ -127,7 +140,6 @@ const ROUTE_IMPORT := "route_import"
 ## Ligne d'état pendant la compilation d'une trace importée (lot O23) : secondes écoulées.
 const ROUTE_COMPILING := "Compilation de %s… %d s (la 1re fois dans une région, l'altitude se télécharge)"
 const WORKOUT_HELP := WorkoutHelp.SCREEN
-const WORKOUT_QWK := QwkEditor.SCREEN
 const ROUTE_HELP := RouteHelp.SCREEN
 ## Lignes de la liste des parcours dont la carte est un sujet de l'aide des parcours (lot O22).
 const ROUTE_HELP_TOPICS := {MenuModel.ADD_ROUTE_ID: "add", MenuModel.HELP_ROUTES_ID: "choose"}
@@ -157,12 +169,18 @@ const PAUSE_REASONS := {"user": "", "trainer_lost": "Trainer perdu : reconnexion
 	"engine_lost": "Affichage relancé : reprends quand tu veux", "core_restarted": "OpenRide a redémarré : séance retrouvée",
 	"recording_failed": "Enregistrement impossible : la séance reste en mémoire",
 	"world_data": "Route devant toi en cours de chargement : reprise automatique"}
+## Lot RC3 : pause d'une course reprise après un plantage (même raison `core_restarted`, course en cours).
+const PAUSE_RACE_RESTORED := "OpenRide a redémarré : course retrouvée, tout le monde repart arrêté"
+## Noms des courses reprises (`race.mode` d'une séance interrompue, lot RC3).
+const RACE_MODE_NAMES := {"race": "Course", "grandprix": "Grand Prix", "survivor": "Dernier survivant"}
 ## Ligne d'état de la pause quand l'entraînement est fini (`state.workout_done`, invite de fin de séance du
 ## 1er novembre) : le focus est déjà sur « Terminer et enregistrer ».
 const PAUSE_WORKOUT_DONE := "Entraînement terminé : A maintenu pour terminer et enregistrer"
+## Même ligne après une arrivée (`state.arrival`, lot RT2 : parcours en ligne, Grand Prix, Course).
+const PAUSE_ARRIVAL := "Arrivée passée : A maintenu pour terminer et enregistrer"
 ## Lignes de la liste des entraînements dont la carte est un sujet de l'aide ERG.
 const WORKOUT_HELP_TOPICS := {MenuModel.CREATE_WORKOUT_ID: "create",
-	MenuModel.HELP_WORKOUT_ID: "choose", MenuModel.QWK_WORKOUT_ID: "qwk"}
+	MenuModel.HELP_WORKOUT_ID: "choose"}
 ## Tout relié depuis ce temps (s) : passage seul à l'accueil, le temps de voir les appareils connectés.
 const CONNECT_HOLD_S := 2.0
 
@@ -183,6 +201,14 @@ var summary: Dictionary = {}
 ## « Voir le bilan détaillé » : blocs ERG en plus des lignes.
 var show_details := false
 var _lists_requested := false
+## Listes restées sans réponse (« routes », « workouts ») : redemandées toutes les LIST_RETRY_S secondes tant que
+## le core envoie ses trames (core occupé au démarrage, puis de nouveau joignable : sans cela l'écran Parcours
+## gardait « Liste des parcours indisponible » jusqu'à la relance du jeu, répétition du 28 novembre).
+const LIST_RETRY_S := 5.0
+var _lists_unavailable: Dictionary = {}
+## Heure (s, horloge de on_state) de la prochaine relance ; -1 : aucune prévue (demande en cours).
+var _list_retry_at := -1.0
+var _now_s := -1.0
 var devices_model = DevicesViewModel.new()
 var pairing = PairingViewModel.new()
 var settings = SettingsViewModel.new()
@@ -211,8 +237,6 @@ var route_names := {}
 var builder = WorkoutBuilder.new()
 ## Plan maison en cours de composition (lot O30).
 var plan_builder = PlanBuilder.new()
-## Texte QWKcode en cours de saisie (lot O21) : gardé en sortant de l'écran, vidé après l'enregistrement.
-var qwk = QwkEditor.new()
 ## Ligne d'état de la liste des entraînements (créé, erreur).
 var workout_message := ""
 var _focus_workout := ""
@@ -226,9 +250,8 @@ var route_message_error := false
 var _route_compiling := false
 var _route_import_done := -1
 var _focus_route := ""
-## Dernière demande au core (« create » ou « qwk ») et dernier request_cmd_id traité : le core
-## répond à chaque copie renvoyée d'une commande, une seule réponse compte.
-var _workout_request := ""
+## Dernier request_cmd_id traité : le core répond à chaque copie renvoyée d'une commande, une seule
+## réponse compte.
 var _last_saved_cmd_id := -1
 ## Séances interrompues proposées (`hello_ack.config.interrupted`, puis réponse `interrupted`) et ligne d'état.
 var interrupted: Array = []
@@ -249,8 +272,18 @@ var _workouts_raw: Array = []
 ## Résultat du test de FTP du bilan (summary.ftp_test) tant qu'il reste à accepter ou garder ({} sinon).
 var ftp_offer: Dictionary = {}
 var summary_message := ""
-## Ligne d'état de l'écran Prêt (bots refusés par le core, lot O7).
+## Commande qui a lancé la dernière séance (20 novembre) : « start » (écran Prêt), « start_run » (Cyber-Rogue)
+## ou « start_open_world » (monde ouvert, note_launch depuis main.gd). Seule source de « Rejouer » : la fin de
+## séance rouvre l'écran par lequel ce lancement était passé, avec les mêmes choix, quel que soit le mode.
+var last_launch := ""
+## Ligne d'état de l'écran Prêt (départ refusé par le core : lots O7 et RT4, refusal_model.gd).
 var ready_message := ""
+## Codes d'erreur d'un `start` refusé, affichés sur l'écran Prêt avec leur raison et quoi faire (lot RT4).
+## Les erreurs de parcours (`route_*`) et du trainer (`trainer_control_refused`, séance en ERROR) gardent leur bandeau.
+## Pas `busy` (lot ME2) : le core ne refuse jamais `start` par `busy` ; un `busy` arrivé sur l'écran Prêt répond à une
+## autre commande (list_garage d'un hello_ack, séance déjà partie) et affichait à tort « Départ impossible : une
+## autre action est en cours » au Cyber-Rogue, alors que la run démarrait (répétition de l'essai du 28 novembre).
+const READY_REFUSALS := ["bot_invalid", "bad_args", "workout_invalid", "plan_invalid"]
 var _ftp_pending := false
 ## Records (lot T10) : fichier relu à chaque ouverture ; segment et table affichés.
 var records = RecordsViewModel.new()
@@ -260,19 +293,29 @@ var wtf = WtfRulesModel.new()
 var gp_items = GpItemsMenuModel.new()
 ## `start_run` accusé par le core depuis le dernier lancement : l'écran d'attente peut céder la place à Prêt.
 var _rogue_acked := false
+## Vrai entre l'envoi de `start_run` et le départ : le core a peut-être une run préparée, donc plus de parcours.
+var _run_prepared := false
+## Vrai tant que le bilan affiché est celui d'une séance arrêtée par une erreur (état ERROR du core).
+var _error_summary := false
 ## Garage (lot V8) : catalogue, progression et brouillon de l'avatar.
 var garage = GarageViewModel.new()
 ## Bilan de progression de la séance (lot V9) : dernier message `xp_result` ({} sans), et qu'il a déjà été annoncé.
 var progress = ProgressViewModel.new()
 var xp_result: Dictionary = {}
 var _xp_announced := false
+## Fichier des records imposé (tests visuels, `OPENRIDE_RECORDS_FILE`) ; vide : celui du profil en cours
+## (`records_file()`, lot EC9).
 var records_path := ""
 var _record_segment := ""
 var _record_bonus := false
 ## Raison de la dernière pause (`state.pause_reason`), "" hors pause.
 var pause_reason := ""
+## Lot RC3 : course en cours (objet `gp` ou `survivor` de la trame), pour la ligne d'état d'une pause `core_restarted`.
+var race_active := false
 ## Entraînement fini, séance pas encore terminée (`state.workout_done`, contrat IPC 1.5).
 var workout_done := false
+## Issue de la séance connue (`state.arrival`, révision 1.34, lot RT2) : sorte, "" sans arrivée.
+var arrival_kind := ""
 ## Départ au pédalage en attente (lot O36) : objet `start_wait` de la dernière trame, {} sinon ; le menu
 ## est masqué pendant l'attente, le bandeau dit l'étape (start_wait_model.gd).
 var start_wait: Dictionary = {}
@@ -280,6 +323,10 @@ var start_wait: Dictionary = {}
 var profiles = ProfilesViewModel.new()
 ## Historique (lot O28) : séances, cumul par semaine, tests de FTP et bilan d'une séance passée.
 var history = HistoryViewModel.new()
+## Ma puissance (série PP, lot PP3) : courbe de puissance et FTP estimée du profil en cours.
+var power = PowerViewModel.new()
+## FTP acceptée dans « Ma puissance » : en attente de la réponse `settings`, puis courbe redemandée.
+var _power_pending := false
 ## Collection de cartes (série BC, lot BC5) : album par familles, carte agrandie, première ouverture.
 var collection = CollectionViewModel.new()
 ## Séance conseillée (série CO, lot CO5) : conseil du jour, détail du calcul, autre besoin, saisies.
@@ -295,6 +342,9 @@ var _preview_retried := ""
 var _preview_objective := ""   # objectif de la dernière réponse `bots_preview` (vélodrome : celui de l'épreuve)
 ## Contenus installables (lot O25) : écran « Réglages › Contenus ».
 var contents = ContentsViewModel.new()
+var diagnostic = DiagnosticViewModel.new()   # « Réglages › Diagnostic » (lot DG1)
+var sauvegarde = SauvegardeViewModel.new()   # « Réglages › Sauvegarde et réinstallation » (lot J9-R6)
+var lisezmoi = LisezmoiHelp.new()   # aide : le LISEZMOI dans le jeu (lot J9-R6)
 
 
 func _init() -> void:
@@ -304,13 +354,17 @@ func _init() -> void:
 	menu.add_screen({"id": SETTINGS_GROUP, "title": "Réglages", "on_back": MenuModel.SETTINGS, "items": []})
 	menu.add_screen({"id": SETTING_EDIT, "title": "Réglage", "on_back": MenuModel.SETTINGS, "items": []})
 	menu.add_screen({"id": ContentsViewModel.SCREEN, "title": "Contenus", "on_back": MenuModel.SETTINGS, "items": []})
+	menu.add_screen({"id": DiagnosticViewModel.SCREEN, "title": "Diagnostic", "on_back": MenuModel.SETTINGS,
+		"items": diagnostic.menu_items()})
+	menu.add_screen({"id": SauvegardeViewModel.SCREEN, "title": SauvegardeViewModel.TITLE,
+		"on_back": MenuModel.SETTINGS, "items": sauvegarde.menu_items()})
+	menu.add_screen({"id": LisezmoiHelp.SCREEN, "title": LisezmoiHelp.TITLE, "on_back": SauvegardeViewModel.SCREEN,
+		"items": []})
 	menu.add_screen({"id": WORKOUT_CREATE, "title": "Créer un entraînement", "on_back": MenuModel.WORKOUTS,
 		"items": []})
 	menu.add_screen({"id": ROUTE_IMPORT, "title": "Importer une trace", "on_back": MenuModel.ROUTES, "items": []})
 	menu.add_screen({"id": WORKOUT_HELP, "title": WorkoutHelp.TITLE, "on_back": MenuModel.WORKOUTS,
 		"items": WorkoutHelp.items()})
-	menu.add_screen({"id": WORKOUT_QWK, "title": QwkEditor.TITLE, "on_back": MenuModel.WORKOUTS,
-		"items": qwk.menu_items()})
 	menu.add_screen({"id": ROUTE_HELP, "title": RouteHelp.TITLE, "on_back": MenuModel.ROUTES,
 		"items": RouteHelp.items()})
 	menu.add_screen({"id": PLANS, "title": "Plans d'entraînement", "on_back": MenuModel.HOME, "items": []})
@@ -323,6 +377,9 @@ func _init() -> void:
 	_refresh_ftp_test()
 	menu.add_screen({"id": INTERRUPTED, "title": "Séance interrompue", "on_back": MenuModel.HOME, "items": []})
 	menu.add_screen({"id": HistoryViewModel.SCREEN, "title": "Historique", "on_back": MenuModel.HOME, "items": []})
+	menu.add_screen({"id": PowerViewModel.SCREEN, "title": "Ma puissance", "on_back": ProfilesViewModel.SCREEN, "items": []})
+	menu.add_screen({"id": PowerViewModel.MONTHS, "title": "Évolution mois par mois", "on_back": PowerViewModel.SCREEN,
+		"items": []})
 	menu.add_screen({"id": HistoryViewModel.WEEKS, "title": "Cumul par semaine", "on_back": HistoryViewModel.SCREEN,
 		"items": []})
 	menu.add_screen({"id": HistoryViewModel.FTP, "title": "Tests de FTP", "on_back": HistoryViewModel.SCREEN,
@@ -348,11 +405,12 @@ func _init() -> void:
 	menu.add_screen({"id": RECORDS, "title": "Records", "on_back": MenuModel.READY, "items": []})
 	menu.add_screen({"id": RECORD_TABLE, "title": "Records", "on_back": RECORDS, "items": []})
 	menu.add_screen({"id": RogueMenuModel.SCREEN, "title": "Départ Cyber-Rogue", "on_back": MenuModel.HOME, "items": []})
-	menu.add_screen({"id": RogueMenuModel.LOADING, "title": "Composition de la run…", "on_back": "", "items": []})
+	menu.add_screen({"id": RogueMenuModel.LOADING, "title": "Composition de la run…", "on_back": RogueMenuModel.SCREEN, "items": []})
 	menu.set_screen_items(RogueMenuModel.LOADING, [{"id": "wait", "label": "Composition de la run…", "enabled": false}])
 	menu.add_screen({"id": WtfRulesModel.SCREEN, "title": "Mode WTF", "on_back": MenuModel.HOME, "items": []})
 	_refresh_wtf()
 	menu.add_screen({"id": GpItemsMenuModel.SCREEN, "title": "Grand Prix : objets", "on_back": MenuModel.READY, "items": []})
+	menu.add_screen({"id": GpHelp.SCREEN, "title": GpHelp.TITLE, "on_back": MenuModel.READY, "items": GpHelp.items()})
 	_refresh_gp_items()
 	menu.add_screen({"id": GarageViewModel.SCREEN, "title": "Garage", "on_back": MenuModel.HOME, "items": []})
 	for screen in [GarageViewModel.BIKE, GarageViewModel.OUTFIT, GarageViewModel.AVATAR]:
@@ -366,6 +424,8 @@ func _init() -> void:
 		"items": []})
 	menu.add_screen({"id": ProfilesViewModel.RESTORE, "title": "Restaurer un profil supprimé",
 		"on_back": ProfilesViewModel.MANAGE_LIST, "items": []})
+	menu.add_screen({"id": ProfilesViewModel.BACKUPS, "title": "Restaurer une sauvegarde",
+		"on_back": ProfilesViewModel.MANAGE, "items": []})   # lot SV1
 	_refresh_plans()
 	_refresh_builder()
 	_refresh_pairing()
@@ -406,9 +466,18 @@ func _track_run(st: String, state: Dictionary) -> void:
 
 func on_state(state: Dictionary, now_s := -1.0) -> Array:
 	var out: Array = []
+	_now_s = now_s
 	var st := str(state.get("session_state", ""))
 	pause_reason = "" if state.get("pause_reason") == null else str(state["pause_reason"])
-	workout_done = state.get("workout_done", null) is Dictionary
+	race_active = state.get("gp") is Dictionary or state.get("survivor") is Dictionary
+	if race_active and str(state.get("session_state", "")) in ["PAUSED", "RUNNING"] \
+			and not menu.mode in MenuModel.SETTINGS_MODES and menu.mode != "league":
+		# Lot RC3 : course reprise depuis l'accueil (séance interrompue) : la pause est celle d'une course à plateau
+		# composé par le core (pas de lignes de bots modifiables, `set_bots` refusé)
+		menu.mode = "survivor" if state.get("survivor") is Dictionary \
+			else ("race" if str(state["gp"].get("mode", "")) == "race" else "grandprix")
+	workout_done = state.get("workout_done", null) is Dictionary or state.get("arrival", null) is Dictionary
+	arrival_kind = str(state["arrival"].get("kind", "")) if state.get("arrival", null) is Dictionary else ""
 	start_wait = state["start_wait"] if st == "READY" and state.get("start_wait") is Dictionary else {}
 	_track_run(st, state)
 	if state.get("devices") is Dictionary:
@@ -442,9 +511,13 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 	if not connect_done and menu.current_screen() == CONNECT:
 		_update_connect(with_devices(state), now_s)
 	var rid = state.get("route_id", null)
-	if rid != null and str(rid) != "" and str(rid) != menu.world_id:
+	# Balade du monde ouvert (`ow:<id>`) : ce n'est pas un parcours du catalogue, le menu garde le sien
+	# (revue de code E2-01 : « Menu principal » demandait ensuite au core un parcours introuvable).
+	if rid != null and str(rid) != "" and str(rid) != menu.world_id and not str(rid).begins_with(OW_PREFIX):
 		menu.set_world(str(rid), str(route_names.get(str(rid), rid)))
-	if st == "FINISHED" and state.get("summary") is Dictionary:
+	# Séance finie par une erreur (contrôle du trainer refusé) : le core l'a enregistrée, son bilan est dans la trame.
+	var failed_ride: bool = st == "ERROR" and (session_state in ["RUNNING", "PAUSED"] or _error_summary)
+	if (st == "FINISHED" or failed_ride) and state.get("summary") is Dictionary:
 		# Courbe du bilan (lot N20) retirée d'une trame trop lourde par le core (allègement) : la dernière reçue reste.
 		var kept = summary.get("power_profile", null) if session_state == "FINISHED" else null
 		summary = state["summary"]
@@ -459,14 +532,23 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 				if workout_done:   # entraînement fini : Y puis A maintenu termine et enregistre
 					menu.focus_item("end_save")
 			"FINISHED":
-				show_details = false
-				ftp_offer = summary["ftp_test"] if summary.get("ftp_test") is Dictionary else {}
-				summary_message = ""   # résultat du test au bandeau du bilan (summary_view.gd, lot N20)
-				_refresh_summary()
-				menu.open_screen(SUMMARY)
+				_open_summary()
+			"ERROR":
+				# Revue de code E2-05 : sans cela le menu réaffichait « Pause » ou « Prêt » aux actions sans effet.
+				if prev in ["RUNNING", "PAUSED"]:
+					if state.get("summary") is Dictionary:
+						_error_summary = true
+						_open_summary()
+					else:
+						menu.reset()
 			"IDLE", "READY":
 				if prev in ["RUNNING", "PAUSED"]:
 					menu.reset()
+		if st != "ERROR":
+			_error_summary = false
+		if st == "RUNNING":
+			_run_prepared = false
+			ready_message = ""   # séance partie : aucun refus du départ à garder pour un prochain écran Prêt (lot ME2)
 		if st != "FINISHED":
 			xp_result = {}
 			_xp_announced = false
@@ -478,8 +560,23 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 		menu.open_screen(MenuModel.READY)
 	if st != "" and not _lists_requested:
 		_lists_requested = true
+		_list_retry_at = -1.0   # toutes les listes repartent : la relance attend leur nouvel échec
 		out.append({"action": "list"})
+	elif st != "" and not _lists_unavailable.is_empty() and _list_retry_at >= 0.0 and now_s >= _list_retry_at:
+		_list_retry_at = -1.0
+		var names: Array = _lists_unavailable.keys()
+		names.sort()
+		out.append({"action": "relist", "lists": names})
 	return out
+
+
+## Bilan de fin de séance ouvert (séance finie, ou arrêtée par une erreur avec son bilan).
+func _open_summary() -> void:
+	show_details = false
+	ftp_offer = summary["ftp_test"] if summary.get("ftp_test") is Dictionary else {}
+	summary_message = ""   # résultat du test au bandeau du bilan (summary_view.gd, lot N20)
+	_refresh_summary()
+	menu.open_screen(SUMMARY)
 
 
 ## Trame complétée du dernier objet `devices` reçu (affichage des appareils à chaque image).
@@ -528,6 +625,7 @@ func _leave_connect() -> void:
 
 
 func _refresh_pairing() -> void:
+	pairing.sim_session = menu.sim_session
 	menu.set_screen_items(PAIRING, pairing.menu_items())
 
 
@@ -537,6 +635,8 @@ func _refresh_settings() -> void:
 	var items: Array = [{"id": "devices", "label": "Appareils : rechercher et appairer"},
 		{"id": "contents", "label": "Contenus : entraînements, plans, parcours"}]
 	items.append_array(settings.group_items())
+	items.append({"id": "sauvegarde", "label": "Sauvegarde et réinstallation : disque externe, aide"})
+	items.append({"id": "diagnostic", "label": "Diagnostic : créer un fichier pour signaler un problème"})
 	if settings.items.is_empty():
 		items.append({"id": "none", "label": "Réglages : en attente du core", "enabled": false})
 	items.append(SettingsViewModel.version_item(engine_version, core_version))
@@ -578,7 +678,13 @@ func on_scan_results(msg: Dictionary) -> void:
 		menu.focus_item("save")
 
 
-## Erreur du core : écrans Créer un entraînement / QWKcode (bad_args, busy, workout_invalid,
+## Vrai quand l'écran Prêt explique ce refus du core en mots (lot RT4) : le bandeau technique « Erreur du core »
+## n'est alors pas montré par-dessus.
+func explains_error(code: String) -> bool:
+	return is_visible() and menu.current_screen() == MenuModel.READY and code in READY_REFUSALS
+
+
+## Erreur du core : écran Créer un entraînement (bad_args, busy, workout_invalid,
 ## workout_write_failed), sinon écran Appareils (busy, scan_failed, pairing_failed).
 func on_error(code: String, text: String) -> void:
 	if _ftp_pending and code in ["ftp_result_missing", "ftp_result_doubtful", "setting_invalid", "busy"]:
@@ -607,6 +713,11 @@ func on_error(code: String, text: String) -> void:
 	if menu.current_screen() in ProfilesViewModel.SCREENS and profiles.on_error(code, text):
 		_refresh_profiles()
 		return
+	if menu.current_screen() in PowerViewModel.SCREENS and code in ["busy", "setting_invalid"]:
+		_power_pending = false
+		power.message = "Échec : " + text
+		_refresh_power()
+		return
 	if menu.current_screen() in HistoryViewModel.SCREENS and code == "bad_args":
 		history.message = "Échec : " + text
 		return
@@ -619,12 +730,17 @@ func on_error(code: String, text: String) -> void:
 	if menu.current_screen() == LeagueViewModel.SCREEN and code == "bad_args":
 		league.message = "Échec : " + text
 		return
+	if diagnostic.on_error(code, text):
+		_refresh_diagnostic()
+		return
 	if code in ["content_invalid", "content_failed"] or (code == "busy" and menu.current_screen() == ContentsViewModel.SCREEN):
 		contents.on_error(code, text)
 		_refresh_contents()
 		return
-	if (code == "bot_invalid" or (code == "bad_args" and (menu.mode in MenuModel.SETTINGS_MODES or menu.mode == "league" or menu.is_track()))) and menu.current_screen() == MenuModel.READY:
-		ready_message = "Échec : " + text
+	if explains_error(code):   # écran Prêt affiché seulement (lot ME2) : pas pendant l'attente du départ ni en route
+		# Départ refusé (lot RT4) : pourquoi et quoi faire, sur tous les écrans Prêt (séance libre comprise :
+		# un entraînement ou un plan refusés ne laissaient aucune trace)
+		ready_message = RefusalModel.launch_text(code, text)
 		return
 	if _plan_request != "" and code in ["plan_invalid", "busy"]:
 		_plan_request = ""
@@ -635,13 +751,21 @@ func on_error(code: String, text: String) -> void:
 		route_message = "Échec : " + text
 		route_message_error = true
 		return
-	if menu.current_screen() in [WORKOUT_CREATE, WORKOUT_QWK] \
+	if menu.current_screen() == WORKOUT_CREATE \
 			and code in ["bad_args", "busy", "workout_invalid", "workout_write_failed"]:
 		workout_failed("Échec : " + text)
 		return
 	if code in ["busy", "scan_failed", "pairing_failed"]:
 		pairing.on_error(code, text)
 		_refresh_pairing()
+
+
+## Commande abandonnée sans accusé du core (3 s). Revue de code E2-04 : l'attente de la run n'avait pas de sortie.
+func on_command_failed(cmd_name: String) -> void:
+	if cmd_name == "start_run" and menu.current_screen() == RogueMenuModel.LOADING:
+		rogue.message = "Échec : le core n'a pas répondu. Relance la run."
+		_refresh_rogue()
+		menu.open_screen(RogueMenuModel.SCREEN)
 
 
 func on_command_acked(cmd_name: String) -> void:
@@ -659,14 +783,17 @@ func lists_needed() -> void:
 
 func set_routes(raw: Array) -> void:
 	routes_raw = raw
+	_lists_unavailable.erase("routes")
 	for r in raw:
 		if r is Dictionary and str(r.get("id", "")) != "":
 			route_names[str(r["id"])] = str(r.get("name", r["id"]))
 	# Parcours propres aux modes (lot GP13) : la liste montre ceux du mode de l'écran Prêt, ou les parcours libres
 	var by_mode: Dictionary = CatalogModel.mode_route_ids(raw, menu.mode_routes)
-	menu.set_mode_route_ids(by_mode, route_names)   # dont les pistes, écran Prêt du vélodrome (lot VD10)
+	# Parcours de mode restés libres (étiquette `free_route_tag`, lot GPL1) : aussi dans la liste générale
+	var shared: Array = CatalogModel.tagged_route_ids(raw, menu.free_route_tag) if menu.free_route_tag != "" else []
+	menu.set_mode_route_ids(by_mode, route_names, shared)   # dont les pistes, écran Prêt du vélodrome (lot VD10)
 	_routes_mode_shown = menu.routes_mode
-	raw = CatalogModel.routes_of_mode(raw, by_mode, menu.routes_mode)
+	raw = CatalogModel.routes_of_mode(raw, by_mode, menu.routes_mode, menu.free_route_tag)
 	var tags: Array = CatalogModel.route_tags(raw)
 	if route_tag != "" and not route_tag in tags:
 		route_tag = ""
@@ -676,6 +803,9 @@ func set_routes(raw: Array) -> void:
 	elif items.is_empty() and menu.routes_mode != "":
 		items.append({"id": "empty", "label": "Aucun parcours pour ce mode", "enabled": false,
 			"detail": "Réglages › Contenus › contenus de départ"})
+	if raw.any(func(r): return r is Dictionary and r.get("pin") is Dictionary):
+		items.append({"id": MenuModel.GLOBE_ROUTES_ID, "label": "Choisir sur le globe",
+			"detail": "une épingle par parcours, son nom écrit"})
 	if not raw.is_empty():
 		items.append({"id": MenuModel.SORT_ROUTES_ID, "label": "Trier par : " + CatalogModel.ROUTE_SORTS[route_sort][1]})
 		if not tags.is_empty():
@@ -693,6 +823,7 @@ func set_routes(raw: Array) -> void:
 
 func set_workouts(raw: Array) -> void:
 	_workouts_raw = raw
+	_lists_unavailable.erase("workouts")
 	menu.set_items(MenuModel.WORKOUTS, catalog.workout_items(raw, _ftp_w()))
 	_refresh_plan_builder()
 	if _focus_workout != "" and menu.current_screen() == MenuModel.WORKOUTS:
@@ -712,12 +843,36 @@ func _ftp_w() -> float:
 	return float(ftp) if ftp is int or ftp is float else 0.0
 
 
+## Parcours du sélecteur du globe (lot SP1) : ceux de la liste affichée (mode de l'écran Prêt, ou liste générale),
+## éléments de `routes` tels que reçus ; le sélecteur garde ceux qui ont une épingle.
+func globe_routes() -> Array:
+	var by_mode: Dictionary = CatalogModel.mode_route_ids(routes_raw, menu.mode_routes)
+	return CatalogModel.routes_of_mode(routes_raw, by_mode, menu.routes_mode, menu.free_route_tag)
+
+
+## Parcours choisi sur le globe (« Lancer ce parcours », lot SP1) : même suite que son choix dans la liste des
+## parcours (écran Prêt ou retour à l'écran d'où la liste a été ouverte, `select_route` envoyé au core).
+func pick_route(route_id: String) -> Dictionary:
+	if menu.current_screen() != MenuModel.ROUTES or not route_names.has(route_id):
+		return {}
+	if not menu.focus_item(route_id) and route_tag != "":
+		route_tag = ""   # parcours caché par le filtre d'étiquette de la liste : filtre levé
+		set_routes(routes_raw)
+	if not menu.focus_item(route_id):
+		return {}
+	return handle("A_LONG")
+
+
 ## Tri ou étiquette suivants de la liste des parcours (cycle au Click) ; le focus reste sur l'élément.
 func _cycle_routes(item_id: String) -> void:
 	if item_id == MenuModel.SORT_ROUTES_ID:
 		route_sort = (route_sort + 1) % CatalogModel.ROUTE_SORTS.size()
 	else:
-		var tags: Array = [""] + CatalogModel.route_tags(routes_raw)
+		# Étiquettes de la liste affichée (revue de code E2-03) : celles d'un parcours d'un autre mode remettaient
+		# le filtre à « toutes », et les étiquettes classées après elles restaient hors d'atteinte.
+		var by_mode: Dictionary = CatalogModel.mode_route_ids(routes_raw, menu.mode_routes)
+		var shown: Array = CatalogModel.routes_of_mode(routes_raw, by_mode, menu.routes_mode, menu.free_route_tag)
+		var tags: Array = [""] + CatalogModel.route_tags(shown)
 		route_tag = tags[(tags.find(route_tag) + 1) % tags.size()]
 	set_routes(routes_raw)
 	menu.focus_item(item_id)
@@ -740,6 +895,8 @@ func card(st: Dictionary) -> Dictionary:
 	var focused := str(st["items"][focus]["id"]) if focus >= 0 and focus < st["items"].size() else ""
 	var screen := str(st["screen"])
 	if screen == MenuModel.READY:
+		if focused == MenuModel.GP_HELP_ID:   # Grand Prix (lot GPH1) : résumé du mode à la place de la fiche
+			return GpHelp.sheet(GpHelp.SUMMARY)
 		return _sheet(routes_raw, menu.world_id, func(r): return CatalogModel.route_sheet(r))
 	if screen == MenuModel.ROUTES:
 		if focused in ROUTE_HELP_TOPICS:
@@ -747,6 +904,8 @@ func card(st: Dictionary) -> Dictionary:
 		return _sheet(routes_raw, focused, func(r): return CatalogModel.route_sheet(r))
 	if screen == ROUTE_HELP:
 		return RouteHelp.sheet(focused.substr(5)) if focused.begins_with("help:") else {}
+	if screen == GpHelp.SCREEN:
+		return GpHelp.sheet(focused.substr(5)) if focused.begins_with("help:") else {}
 	if screen == ROUTE_IMPORT:
 		return _route_import_card(focused)
 	if screen == MenuModel.WORKOUTS:
@@ -755,14 +914,14 @@ func card(st: Dictionary) -> Dictionary:
 		return _sheet(_workouts_raw, focused, func(w): return CatalogModel.workout_sheet(w, _ftp_w()))
 	if screen == WORKOUT_HELP:
 		return WorkoutHelp.sheet(focused.substr(5)) if focused.begins_with("help:") else {}
-	if screen == WORKOUT_QWK:
-		return WorkoutHelp.sheet("qwk")
 	if screen == PLANS:
 		return _plan_card(focused)
 	if screen == PLAN:
 		return _plan_card("plan:" + _plan_shown)
 	if screen in PlanBuilder.SCREENS:
 		return plan_builder.sheet(PlanBuilder.names_of(_workouts_raw), PlanBuilder.plan_name(_plan_ids()))
+	if screen == PowerViewModel.SCREEN:
+		return power.card(focused, route_names)
 	if screen == FTP_TEST:
 		for t in FTP_TESTS:
 			if t[0] == focused:
@@ -772,6 +931,12 @@ func card(st: Dictionary) -> Dictionary:
 		return pairing.sheet(focused)
 	if screen == ContentsViewModel.SCREEN:
 		return contents.sheet(focused)
+	if screen == DiagnosticViewModel.SCREEN:
+		return diagnostic.sheet(focused)
+	if screen == SauvegardeViewModel.SCREEN:
+		return sauvegarde.sheet(focused)
+	if screen == LisezmoiHelp.SCREEN:
+		return lisezmoi.sheet(focused)
 	if screen == SETTINGS_GROUP:
 		return settings.sheet(focused.substr(4)) if focused.begins_with("set:") else {}
 	if screen == WORKOUT_CREATE:
@@ -787,7 +952,7 @@ func card(st: Dictionary) -> Dictionary:
 	if screen in CoachViewModel.SCREENS:
 		return _coach_card(screen, focused)
 	if screen == LeagueViewModel.SCREEN:
-		return league.sheet(_ftp_w())
+		return league.sheet(_ftp_w(), focused)   # lot CH6 : palmarès au focus
 	if screen == RECORDS:
 		return records.sheet_segment(menu.world_id, focused.substr(4)) if focused.begins_with("seg:") else {}
 	if screen == RECORD_TABLE:
@@ -993,7 +1158,7 @@ func _refresh_summary() -> void:
 	for it in summary_model.menu_screen()["items"]:
 		items.append(it)
 		if it["id"] == "details" and garage.enabled and bool(progress_view().get("garage", false)):
-			items.append({"id": "garage", "label": "Aller au Garage", "detail": "une pièce est devenue achetable"})
+			items.append({"id": "garage", "label": "Garage", "detail": "nouveau"})
 	menu.set_screen_items(SUMMARY, items)
 
 
@@ -1169,9 +1334,6 @@ func on_workout_saved(msg: Dictionary) -> bool:
 		return false
 	_last_saved_cmd_id = rid
 	var name := str(msg.get("name", msg.get("workout_id", "")))
-	if _workout_request == "qwk":
-		qwk.clear()
-		_refresh_qwk()
 	var text := "Créé : " + name
 	if not msg.get("created", true):
 		text += " (déjà présent)"
@@ -1194,52 +1356,6 @@ func workout_failed(message: String) -> void:
 	workout_message = message
 
 
-# --- saisie du QWKcode au clavier (lot O21) -----------------------------------------------------
-
-func _refresh_qwk() -> void:
-	menu.set_screen_items(WORKOUT_QWK, qwk.menu_items())
-
-
-## Élément choisi (A maintenu, Entrée sur « Enregistrer » ou « Tout effacer », clic) sur l'écran de saisie.
-func _qwk_item(item_id: String) -> Dictionary:
-	if item_id == QwkEditor.SAVE_ID and not qwk.is_empty():
-		workout_message = "Enregistrement…"
-		_workout_request = "qwk"
-		return {"action": "create_workout_qwk", "text": qwk.text()}
-	if item_id == QwkEditor.CLEAR_ID:
-		qwk.clear()
-		workout_message = ""
-		_refresh_qwk()
-		menu.focus_item(qwk.last_line_id())
-	return {}
-
-
-## Touche du clavier sur l'écran de saisie : vrai si elle a servi. Un caractère imprimable s'écrit (même
-## « + », « - », « a » ou « y », utiles au QWKcode) ; Entrée commence une ligne, ou choisit
-## « Enregistrer » ou « Tout effacer » sous le focus ; Retour arrière efface. Flèches et Échap restent
-## des boutons (key_map.gd).
-func qwk_key(ch: String, enter: bool, backspace: bool) -> Dictionary:
-	if menu.current_screen() != WORKOUT_QWK:
-		return {"used": false}
-	var focused := _focused_id()
-	if enter and focused in [QwkEditor.SAVE_ID, QwkEditor.CLEAR_ID]:
-		return {"used": true, "action": _qwk_item(focused)}
-	var used := true
-	if enter:
-		qwk.new_line()
-	elif backspace:
-		qwk.backspace()
-	elif ch != "":
-		qwk.type_char(ch)
-	else:
-		used = false
-	if used:
-		workout_message = ""
-		_refresh_qwk()
-		menu.focus_item(qwk.last_line_id())
-	return {"used": used, "action": {}}
-
-
 ## Liste indisponible (trois demandes sans réponse) : un élément désactivé qui le dit ; pour le conseil,
 ## la ligne d'état en rouge.
 func list_failed(list_name: String) -> void:
@@ -1251,23 +1367,86 @@ func list_failed(list_name: String) -> void:
 		menu.set_screen_items(ROUTE_IMPORT, [{"id": "none", "label": "Traces à importer indisponibles",
 			"enabled": false, "detail": "core sans réponse"}])
 		return
+	if list_name in ["routes", "workouts"]:
+		_lists_unavailable[list_name] = true
+		if _now_s >= 0.0:   # horloge connue (main.gd) : nouvelle demande dans LIST_RETRY_S secondes
+			_list_retry_at = _now_s + LIST_RETRY_S
 	var screen := MenuModel.ROUTES if list_name == "routes" else MenuModel.WORKOUTS
 	var label := "Liste des parcours indisponible" if list_name == "routes" else "Liste des entraînements indisponible"
 	menu.set_items(screen, [{"id": "unavailable", "label": label, "enabled": false, "detail": "core sans réponse"}])
 
 
 ## Événement du Click ou du clavier (PLUS_SHORT…) ; renvoie l'action à exécuter ({} sinon).
+## Bilan protégé (retours du 28 novembre, Cyber-Rogue) : « Terminer et enregistrer » validé par A maintenu, le
+## Click renvoie parfois un second A maintenu 0,8 s plus tard (bouton encore tenu, ou appui répété faute de
+## réponse visible) ; il tombait sur le bilan à peine ouvert et validait « Menu principal » : bilan jamais vu,
+## séance pourtant enregistrée. Les appuis de validation arrivés moins de SUMMARY_GUARD_S après cette commande
+## sont ignorés sur le bilan. `now_ms` : horloge en millisecondes (remplaçable par les essais).
+const SUMMARY_GUARD_S := 1.5   # le second appui est arrivé 0,79 s après la commande (journal du 28/11)
+const SUMMARY_GUARD_EVENTS := ["A_LONG", "A_SHORT", "Y_SHORT", "Y_LONG", "Z_SHORT", "Z_LONG"]
+var now_ms: Callable = func() -> int: return Time.get_ticks_msec()
+var _end_sent_ms := -1
+
+
 func handle(event: String) -> Dictionary:
+	if menu.current_screen() == SUMMARY and event in SUMMARY_GUARD_EVENTS and _end_sent_ms >= 0 \
+			and int(now_ms.call()) - _end_sent_ms < int(SUMMARY_GUARD_S * 1000.0):
+		# appui de la fin de séance qui déborde sur le bilan ; la ligne dit au banc des menus que son geste,
+		# arrivé trop tôt (clic de souris direct), est à rejouer après la garde (fil du 3 décembre)
+		print("Bilan : appui %s ignoré (garde de %.1f s après la fin de séance)" % [event, SUMMARY_GUARD_S])
+		return {}
 	var act := _handle_event(event)
+	if act.get("action", "") == "end_session":   # enregistrée : le bilan suit ; abandon : l'accueil, sans garde
+		_end_sent_ms = int(now_ms.call()) if bool(act.get("save", true)) else -1
 	if menu.routes_mode != _routes_mode_shown and not routes_raw.is_empty():
 		set_routes(routes_raw)   # liste d'un mode, ou liste générale (lot GP13)
 	var pick := menu.take_pending_route()
 	if pick != "":   # parcours du mode, ou retour au parcours libre (lot GP13) : envoyé au core
 		var route_act := {"action": "select_route", "route_id": pick}
 		act = route_act if act.is_empty() else {"action": "sequence", "list": [act, route_act]}
+	act = _restore_route_after_run(act)
 	if menu.mode in MenuModel.SETTINGS_MODES or menu.mode == "league":
 		_refresh_mode_ready()   # parcours choisi, réglage modifié : longueur de course et rangées à jour
+	_note_launch_of(act)
 	return act
+
+
+## Run Cyber-Rogue préparée puis quittée pour un autre mode (revue de code E2-02) : le core a retiré son parcours
+## en composant la run, le menu lui renvoie le sien ; sans cela la séance partait sans parcours côté core.
+func _restore_route_after_run(act: Dictionary) -> Dictionary:
+	if not _run_prepared:
+		return act
+	var parts: Array = [act] if act.get("action", "") != "sequence" else act.get("list", [])
+	for a in parts:
+		if a is Dictionary and str(a.get("action", "")) in ["select_route", "start_run"]:
+			_run_prepared = str(a["action"]) == "start_run"
+			return act
+	if menu.mode == "rogue" or menu.current_screen() in [RogueMenuModel.SCREEN, RogueMenuModel.LOADING, MenuModel.CONFIRM]:
+		return act   # la run est encore celle que le joueur prépare
+	if menu.world_id == "" or menu.world_id.begins_with(OW_PREFIX):
+		return act
+	_run_prepared = false
+	var route_act := {"action": "select_route", "route_id": menu.world_id}
+	if act.is_empty():
+		return route_act
+	return {"action": "sequence", "list": parts + [route_act]}
+
+
+## Lancement envoyé par le menu (seul ou dans une séquence) : retenu pour « Rejouer ». Le « Démarrer » du
+## Cyber-Rogue suit son `start_run` : la run reste le lancement à rejouer.
+func _note_launch_of(act: Dictionary) -> void:
+	for a in ([act] if act.get("action", "") != "sequence" else act.get("list", [])):
+		match str(a.get("action", "")) if a is Dictionary else "":
+			"start_run":
+				last_launch = "start_run"
+			"start":
+				if menu.mode != "rogue":
+					last_launch = "start"
+
+
+## Lancement fait hors de ce menu (monde ouvert : menu du globe, main.gd).
+func note_launch(command: String) -> void:
+	last_launch = command
 
 
 func _handle_event(event: String) -> Dictionary:
@@ -1297,9 +1476,20 @@ func _handle_event(event: String) -> Dictionary:
 				menu.confirm("Quitter OpenRide ?", {"action": "quit"})
 		return {}
 	match act.get("action", ""):
+		"power_accept":   # FTP proposée confirmée dans « Ma puissance » (lot PP3) : réglage du joueur, comme partout
+			_power_pending = true
+			power.message = "Enregistrement…"
+			_refresh_power()
+			return {"action": "set_setting", "key": "rider.ftp_w", "value": int(act.get("value", 0))}
 		"reset_profile_stats":   # confirmation acceptée (lot RZ1)
 			profiles.message = "Sauvegarde puis remise à zéro…"
 			profiles.done_message = "Statistiques remises à zéro (sauvegarde faite)"
+			_refresh_profiles()
+			return act
+		"restore_profile_backup":   # confirmation acceptée (lot SV1)
+			profiles.message = "Copie du profil actuel puis restauration…"
+			profiles.done_message = "Sauvegarde restaurée (profil d'avant copié)"
+			profiles.restoring = true
 			_refresh_profiles()
 			return act
 		"undo_profile_reset":   # lot RZ1
@@ -1353,6 +1543,11 @@ func _handle_event(event: String) -> Dictionary:
 		_refresh_gp_items()
 		menu.push_screen(GpItemsMenuModel.SCREEN)
 		return {"action": "list_mode_options", "mode": GpItemsMenuModel.MODE}
+	if act.get("action", "") == "item" and act.get("screen", "") == MenuModel.READY and str(act["id"]) == MenuModel.GP_HELP_ID:
+		menu.push_screen(GpHelp.SCREEN)
+		return {}
+	if act.get("action", "") == "item" and act.get("screen", "") == GpHelp.SCREEN:
+		return {}   # un sujet d'aide ne fait rien : son explication est dans la carte
 	if act.get("action", "") == "item" and act.get("screen", "") == GpItemsMenuModel.SCREEN:
 		var gp_act: Dictionary = gp_items.handle(str(act["id"]))
 		_refresh_gp_items()
@@ -1398,7 +1593,7 @@ func _handle_event(event: String) -> Dictionary:
 		if str(act["id"]) == "ftp":
 			menu.push_screen(FTP_TEST)
 			return {}
-		if str(act["id"]) == "history":
+		if str(act["id"]) in ["history", "week"]:   # « Semaine : … » (lot OS1) ouvre aussi l'Historique
 			history.begin()
 			_refresh_history()
 			menu.push_screen(HistoryViewModel.SCREEN)
@@ -1425,6 +1620,8 @@ func _handle_event(event: String) -> Dictionary:
 		return {"action": "list_plans"}
 	if act.get("action", "") == "item" and act.get("screen", "") in GarageViewModel.SCREENS:
 		return _handle_garage(str(act["screen"]), str(act["id"]))
+	if act.get("action", "") == "item" and act.get("screen", "") in PowerViewModel.SCREENS:
+		return _handle_power(str(act["screen"]), str(act["id"]))
 	if act.get("action", "") == "item" and act.get("screen", "") in HistoryViewModel.SCREENS:
 		return _handle_history(str(act["screen"]), str(act["id"]))
 	if act.get("action", "") == "item" and act.get("screen", "") in CollectionViewModel.SCREENS:
@@ -1436,6 +1633,8 @@ func _handle_event(event: String) -> Dictionary:
 	if act.get("action", "") == "item" and act.get("screen", "") == MenuModel.ROUTES:
 		if str(act["id"]) == MenuModel.ADD_ROUTE_ID:
 			return _open_route_import()
+		if str(act["id"]) == MenuModel.GLOBE_ROUTES_ID:
+			return {"action": "open_globe"}
 		if str(act["id"]) in ROUTE_HELP_TOPICS:
 			menu.push_screen(ROUTE_HELP)
 			menu.focus_item("help:" + str(ROUTE_HELP_TOPICS[act["id"]]))
@@ -1463,11 +1662,34 @@ func _handle_event(event: String) -> Dictionary:
 			_refresh_contents()
 			menu.push_screen(ContentsViewModel.SCREEN)
 			return {"action": "list_contents"}
+		if item_id == "diagnostic":
+			_refresh_diagnostic()
+			menu.push_screen(DiagnosticViewModel.SCREEN)
+			return {}
+		if item_id == "sauvegarde":
+			_refresh_sauvegarde()
+			menu.push_screen(SauvegardeViewModel.SCREEN)
+			return {}
 		if item_id.begins_with("group:"):
 			settings_group = item_id.substr(6)
 			_refresh_settings()
 			menu.push_screen(SETTINGS_GROUP)
 		return {}
+	if act.get("action", "") == "item" and act.get("screen", "") == SauvegardeViewModel.SCREEN:
+		var choice: Dictionary = sauvegarde.handle(str(act["id"]))
+		_refresh_sauvegarde()
+		if choice.get("open", "") == SauvegardeViewModel.HELP:
+			lisezmoi.reload()
+			menu.set_screen_items(LisezmoiHelp.SCREEN, lisezmoi.items())
+			menu.push_screen(LisezmoiHelp.SCREEN)
+			return {}
+		return choice
+	if act.get("action", "") == "item" and act.get("screen", "") == DiagnosticViewModel.SCREEN:
+		var choice: Dictionary = diagnostic.handle(str(act["id"]))
+		_refresh_diagnostic()
+		if not choice.is_empty():
+			choice["engine_version"] = engine_version
+		return choice
 	if act.get("action", "") == "item" and act.get("screen", "") == ContentsViewModel.SCREEN:
 		var choice: Dictionary = contents.handle(str(act["id"]))
 		_refresh_contents()
@@ -1491,21 +1713,13 @@ func _handle_event(event: String) -> Dictionary:
 		if str(act["id"]) == MenuModel.HELP_WORKOUT_ID:
 			menu.push_screen(WORKOUT_HELP)
 			return {}
-		if str(act["id"]) == MenuModel.QWK_WORKOUT_ID:
-			_refresh_qwk()
-			menu.push_screen(WORKOUT_QWK)
-			menu.focus_item(qwk.last_line_id())
-			return {}
 		return {}
-	if act.get("action", "") == "item" and act.get("screen", "") == WORKOUT_QWK:
-		return _qwk_item(str(act["id"]))
 	if act.get("action", "") == "item" and act.get("screen", "") == WORKOUT_HELP:
 		return {}   # un sujet d'aide ne fait rien : son explication est dans la carte
 	if act.get("action", "") == "item" and act.get("screen", "") == WORKOUT_CREATE:
 		var item_id := str(act["id"])
 		if item_id == "save":
-			_workout_request = "create"
-			return {"action": "create_workout", "args": builder.values.duplicate()}
+			return {"action": "create_workout", "args": builder.args()}
 		if item_id.begins_with("param:"):
 			settings.begin_with(builder.edit_item(item_id.substr(6)))
 			_refresh_edit()
@@ -1527,6 +1741,9 @@ func _handle_event(event: String) -> Dictionary:
 			"confirm_pair":
 				menu.confirm(str(act["title"]), {"action": "pair_devices", "args": act["args"]})
 				act = {}
+			"confirm_sim":   # lot NI4 : session simulée rangée dans Appareils
+				menu.confirm(str(act["title"]), act["then"])
+				act = {}
 		_refresh_pairing()
 		return act
 	if act.get("action", "") == "item" and act.get("screen", "") == SUMMARY:
@@ -1546,24 +1763,48 @@ func _handle_event(event: String) -> Dictionary:
 			_refresh_garage()
 			menu.push_screen(GarageViewModel.SCREEN)
 			return {"action": "list_garage"}
-		act = summary_model.handle_action(str(act["id"]), menu)
+		var item_id := str(act["id"])
+		if item_id == "replay" and last_launch in ["start_run", "start_open_world"]:
+			menu.reset()   # l'accueil derrière l'écran de départ du mode, comme pour un lancement depuis l'accueil
+			_leave_summary()
+			if last_launch == "start_run":   # écran de départ du Cyber-Rogue, mêmes choix ; « Lancer » refait la run
+				_refresh_rogue()
+				menu.push_screen(RogueMenuModel.SCREEN)
+				return _reload_world()
+			# route du monde ouvert générée à la volée : pas de select_route, le globe en relance une
+			return {"action": "sequence", "list": [{"action": "list"}, {"action": "open_world_menu"}]}
+		act = summary_model.handle_action(item_id, menu)
 		match act.get("action", ""):
 			"new_session":
-				show_details = false
-				xp_result = {}
-				_xp_announced = true   # les copies du bilan encore envoyées par le core ne rouvrent rien
-				summary = {}
-				ftp_offer = {}
-				summary_message = ""
-				_refresh_summary()
-				# Le core reste en FINISHED jusqu'au prochain select_route : le monde choisi est rechargé.
-				if menu.world_id != "":
-					return {"action": "list", "route_id": menu.world_id}
-				return {"action": "list"}
+				_leave_summary()
+				if item_id == "replay":
+					return _reload_world()
+				# « Menu principal » : même accueil après tous les modes, sans entraînement gardé par le core
+				# (sinon un parcours choisi ensuite partirait en ERG sous un écran « session libre »).
+				return {"action": "sequence", "list": [{"action": "select_workout", "workout_id": null},
+					_reload_world()]}
 			"details":
 				show_details = not show_details
 				return {}
 	return act
+
+
+## Fin de séance quittée (Rejouer ou Menu principal) : bilan, expérience et FTP proposée oubliés.
+func _leave_summary() -> void:
+	show_details = false
+	xp_result = {}
+	_xp_announced = true   # les copies du bilan encore envoyées par le core ne rouvrent rien
+	summary = {}
+	ftp_offer = {}
+	summary_message = ""
+	_refresh_summary()
+
+
+## Le core reste en FINISHED jusqu'au prochain select_route : listes redemandées, monde choisi rechargé.
+func _reload_world() -> Dictionary:
+	if menu.world_id != "" and not menu.world_id.begins_with(OW_PREFIX):
+		return {"action": "list", "route_id": menu.world_id}
+	return {"action": "list"}
 
 
 # --- Écran Prêt des modes à réglages : Dernier survivant (lot DS7), Grand Prix des objets (lot GP9) ---------
@@ -1578,14 +1819,13 @@ func _refresh_mode_ready() -> void:
 			survivor_launch(int(settings.item("survivor.opponents").get("value", 4)),
 			int(settings.item("survivor.spacing_km").get("value", 2)), route))
 	elif menu.mode == "grandprix":
-		menu.set_mode_ready(_mode_rows(grandprix_keys(route), GP_PREFIX),
-			grandprix_launch(int(settings.item("grandprix.laps").get("value", 3)),
-			int(settings.item("grandprix.distance_km").get("value", 10)), route), gp_items.ready_label())
+		menu.set_mode_ready(_mode_rows(GRANDPRIX_KEYS, GP_PREFIX),
+			grandprix_launch(int(settings.item("grandprix.laps").get("value", 3)), route), gp_items.ready_label())
 	elif menu.mode == "race":
 		menu.set_mode_ready(_mode_rows(race_keys(route), RACE_PREFIX),
 			race_launch(int(settings.item("race.laps").get("value", 3)), route))
 	elif menu.mode == "league":
-		menu.set_league_ready(league.ready(route))
+		menu.set_league_ready(league.ready(route, menu.route_mode_of(str(route.get("id", "")))))
 
 
 ## Rangées des réglages `keys` (absents du message `settings` : sautés), libellés sans le préfixe du mode.
@@ -1629,8 +1869,8 @@ static func mode_label(label: String, prefix: String) -> String:
 
 # --- effort des bots en watts sur l'écran Prêt (lot GP-niv) et cote Elo (lot BOT-elo) ----------------------
 
-const PREVIEW_KEYS := ["bots.level_pct", "bots.objective", "bots.elo", "rider.ftp_w", "survivor.opponents",
-	"survivor.spacing_km", "grandprix.opponents", "grandprix.laps", "grandprix.distance_km",
+const PREVIEW_KEYS := ["bots.objective", "bots.elo", "rider.ftp_w", "survivor.opponents",
+	"survivor.spacing_km", "grandprix.opponents", "grandprix.laps",
 	"race.opponents", "race.laps"]   # race.* : Course (lot CR1), la durée suit les tours et le plateau
 
 
@@ -1694,7 +1934,20 @@ static func bots_info_row(msg: Dictionary) -> Dictionary:
 		return {}
 	return {"watts": "≈ %d W" % int(msg["power_w"]),
 		"cote": ("%d" % int(msg["elo"].get("rating", 1500))) if msg.get("elo") is Dictionary else "",
-		"duration": ("≈ " + duration_text(float(msg["duration_s"]))) if msg.get("duration_s") != null else ""}
+		"duration": ("≈ " + duration_text(float(msg["duration_s"]))) if msg.get("duration_s") != null else "",
+		"hold": hold_text(msg), "mine": ("environ " + duration_text(float(msg["my_time_s"])))
+			if msg.get("my_time_s") != null else ""}
+
+
+## Lot PP6b (contrat 1.37) : durée que tu tiens à l'allure des bots, en mots (« environ 12 min », « jusqu'au
+## bout » quand elle dépasse la durée estimée) ; "" sans le champ (core plus ancien).
+static func hold_text(msg: Dictionary) -> String:
+	if msg.get("hold_s") == null:
+		return ""
+	var hold := float(msg["hold_s"])
+	if msg.get("duration_s") != null and hold >= float(msg["duration_s"]):
+		return "jusqu'au bout"
+	return ("environ %d s" % int(round(hold))) if hold < 60.0 else "environ " + duration_text(hold)
 
 
 # --- intensité du jour (lot R1) : la dose en mots, réglage commun `bots.objective` ---------------------------
@@ -1709,15 +1962,26 @@ const INTENSITY_HELP := "Intensité du jour : A pour facile, moyen ou dur. Les b
 
 
 ## Ligne d'état sur « Intensité du jour » : l'aide, puis la durée estimée de la course et ta cote quand le core
-## les a données (« Course estimée à ≈ 9 min. Ta cote : 1540. »).
+## les a données (« Course estimée à ≈ 9 min. Ta cote : 1540. ») ; avec la courbe (lot PP6b, contrat 1.37), la
+## durée que tu tiens à l'allure des bots et ton temps à fond, en une ligne qui tient sur l'écran (« Course ≈ 13 min :
+## allure tenue jusqu'au bout, toi à fond ≈ 11 min. Cote : 1500. »).
 func intensity_help() -> String:
 	var parts: Array = []
 	var d := str(menu.bots_info.get("duration", ""))
 	var c := str(menu.bots_info.get("cote", ""))
-	if d != "":
+	var h := str(menu.bots_info.get("hold", ""))
+	var m := str(menu.bots_info.get("mine", ""))
+	if d != "" and (h != "" or m != ""):   # lot PP6b : une ligne courte, la cote reste visible
+		var bits: Array = []
+		if h != "":
+			bits.append("allure tenue " + h)
+		if m != "":
+			bits.append("toi à fond " + m.replace("environ ", "≈ "))
+		parts.append("Course " + d + " : " + ", ".join(bits) + ".")
+	elif d != "":
 		parts.append("Course estimée à " + d + ".")
 	if c != "":
-		parts.append("Ta cote : " + c + ".")
+		parts.append(("Cote : " if h != "" or m != "" else "Ta cote : ") + c + ".")
 	return INTENSITY_HELP + ("" if parts.is_empty() else "\n" + " ".join(parts))
 
 
@@ -1778,39 +2042,23 @@ static func duration_text(seconds: float) -> String:
 	return "%d h %02d" % [m / 60, m % 60]
 
 
-## Réglages de l'écran Prêt du Grand Prix, dans l'ordre du plan (§4.4) : tours sur un circuit, distance sur un
-## parcours en ligne, les deux tant que le parcours est inconnu.
-static func grandprix_keys(route: Dictionary) -> Array:
-	var loop := str(route.get("route_type", "")) == "loop"
-	var course: Array = ["grandprix.laps"] if loop else (["grandprix.distance_km"] if not route.is_empty()
-		else ["grandprix.laps", "grandprix.distance_km"])
-	return ["grandprix.opponents"] + course + ["bots.level_pct", "grandprix.chaos", "grandprix.box_every_m"]
-
-
-## Ligne « Lancer » du Grand Prix : {enabled, detail, advice}. Circuit : tours et longueur de la course ; en
-## ligne : distance, au plus le parcours (lot GP14 : « tout le parcours ») ; désactivé sous GP_MIN_COURSE_M (le
-## core refuse aussi le départ, `bad_args`).
-static func grandprix_launch(laps: int, distance_km: int, route: Dictionary) -> Dictionary:
+## Ligne « Lancer » du Grand Prix : {enabled, detail, advice}. Tours et longueur de la course ; désactivé sur un
+## parcours en ligne (lot GPL1 : le Grand Prix se court sur une boucle, le core refuse aussi le départ, `bad_args`).
+static func grandprix_launch(laps: int, route: Dictionary) -> Dictionary:
 	var length = route.get("length_m", null)
 	if route.is_empty() or length == null:
 		return {"enabled": true, "detail": "", "advice": ""}
-	if str(route.get("route_type", "")) == "loop":
-		return {"enabled": true, "detail": "%d tour%s, %s" % [laps, "s" if laps > 1 else "",
-			CatalogModel._format_fr_km(laps * float(length))], "advice": ""}
-	if float(length) < GP_MIN_COURSE_M:
-		return {"enabled": false, "detail": "parcours trop court",
-			"advice": "Lancer grisé : parcours de %s, %d km au moins.\nChoisis un autre parcours du Grand Prix." % [
-				CatalogModel._format_fr_km(float(length)), int(GP_MIN_COURSE_M / 1000.0)]}
-	if float(length) < distance_km * 1000.0:
-		return {"enabled": true, "detail": "course de %s (tout le parcours)" % CatalogModel._format_fr_km(float(length)),
-			"advice": ""}
-	return {"enabled": true, "detail": "course de %d km" % distance_km, "advice": ""}
+	if str(route.get("route_type", "")) != "loop":
+		return {"enabled": false, "detail": "parcours en ligne",
+			"advice": "Lancer grisé : le Grand Prix se court sur une boucle.\nChoisis un parcours du Grand Prix."}
+	return {"enabled": true, "detail": "%d tour%s, %s" % [laps, "s" if laps > 1 else "",
+		CatalogModel._format_fr_km(laps * float(length))], "advice": ""}
 
 
 ## Réglages de l'écran Prêt de la Course (lot CR1) : tours sur une boucle ; en ligne, la course va jusqu'à l'arrivée.
 static func race_keys(route: Dictionary) -> Array:
 	var line := not route.is_empty() and str(route.get("route_type", "")) != "loop"
-	return ["race.opponents"] + ([] if line else ["race.laps"]) + ["bots.level_pct"]   # objectif : ligne « Intensité » (R1)
+	return ["race.opponents"] + ([] if line else ["race.laps"])   # force des bots : ligne « Intensité » seule (R1, NI3)
 
 
 ## Ligne « Lancer » de la Course (lot CR1) : {enabled, detail, advice}. Boucle : tours et longueur ; en ligne :
@@ -1824,7 +2072,7 @@ static func race_launch(laps: int, route: Dictionary) -> Dictionary:
 			CatalogModel._format_fr_km(laps * float(length))], "advice": ""}
 	if float(length) < GP_MIN_COURSE_M:
 		return {"enabled": false, "detail": "parcours trop court",
-			"advice": "Lancer grisé : parcours de %s, %d km au moins.\nChoisis un autre parcours." % [
+			"advice": RefusalModel.TAG + " · Lancer grisé : parcours de %s, %d km au moins.\nÀ faire : choisis un autre parcours." % [
 				CatalogModel._format_fr_km(float(length)), int(GP_MIN_COURSE_M / 1000.0)]}
 	return {"enabled": true, "detail": "%s en ligne" % CatalogModel._format_fr_km(float(length)),
 		"advice": ""}
@@ -1855,12 +2103,12 @@ static func survivor_advice(opponents: int, spacing_km: int, length_m: float) ->
 		var n := mini(int(floor(length_m / (sp * 1000.0) + 1e-9)), SURVIVOR_OPPONENTS[1])
 		if n >= SURVIVOR_OPPONENTS[0]:
 			fits.append(("%d adversaires à %d km d'écart" if fits.is_empty() else "%d à %d km") % [n, sp])
-	var text := "Lancer grisé : %d arches × %d km = %d km, parcours de %s.\n" % [
+	var text := RefusalModel.TAG + " · Lancer grisé : %d arches × %d km = %d km, parcours de %s.\n" % [
 		opponents, spacing_km, opponents * spacing_km, CatalogModel._format_fr_km(length_m)]
 	if fits.is_empty():
-		return text + "Choisis un parcours plus long ou une boucle."
+		return text + "À faire : choisis un parcours plus long ou une boucle."
 	var listed := str(fits[0]) if fits.size() == 1 else ", ".join(fits.slice(0, fits.size() - 1)) + " ou " + str(fits[-1])
-	return text + "Possible : " + listed + ", sinon change de parcours."
+	return text + "À faire : règle " + listed + ", ou change de parcours."
 
 
 func _route_entry(route_id: String) -> Dictionary:
@@ -1884,6 +2132,8 @@ func on_interrupted(msg: Dictionary) -> void:
 	interrupted = rest.duplicate() if rest is Array else []
 	interrupted_message = "Séance enregistrée dans tes séances" if bool(msg.get("saved", false)) \
 		else "Séance non enregistrée"
+	if bool(msg.get("resumed", false)):   # lot RC3 : la séance repart en pause, l'écran de pause suit la trame
+		interrupted_message = "Séance reprise"
 	_refresh_interrupted()
 	if interrupted.is_empty() and menu.current_screen() in [INTERRUPTED, MenuModel.CONFIRM]:
 		menu.open_screen(MenuModel.HOME)
@@ -1895,12 +2145,45 @@ func _refresh_interrupted() -> void:
 		menu.set_interrupted("", "")
 		menu.set_screen_items(INTERRUPTED, [{"id": "none", "label": "Aucune séance à rattraper", "enabled": false}])
 		return
-	var detail := interrupted_detail(interrupted[0], route_names)
+	var item: Dictionary = interrupted[0]
+	var detail := interrupted_detail(item, route_names)
 	var more := interrupted.size() - 1
-	menu.set_interrupted("Séance interrompue à enregistrer" + ("" if more == 0 else " (+%d)" % more), detail)
-	menu.set_screen_items(INTERRUPTED, [
-		{"id": "save", "label": "Enregistrer la séance", "detail": detail},
-		{"id": "discard", "label": "Ne pas l'enregistrer"}])
+	var race = item.get("race", null)
+	var is_race: bool = race is Dictionary
+	var resumable := bool(item.get("resumable", false))
+	var title := "Séance interrompue à enregistrer"
+	if resumable:   # lot RC3 : moins de 2 h après l'arrêt, même version du jeu
+		title = "Course interrompue à reprendre" if is_race else "Séance interrompue à reprendre"
+	menu.set_interrupted(title + ("" if more == 0 else " (+%d)" % more),
+		interrupted_race_detail(race) if is_race else detail)
+	var rows: Array = []
+	if resumable:
+		rows.append({"id": "resume", "label": "Reprendre la course" if is_race else "Reprendre la séance",
+			"detail": interrupted_race_detail(race) if is_race else detail})
+	rows.append({"id": "save", "label": "Enregistrer sans finir" if is_race else "Enregistrer la séance",
+		"detail": detail})
+	rows.append({"id": "discard", "label": "Ne pas l'enregistrer"})
+	menu.set_screen_items(INTERRUPTED, rows)
+
+
+## « Course · tour 3 sur 6 · tu étais 4e sur 12 » de `race` {mode, place, of, lap, alive, league} (lot RC3).
+static func interrupted_race_detail(race: Dictionary) -> String:
+	var mode := str(race.get("mode", ""))
+	var name := str(RACE_MODE_NAMES.get(mode, "Course"))
+	if bool(race.get("league", false)):
+		name += " de la ligue"
+	var parts: Array = [name]
+	var lap = race.get("lap", null)
+	if lap is Array and lap.size() == 2:
+		parts.append("tour %d sur %d" % [int(lap[0]), int(lap[1])])
+	var place = race.get("place", null)
+	var of = race.get("of", null)
+	if (place is int or place is float) and (of is int or of is float):
+		var p := int(place)
+		parts.append("tu étais %s sur %d" % ["1er" if p == 1 else "%de" % p, int(of)])
+	elif mode == "survivor" and (race.get("alive", null) is int or race.get("alive", null) is float):
+		parts.append("%d coureurs encore en course" % int(race["alive"]))
+	return " · ".join(parts)
 
 
 ## « 30/10 à 18:05 · Vosges · 12,3 km · 32 min » d'un élément {start, route_id, distance_m, duration_s}.
@@ -1922,6 +2205,9 @@ func _handle_interrupted(item_id: String) -> Dictionary:
 		return {}
 	var sid := str(interrupted[0].get("id", ""))
 	interrupted_message = ""
+	if item_id == "resume":   # lot RC3
+		interrupted_message = "Reprise…"
+		return {"action": "recover_session", "id": sid, "resume": true}
 	if item_id == "save":
 		interrupted_message = "Enregistrement…"
 		return {"action": "recover_session", "id": sid, "save": true}
@@ -1955,6 +2241,7 @@ func _handle_rogue(item_id: String) -> Dictionary:
 
 func _launch_rogue(act: Dictionary) -> Dictionary:
 	_rogue_acked = false
+	_run_prepared = true
 	menu.open_screen(RogueMenuModel.LOADING)
 	return act
 
@@ -2032,6 +2319,30 @@ func _handle_garage(screen: String, item_id: String) -> Dictionary:
 	return act
 
 
+# --- fichier de diagnostic (lot DG1) ------------------------------------------------------------
+
+func _refresh_diagnostic() -> void:
+	menu.set_screen_items(DiagnosticViewModel.SCREEN, diagnostic.menu_items())
+
+
+## Message `diagnostic` du core (révision 1.37) : chemin du fichier écrit ou cause de l'échec sur la ligne d'état.
+func on_diagnostic(msg: Dictionary) -> void:
+	diagnostic.on_diagnostic(msg)
+	_refresh_diagnostic()
+
+
+# --- sauvegarde sur le disque externe et aide (lot J9-R6) --------------------------------------
+
+func _refresh_sauvegarde() -> void:
+	menu.set_screen_items(SauvegardeViewModel.SCREEN, sauvegarde.menu_items())
+
+
+## Message `external_backup` du core (lot J9-R6) : étape en cours ou bilan sur la ligne d'état.
+func on_external_backup(msg: Dictionary) -> void:
+	sauvegarde.on_external_backup(msg)
+	_refresh_sauvegarde()
+
+
 # --- contenus installables (lot O25) -----------------------------------------------------------
 
 func _refresh_contents() -> void:
@@ -2062,6 +2373,7 @@ func _refresh_profiles() -> void:
 	menu.set_screen_items(ProfilesViewModel.MANAGE_LIST, profiles.manage_list_items(), "Gérer un profil")
 	menu.set_screen_items(ProfilesViewModel.MANAGE, profiles.manage_items(), profiles.manage_title())
 	menu.set_screen_items(ProfilesViewModel.RESTORE, profiles.restore_items())
+	menu.set_screen_items(ProfilesViewModel.BACKUPS, profiles.backup_items())
 	menu.set_screen_items(ProfilesViewModel.NAME, profiles.grid_items(), profiles.name_title())
 
 
@@ -2081,6 +2393,8 @@ func _handle_profiles(screen: String, item_id: String) -> Dictionary:
 				_open_name()
 			elif item_id == "manage":
 				menu.push_screen(ProfilesViewModel.MANAGE_LIST)
+			elif item_id == ProfilesViewModel.POWER_ID:   # « Ma puissance » du profil en cours (lot PP3)
+				return _open_power()
 			elif item_id.begins_with("p:"):
 				var id := item_id.substr(2)
 				if id == profiles.current_id():
@@ -2122,6 +2436,19 @@ func _handle_profiles(screen: String, item_id: String) -> Dictionary:
 				var u := profiles.undo_confirm()
 				menu.confirm(u["title"], {"action": "undo_profile_reset", "id": u["id"]}, u["yes"], u["no"],
 					u["yes_detail"], u["no_detail"])
+			elif item_id == ProfilesViewModel.BACKUPS_ID:   # lot SV1 : liste demandée au core
+				profiles.message = ""
+				profiles.backups_loaded = false
+				profiles.backups = []
+				_refresh_profiles()
+				menu.push_screen(ProfilesViewModel.BACKUPS)
+				act = {"action": "list_profile_backups"}
+		ProfilesViewModel.BACKUPS:
+			if item_id.begins_with("b:"):
+				profiles.message = ""
+				var b := profiles.backup_confirm(item_id.substr(2))
+				menu.confirm(b["title"], {"action": "restore_profile_backup", "id": b["id"]}, b["yes"], b["no"],
+					b["yes_detail"], b["no_detail"])
 	_refresh_profiles()
 	return act
 
@@ -2197,6 +2524,15 @@ func on_profiles(msg: Dictionary) -> void:
 	_refresh_profiles()
 
 
+## `profile_backups` (lot SV1) : liste des copies ; après une restauration, retour à « Gérer », message gardé.
+func on_profile_backups(msg: Dictionary) -> void:
+	var restored: bool = profiles.take_restored()
+	profiles.on_backups(msg)
+	if restored and menu.current_screen() == ProfilesViewModel.BACKUPS:
+		menu.handle("Y_SHORT")
+	_refresh_profiles()
+
+
 ## `hello_ack.config.profile` (démarrage ou changement de profil) : accueil du nouveau profil.
 func on_hello_profile(block) -> void:
 	var changed: bool = profiles.on_hello(block)
@@ -2209,6 +2545,13 @@ func on_hello_profile(block) -> void:
 func on_garage(list: Array) -> void:
 	garage.on_garage(list)
 	_refresh_garage()
+
+
+## Catalogue du Garage demandable au core (lot GB1) : le core le refuse en séance (`busy`, chargement compris) ;
+## après la séance (`FINISHED`, `ERROR`), il l'accepte. Sert au catalogue redemandé sans geste du joueur à la
+## poignée de main : un refus y affichait « Erreur du core [busy] garage ».
+func garage_listable() -> bool:
+	return not session_state in ["LOADING", "RUNNING", "PAUSED"]
 
 
 func on_progression(msg: Dictionary) -> void:
@@ -2239,6 +2582,79 @@ func garage_preview(st: Dictionary) -> Dictionary:
 	if screen in GarageViewModel.SCREENS:
 		return garage.preview(screen, focused)
 	return {}
+
+
+## Ma puissance (lot PP3) : réponse `power_curve` à `list_power_curve`.
+func on_power_curve(msg: Dictionary) -> void:
+	power.on_power_curve(msg)
+	_refresh_power()
+
+
+func _refresh_power() -> void:
+	var name := profiles.current_name()
+	menu.set_screen_items(PowerViewModel.SCREEN, power.items(route_names),
+		"Ma puissance — " + name if name != "" else "Ma puissance")
+	menu.set_screen_items(PowerViewModel.MONTHS, power.month_items())
+
+
+## Action à lancer après une réponse `settings` : la courbe redemandée si la FTP vient d'être acceptée ici.
+func take_power_refresh() -> Dictionary:
+	if not _power_pending:
+		return {}
+	_power_pending = false
+	var saved = settings.item("rider.ftp_w").get("value", power.proposal_w())
+	power.message = "FTP enregistrée : %d W" % int(round(float(saved))) if typeof(saved) in [TYPE_INT, TYPE_FLOAT] \
+		else "FTP enregistrée"
+	return {"action": "list_power_curve"}
+
+
+func _open_power() -> Dictionary:
+	_power_pending = false
+	power.begin()
+	_refresh_power()
+	menu.push_screen(PowerViewModel.SCREEN)
+	return {"action": "list_power_curve"}
+
+
+func _handle_power(screen: String, item_id: String) -> Dictionary:
+	if screen != PowerViewModel.SCREEN:
+		return {}
+	match item_id:
+		"window":
+			power.toggle_window()
+			_refresh_power()
+		"months":
+			menu.push_screen(PowerViewModel.MONTHS)
+		"ramp":
+			menu.push_screen(FTP_TEST)
+		"accept":
+			if power.proposal_w() > 0:
+				power.message = ""
+				menu.confirm(power.accept_question(), power.accept_action())
+		PowerViewModel.CHALLENGE_ID:
+			return _launch_power_challenge()
+	return {}
+
+
+## « Rouler ce défi » (lot PP7) : parcours proposé (ou celui de l'écran Prêt pour un sprint), session libre, et un
+## bot à puissance constante à la cible, le fantôme de ton record ; écran Prêt avec le défi en mots.
+func _launch_power_challenge() -> Dictionary:
+	var c: Dictionary = power.challenge()
+	if c.is_empty():
+		return {}
+	var list: Array = []
+	if c.get("route_id") is String:
+		var rid: String = str(c["route_id"])
+		var entry := _route_entry(rid)
+		menu.set_world(rid, str(entry.get("name", c.get("route_name", rid))) if not entry.is_empty() else str(c.get("route_name", rid)))
+		list.append({"action": "select_route", "route_id": rid})
+	list.append({"action": "select_workout", "workout_id": null})
+	menu.prepare_coach_race("défi : " + PowerViewModel.duration_label(int(c["s"])),
+		{"bots": [{"kind": "constant", "power_w": int(c["target_w"])}]}, power.challenge_ready_text())
+	if menu._needs_route():   # sprint, ou aucun parcours qui convienne : la liste des parcours d'abord
+		menu._routes_return = MenuModel.READY
+		menu._open_routes(true)
+	return {"action": "sequence", "list": list}
 
 
 ## Historique (lot O28) : réponse `history` à `list_history` ; noms des parcours de la dernière liste.
@@ -2344,11 +2760,31 @@ func shown_summary() -> Dictionary:
 	return history.detail if menu.current_screen() == HistoryViewModel.SESSION else summary
 
 
+## Fichier des records lu par l'écran (lot EC9, constat E12-01) : `records_path` s'il est imposé, sinon
+## celui du profil en cours (`profiles.current_id()` : dernier annoncé par le hello ou `profiles`), où le core écrit depuis
+## les profils ; sans profil : l'ancien `~/OpenRide/records.json`.
+func records_file() -> String:
+	if records_path != "":
+		return records_path
+	return RecordsViewModel.default_path(profiles.current_id())
+
+
+## Segments du parcours chargé (main.gd, étape « segments » du chargement). Si l'écran des records est déjà
+## ouvert, il est reconstruit : ouvert juste après « Prêt », avant la fin du chargement, il restait vide (banc
+## des menus du train #1266, passage records_profil à la souris, 3 décembre). Le focus est gardé.
+func set_record_segments(segments: Array, seg_profiles: Dictionary = {}) -> void:
+	records.set_segments(segments, seg_profiles)
+	if menu.current_screen() == RECORDS:
+		menu.set_screen_items(RECORDS, records.segment_items(menu.world_id))
+	elif menu.current_screen() == RECORD_TABLE:
+		_refresh_record_table()
+
+
 ## Écrans des records (lot T10) : « Records du parcours » (écran Prêt) relit le fichier et liste les
 ## segments ; un segment ouvre sa table « sans bonus » ; « A : voir les temps avec bonus » bascule.
 func _handle_records(screen: String, item_id: String) -> void:
 	if screen == MenuModel.READY and item_id == "records":
-		records.load_file(records_path)
+		records.load_file(records_file())
 		var title: String = "Records : " + (menu.world_name if menu.world_name != "" else menu.world_id)
 		menu.set_screen_items(RECORDS, records.segment_items(menu.world_id), title)
 		menu.push_screen(RECORDS)
@@ -2510,7 +2946,7 @@ func state() -> Dictionary:
 	elif st["screen"] in [MenuModel.ROUTES, ROUTE_IMPORT]:
 		st["status"] = route_message
 		st["status_error"] = route_message_error
-	elif st["screen"] in [MenuModel.WORKOUTS, WORKOUT_CREATE, WORKOUT_QWK]:
+	elif st["screen"] in [MenuModel.WORKOUTS, WORKOUT_CREATE]:
 		st["status"] = workout_message
 	elif st["screen"] in [PLANS, PLAN] or st["screen"] in PlanBuilder.SCREENS:
 		st["status"] = plan_message
@@ -2520,6 +2956,7 @@ func state() -> Dictionary:
 		st["status"] = summary_message
 	elif st["screen"] == MenuModel.READY:
 		st["status"] = ready_message if ready_message != "" else garage.route_advice(_route_terrain())
+		st["status_error"] = ready_message != ""
 		if menu.mode in MenuModel.SETTINGS_MODES and ready_message == "":
 			_mode_status(st)
 		var ready_items: Array = st.get("items", [])
@@ -2531,6 +2968,9 @@ func state() -> Dictionary:
 		st["status"] = garage.message
 	elif st["screen"] in [INTERRUPTED, MenuModel.HOME]:
 		st["status"] = interrupted_message
+	elif st["screen"] in PowerViewModel.SCREENS:
+		st["status"] = power.message
+		st["status_error"] = power.message.begins_with("Échec")
 	elif st["screen"] in HistoryViewModel.SCREENS:
 		st["status"] = history.message
 		st["status_error"] = history.message.begins_with("Échec")
@@ -2544,6 +2984,12 @@ func state() -> Dictionary:
 	elif st["screen"] in CoachViewModel.SCREENS:
 		st["status"] = coach.status(str(st["screen"]))
 		st["status_error"] = coach.message.begins_with("Échec")
+	elif st["screen"] == DiagnosticViewModel.SCREEN:
+		st["status"] = diagnostic.message
+		st["status_error"] = diagnostic.message.begins_with("Échec")
+	elif st["screen"] == SauvegardeViewModel.SCREEN:
+		st["status"] = sauvegarde.message
+		st["status_error"] = sauvegarde.message.begins_with("Échec")
 	elif st["screen"] == ContentsViewModel.SCREEN:
 		st["status"] = contents.message
 		st["status_error"] = contents.message.begins_with("Échec")
@@ -2557,8 +3003,10 @@ func state() -> Dictionary:
 		st["grid"] = {"columns": ProfilesViewModel.GRID_COLUMNS, "text": profiles.name_text}
 	elif st["screen"] == MenuModel.PAUSE:
 		st["status"] = str(PAUSE_REASONS.get(pause_reason, pause_reason))
+		if pause_reason == "core_restarted" and race_active:
+			st["status"] = PAUSE_RACE_RESTORED
 		if st["status"] == "" and workout_done:
-			st["status"] = PAUSE_WORKOUT_DONE
+			st["status"] = PAUSE_WORKOUT_DONE if arrival_kind in ["", "workout"] else PAUSE_ARRIVAL
 	st["card"] = card(st)
 	st["preview"] = garage_preview(st)
 	st["collection"] = collection_view(st)
@@ -2580,6 +3028,7 @@ func on_coach(msg: Dictionary) -> void:
 
 func _refresh_coach() -> void:
 	menu.set_coach_home(coach.home_detail())
+	menu.set_week_home(coach.week_label(), coach.week_detail())   # lot OS1
 	var rows: Array = []
 	for key in CoachViewModel.SETTING_KEYS:
 		var it: Dictionary = settings.item(key)
@@ -2719,19 +3168,21 @@ func _refresh_league() -> void:
 	menu.set_screen_items(LeagueViewModel.SCREEN, league.items(), league.title())
 
 
-## Écran de la ligue : « Courir la manche » ouvre l'écran Prêt sur une boucle (LeagueViewModel.pick_loop ; circuit du
-## Grand Prix : liste du Grand Prix derrière « Changer de parcours ») ; « Commencer la saison » demande `league_new`.
+## Écran de la ligue : « Courir la manche » ouvre l'écran Prêt sur un parcours qui va au terrain de la manche
+## (league.pick_route, lot CH4c : boucle, parcours en ligne, route ou vélodrome ; liste du mode du parcours derrière
+## « Changer de parcours ») ; « Commencer la saison » demande `league_new`.
 func _handle_league(id: String) -> Dictionary:
 	if id == LeagueViewModel.NEW_ID:
 		league.message = "Création de la saison…"
 		return {"action": "league_new"}
 	if id != LeagueViewModel.RUN_ID:
 		return {}
-	var rid: String = LeagueViewModel.pick_loop(routes_raw, menu.world_id, menu.route_mode_of)
+	var rid: String = league.pick_route(routes_raw, menu.world_id, menu.route_mode_of)   # terrain de la manche (CH4c)
 	ready_message = ""
 	var list: Array = [{"action": "select_workout", "workout_id": null}]
 	if rid != "" and rid != menu.world_id:
 		menu.set_world(rid, str(_route_entry(rid).get("name", rid)))
 		list.push_front({"action": "select_route", "route_id": rid})
-	menu.prepare_league(league.ready(_route_entry(menu.world_id)), menu.route_mode_of(menu.world_id))
+	menu.prepare_league(league.ready(_route_entry(menu.world_id), menu.route_mode_of(menu.world_id)),
+		menu.route_mode_of(menu.world_id), league.round_mode())
 	return {"action": "sequence", "list": list}

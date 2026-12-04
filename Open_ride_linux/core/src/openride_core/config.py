@@ -80,16 +80,18 @@ class GearingConfig:
 class RenderConfig:
     quality: str = "low"
     theme: str = "default"
-    visual_grade_scale: float = 2.5   # relief affiché ×2,5 (lot Y15) ; 1,0 : relief réel ; physique et HUD inchangés
+    visual_grade_scale: float = 1.5   # relief affiché ×1,5 (lot RP1, essai du 2/12 ; ×2,5 du lot Y15 avant) ; 1,0 : relief réel ; physique et HUD inchangés
     living: bool = True    # décor vivant de la série P (vent, nuages, sons) ; faux : rendu de la 1.0 (lot P16)
     load_guard: bool = True   # garde-fou de charge (lot Y6) : coupe SSIL, SSAO, glow, MSAA quand le GPU sature ; faux pour les mesures
     chart: str = "reduced"  # courbes de la séance (lot O14) : hidden, reduced (cible et puissance) ou full
     camera: str = "follow_near"   # vue de caméra (lot V12) : subjective, follow_near, follow_far ou side ; reprise au lancement
     fps: str = "off"        # compteur d'images/s en haut à droite du HUD : off, on ou detail (+ temps CPU et GPU, essais)
+    auto_photos: str = "on"   # photos automatiques à l'arrivée et aux records, dans ~/OpenRide/Captures/ : on ou off
     display: str = "fullscreen"   # fenêtre de l'engine : windowed, borderless (plein écran sans bordure) ou fullscreen (exclusif)
     biome: str = "auto"   # biome du décor (lot U16) : auto (données du parcours) ou un des biomes de BIOMES, forcé partout
     theme_library_gb: float = 5.0   # plafond de ~/OpenRide/Themes (lot U15) : theme-install retire le pack le moins récemment utilisé
     texture_level: str = "auto"    # niveau des textures du décor (lot P20) : auto (selon la qualité), low, medium ou high
+    style: str = "realistic"   # style graphique (lot CS1) : realistic (l'image du jeu telle quelle) ou toon (dessin animé)
     day_night: str = "off"   # jour et nuit (lot P19) : off (soleil fixe d'aujourd'hui), theme, real (heure du PC) ou accelerated
     seasons: str = "off"     # saisons (lot P19) : off (l'été d'aujourd'hui), theme, date, random, spring, summer, autumn ou winter
     month: str = "pc"        # mois des saisons et du jour (lot U13b) : pc (date du PC) ou january à december (le 15 du mois)
@@ -239,8 +241,7 @@ class GrandPrixConfig:
     """Mode « Grand Prix des objets » (série GP, lot GP2) : plateau, format de la course et objets.
     Les objets joués et leurs valeurs sont dans `~/OpenRide/grandprix.toml` (`grandprix.items`)."""
     opponents: int = 4             # adversaires (2 à 11 depuis le lot GP10, peloton du lot PL1)
-    laps: int = 3                  # circuit : nombre de tours (1 à 5)
-    distance_km: int = 10          # parcours en ligne : distance de la course (5 à 30 km), au plus le parcours (lot GP14)
+    laps: int = 3                  # nombre de tours du circuit (1 à 5) : le Grand Prix se court sur une boucle (lot GPL1)
     chaos: str = "normal"          # force et fréquence des objets : soft (× 0,7), normal, wild (× 1,3)
     box_every_m: int = 500         # écart des rangées de boîtes (500 à 3000 m, pas de 500 m ; 500 par défaut depuis le
                                    # lot GP14, essai du 15 novembre : « pas assez d'objets »)
@@ -258,6 +259,7 @@ class RaceConfig:
 class AudioConfig:
     """Volumes du menu Réglages, en % (0 : coupé), un par catégorie de docs/AUDIO.md ; appliqués tout de
     suite par l'engine sur ses bus audio (audio_mix.gd)."""
+    enabled: bool = True           # son coupé d'un seul choix (lot NI4), volumes gardés
     master_pct: int = 100          # volume général (bus Master)
     ride_pct: int = 100            # vélo : vent dans les oreilles, roue libre, « clac » de reprise
     ambience_pct: int = 100        # ambiance : fonds, cloches, points sonores, véhicules, foule, passants
@@ -282,6 +284,9 @@ class DepartConfig:
     cadence_rpm: int = 30          # cadence à tenir pour partir (ou 40 W : la cadence du trainer arrive en retard)
     duree_s: int = 1               # secondes de pédalage cumulées, à-coups de moins de 2 s tolérés (sas du 15/11)
     attente_decor_s: int = 60      # au plus : l'engine n'a pas dit son décor prêt (ancien engine, sans engine)
+    # Échauffement sur place en ERG avant une course (Dernier survivant, Grand Prix, épreuves de piste ; demande du
+    # 21 novembre, `warmup.py`) : minutes, 0 : aucun ; Z court le passe.
+    echauffement_min: int = 10
 
 
 @dataclass
@@ -290,11 +295,19 @@ class CoachConfig:
     temps disponible par séance, réglés au menu ; seuils des règles dans `data/coach.toml`."""
     objectif: str = "endurance"    # endurance, courses (et championnat) ou grimpeur
     temps_disponible_min: int = 60  # durée conseillée quand la règle ne fixe pas la sienne (30 à 120 min)
+    seances_semaine: int = 2        # objectif de la semaine à l'accueil, en séances (lot OS1, 0 : aucun)
 
 
 @dataclass
 class LogConfig:
     latence: bool = False   # journal de latence des appuis du Click, `[latence]` (lot X7, docs/OUTILS_DE_TEST.md)
+
+
+@dataclass
+class PrivacyConfig:
+    """Zone privée au départ (lot PZ1, audit du 22 novembre) : aucune position à moins de 500 m du départ
+    dans les FIT et le GPX du monde ouvert (`privacy_zone.py`) ; coupée par défaut."""
+    hide_start: str = "off"        # "on" ou "off"
 
 
 @dataclass
@@ -330,6 +343,7 @@ class Config:
     coach: CoachConfig = field(default_factory=CoachConfig)
     log: LogConfig = field(default_factory=LogConfig)
     profils: ProfilsConfig = field(default_factory=ProfilsConfig)
+    privacy: PrivacyConfig = field(default_factory=PrivacyConfig)
 
     @property
     def total_mass_kg(self) -> float:
@@ -411,7 +425,6 @@ BOUNDS: dict[tuple[str, str], tuple[float, float]] = {
     ("survivor", "spacing_km"): (1, 3),
     ("grandprix", "opponents"): (2, 11),        # lot GP10 : le peloton du lot PL1 (bots.MAX_CONSTANT_BOTS)
     ("grandprix", "laps"): (1, 5),
-    ("grandprix", "distance_km"): (5, 30),
     ("grandprix", "box_every_m"): (500, 3000),
     ("race", "opponents"): (2, 11),             # lot CR1 : le peloton du lot PL1 (bots.MAX_CONSTANT_BOTS)
     ("race", "laps"): (1, 10),
@@ -424,7 +437,9 @@ BOUNDS: dict[tuple[str, str], tuple[float, float]] = {
     ("depart", "cadence_rpm"): (10, 90),
     ("depart", "duree_s"): (0, 10),
     ("depart", "attente_decor_s"): (0, 600),
+    ("depart", "echauffement_min"): (0, 20),
     ("coach", "temps_disponible_min"): (30, 120),
+    ("coach", "seances_semaine"): (0, 7),
 }
 # Adresses Bluetooth : vides (recherche) ou de la forme AA:BB:CC:DD:EE:FF (lot N12).
 ADDRESS_KEYS = (("drivers", "trainer_address"), ("drivers", "click_address"),
@@ -445,8 +460,10 @@ CHOICES: dict[tuple[str, str], tuple[str, ...]] = {
     ("render", "texture_level"): ("auto", "low", "medium", "high"),
     ("render", "chart"): ("hidden", "reduced", "full"),
     ("render", "fps"): ("off", "on", "detail"),
+    ("render", "auto_photos"): ("on", "off"),
     ("render", "display"): ("windowed", "borderless", "fullscreen"),
     ("render", "camera"): ("subjective", "follow_near", "follow_far", "side"),
+    ("render", "style"): ("realistic", "toon"),
     ("render", "day_night"): ("off", "theme", "real", "accelerated"),
     ("render", "seasons"): ("off", "theme", "date", "random", "spring", "summer", "autumn", "winter"),
     ("render", "month"): ("pc", "january", "february", "march", "april", "may", "june", "july", "august",
@@ -470,6 +487,7 @@ CHOICES: dict[tuple[str, str], tuple[str, ...]] = {
     ("grandprix", "chaos"): ("soft", "normal", "wild"),
     ("bots", "objective"): ("recovery", "endurance", "tempo", "threshold", "max"),   # bot_effort.OBJECTIVES
     ("bots", "elo"): ("on", "off"),   # lot BOT-elo
+    ("privacy", "hide_start"): ("on", "off"),   # lot PZ1
 }
 
 
@@ -484,16 +502,17 @@ PROFILE_KEYS: tuple[tuple[str, str], ...] = (
     ("bots", "level_pct"), ("bots", "objective"), ("bots", "elo"),
     ("gravel", "mode"),
     ("ride", "auto_draft"), ("ride", "vehicle_draft"),
-    ("depart", "mode"), ("depart", "cadence_rpm"), ("depart", "duree_s"),
+    ("depart", "mode"), ("depart", "cadence_rpm"), ("depart", "duree_s"), ("depart", "echauffement_min"),
     ("survivor", "opponents"), ("survivor", "spacing_km"), ("survivor", "spread"), ("survivor", "after_out"),
-    ("coach", "objectif"), ("coach", "temps_disponible_min"),
-    ("grandprix", "opponents"), ("grandprix", "laps"), ("grandprix", "distance_km"), ("grandprix", "chaos"),
+    ("coach", "objectif"), ("coach", "temps_disponible_min"), ("coach", "seances_semaine"),
+    ("grandprix", "opponents"), ("grandprix", "laps"), ("grandprix", "chaos"),
     ("grandprix", "box_every_m"),
     ("race", "opponents"), ("race", "laps"),
     ("wind", "mode"), ("wind", "speed_kmh"), ("wind", "from_deg"), ("wind", "gust_pct"),
     ("wind", "max_grade_offset_pct"),
     ("render", "camera"), ("render", "chart"),
     ("drivers", "hr"), ("drivers", "hr_address"), ("drivers", "hr_name"),
+    ("privacy", "hide_start"),
 )
 PROFILE_SECTION = "profil"   # identité du profil dans `profil.toml` (profiles.py), pas un réglage
 
@@ -532,7 +551,12 @@ EXPERT_KEYS: dict[tuple[str, str], str] = {
     ("gearing", "step_pct"): "boîte de vitesses virtuelle",
     ("gearing", "long_press_gears"): "boîte de vitesses virtuelle",
     ("render", "load_guard"): "garde-fou de charge, coupé pour les mesures",
+    ("render", "living"): "décor vivant coupé pour les bancs, retiré du menu au lot NI4 (coût réglé par la qualité)",
+    ("render", "visual_grade_scale"): "relief affiché imposé pour les bancs et les vitrines, retiré du menu au lot RP4 "
+                                      "(150 % pour tous, choix du propriétaire du 3/12)",
     ("render", "texture_level"): "niveau des textures imposé pour les bancs, retiré du menu au lot NI2 (auto suit la qualité)",
+    ("bots", "level_pct"): "niveau des bots imposé pour les bancs et la séance conseillée, retiré du menu au lot NI3 "
+                           "(la ligne « Intensité » règle seule la force des bots)",
     ("drivers", "click_short_max_s"): "seuils d'appui du Click",
     ("drivers", "click_long_min_s"): "seuils d'appui du Click",
     ("drivers", "click_repeat_gap_s"): "seuils d'appui du Click",
@@ -580,9 +604,20 @@ DEV_KEYS: dict[tuple[str, str], str] = {
 # Clés retirées du jeu : encore lues sans avertissement de faute de frappe dans un config.toml d'avant, puis ignorées.
 RETIRED_KEYS: dict[tuple[str, str], str] = {
     ("render", "draft_gauge"): "jauge d'abri au-dessus des bots, retirée le 21/11/2026 (lot NI1)",
+    ("grandprix", "distance_km"): "le Grand Prix se court sur une boucle seulement (lot GPL1)",
 }
 # Clés à relier au menu, avec le lot qui le fera ; le lot les retire d'ici en les ajoutant au menu.
 PENDING_KEYS: dict[tuple[str, str], str] = {}   # vide depuis le lot GP9 (réglages du Grand Prix)
+# Réglages retirés (RETIRED_KEYS ci-dessus), encore écrits dans le `config.toml` ou le `profil.toml` d'un joueur :
+# ignorés sans alerte de faute de frappe (journal en information seulement), jamais réécrits.
+
+
+def _retired(source: str, section: str, key: str) -> bool:
+    """Vrai (et note au journal) si `[section] key` est un réglage retiré (RETIRED_KEYS)."""
+    why = RETIRED_KEYS.get((section, key))
+    if why is not None:
+        log.info("%s : [%s] %s ignoré, réglage retiré : %s", source, section, key, why)
+    return why is not None
 
 
 def is_profile_key(section: str, key: str) -> bool:
@@ -600,7 +635,7 @@ def profile_overlay(data: dict[str, Any], source: str = "profil.toml") -> dict[s
         for key, value in values.items():
             if is_profile_key(section, key):
                 out.setdefault(section, {})[key] = value
-            else:
+            elif not _retired(source, section, key):
                 log.warning("%s : [%s] %s ignoré (réglage de la machine, à mettre dans config.toml)",
                             source, section, key)
     return out
@@ -635,7 +670,7 @@ def _merge(dc: Any, data: dict[str, Any], source: str = "config.toml", section: 
     """Recopie dans la dataclass `dc` les clés connues de `data` ; signale les clés inconnues."""
     known = {f.name for f in fields(dc)}
     for key in data:
-        if key not in known:
+        if key not in known and not _retired(source, section, key):
             name = f"[{section}] {key}" if section else f"[{key}]"
             if (section, key) in RETIRED_KEYS:
                 log.info("%s : %s ignoré (%s)", source, name, RETIRED_KEYS[(section, key)])

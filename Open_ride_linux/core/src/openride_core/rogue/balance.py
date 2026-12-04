@@ -43,7 +43,7 @@ class RogueBalance:
     tunnel_period_s: float = 40.0   # Diesel : période des tunnels de cadence (s)
     tunnel_len_s: float = 20.0   # Diesel : durée d'un tunnel (s)
     tunnel_cadence_rpm: float = 90.0   # Diesel : cadence visée dans un tunnel (rpm)
-    tunnel_tolerance_rpm: float = 3.0   # Diesel : tolérance autour de la cadence visée (rpm)
+    tunnel_tolerance_rpm: float = 8.0   # Diesel : tolérance autour de la cadence visée (rpm) ; 3 avant les retours du 28/11 (trop étroit)
     rock_armor: float = 2.0   # Grimpeur : points d'armure d'un rocher
     pad_threshold_frac: float = 1.40   # Sprinteur : puissance minimale sur un pavé, en fraction de la FTP
     pad_min_gear: float = 10.0   # Sprinteur : vitesse minimale pour que le pavé compte
@@ -78,16 +78,16 @@ class RogueBalance:
     recovery_shield: float = 50.0   # bouclier remis après une défaite
     defeat_run_gold_loss: float = 0.25   # part de l'or de la run perdue en cas de défaite
     adrenaline_max: float = 100.0   # adrénaline maximale
-    adrenaline_per_s: float = 0.5   # adrénaline gagnée par seconde quand la puissance atteint la cible
-    adrenaline_roc_mult: float = 0.7   # Roc : multiplicateur de cette recharge
-    adrenaline_veloce_mult: float = 1.5   # Véloce : multiplicateur de cette recharge
+    adrenaline_per_s: float = 1.0   # adrénaline gagnée par seconde dans la plage (lot R28 : 0,5 avant)
+    adrenaline_roc_mult: float = 1.0   # lot R28 : même recharge quelle que soit la cadence (Roc : 0,7 avant)
+    adrenaline_veloce_mult: float = 1.0   # lot R28 : même recharge quelle que soit la cadence (Véloce : 1,5 avant)
     perfect_shift_adrenaline: float = 10.0   # adrénaline gagnée par Perfect Shift réussi
     ps_window_s: float = 1.5            # fenêtre de Perfect Shift centrée sur l'arche (R0)
     overheat_frac: float = 0.75   # surchauffe (endurance) : seuil de puissance, en fraction de la FTP
     overheat_margin: float = 0.10   # surchauffe : jamais sous la cible + cette marge (lot R23 : boss d'endurance à 85 %)
     target_grace_w: float = 5.0   # tolérance minimale des consignes (W) : jugées sur la puissance jugée, au moins à 5 W près (lot R23)
     target_grace_frac: float = 0.10   # lot R26 : tolérance des consignes en part de la consigne (10 %, choix du propriétaire, au moins target_grace_w)
-    target_exit_mult: float = 1.5   # lot R26 : une fois dans la plage, on n'en sort qu'à ce multiple de la tolérance
+    target_exit_mult: float = 1.0   # lot R28 : entrée à la consigne écrite, sortie à la consigne moins la tolérance
     judged_power_s: float = 8.0   # lot R26 : puissance jugée (et affichée en run) = moyenne de ces secondes (8 s, choix du propriétaire)
     overheat_after_s: float = 5.0   # surchauffe : durée au-delà du seuil avant qu'elle commence (s)
     overheat_adrenaline_per_s: float = 2.0   # surchauffe : adrénaline perdue par seconde
@@ -199,12 +199,17 @@ class RogueBalance:
             "threshold": {"lo": 2.0, "hi": 5.0, "fw": 0.88},
         },
         "boss": {
-            "endurance": {"p1_grade": 3.0, "p1_fw": 0.70, "p1_locks": 4,
+            # retours du 28/11 (« peu d'événements ») : 5 cibles en phase 1 au lieu de 4, une cible Z entre deux
+            # ondes de choc en phase 2 (`p2_strikes`) ; `p3_shock_period_s` : ondes de choc à parer en phase 3
+            # (0 : aucune, comme avant ; 20 ou 30 s rendent la run de référence « moyen » gagnante, à 1 % du boss)
+            "endurance": {"p1_grade": 3.0, "p1_fw": 0.70, "p1_locks": 5,
                           "p2_grades": (4.0, 0.0, 5.0), "p2_fw": (0.80, 0.60, 0.85), "p2_block_s": 40.0,
-                          "shock_period_s": 30.0, "p3_grade": 0.0, "p3_fw": 0.85},
-            "threshold": {"p1_grade": 5.0, "p1_fw": 0.90, "p1_locks": 4,
+                          "shock_period_s": 30.0, "p2_strikes": 1, "p3_grade": 0.0, "p3_fw": 0.85,
+                          "p3_shock_period_s": 0.0},
+            "threshold": {"p1_grade": 5.0, "p1_fw": 0.90, "p1_locks": 5,
                       "p2_grades": (8.0, 0.0, 10.0), "p2_fw": (1.00, 0.70, 1.05), "p2_block_s": 40.0,
-                      "shock_period_s": 30.0, "p3_grade": 0.0, "p3_fw": 1.20},
+                      "shock_period_s": 30.0, "p2_strikes": 1, "p3_grade": 0.0, "p3_fw": 1.20,
+                      "p3_shock_period_s": 0.0},
         },
     })
 

@@ -33,6 +33,7 @@ const AvatarModel := preload("res://scripts/avatar_model.gd")
 const QualityPresets := preload("res://scripts/quality_presets.gd")
 const AudioMix := preload("res://scripts/audio_mix.gd")
 const PerfProbe := preload("res://scripts/perf_probe.gd")
+const DrawnBudget := preload("res://scripts/drawn_budget.gd")
 
 const MAX_CYCLISTS := 16
 const SPARE_PER_VARIANT := 3
@@ -43,6 +44,10 @@ const WARM_FRAMES := 3
 const WARM_SCALE := 0.0005          # un cycliste de 1,8 m tient dans 1 mm : rien de visible à l'écran
 const WARM_DIST_M := 2.0
 const LOD2_POSE_EVERY := 3
+## Lot AC3 : rayon (m) de la sphère d'un cycliste (1,8 m sur son vélo, centre à 0,9 m) pour savoir s'il est dans le
+## champ de la caméra ; marge comprise, pour qu'un cycliste qui entre par le bord soit déjà posé.
+const VIEW_RADIUS_M := 2.5
+const VIEW_CENTER_M := 0.9
 const SALUT_VOLUME_DB := -6.0
 const STANDING_GRADE_PCT: float = AvatarModel.DEFAULTS["standing_grade_pct"]
 ## Avatar (face vers −z local, comme bots_view.gd) tourné d'un demi-tour sous la transformée du modèle (face vers +z).
@@ -57,6 +62,9 @@ var _spare := {}                 # apparence → racines cachées, prêtes à re
 var _warm_left := 0              # images de préchauffage restantes
 var _warm_cam: Node3D = null
 var _frame := 0
+var _level_built := false        # lot AC3 : un niveau de détail déjà construit à cette image
+var posed_skipped := 0           # lot AC3 : poses évitées (cyclistes hors du champ), depuis le démarrage (tests)
+var levels_deferred := 0         # lot AC3 : constructions de niveau remises à l'image suivante (tests)
 var _shown := 0
 var _xforms: Array = []          # transformée de chaque cycliste affiché (tests)
 var _cadences: Array = []        # cadence (tr/min) de chaque cycliste affiché (tests)
@@ -189,29 +197,70 @@ func _ensure_level(root: Node3D, n: int) -> AvatarView:
 
 
 ## Préchauffage (après la route, au chargement) : niveaux du préréglage des VARIANTS apparences construits
-## (dans les fils de travail, attendus ici), une racine de réserve par apparence, et sans `camera` rien de
-## plus ; avec `camera`, ces racines minuscules devant elle pendant WARM_FRAMES images. Retourne le nombre
-## d'avatars prêts.
+## (dans les fils de travail), une racine de réserve par apparence, et sans `camera` rien de plus ; avec `camera`,
+## ces racines minuscules devant elle pendant WARM_FRAMES images. Le plan unique du chargement (main.gd,
+## warmup_plan.gd) joue ces temps un par image avec `warm_steps` ; `warm_up` les enchaîne dans l'appel (tests),
+## en attendant les fils de travail. Retourne le nombre d'avatars prêts.
 func warm_up(camera: Node3D = null) -> int:
 	var t0 := Time.get_ticks_usec()
-	var levels := _levels()
-	for v in range(RoadCyclistLook.VARIANTS):
-		for n in levels:
-			AvatarView.request_parts(n, RoadCyclistLook.settings_for(v), RoadCyclistLook.looks_for(v))
+	warm_request()
 	AvatarView.wait_parts()
 	var count := 0
 	for v in range(RoadCyclistLook.VARIANTS):
-		if (_spare.get(v, []) as Array).is_empty():
-			_release(_new_root(v))
-		for root in _spare[v]:
-			for n in levels:
-				_ensure_level(root, n)
-				count += 1
+		count += warm_variant(v)
+	warm_show(camera)
+	PerfProbe.mark_since("cyclistes", "préchauffage", t0)
+	return count
+
+
+## Lot AC4 (fil « à-coups de main », 21-22/11) : les mêmes temps pour le plan unique, un par image. Avant, une seule
+## étape demandait les maillages puis les attendait sur le fil principal : 0,5 à 1 s figées au chargement de chaque
+## parcours (départ du Cyber-Rogue 532-571 ms, Grand Prix 860-996 ms aux bancs de la nuit). Ici l'attente est une
+## étape d'attente (warmup_plan.ATTENTE) qui repasse chaque image tant que les fils de travail n'ont pas fini.
+## Retourne [[nom, Callable] ou [nom, Callable, "attente"], …].
+func warm_steps(camera: Node3D) -> Array:
+	var steps: Array = [["cyclistes demande", func(): warm_request()],
+		["cyclistes attente", func(): return warm_parts_ready(), "attente"]]
+	for v in range(RoadCyclistLook.VARIANTS):
+		steps.append(["cyclistes apparence %d" % v, func(): warm_variant(v)])
+	steps.append(["cyclistes affichage", func(): warm_show(camera)])
+	return steps
+
+
+## Maillages de toutes les apparences et de tous les niveaux du préréglage demandés aux fils de travail, sans attendre.
+func warm_request() -> void:
+	for v in range(RoadCyclistLook.VARIANTS):
+		for n in _levels():
+			AvatarView.request_parts(n, RoadCyclistLook.settings_for(v), RoadCyclistLook.looks_for(v))
+
+
+## Vrai quand les maillages demandés par warm_request sont prêts.
+func warm_parts_ready() -> bool:
+	for v in range(RoadCyclistLook.VARIANTS):
+		for n in _levels():
+			if not AvatarView.parts_ready(n, RoadCyclistLook.settings_for(v), RoadCyclistLook.looks_for(v)):
+				return false
+	return true
+
+
+## Racine de réserve de l'apparence `v` (créée s'il n'y en a pas) et ses niveaux du préréglage construits ; renvoie
+## le nombre de niveaux construits ou déjà là.
+func warm_variant(v: int) -> int:
+	if (_spare.get(v, []) as Array).is_empty():
+		_release(_new_root(v))
+	var count := 0
+	for root in _spare[v]:
+		for n in _levels():
+			_ensure_level(root, n)
+			count += 1
+	return count
+
+
+## Racines de réserve minuscules devant `camera` pendant WARM_FRAMES images (rien sans caméra).
+func warm_show(camera: Node3D) -> void:
 	_warm_cam = camera
 	_warm_left = WARM_FRAMES if camera != null else 0
 	_place_warm()
-	PerfProbe.mark_since("cyclistes", "préchauffage", t0)
-	return count
 
 
 ## Racines de réserve devant la caméra, tous niveaux visibles (préchauffage), ou rangées et cachées à la fin.
@@ -263,9 +312,19 @@ func _avatar(root: Node3D, lod: int) -> AvatarView:
 				shown = n
 				break
 	var name_ := "Lod%d" % shown
+	# Lot AC3 : un seul niveau construit par image (une trentaine de nœuds : 4 à 44 ms au banc cloud du 21/11) ; un autre
+	# cycliste garde jusqu'à l'image suivante le niveau prêt le plus proche, comme pendant la préparation des pièces.
+	if not root.has_node(name_) and _level_built:
+		for n in [shown + 1, shown - 1, shown + 2, shown - 2]:
+			if n >= 0 and n <= 2 and root.has_node("Lod%d" % n):
+				shown = n
+				name_ = "Lod%d" % n
+				levels_deferred += 1
+				break
 	if not root.has_node(name_):
 		var t0 := Time.get_ticks_usec()
 		_ensure_level(root, shown)
+		_level_built = true
 		PerfProbe.mark_since("cyclistes", "niveau %d" % shown, t0)
 	if int(root.get_meta("shown_lod", -1)) != shown:
 		for child in root.get_children():
@@ -273,6 +332,20 @@ func _avatar(root: Node3D, lod: int) -> AvatarView:
 				child.visible = child.name == name_
 		root.set_meta("shown_lod", shown)
 	return root.get_node(name_)
+
+
+## Plans du champ de la caméra de la vue (normales vers l'extérieur, Camera3D.get_frustum) ; vide sans caméra.
+func _view_planes() -> Array:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return cam.get_frustum() if cam != null else []
+
+
+## Vrai si la sphère (`center`, `radius`) touche le champ décrit par `planes` (tous vrais sans plans).
+static func in_view(planes: Array, center: Vector3, radius: float) -> bool:
+	for p in planes:
+		if (p as Plane).distance_to(center) > radius:
+			return false
+	return true
 
 
 func _distance(pos: Vector3, s: float, cam_s: float) -> float:
@@ -284,16 +357,9 @@ func _distance(pos: Vector3, s: float, cam_s: float) -> float:
 
 ## Lot AS11 : cyclistes dessinés. Le core fait rouler tous les cyclistes du décor (`core_full`) ; le préréglage ne
 ## règle plus que le nombre dessiné (`budget` du modèle) : les plus proches de la caméra, dans l'ordre du modèle.
+## Revue E6-03 : ceux à moins de DrawnBudget.ALWAYS_DRAWN_M de la caméra sont toujours dessinés (drawn_budget.gd).
 static func drawn_riders(m, cam_s: float) -> Array:
-	var all: Array = m.riders()
-	if m.get("core_full") != true or all.size() <= int(m.budget) or is_nan(cam_s):
-		return all
-	var by_dist := all.duplicate()
-	by_dist.sort_custom(func(a, b): return absf(float(a["s"]) - cam_s) < absf(float(b["s"]) - cam_s))
-	var keep := {}
-	for r in by_dist.slice(0, int(m.budget)):
-		keep[r["id"]] = true
-	return all.filter(func(r): return keep.has(r["id"]))
+	return DrawnBudget.keep(m.riders(), m.get("core_full") == true, int(m.budget), cam_s)
 
 
 func update(dt_s: float, paused: bool = false, cam_s: float = NAN) -> void:
@@ -302,6 +368,8 @@ func update(dt_s: float, paused: bool = false, cam_s: float = NAN) -> void:
 	_variants.clear()
 	_shown = 0
 	_frame += 1
+	_level_built = false
+	var planes := _view_planes()
 	if _warm_left > 0:
 		_warm_left -= 1
 		_place_warm()
@@ -333,7 +401,12 @@ func update(dt_s: float, paused: bool = false, cam_s: float = NAN) -> void:
 			var lod := QualityPresets.bot_lod(quality, _distance(xf.origin, s, cam_s), int(root.get_meta("lod")))
 			root.set_meta("lod", lod)
 			var av := _avatar(root, lod)
-			if int(root.get_meta("shown_lod")) < 2 or (_frame + _shown) % LOD2_POSE_EVERY == 0 or not root.has_meta("posed"):
+			# Lot AC3 : hors du champ, sans ombre portée (niveau > SHADOW_MAX_LOD), la pose ne se voit pas : pas
+			# recalculée (une trentaine de pièces déplacées par cycliste) ; reposé dès son retour dans le champ.
+			if int(root.get_meta("shown_lod")) > SHADOW_MAX_LOD and not in_view(planes, xf.origin + Vector3.UP * VIEW_CENTER_M, VIEW_RADIUS_M):
+				root.remove_meta("posed")
+				posed_skipped += 1
+			elif int(root.get_meta("shown_lod")) < 2 or (_frame + _shown) % LOD2_POSE_EVERY == 0 or not root.has_meta("posed"):
 				var smp: Dictionary = model.route.sample(clampf(s, 0.0, model.route.length_m))
 				var standing := float(smp.get("grade_pct", 0.0)) * float(r["dir"]) >= STANDING_GRADE_PCT
 				av.apply_pose(angle, standing)

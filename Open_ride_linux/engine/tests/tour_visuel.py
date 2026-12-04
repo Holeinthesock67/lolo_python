@@ -66,6 +66,7 @@ BIOME_STEP_M = 50.0
 MAX_BIOME_POINTS = 3
 SETTLE_S = 2.5
 PENDING_RETRIES = 12
+NO_REPLY_RETRIES = 8        # capture sans réponse redemandée (premier rendu figé par la compilation des shaders)
 
 
 class TourError(ValueError):
@@ -324,9 +325,13 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
     cmd += ["--", f"--ipc-state-port={state_port}", f"--ipc-cmd-port={cmd_port}", f"--routes-dir={routes}",
             "--test-mode", f"--quality={args.quality}", "--camera=subjective"]
     if args.visual_grade is not None:
-        cmd.append(f"--visual-grade={args.visual_grade}")   # relief affiché ; défaut de l'engine sinon (2,5)
+        cmd.append(f"--visual-grade={args.visual_grade}")   # relief affiché ; défaut de l'engine sinon (1,5)
+    cmd += list(getattr(args, "engine_arg", []) or [])   # lot PG1 : catalogue des graphismes de départ
+    import bancs_processus
+    home_godot, home_env = bancs_processus.home_temporaire()   # revue vague 5, O3-09 : pas le vrai profil
     with log_path.open("w") as fh:
-        proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+        proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True,
+                                env={**os.environ, **home_env})
     done: list[dict[str, Any]] = []
     try:
         t0 = now()
@@ -345,6 +350,11 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
         if loaded is None:
             print(f"[ÉCHEC] parcours {route_id} non chargé par l'engine en 60 s")
             return [{**p, "file": "", "mesures": {}} for p in points]
+        # Préchauffage du parcours fini avant la première capture (`scene_ready`, plan unique des lots PI2 et AC5) :
+        # sous Xvfb chaque étape prend une image de 1 à 2 s, et une capture prise pendant le plan attendait plus que
+        # la limite de 15 s (flanc_1500 et flanc_1750 sans capture, CI de la PR #985).
+        if core.log.wait_for(rf"^scene_ready id={route_id}", 180.0) is None:
+            print(f"[info] préchauffage de {route_id} pas fini en 180 s : captures prises quand même", flush=True)
         for k, p in enumerate(points):
             mark = core.log.mark()
             core.send_raw({"type": "_test", "v": CONTRACT_VERSION, "action": "weather",
@@ -361,14 +371,25 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
             time.sleep(SETTLE_S)
             info: dict[str, Any] | None = None
             png = out / f"{k + 1:02d}_{p['id']}.png"
-            for _ in range(PENDING_RETRIES):
+            silent = 0
+            pending = 0
+            while pending < PENDING_RETRIES:
                 mark = core.log.mark()
                 core.send_raw({"type": "_test", "v": CONTRACT_VERSION, "action": "screenshot", "path": str(png),
                                "tag": p["id"]})
                 hit = core.log.wait_for(r"^screenshot (\{.*\})$", 15.0, mark)
                 info = json.loads(hit[1].group(1)) if hit else None
-                if info is None or int(info.get("streaming_pending", 0)) == 0:
+                if info is None:
+                    # Premier passage d'une scène sous Vulkan logiciel, caches de shaders vides (HOME temporaire,
+                    # revue vague 5) : l'engine fige 10 à 40 s, les trames `state` remplissent sa file UDP et la
+                    # demande de capture s'y perd. Redemandée.
+                    silent += 1
+                    if silent > NO_REPLY_RETRIES:
+                        break
+                    continue
+                if int(info.get("streaming_pending", 0)) == 0:
                     break
+                pending += 1
                 time.sleep(1.0)
             ok = bool(info and info.get("ok")) and png.is_file()
             m = {} if info is None else {"triangles": int(info.get("triangles", 0)),
@@ -378,6 +399,8 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
                                          "camera": info.get("camera_view"),
                                          "particles": int(info.get("decor", {}).get("particles", 0)),
                                          "wetness": round(float(info.get("decor", {}).get("wetness", 0.0)), 2)}
+            if info is not None and m["pending"] > 0:   # tuiles restées en attente, par clé (rPLANC du 3/12)
+                m["pending_keys"] = [str(k) for k in info.get("streaming_pending_keys", [])][:8]
             print(f"[{'OK' if ok else 'ÉCHEC'}] {p['id']} à {p['s']:.0f} m ({p['camera']}) : "
                   + (f"{m['triangles']} triangles, {m['draw_calls']} appels, {m['pending']} tuile(s) en attente"
                      if ok else "pas de capture"), flush=True)
@@ -392,6 +415,7 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
                 os.killpg(proc.pid, 9)
             except ProcessLookupError:
                 pass
+        shutil.rmtree(home_godot, ignore_errors=True)
     return done
 
 
@@ -404,11 +428,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tour", type=Path, help="liste de points (engine/tests/tours/*.json, ou un nom de ce dossier)")
     ap.add_argument("--quality", default="low", help="low, medium ou high (défaut low)")
     ap.add_argument("--visual-grade", type=float, default=None,
-                    help="exagération du relief de 1.0 à 3.0 (défaut : celle de l'engine, 2.5 comme en séance)")
+                    help="exagération du relief de 1.0 à 3.0 (défaut : celle de l'engine, 1.5 comme en séance)")
     ap.add_argument("--size", default="1280x720")
     ap.add_argument("--native", action="store_true", help="fenêtre sur l'écran réel, sans Xvfb")
     ap.add_argument("--out", type=Path, default=Path.home() / "OpenRide" / "tour_visuel" / time.strftime("%Y-%m-%d_%H%M%S"))
     ap.add_argument("--keep", action="store_true", help="garder le dossier temporaire du parcours")
+    ap.add_argument("--engine-arg", action="append", default=[],
+                    help="argument de plus pour l'engine, répétable (ex. --graphics-catalog-dir=…, lot PG1)")
     args = ap.parse_args(argv)
     if not args.auto and args.tour is None:
         ap.error("--auto ou --tour (ou les deux)")
@@ -461,6 +487,8 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ENGINE_DIR.parent / "scripts"))
     from isolation_tests import verrou_suite   # une seule suite de tests ou banc à la fois
 
+    import bancs_processus
+    bancs_processus.signaux_en_exception()   # SIGTERM, SIGHUP : nettoyage des `finally` (revue vague 5, O3-08)
     with verrou_suite("tour_visuel"):
         code = main()
     sys.exit(code)

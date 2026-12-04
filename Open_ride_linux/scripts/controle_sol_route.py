@@ -8,13 +8,15 @@ chaussée) tourne ici sur ce que le joueur roule vraiment :
 
 - tous les parcours installés (`~/.local/share/openride/routes/*.world` : démonstrations, contenus de départ, pack
   des cols, traces importées), vélodrome excepté (piste couverte, sans terrain) ;
-- les dernières balades du monde ouvert (`<cache>/seances/ow-*.world`, la plus récente d'abord) : le monde vivant
-  écrit par le générateur, avec la route engagée et les carrés liés, tel que l'engine l'a affiché.
+- sur demande seulement (`--dernieres N`, défaut 0 depuis le lot MO1 : monde ouvert abandonné), les dernières
+  balades du monde ouvert (`<cache>/seances/ow-*.world`, la plus récente d'abord).
 
     python3 scripts/controle_sol_route.py --out DOSSIER [--godot BINAIRE] [--routes DOSSIER]
-        [--seances DOSSIER] [--dernieres N] [MONDE.world ...]
+        [--seances DOSSIER] [--dernieres N] [--balades-seules] [MONDE.world ...]
 
-Avec des mondes en arguments, seuls ceux-là sont contrôlés. Écrit `DOSSIER/controle.log` (sortie complète, pires
+Avec des mondes en arguments, seuls ceux-là sont contrôlés. `--balades-seules` : seulement les dernières balades du
+monde ouvert, sans les parcours installés (bancs du monde ouvert : le 26/11, rZONES contrôlait les 40 parcours
+installés après chaque zone et chaque étape finissait sur son délai de 30 min). Écrit `DOSSIER/controle.log` (sortie complète, pires
 points listés avec s, x, z) et `DOSSIER/resume.txt`. Code de sortie : 0 si tout passe, 1 si un contrôle échoue,
 2 si rien à contrôler ou Godot introuvable. Lecture seule : aucun parcours ni cache n'est modifié.
 """
@@ -68,11 +70,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--godot", type=Path, default=Path(os.environ.get("GODOT", DEFAULT_GODOT)))
     ap.add_argument("--routes", type=Path, default=DEFAULT_ROUTES)
     ap.add_argument("--seances", type=Path, default=DEFAULT_SEANCES)
-    ap.add_argument("--dernieres", type=int, default=3, help="balades du monde ouvert contrôlées (défaut 3)")
+    ap.add_argument("--dernieres", type=int, default=0,
+                    help="balades du monde ouvert contrôlées (défaut 0 : mode abandonné, lot MO1)")
+    ap.add_argument("--balades-seules", action="store_true",
+                    help="seulement les dernières balades du monde ouvert (pas les parcours installés)")
     ap.add_argument("--delai-s", type=int, default=1800)
     a = ap.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
-    worlds = list(a.mondes) or installed_worlds(a.routes) + latest_sessions(a.seances, a.dernieres)
+    installes = [] if a.balades_seules else installed_worlds(a.routes)
+    worlds = list(a.mondes) or installes + latest_sessions(a.seances, a.dernieres)
     print(f"parcours : {a.routes} ; balades : {a.seances} ; mondes trouvés : {len(worlds)}", flush=True)
     if not worlds:
         why = (f"rien à contrôler : aucun parcours dans {a.routes}, aucune balade ow-*.world avec route/part_*.json "
@@ -93,7 +99,9 @@ def main(argv: list[str] | None = None) -> int:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=a.delai_s)
         out, rc = r.stdout + r.stderr, r.returncode
     except subprocess.TimeoutExpired as e:
-        out, rc = f"{e.stdout or ''}{e.stderr or ''}\nDÉLAI DÉPASSÉ ({a.delai_s} s)\n", 1
+        # Sortie partielle en octets même avec text=True (rPLANC du 3/12 : journal écrit sous la forme b"…").
+        part = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "") for x in (e.stdout, e.stderr))
+        out, rc = f"{part}\nDÉLAI DÉPASSÉ ({a.delai_s} s)\n", 1
     (a.out / "controle.log").write_text(out, encoding="utf-8")
     m = COUNT_RE.search(out)
     failures = [line for line in out.splitlines() if line.startswith("[ÉCHEC]")]

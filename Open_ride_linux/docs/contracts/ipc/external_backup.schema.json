@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenRideExternalBackupMessage",
+  "description": "Lot J9-R6 : réponse à cmd start_external_backup, puis un message à chaque changement d'état de la grosse sauvegarde sur le disque externe (faite par « Réinstaller OpenRide » à part), jusqu'au bilan.",
+  "type": "object",
+  "required": [
+    "type",
+    "v",
+    "request_cmd_id",
+    "state",
+    "text"
+  ],
+  "properties": {
+    "type": {
+      "const": "external_backup"
+    },
+    "v": {
+      "type": "integer",
+      "const": 1
+    },
+    "request_cmd_id": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "state": {
+      "enum": [
+        "running",
+        "done",
+        "failed"
+      ],
+      "description": "running : en cours ; done : « Tout est sauvegardé » ; failed : refusée ou ratée (le texte dit pourquoi et quoi faire)."
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "Étape en cours ou bilan, en mots, à afficher."
+    }
+  }
+}

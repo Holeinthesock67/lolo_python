@@ -26,7 +26,8 @@ Format de la file :
     branche = "claude/project-thread-xxxxxx"
     tete = "602eaf1b"            # facultatif : la tête attendue ; la file refuse une autre tête
     risque = 1                   # 1 jamais tourné / cache / départ / format, 2 déjà échoué, 3 confirmation
-    cache = "separe"             # "reel" (défaut) ou "separe" : cache du monde ouvert propre à la PR (brut/ seul)
+    cache = "separe"             # "separe" (défaut) : cache du monde ouvert propre à la PR (brut/ seul) ; "reel"
+                                 # seulement écrit en toutes lettres (vrai ~/OpenRide/Cache/monde, voir plus bas)
     assemblage = []              # facultatif : branches fusionnées par-dessus, en local (essai assemblé, ex. essai-ow)
     assemblage_strategie = "ours"   # facultatif : option -X de ces fusions (« ours » ou « theirs »)
     fumee = "python3 engine/tests/menu_bench.py --native --scenario w23_mer --qualite low --voies clavier --out {sortie}"
@@ -69,8 +70,11 @@ Paquets, matrice et cloud (plan du 20 novembre, file PC trop lente) :
 - `verifier FILE` : têtes et composition des paquets, sans rien lancer ; `categorie CORPS.md` : catégorie lue dans la
   section « Recette PC » d'une PR (« - » : entrée standard).
 
-Les commandes tournent dans `<worktree>/Open_ride_linux`, avec `{sortie}` (dossier de l'étape), `{worktree}` et
-`{projet}`, `{depot}` (le dépôt du user, pour son environnement Python) remplacés ; chaque étape a PYTHONPATH sur
+Les commandes tournent dans `<worktree>/Open_ride_linux`, avec `{sortie}` (dossier de l'étape), `{commun}` (dossier
+partagé par la fumée et toutes les étapes d'une même PR, par exemple les mondes construits par la fumée), `{worktree}`
+et `{projet}`, `{depot}` (le dépôt du user, pour son environnement Python) remplacés ; `{sortie}/..` est refusé à la
+lecture de la file (27 novembre : chaque étape a son dossier, la fumée aussi, donc `{sortie}/../w` de la fumée n'est
+pas celui des étapes ; le monde cherché était vide et le banc roulait sur un autre parcours) ; chaque étape a PYTHONPATH sur
 les sources du worktree (core et compilateur), le core/.venv du dépôt en tête du PATH (lié dans le worktree),
 LC_NUMERIC=C et OPENRIDE_NO_GUI=1, comme job.sh ; le portail reçoit FILE_PR,
 FILE_ETAPE et FILE_DUREE_MIN (délai de l'étape, pour ne pas déborder sur la fenêtre du user). Verdicts :
@@ -79,15 +83,36 @@ FILE_ETAPE et FILE_DUREE_MIN (délai de l'étape, pour ne pas déborder sur la f
 - ÉCHEC : une vérification du jeu ; DÉLAI : étape arrêtée au bout de `delai_min` ;
 - ENVIRONNEMENT : le PC, pas la PR (code 2 des bancs, cache au mauvais schéma, réseau, disque plein) ;
 - BLOQUÉ : non jouée car la fumée de la PR n'est pas passée ; REFUSÉ : paquet mal composé (rien n'est lancé) ;
-- SCINDÉ : étape d'un paquet en échec, rejouée PR par PR (le verdict est celui des PR séparées).
-Têtes relues (git fetch) avant les étapes de chaque PR ; une tête différente de `tete` donne ENVIRONNEMENT.
-Une PR dont le `SCHEMA_VERSION` du cache diffère de main ne tourne jamais sur le cache réel : sans `cache = "separe"`,
-ses étapes sont refusées (ENVIRONNEMENT) sans être lancées.
+- SCINDÉ : étape d'un paquet en échec, rejouée PR par PR. Si chaque PR seule passe, c'est un défaut d'assemblage :
+  compté en échec (code 1, revue O2-02). Une fumée de paquet en échec fait rejouer PR par PR toutes ses étapes.
+CONTACTS et À-COUPS ne valent que pour un banc allé au bout (code 1 et ligne de fin « Rapport : ») ; un banc planté
+(trace Python, processus tué, signal) est en ÉCHEC même après des lignes de contacts (revue O2-03).
+Têtes relues (git fetch) avant les étapes de chaque PR ; une tête différente de `tete`, une branche disparue ou un
+réseau coupé donnent ENVIRONNEMENT pour les étapes de cette PR seule, la file continue (revue O2-04).
+Cache (revue O2-05, 24 novembre) : par défaut, chaque PR a son cache séparé ; la file ne touche jamais
+~/OpenRide/Cache/monde sauf `cache = "reel"` écrit en toutes lettres, et même alors une PR qui change le schéma du
+cache (`SCHEMA_VERSION`) ou le code de génération (`compiler/src/openride_compiler/worldgen/`) depuis main est refusée
+(ENVIRONNEMENT) sans être lancée.
+Témoin sur main (garde-fou 2, 27 novembre : rDPS1 et la pile à-coups ont échoué sur des défauts de l'outil, pas des
+PR) : une étape de branche en ÉCHEC est rejouée sur main (précédée de la fumée de la PR, jouée sur main, `{commun}` à
+part), une fois par commit de main et par commande. Main passe : ÉCHEC confirmé ; main échoue aussi : ÉCHEC AUSSI SUR
+MAIN, défaut de l'outil ou de main, non bloquant pour la PR (code 0 si rien d'autre). `[file] temoin_main = false`
+le coupe.
+Auto-contrôle de l'outil (garde-fou 3) : avant la file, un banc simulé court sur main (scénario demo, vitesse imposée
+40 km/h, 150 s, low), une fois par commit de main : en défaut, rien n'est lancé (code 4, « OUTIL DE BANC EN DÉFAUT »
+en tête de etat.md). `[file] autocontrole = false` le coupe, une chaîne le remplace (`{native}` : « --native » au PC).
 Reprise : `lancer` rejoue tout ce qui n'est pas OK, CONTACTS ou À-COUPS sur la tête actuelle ; `relancer` rejoue seulement
 les étapes en échec (les OK d'une tête précédente restent acquises et sont marquées « sur tête X »).
+Délais mesurés (lot DM1, 26 novembre ; 7 h 30 de PC perdues les 25 et 26/11 sur des délais fixes trop courts) :
+`delai_min` est un plancher. Chaque étape finie note sa durée dans `~/.local/state/openride/durees_bancs.json`
+(`OPENRIDE_DUREES_BANCS`), sous la signature de sa commande (script, scénario, qualité, tour, monde : la même
+mesure d'une file à l'autre). Le délai joué est au moins 1,5 × la plus longue des 5 dernières durées finies, et
+le double du délai précédent après un DÉLAI sans durée connue, plafonné à 4 × `delai_min`. `verifier` signale aussi
+une sous-commande dont le délai interne (`--delai-s N`, `timeout N`) n'est pas sous celui de l'étape.
 Pause : un fichier `PAUSE` dans le dossier de sortie arrête la file avant l'étape suivante (« PC libre ») ;
 Ctrl-C ou SIGTERM arrête l'étape en cours sans verdict. Code de sortie : 0 si rien n'est en ÉCHEC, DÉLAI ni
-ENVIRONNEMENT, 1 sinon, 2 si l'appel ou la file est invalide, 3 si la file est en pause. Bibliothèque standard seulement.
+ENVIRONNEMENT, 1 sinon, 2 si l'appel ou la file est invalide, 3 si la file est en pause, 4 si l'auto-contrôle de
+l'outil est en défaut. Bibliothèque standard seulement.
 """
 
 from __future__ import annotations
@@ -115,11 +140,25 @@ from typing import Any
 OK, CONTACTS, ACOUPS, ECHEC, DELAI, ENV, BLOQUE, A_FAIRE, REFUSE = (
     "OK", "CONTACTS", "À-COUPS", "ÉCHEC", "DÉLAI", "ENVIRONNEMENT", "BLOQUÉ", "À FAIRE", "REFUSÉ")
 ACQUIS = (OK, CONTACTS, ACOUPS)                       # verdicts qui ne se rejouent pas sur la même tête
+# Témoin sur main (garde-fou 2, 27 novembre) : étape de branche en ÉCHEC rejouée sur main ; main en échec aussi =
+# défaut de l'outil ou de main, pas de la PR : non bloquant pour elle (rejoué à la reprise, jamais acquis).
+ECHEC_MAIN = "ÉCHEC AUSSI SUR MAIN"
+# Auto-contrôle de l'outil (garde-fou 3, 27 novembre) : banc simulé court sur main avant la file, une fois par commit de
+# main. Scénario demo exprès (appuis du Click) : la vitesse imposée doit tenir à braquet neutre (GF1b), sur la pente
+# du parcours, sur le parcours demandé (GF4). En défaut : la file ne lance rien (code 4).
+AUTOCONTROLE = "autocontrole"
+AUTOCONTROLE_CMD = ("python engine/tests/sim_bench.py {native}--muet --quality low --scenario demo --world demo "
+                    "--speed-kmh 40 --duration 150 --out {sortie}")
+AUTOCONTROLE_DELAI_MIN = 12
+CODE_OUTIL_EN_DEFAUT = 4
 EN_ECHEC = (ECHEC, DELAI, ENV, REFUSE)
 FUMEE = "fumee"
 CACHES = ("reel", "separe")
 CODE_ENV_BANCS = 2                            # menu_bench, sim_bench, recette_pc : Godot ou xvfb-run absent
 LIGNE_ECHEC = re.compile(r"^\[ÉCHEC\] (.*)$", re.M)
+# Ligne de fin des bancs (menu_bench, sim_bench, perf_probe…) : le banc est allé au bout et a écrit son rapport.
+FIN_BANC = re.compile(r"^Rapport : ", re.M)
+CODE_BANC_ECHEC = 1                           # code d'un banc terminé avec des vérifications en échec
 CONTACT = re.compile(r"contact", re.I)
 # À-coups connus (pire image, images lentes, périodicité) : défaut commun suivi par un fil global (lot PI1), non bloquant.
 ACOUP = re.compile(r"à-coups|pire image|images lentes", re.I)
@@ -127,6 +166,9 @@ ACOUP = re.compile(r"à-coups|pire image|images lentes", re.I)
 # rien de la PR (nuit du 20 novembre, captures #932 et #935). Ignorés dans les étapes `lieu = "cloud"` seulement.
 DELAI_CAPTURE_CLOUD = re.compile(r"images enregistrées après le chargement.*captures de l'engine", re.I)
 STRATEGIES = ("", "ours", "theirs")
+# `{sortie}/..` dans une commande : dossier de l'étape seule, jamais partagé (27 novembre, banc pile à-coups).
+COMMUN = "commun"                              # dossier `{commun}` de la PR, partagé par ses étapes
+SORTIE_PARENT = re.compile(r"\{sortie\}/\.\.")
 SCINDE = "SCINDÉ"                              # étape d'un paquet en échec, rejouée PR par PR (voir scissions)
 LIEUX = ("pc", "cloud")
 RENDU, LOGIQUE = "rendu", "logique"
@@ -190,7 +232,7 @@ class PR:
     pr: int | None = None
     tete: str | None = None
     risque: int = 2
-    cache: str = "reel"
+    cache: str = "separe"                      # "reel" seulement écrit en toutes lettres (revue O2-05)
     etapes: list[Etape] = field(default_factory=list)
     rang: int = 0                              # ordre d'écriture dans la file, à risque égal
     assemblage: list[str] = field(default_factory=list)   # branches fusionnées par-dessus (essai assemblé)
@@ -212,6 +254,8 @@ class File:
     avant_etape: str | None = None             # portail : code 0 = on y va, sinon on attend (fenêtre du user, Godot)
     apres_etape: str | None = None             # après chaque étape (poussage anonymisé des résultats)
     attente_s: float = 60.0
+    temoin_main: bool = True                   # étape de branche en ÉCHEC rejouée sur main (garde-fou 2)
+    autocontrole: str = ""                     # commande de l'auto-contrôle de l'outil (garde-fou 3), vide : coupé
 
     def par_risque(self) -> list[PR]:
         return sorted(self.prs, key=lambda p: (p.risque, p.rang))
@@ -232,14 +276,17 @@ def _etapes(nom: str, d: dict[str, Any], categorie: str) -> list[Etape]:
         for q in MATRICE[categorie]:
             etapes.append(Etape(q, modele.replace("{qualite}", q), float(d.get("matrice_delai_min", 40))))
     for e in d.get("etape", []):
-        if not e.get("id") or not e.get("commande") or e["id"] == FUMEE:
-            raise FileInvalide(f"{nom} : chaque étape a un `id` (pas « {FUMEE} ») et une `commande`")
+        if not e.get("id") or not e.get("commande") or e["id"] in (FUMEE, COMMUN):
+            raise FileInvalide(f"{nom} : chaque étape a un `id` (pas « {FUMEE} » ni « {COMMUN} ») et une `commande`")
         sur = e.get("sur", "branche")
         if sur not in ("branche", "main"):
             raise FileInvalide(f"{nom}/{e['id']} : `sur` vaut « branche » ou « main »")
         etapes.append(Etape(str(e["id"]), str(e["commande"]), float(e.get("delai_min", 60)), sur,
                             str(e.get("lieu", "pc"))))
     for e in etapes:
+        if SORTIE_PARENT.search(e.commande):
+            raise FileInvalide(f"{nom}/{e.id} : `{{sortie}}/..` désigne le dossier de cette étape seule, pas celui "
+                               "de la fumée ni des autres étapes ; un dossier partagé s'écrit `{commun}`")
         if e.lieu not in LIEUX:
             raise FileInvalide(f"{nom}/{e.id} : `lieu` vaut « pc » ou « cloud »")
     if len({e.id for e in etapes}) != len(etapes):
@@ -255,7 +302,7 @@ def _categorie(nom: str, valeur: Any) -> str:
 
 
 def _commun(nom: str, d: dict[str, Any]) -> tuple[str, str]:
-    cache = d.get("cache", "reel")
+    cache = d.get("cache", "separe")
     if cache not in CACHES:
         raise FileInvalide(f"{nom} : cache « {cache} » inconnu ({', '.join(CACHES)})")
     strategie = str(d.get("assemblage_strategie", ""))
@@ -317,7 +364,15 @@ def lire_file(chemin: Path) -> File:
                       categorie, membres))
     if not prs:
         raise FileInvalide(f"{chemin} : aucune entrée [[pr]] ni [[paquet]]")
-    return File(depot, sortie, prs, tete.get("avant_etape"), tete.get("apres_etape"), float(tete.get("attente_s", 60)))
+    temoin = tete.get("temoin_main", True)
+    if not isinstance(temoin, bool):
+        raise FileInvalide("[file] temoin_main vaut true ou false")
+    auto = tete.get("autocontrole", True)
+    if not isinstance(auto, (bool, str)):
+        raise FileInvalide("[file] autocontrole vaut true, false ou une commande")
+    auto = (AUTOCONTROLE_CMD if auto is True else "") if isinstance(auto, bool) else auto
+    return File(depot, sortie, prs, tete.get("avant_etape"), tete.get("apres_etape"), float(tete.get("attente_s", 60)),
+                temoin, auto)
 
 
 # --- état ----------------------------------------------------------------------------------------
@@ -352,6 +407,69 @@ class Etat:
         os.replace(tmp, self.chemin)
 
 
+# --- délais mesurés (lot DM1) --------------------------------------------------------------------
+
+DUREES_DEFAUT = Path.home() / ".local/state/openride/durees_bancs.json"
+DUREES_GARDEES = 5          # durées finies gardées par signature
+MARGE_DUREE = 1.5           # délai joué ≥ 1,5 × la plus longue durée récente
+PLAFOND_DELAI = 4.0         # jamais plus de 4 × delai_min
+SIGNE_RE = re.compile(r"(?:^|[\s/])([\w-]+\.(?:py|sh))\b|--(scenario|qualite|tour|world|seance)[ =]([\w.-]+)")
+DELAI_INTERNE_RE = re.compile(r"--delai-s[ =](\d+)|\btimeout\s+(\d+)")
+
+
+def signature(commande: str) -> str:
+    """Ce qui mesure la même chose d'une file à l'autre : scripts, scénario, qualité, tour, monde, séance ;
+    les dossiers de sortie et les têtes n'y entrent pas. Commande sans rien de tout cela : son empreinte."""
+    morceaux = []
+    for m in SIGNE_RE.finditer(commande):
+        morceaux.append(m.group(1) if m.group(1) else f"{m.group(2)}={m.group(3)}")
+    return " ".join(dict.fromkeys(morceaux)) or "commande:" + hashlib.sha1(commande.encode()).hexdigest()[:10]
+
+
+def delais_internes(commande: str) -> list[int]:
+    """Délais en secondes des sous-commandes (`--delai-s N`, `timeout N`)."""
+    return [int(a or b) for a, b in DELAI_INTERNE_RE.findall(commande)]
+
+
+class Durees:
+    """Durées des étapes finies, communes à toutes les files du PC : {signature: {"durees": [s…], "delai_s": s,
+    "verdict": dernier verdict}}."""
+
+    def __init__(self, chemin: Path | None = None) -> None:
+        self.chemin = chemin or Path(os.environ.get("OPENRIDE_DUREES_BANCS", DUREES_DEFAUT)).expanduser()
+        self.data: dict[str, dict[str, Any]] = {}
+        if self.chemin.is_file():
+            with contextlib.suppress(ValueError, OSError):
+                self.data = json.loads(self.chemin.read_text(encoding="utf-8"))
+
+    def delai_min(self, e: Etape) -> tuple[float, str]:
+        """(délai joué en minutes, raison écrite si ce n'est pas `delai_min`)."""
+        d = self.data.get(signature(e.commande), {})
+        plafond = e.delai_min * PLAFOND_DELAI
+        durees = [float(x) for x in d.get("durees", [])]
+        if durees:
+            mesure = MARGE_DUREE * max(durees) / 60
+            if mesure > e.delai_min:
+                joue = min(mesure, plafond)
+                return joue, f"{MARGE_DUREE:g} × la plus longue durée récente ({max(durees) / 60:.0f} min)"
+        elif d.get("verdict") == DELAI:
+            joue = min(max(2 * float(d.get("delai_s", 0)) / 60, e.delai_min), plafond)
+            if joue > e.delai_min:
+                return joue, f"dernier passage arrêté à {float(d['delai_s']) / 60:.0f} min sans durée connue"
+        return e.delai_min, ""
+
+    def noter(self, e: Etape, verdict: str, duree_s: float, delai_s: float) -> None:
+        d = self.data.setdefault(signature(e.commande), {"durees": []})
+        if verdict != DELAI:
+            d["durees"] = ([*d.get("durees", []), round(duree_s)])[-DUREES_GARDEES:]
+        d["verdict"], d["delai_s"] = verdict, round(delai_s)
+        with contextlib.suppress(OSError):
+            self.chemin.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.chemin.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, self.chemin)
+
+
 # --- verdict d'une étape -------------------------------------------------------------------------
 
 def classer(code: int, journal: str, lieu: str = "pc") -> tuple[str, str]:
@@ -371,11 +489,15 @@ def classer(code: int, journal: str, lieu: str = "pc") -> tuple[str, str]:
         echecs = [ligne for ligne in echecs if not DELAI_CAPTURE_CLOUD.search(ligne)]
         if lents and not echecs:
             return OK, f"{len(lents)} délai(s) de capture du rendu logiciel ignoré(s) (cloud)"
-    if echecs and all(CONTACT.search(ligne) for ligne in echecs):
+    # Non bloquant seulement pour un banc terminé : un plantage après une ligne de contacts reste un ÉCHEC (O2-03).
+    termine = code == CODE_BANC_ECHEC and FIN_BANC.search(journal) is not None
+    if echecs and termine and all(CONTACT.search(ligne) for ligne in echecs):
         return CONTACTS, f"{len(echecs)} vérification(s) de contacts (non bloquant, AS11)"
-    if echecs and all(CONTACT.search(ligne) or ACOUP.search(ligne) for ligne in echecs):
+    if echecs and termine and all(CONTACT.search(ligne) or ACOUP.search(ligne) for ligne in echecs):
         n = sum(1 for ligne in echecs if ACOUP.search(ligne))
         return ACOUPS, f"{n} à-coup(s) connu(s), {len(echecs) - n} contact(s) (non bloquant, PI1 et AS11) : {echecs[0]}"[:300]
+    if echecs and not termine and all(CONTACT.search(ligne) or ACOUP.search(ligne) for ligne in echecs):
+        return ECHEC, f"banc non terminé (code {code}, pas de ligne « Rapport : ») après : {echecs[0]}"[:300]
     if echecs:
         return ECHEC, f"{len(echecs)} échec(s), d'abord : {echecs[0]}"[:300]
     return ECHEC, f"code {code}"
@@ -429,6 +551,7 @@ def worktree(f: File, nom: str, tete: str, strategie: str = "") -> Path:
 
 
 SCHEMA_SRC = "Open_ride_linux/compiler/src/openride_compiler/worldgen/osmdb.py"
+WORLDGEN_SRC = "Open_ride_linux/compiler/src/openride_compiler/worldgen/"
 SCHEMA_RE = re.compile(r"^SCHEMA_VERSION\s*=\s*(\d+)", re.M)
 
 
@@ -523,7 +646,7 @@ def scissions(f: File, etat: Etat) -> list[PR]:
         echecs = [e for e in pr.etapes if (faits.get(e.id) or {}).get("verdict") == SCINDE]
         if not echecs:
             continue
-        fum = [e for e in pr.etapes if e.id == FUMEE]
+        fum = [e for e in pr.etapes if e.id == FUMEE and e not in echecs]
         for m in pr.membres:
             out.append(PR(f"{pr.id}.{m.id}", m.branche, m.pr, m.tete, pr.risque, pr.cache, [*fum, *echecs], pr.rang,
                           categorie=m.categorie, paquet=pr.id))
@@ -532,6 +655,23 @@ def scissions(f: File, etat: Etat) -> list[PR]:
 
 def toutes(f: File, etat: Etat) -> list[PR]:
     return sorted([*f.prs, *scissions(f, etat)], key=lambda p: (p.risque, p.rang, p.id))
+
+
+def defauts_assemblage(f: File, etat: Etat, prs: list[PR] | None = None, lieu: str | None = None) -> list[str]:
+    """Étapes SCINDÉ d'un paquet que chaque PR seule a passées : l'assemblage qui sera fusionné échoue alors que
+    chaque PR passe (revue O2-02). Compté en échec (code 1), jamais un code 0."""
+    out = []
+    separees = [p for p in toutes(f, etat) if p.paquet]
+    for pr in prs if prs is not None else f.prs:
+        if not pr.est_paquet:
+            continue
+        for e in pr.etapes:
+            if (lieu and e.lieu != lieu) or (etat.get(pr, e) or {}).get("verdict") != SCINDE:
+                continue
+            verdicts = [(etat.get(s, e) or {}).get("verdict") for s in separees if s.paquet == pr.id]
+            if verdicts and all(v in ACQUIS for v in verdicts):
+                out.append(f"{pr.id}/{e.id}")
+    return out
 
 
 AMORCE = ".file_bancs_amorce"
@@ -566,17 +706,24 @@ def cache_separe(f: File, pr: PR, log=print) -> Path:
 
 
 def amorcer_index(reel: Path, dest: Path) -> None:
-    """Copie cohérente de l'index du cache réel (lecture seule, API de sauvegarde de sqlite) réduite aux entrées de
-    `brut/` ; les régions installées (nom, emprise, épinglage) sont gardées. Index illisible : pas d'index, le
-    cache le reconstruit depuis le disque."""
+    """Copie de l'index du cache réel réduite aux entrées de `brut/` ; les régions installées (nom, emprise,
+    épinglage) sont gardées. Les fichiers (`index.sqlite` et son journal `-wal`) sont copiés d'abord, puis seule la
+    copie est ouverte : sqlite n'ouvre jamais l'index réel, qui est en mode WAL et recevrait sinon `-shm` et `-wal`
+    (revue O2-13 : aucune écriture dans ~/OpenRide/Cache/monde). Index illisible : pas d'index, le cache le
+    reconstruit depuis le disque."""
     try:
-        src = sqlite3.connect(f"file:{reel}?mode=ro", uri=True)
+        for suffix in ("-wal", "-shm", "-journal"):
+            Path(f"{dest}{suffix}").unlink(missing_ok=True)
+        shutil.copyfile(reel, dest)
+        wal = Path(f"{reel}-wal")
+        if wal.is_file():
+            shutil.copyfile(wal, f"{dest}-wal")
         dst = sqlite3.connect(dest)
-        with contextlib.closing(src), contextlib.closing(dst):
-            src.backup(dst)
+        with contextlib.closing(dst):
             dst.execute("DELETE FROM entries WHERE path NOT LIKE 'brut/%'")
             dst.commit()
-    except sqlite3.Error:
+            dst.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except (sqlite3.Error, OSError):
         for suffix in ("", "-wal", "-shm", "-journal"):
             Path(f"{dest}{suffix}").unlink(missing_ok=True)
 
@@ -648,6 +795,7 @@ class Runner:
     def __init__(self, f: File, reseau: bool = True, log=print, lieu: str = "pc") -> None:
         self.f, self.reseau, self.log, self.lieu = f, reseau, log, lieu
         self.etat = Etat(f.sortie / "etat.json")
+        self.durees = Durees()
         self.tetes: dict[str, str] = {}
         self.verifies: dict[str, str] = {}         # paquet → têtes déjà vérifiées
 
@@ -687,7 +835,7 @@ class Runner:
             return True
         try:
             sha = self.tete("main") if e.sur == "main" else self.tete_pr(pr)
-        except TeteChangee:
+        except (TeteChangee, RuntimeError):         # tête changée, branche disparue, réseau : executer le note
             return True
         if v.get("tete") == sha and v.get("empreinte", e.empreinte) == e.empreinte:
             return False
@@ -701,7 +849,8 @@ class Runner:
         """Attend que `avant_etape` rende 0 (fenêtre de pause du user, Godot du user fermé…) ; faux si PAUSE."""
         attente = False
         while self.f.avant_etape and self.lieu == "pc":
-            env = {**os.environ, "FILE_PR": pr.id, "FILE_ETAPE": e.id, "FILE_DUREE_MIN": f"{e.delai_min:.0f}"}
+            env = {**os.environ, "FILE_PR": pr.id, "FILE_ETAPE": e.id,
+                   "FILE_DUREE_MIN": f"{self.durees.delai_min(e)[0]:.0f}"}
             p = subprocess.run(self.f.avant_etape, shell=True, env=env, capture_output=True, text=True, check=False)
             if p.returncode == 0:
                 break
@@ -724,19 +873,26 @@ class Runner:
             self.log(f"  après l'étape : code {p.returncode} {(p.stdout + p.stderr).strip()[-200:]}")
         return p.returncode == 0
 
-    def schema_refuse(self, pr: PR, wt: Path) -> str | None:
-        """Règle du 19 novembre : jamais le HOME réel pour une PR qui change le schéma du cache."""
+    def schema_refuse(self, pr: PR, wt: Path, sha: str = "") -> str | None:
+        """`cache = "reel"` écrit en toutes lettres : refusé si la PR change le schéma du cache (règle du 19 novembre)
+        ou le code de génération des carrés depuis son départ de main (merge-base ; revue O2-05 : des carrés d'une PR écrits sous la même
+        WORLDGEN_VERSION seraient relus par le jeu de main). Doute (main illisible, réseau) : refusé aussi."""
         if pr.cache == "separe":
             return None
-        with contextlib.suppress(OSError):
-            branche = schema_cache((wt / SCHEMA_SRC).read_text(encoding="utf-8"))
-            try:
-                main = schema_cache(git(self.f.depot, "show", f"{self.tete('main')}:{SCHEMA_SRC}"))
-            except RuntimeError:
-                return None
-            if branche and main and branche != main:
-                return (f"PR qui change le schéma du cache ({main} → {branche}) : cache = \"separe\" obligatoire, "
-                        "jamais le HOME réel")
+        conseil = "cache = \"separe\" obligatoire, jamais le cache réel du user"
+        try:
+            main = self.tete("main")
+            src = wt / SCHEMA_SRC
+            branche = schema_cache(src.read_text(encoding="utf-8")) if src.is_file() else None
+            schema_main = lire_version(self.f.depot, main, SCHEMA_SRC, SCHEMA_RE)
+            tetes = [x for x in (sha or "").split("+") if x] or [git(wt, "rev-parse", "HEAD")]
+            change = [t for t in tetes if git(self.f.depot, "diff", "--name-only", f"{main}...{t}", "--", WORLDGEN_SRC)]
+        except (OSError, RuntimeError) as exc:
+            return f"cache réel non vérifiable ({str(exc)[:120]}) : {conseil}"
+        if branche and schema_main and branche != schema_main:
+            return f"PR qui change le schéma du cache ({schema_main} → {branche}) : {conseil}"
+        if change:
+            return f"PR qui change la génération du monde ouvert ({WORLDGEN_SRC}) : {conseil}"
         return None
 
     def noter(self, pr: PR, e: Etape, verdict: str, detail: str, sha: str | None) -> str:
@@ -745,45 +901,53 @@ class Runner:
         self.log(f"  {verdict} {detail}")
         return verdict
 
-    def executer(self, pr: PR, e: Etape) -> str | None:
-        """Joue une étape et note son verdict ; None si la file s'est mise en pause avant."""
+    def executer(self, pr: PR, e: Etape, commun: Path | None = None) -> str | None:
+        """Joue une étape et note son verdict ; None si la file s'est mise en pause avant. `commun` : dossier
+        `{commun}` imposé (témoin sur main : celui de la fumée de la PR rejouée sur main)."""
         if not self.portail(pr, e):
             return None
         try:
             sha = self.tete("main") if e.sur == "main" else self.tete_pr(pr)
-        except TeteChangee as exc:
-            return self.noter(pr, e, ENV, str(exc), None)
-        if pr.est_paquet and e.sur == "branche":
-            refus = self.refus_paquet(pr, sha)
-            if refus:
-                return self.noter(pr, e, REFUSE, refus, sha)
-        nom = "main" if e.sur == "main" else pr.id
+        except (TeteChangee, RuntimeError) as exc:   # RuntimeError : git fetch (branche supprimée, réseau), O2-04
+            return self.noter(pr, e, ENV, str(exc)[:300], None)
         try:
+            if pr.est_paquet and e.sur == "branche":
+                refus = self.refus_paquet(pr, sha)
+                if refus:
+                    return self.noter(pr, e, REFUSE, refus, sha)
+            nom = "main" if e.sur == "main" else pr.id
             wt = worktree(self.f, nom, sha, "" if e.sur == "main" else pr.strategie)
-        except Assemblage as exc:
-            return self.noter(pr, e, ENV, str(exc), sha)
+        except (Assemblage, RuntimeError) as exc:
+            return self.noter(pr, e, ENV, str(exc)[:300], sha)
         if e.sur == "branche":
-            refus = self.schema_refuse(pr, wt)
+            refus = self.schema_refuse(pr, wt, sha)
             if refus:
                 return self.noter(pr, e, ENV, refus, sha)
         dossier = self.f.sortie / ("main" if e.sur == "main" else pr.id) / (e.empreinte if e.sur == "main" else e.id)
         dossier.mkdir(parents=True, exist_ok=True)
         projet = wt / "Open_ride_linux"
-        cmd = e.commande.format(sortie=shlex.quote(str(dossier / "rapport")), worktree=shlex.quote(str(wt)),
+        commun = commun or self.f.sortie / ("main" if e.sur == "main" else pr.id) / COMMUN
+        commun.mkdir(parents=True, exist_ok=True)
+        cmd = e.commande.format(sortie=shlex.quote(str(dossier / "rapport")), commun=shlex.quote(str(commun)),
+                                worktree=shlex.quote(str(wt)),
                                 projet=shlex.quote(str(projet)), depot=shlex.quote(str(self.f.depot)))
         env = environnement_etape(self.f.depot, projet)
         if pr.cache == "separe" and e.sur == "branche":
             env["OPENRIDE_BANC_CACHES"] = str(cache_separe(self.f, pr, self.log))
+        delai, raison = self.durees.delai_min(e)
         self.log(f"→ {pr.id}/{e.id} sur {'main' if e.sur == 'main' else pr.branche} {sha[:8]} "
-                 f"(délai {e.delai_min:.0f} min)")
+                 f"(délai {delai:.0f} min{f' : {raison}' if raison else ''})")
         t0 = time.monotonic()
-        code, texte = jouer(cmd, projet if projet.is_dir() else wt, env, dossier / "journal.txt", e.delai_min * 60)
+        code, texte = jouer(cmd, projet if projet.is_dir() else wt, env, dossier / "journal.txt", delai * 60)
         if code is None:
-            verdict, detail = DELAI, f"arrêtée après {e.delai_min:.0f} min"
+            verdict, detail = DELAI, f"arrêtée après {delai:.0f} min"
         else:
             verdict, detail = classer(code, texte, e.lieu)
+        duree = time.monotonic() - t0
+        if verdict not in (ENV, BLOQUE, REFUSE):
+            self.durees.noter(e, verdict, duree, delai * 60)
         resultat = {"verdict": verdict, "detail": detail, "tete": sha, "empreinte": e.empreinte,
-                    "duree_s": round(time.monotonic() - t0), "code": code, "dossier": str(dossier),
+                    "duree_s": round(duree), "delai_s": round(delai * 60), "code": code, "dossier": str(dossier),
                     "fin": datetime.now().isoformat(timespec="seconds")}
         self.etat.put(pr, e, resultat)
         self.log(f"  {verdict} {detail}".rstrip())
@@ -809,7 +973,28 @@ class Runner:
         v = self.etat.get(pr, fum)
         return v is not None and v["verdict"] in ACQUIS
 
+    def autocontrole(self) -> str | None:
+        """Garde-fou 3 : l'outil de banc mesure-t-il bien ce qu'on lui demande ? Banc court sur main, une fois par
+        commit de main (verdict repris ensuite). Rend le verdict, ou None si la file s'est mise en pause."""
+        cmd = self.f.autocontrole.replace("{native}", "--native " if self.lieu == "pc" else "")
+        e = Etape(AUTOCONTROLE, cmd, AUTOCONTROLE_DELAI_MIN, "main", self.lieu)
+        pr = PR(AUTOCONTROLE, "main")
+        if self.a_jouer(pr, e, "lancer"):
+            self.log("Auto-contrôle de l'outil de banc sur main (garde-fou 3)")
+            if self.executer(pr, e) is None:
+                return None
+        return (self.etat.get(pr, e) or {}).get("verdict", ENV)
+
     def lancer(self, mode: str = "lancer", seulement: set[str] | None = None, fumees_seules: bool = False) -> int:
+        if self.f.autocontrole:
+            verdict = self.autocontrole()
+            if verdict is None:
+                return 3
+            if verdict not in ACQUIS:
+                self.log(f"OUTIL DE BANC EN DÉFAUT : auto-contrôle {verdict} sur main ; file non lancée (code "
+                         f"{CODE_OUTIL_EN_DEFAUT}). Corriger l'outil, ou `[file] autocontrole = false` en connaissance de cause.")
+                ecrire_tableau(self.f, self.etat, self.tetes)
+                return CODE_OUTIL_EN_DEFAUT
         prs = [p for p in toutes(self.f, self.etat) if not seulement or p.id in seulement or p.paquet in seulement]
         code = self.jouer_liste(prs, mode, fumees_seules)
         if code is not None:
@@ -851,9 +1036,55 @@ class Runner:
                                               "empreinte": e.empreinte})
                 continue
             for e in longues:
-                if self.a_jouer(pr, e, mode) and self.executer(pr, e) is None:
+                if not self.a_jouer(pr, e, mode):
+                    continue
+                verdict = self.executer(pr, e)
+                if verdict is None:
                     return 3
+                if verdict == ECHEC and self.f.temoin_main and e.sur == "branche" and not pr.est_paquet:
+                    if self.temoin(pr, e) is None:
+                        return 3
         return None
+
+    def temoin(self, pr: PR, e: Etape) -> str | None:
+        """Garde-fou 2 (27 novembre, rDPS1 et pile à-coups : des échecs de l'outil pris pour des échecs de PR) :
+        l'étape en ÉCHEC est rejouée sur main, précédée de la fumée de la PR rejouée sur main (mêmes mondes dans un
+        `{commun}` à elle). Main en ÉCHEC aussi : la PR passe ÉCHEC AUSSI SUR MAIN (non bloquant) ; main OK : ÉCHEC
+        confirmé. Verdicts de main partagés par commit et par commande. None si la file s'est mise en pause."""
+        fum = next((x for x in self.etapes(pr) if x.id == FUMEE), None)
+        commun = self.f.sortie / "main" / COMMUN / (fum.empreinte if fum else "sans-fumee")
+        jouees = []
+        if fum is not None:
+            jouees.append(Etape(f"{FUMEE}.main", fum.commande, fum.delai_min, "main", fum.lieu))
+        jouees.append(Etape(f"{e.id}.main", e.commande, e.delai_min, "main", e.lieu))
+        temoin, quoi = {"verdict": ENV, "detail": "témoin non joué"}, "étape"
+        for t in jouees:
+            quoi = "fumée" if t.id.startswith(FUMEE + ".") else "étape"
+            self.log(f"  témoin sur main de {pr.id}/{e.id} : {t.id}")
+            deja = self.etat.get(pr, t)
+            try:
+                main_sha = self.tete("main")
+            except RuntimeError:
+                main_sha = None
+            # Déjà jugée sur ce commit de main (par une autre PR, ou à une reprise) : verdict repris, pas rejoué.
+            if not (deja and deja.get("tete") == main_sha and deja["verdict"] != ENV) \
+                    and self.executer(pr, t, commun) is None:
+                return None
+            temoin = self.etat.get(pr, t) or temoin
+            if temoin["verdict"] not in ACQUIS:
+                break
+        v = self.etat.get(pr, e) or {}
+        main = str(temoin.get("tete") or "?")[:8]
+        if temoin["verdict"] == ECHEC and quoi == "étape":
+            verdict = ECHEC_MAIN
+            detail = f"main {main} échoue aussi (défaut de l'outil ou de main) : {temoin.get('detail', '')}"
+        else:
+            verdict = ECHEC
+            detail = (f"main {main} : {quoi} {temoin['verdict']}" if temoin["verdict"] not in ACQUIS
+                      else f"main {main} passe : échec propre à la branche") + f" ; branche : {v.get('detail', '')}"
+        self.etat.put(pr, e, {**v, "verdict": verdict, "detail": detail[:300], "temoin_main": temoin["verdict"]})
+        self.log(f"  {pr.id}/{e.id} : {verdict} ({detail[:160]})")
+        return verdict
 
     def scinder(self, paquets: list[PR]) -> list[PR]:
         """Marque SCINDÉ les étapes du PC en ÉCHEC ou DÉLAI des paquets (pas ENVIRONNEMENT ni REFUSÉ : le PC ou la
@@ -867,6 +1098,15 @@ class Runner:
                     self.etat.put(pr, e, {**v, "verdict": SCINDE, "avant": v["verdict"],
                                           "detail": f"{v['verdict']} en paquet, rejouée PR par PR : {v.get('detail', '')}"[:300]})
                     self.log(f"  {pr.id}/{e.id} : {v['verdict']} en paquet, séparé PR par PR")
+            # Fumée du paquet en échec : ses longues étapes, BLOQUÉES, sont rejouées PR par PR elles aussi (O2-02),
+            # sinon la matrice ne tournerait pour personne.
+            fum = next((e for e in self.etapes(pr) if e.id == FUMEE), None)
+            if fum is not None and (self.etat.get(pr, fum) or {}).get("verdict") == SCINDE:
+                for e in self.etapes(pr):
+                    v = self.etat.get(pr, e)
+                    if e.sur == "branche" and e.lieu == "pc" and v and v["verdict"] == BLOQUE:
+                        self.etat.put(pr, e, {**v, "verdict": SCINDE, "avant": BLOQUE,
+                                              "detail": "fumée du paquet en échec, rejouée PR par PR"})
         return [p for p in scissions(self.f, self.etat) if p.id not in avant and p.paquet in {q.id for q in paquets}]
 
     def code(self, prs: list[PR]) -> int:
@@ -875,6 +1115,8 @@ class Runner:
                 v = self.etat.get(pr, e)
                 if v is not None and v["verdict"] in EN_ECHEC:
                     return 1
+        if defauts_assemblage(self.f, self.etat, prs, self.lieu):
+            return 1
         return 0
 
 
@@ -920,6 +1162,16 @@ def ecrire_tableau(f: File, etat: Etat, tetes: dict[str, str] | None = None) -> 
             v = etat.get(pr, e)
             if v and v["verdict"] not in (OK,) and v.get("detail"):
                 details.append(f"- {pr.id}/{e.id} : {v['verdict']}, {v['detail']}")
+    for x in defauts_assemblage(f, etat):
+        details.append(f"- {x} : DÉFAUT D'ASSEMBLAGE, en échec en paquet mais passée par chaque PR seule (compté en échec)")
+    auto = etat.data["main"].get(Etape(AUTOCONTROLE, f.autocontrole.replace("{native}", "--native ")).empreinte) \
+        or etat.data["main"].get(Etape(AUTOCONTROLE, f.autocontrole.replace("{native}", "")).empreinte)
+    if f.autocontrole:
+        tete = f" sur main {str(auto.get('tete') or '?')[:8]}" if auto else ""
+        txt = (f"Auto-contrôle de l'outil{tete} : {auto['verdict'] if auto else A_FAIRE}"
+               + (f", {auto['detail']}" if auto and auto.get("detail") else "")
+               + (" : OUTIL DE BANC EN DÉFAUT, file non lancée" if auto and auto["verdict"] not in ACQUIS else "")
+               + "\n\n" + txt)
     md = f"# File des bancs : {f.sortie.name}\n\n{txt}" + ("\n" + "\n".join(details) + "\n" if details else "")
     f.sortie.mkdir(parents=True, exist_ok=True)
     (f.sortie / "etat.md").write_text(md, encoding="utf-8")
@@ -1046,6 +1298,14 @@ def verifier(f: File, reseau: bool) -> int:
             continue
         etapes = ", ".join(f"{e.id}{' (cloud)' if e.lieu == 'cloud' else ''}" for e in pr.etapes)
         print(f"{nom_pr(pr)} : {pr.categorie}, têtes {sha[:8] if '+' not in sha else '+'.join(x[:8] for x in sha.split('+'))} ; {etapes}")
+        for e in pr.etapes:
+            delai, raison = r.durees.delai_min(e)
+            if raison:
+                print(f"  avis : {e.id} : délai porté de {e.delai_min:.0f} à {delai:.0f} min ({raison})")
+            trop = [s for s in delais_internes(e.commande) if s >= e.delai_min * 60]
+            if trop:
+                print(f"  avis : {e.id} : sous-commande avec un délai de {max(trop) / 60:.0f} min, pas sous celui de "
+                      f"l'étape ({e.delai_min:.0f} min) : l'étape s'arrêtera avant elle")
         if pr.est_paquet:
             refus, avis = verifier_paquet(f.depot, pr, sha.split("+"), r.tete("main"))
             for a in avis:

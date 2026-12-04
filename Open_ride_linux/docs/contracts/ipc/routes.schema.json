@@ -207,6 +207,31 @@
                 }
               }
             }
+          },
+          "pin": {
+            "type": "object",
+            "description": "Facultatif (lot SP1, sélecteur de parcours du globe) : épingle du parcours sur le globe du menu. Vraie trace : origine du manifeste arrondie au dixième de degré ; démonstration : région que son paysage évoque. Absent : pas d'épingle.",
+            "required": [
+              "lat",
+              "lon",
+              "place"
+            ],
+            "properties": {
+              "lat": {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              "lon": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              "place": {
+                "type": "string",
+                "description": "Lieu écrit à côté du nom (région, pays), vide s'il n'est pas connu."
+              }
+            }
           }
         }
       }

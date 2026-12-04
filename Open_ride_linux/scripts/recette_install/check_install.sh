@@ -37,8 +37,9 @@ check() {   # check <0 si réussi> <libellé> [mesure]
 
 step() { echo; echo "== $*"; }
 
-fingerprint() {   # empreinte des données de l'utilisateur (hors journaux et caches)
-    (cd "${HOME}/OpenRide" && find . -type f ! -path './Logs/*' ! -name '*.log' ! -name '.update.lock' -print0 | sort -z \
+fingerprint() {   # empreinte des données de l'utilisateur (hors journaux, caches et sauvegardes, lots SV1 et J9-R2)
+    (cd "${HOME}/OpenRide" && find . -type f ! -path './Logs/*' ! -path './Journaux/*' ! -path './Sauvegardes/*' ! -name '*.log' \
+        ! -name '.update.lock' -print0 | sort -z \
         | xargs -0 sha256sum)
 }
 
@@ -72,11 +73,15 @@ for d in GPX Workouts; do
     check $? "dossier ~/OpenRide/${d}"
 done
 apps="${HOME}/.local/share/applications"
-for entry in openride openride-release openride-update; do
+for entry in openride openride-release openride-update openride-reinstaller openride-sauvegarde; do
     f="${apps}/${entry}.desktop"
     [[ -f "${f}" ]] && grep -q "^Exec=" "${f}"
     check $? "raccourci ${entry}.desktop"
 done
+[[ -x "${HOME}/OpenRide/Outils/Reinstaller-OpenRide" ]]   # lot J9-R1
+check $? "programme « Réinstaller OpenRide » copié" "~/OpenRide/Outils/Reinstaller-OpenRide"
+grep -q "^## 11\. " "${HOME}/OpenRide/Outils/LISEZMOI.txt" 2>/dev/null   # lot J9-R6 : aide du jeu
+check $? "LISEZMOI copié pour l'aide du jeu" "~/OpenRide/Outils/LISEZMOI.txt"
 icon="$(find "${HOME}/.local/share/icons" -name 'openride.svg' 2>/dev/null | head -n 1)"
 [[ -n "${icon}" ]]
 check $? "icône installée" "${icon#"${HOME}"/}"
@@ -126,6 +131,12 @@ check ${rc} "scripts/update.sh" "$(tail -n 1 "${HOME}/update.log")"
 after_head="$(git -C "${DEST}" rev-parse --short HEAD)"
 [[ "${before_head}" != "${after_head}" && -f "${PROJECT}/docs/RECETTE_INSTALL_TEMOIN.md" ]]
 check $? "code mis à jour" "${before_head} → ${after_head}"
+if [[ -d "${HOME}/OpenRide/Profils" ]]; then   # lot SV1 : profils copiés avant la mise à jour
+    ls -d "${HOME}"/OpenRide/Sauvegardes/profils/*/*_mise-a-jour > /dev/null 2>&1
+    check $? "profils copiés avant la mise à jour" "~/OpenRide/Sauvegardes/profils/"
+fi
+ls -d "${HOME}"/OpenRide/Sauvegardes/rapides/*_mise-a-jour > /dev/null 2>&1   # lot J9-R2
+check $? "sauvegarde rapide des données avant la mise à jour" "~/OpenRide/Sauvegardes/rapides/"
 bash "${PROJECT}/scripts/install.sh" </dev/null > "${HOME}/install2.log" 2>&1
 check $? "install.sh relancé sur une installation existante"
 after_fp="$(fingerprint)"

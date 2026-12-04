@@ -91,6 +91,18 @@ func _run() -> void:
 	_check(m.on_state(_st(0.0, "FINISHED", false)) == ["jingle_finish"], "ERG en pause → FINISHED : fin de séance")
 	m.on_state(_st(0.0, "READY", false))
 	_check(m.on_state(_st(0.0, "FINISHED", false)).is_empty(), "READY → FINISHED : rien")
+	# Lot RT2 : issue déjà annoncée (RÉSULTAT et son son pendant la séance) : pas de seconde fanfare à FINISHED
+	var arrived := _st(12000.0)
+	arrived["arrival"] = {"kind": "grandprix", "place": 2, "of": 6}
+	m.on_state(arrived)
+	m.on_state(_st(12010.0, "PAUSED"))
+	_check(m.on_state(_st(12010.0, "FINISHED")).is_empty(), "arrivée annoncée puis FINISHED : pas de fanfare")
+	m.on_state(_st(0.0, "READY"))
+	m.on_state(_st(0.0))
+	_check(m.on_state(_st(100.0, "FINISHED")) == ["jingle_finish"], "séance suivante sans arrivée : fanfare de fin")
+	_check(Model.issue_known({"track": {"finished": true}}) and Model.issue_known({"survivor": {"winner": "me"}})
+		and Model.issue_known({"workout_done": {"workout_name": "x"}}) and not Model.issue_known({"track": {"finished": false}}),
+		"issue connue : piste finie, survivant gagné, entraînement fini")
 
 	# Portiques (29/10) : départ du parcours, départ d'un sprint ou d'une montée, ligne d'une boucle.
 	var gates := [{"s": 2860.0, "jingle": "jingle_start"}]
@@ -139,11 +151,21 @@ func _run() -> void:
 		for i in range(0, wav.data.size(), 2):
 			peak = maxi(peak, absi(wav.data.decode_s16(i)))
 		_check(peak > 20000 and peak < 32767, "%s : pic %d sans écrêtage" % [jingle, peak])
-	var ep: AudioStreamPlayer = sp.get_node("EventPlayer")
-	_check(ep.bus == &"Events" and ep.max_polyphony == 3, "lecteur des jingles sur le bus Events, 3 voix")
+	var eps: Array = [sp.get_node("EventPlayer"), sp.get_node("EventPlayer_1"), sp.get_node("EventPlayer_2")]
+	_check(eps.all(func(e): return e.bus == &"Events"), "trois lecteurs de jingles sur le bus Events")
 	sp.play_event("jingle_arch")
 	sp.play_event("inconnu")
 	_check(sp.events_played == ["jingle_arch"], "play_event : nom inconnu ignoré")
+	# E9-02 : réaffecter le flux d'un lecteur coupe ce qu'il joue ; deux jingles de suite vont sur deux lecteurs,
+	# et le volume plus bas d'un bot ne touche que le sien
+	sp.play_event("jingle_sprint", -9.0)
+	_check(eps[0].stream == sp.stream("jingle_arch") and eps[1].stream == sp.stream("jingle_sprint")
+		and is_equal_approx(eps[0].volume_db, SoundPlayer.EVENT_DB) and is_equal_approx(eps[1].volume_db, SoundPlayer.EVENT_DB - 9.0),
+		"deux jingles d'affilée : deux lecteurs, l'arche n'est pas coupée ni baissée par le son du bot")
+	sp.play_event("jingle_lap")
+	sp.play_event("jingle_finish")
+	_check(eps[2].stream == sp.stream("jingle_lap") and eps[0].stream == sp.stream("jingle_finish"),
+		"quatrième jingle : il prend le lecteur du plus ancien")
 	sp.free()
 
 	print("test_event_sounds_model : %d vérifications, %d échecs" % [_checked, _failures])

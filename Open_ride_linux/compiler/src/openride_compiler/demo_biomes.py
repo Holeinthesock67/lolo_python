@@ -53,6 +53,12 @@ Boucle de la Corniche et Route des Vignes (lot GP13b, parcours propres au Grand 
 rocheuse, aires `sea` jusqu'à 1 600 m) ; `--vignes`, boucle sinueuse de 5 km dans les vignes (biome `farmland`,
 lacets `wiggles` de la boucle, relief `vignes_relief`). Routes revêtues, sans épingle (rayon d'au moins 25 m).
 
+Avenue de la Lagune (lot NV6, parcours vitrine de la ville néon, dans la liste générale) : `--lagune`, boucle plate
+de 15 km (5 km en recette, `LOOP_RECETTE`) dans une ville de bord de mer inventée (biome `coast`, toutes les tuiles dans le paysage `ville_neon`,
+variante `LAGUNE_VARIANT`) : avenue d'immeubles pastel de 3 à 10 étages, front de mer (tronçon `sea`, plage de sable,
+la mer à gauche), port et sa butte (relief `lagune_relief`, 3,1 % au plus), vieux quartier,
+quartier des tours et quartier des villas.
+
 Route des Trois Forêts (lot V6-r4) : `--forets`, trois blocs de 2 km sur la route ouverte, en montée, du bush à
 eucalyptus à la forêt de nuages par la forêt pluviale tempérée (biomes du rang 4 de l'étude 6.0).
 
@@ -65,6 +71,14 @@ route de la côte et la montée alpine sont sortis du jeu de base par le lot DB1
 bancs. Variante de recette (`recette=True`, `--recette`) pour les bancs et les fiches de recette : tous les parcours,
 dont le tour gravel, nom de parcours égal à l'identifiant et lieux « Fictif », comme avant le lot O37 ; jamais dans
 le jeu de base.
+Lot DL1 (20 novembre) : dans le jeu de base, une route ouverte fait au moins 40 km (`LINE_MIN_M`) ; chaque bloc de
+2 km est répété à la suite (tour des nouveaux paysages et Route des Érables 42,5 km, Route du Sud 48,5 km) ; la
+variante de recette garde les longueurs d'avant (14, 6 et 12 km) pour les bancs.
+Lot DL2 (27 novembre) : dans le jeu de base, une boucle fait au moins 15 km (`LOOP_MIN_M`) : la boucle est agrandie
+(même forme, `loop_repeat` fois plus longue) et son décor revient à chaque tronçon de la longueur d'avant (circuit
+15 km, Corniche 15 km, Vignes 15 km, Récif 16 km), le volcan garde un seul cratère sur une boucle de 16 km, et le
+Grand Nord répète chacun de ses blocs (20 km) ; la variante de recette garde les boucles d'avant (2,5 à 10 km) pour
+les bancs.
 Vit dans le compilateur (et non plus dans `engine/tests/`) pour qu'un jeu installé sans les tests produise
 ses parcours de démonstration.
 
@@ -78,6 +92,7 @@ ses parcours de démonstration.
     python -m openride_compiler.demo_biomes --out DOSSIER --recif
     python -m openride_compiler.demo_biomes --out DOSSIER --sud | --nord [--recette]
     python -m openride_compiler.demo_biomes --out DOSSIER --corniche | --vignes [--recette]
+    python -m openride_compiler.demo_biomes --out DOSSIER --lagune [--recette]
     → DOSSIER/<id>.world/ et DOSSIER/<id>.json (parts des biomes et des surfaces)
 
 Origine inventée au degré entier (45° N, 2° E : latitude tempérée de l'hémisphère nord, aucune ville au
@@ -99,6 +114,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from . import fake_osm as sim   # Overpass fabriqué, route en S
@@ -142,7 +158,79 @@ DEMO_SET = (("demo-biomes-paysages", "Tour des nouveaux paysages", "paysages", F
             ("demo-biomes-nord", "Route du Grand Nord", "nord", False, False, True),
             ("demo-biomes-forets", "Route des Trois Forêts", "forets", False, False, True),
             ("demo-corniche", "Boucle de la Corniche", "corniche", False, True, True),
-            ("demo-vignes", "Route des Vignes", "vignes", False, False, True))
+            ("demo-vignes", "Route des Vignes", "vignes", False, False, True),
+            # Lot NV6 : parcours vitrine de la ville néon.
+            ("demo-lagune", "Avenue de la Lagune", "lagune", False, True, True),
+            # Lot DPB1 (demande du propriétaire du 27 novembre : une démonstration à chaque biome, au moins 40 km en
+            # ligne) : un seul biome, profil de `LINE_PROFILES` ; jeu de base seul (`GAME_ONLY`).
+            ("demo-alpages", "Route des Alpages", "alpine", False, False, True),
+            ("demo-littoral", "Route du Littoral", "coast", False, True, True),
+            ("demo-jungle", "Route de la Jungle", "jungle", False, False, True),
+            ("demo-savane", "Route de la Savane", "savanna", False, False, True),
+            ("demo-landes", "Route des Landes", "atlantic_heath", False, False, True),
+            ("demo-canyons", "Route des Canyons", "rock_desert", False, False, True),
+            ("demo-dunes", "Route des Dunes", "sand_desert", False, False, True),
+            ("demo-delta", "Route du Delta", "wetland", False, False, True),
+            ("demo-taiga", "Route de la Taïga", "boreal_forest", False, False, True),
+            ("demo-bush", "Route du Bush", "eucalypt_woodland", False, False, True),
+            ("demo-grands-cedres", "Route des Grands Cèdres", "temperate_rainforest", False, False, True),
+            ("demo-nuages", "Route des Nuages", "cloud_forest", False, False, True),
+            ("demo-chenes", "Route des Chênes", "temperate_forest", False, False, True),
+            ("demo-banquise", "Route de la Banquise", "polar", False, False, True),
+            ("demo-altiplano", "Route de l'Altiplano", "high_plateau", False, False, True),
+            ("demo-steppes", "Route des Steppes", "steppe", False, False, True),
+            ("demo-toundra", "Route de la Toundra", "tundra", False, False, True),
+            # Lot DPB1c (demande du propriétaire du 2 décembre) : les trois biomes qui n'avaient qu'une boucle du Grand
+            # Prix (Circuit des Prés, Corniche, Vignes) ont aussi leur route de 42 km dans la liste générale.
+            ("demo-prairies", "Route des Prairies", "temperate_grassland", False, False, True),
+            ("demo-oliviers", "Route des Oliviers", "mediterranean", False, False, True),
+            ("demo-moissons", "Route des Moissons", "farmland", False, False, True))
+# Lot DPB1 : démonstrations d'un seul biome du jeu de base, absentes de la variante de recette (les bancs gardent
+# leur jeu de parcours d'avant). Leur profil de 40 km (`LINE_PROFILES`) remplace la pente moyenne du biome, qui, tenue
+# sur 40 km, aurait donné 3 000 m de montée à l'alpin et mené la jungle sous la mer : tronçons (longueur en km, pente
+# en %), fondus sur `PROFILE_RAMP_M`, les ondulations du biome (`GRADE` moins sa moyenne) par-dessus. Le dernier
+# tronçon va jusqu'à l'arrivée.
+GAME_ONLY = frozenset({"demo-alpages", "demo-littoral", "demo-jungle", "demo-savane", "demo-landes", "demo-canyons",
+                       "demo-dunes", "demo-delta", "demo-taiga", "demo-bush", "demo-grands-cedres", "demo-nuages",
+                       "demo-chenes", "demo-banquise", "demo-altiplano", "demo-steppes", "demo-toundra",
+                       "demo-prairies", "demo-oliviers", "demo-moissons"})
+LINE_PROFILES = {
+    # vallée, premier col, descente, replat, puis la grande montée finale vers le col (sommet du parcours)
+    "alpine": ((8, 2.0), (7, 6.5), (5, -5.0), (6, 1.0), (8, 7.0), (6, 4.0)),
+    # jungle : montées et descentes courtes sous la canopée, jamais sous la mer
+    "jungle": ((6, 3.0), (4, -3.0), (6, 2.0), (6, -2.0), (6, 3.0), (6, -3.0), (6, 1.0)),
+    # savane en faux plats
+    "savanna": ((8, 1.5), (4, -1.5), (8, 2.0), (4, -2.0), (8, 1.5), (8, 0.5)),
+    # landes ondulées
+    "atlantic_heath": ((6, 1.5), (4, -1.5), (6, 2.0), (4, -1.0), (6, 1.5), (4, -2.0), (10, 1.0)),
+    # fond de canyon : remontées et descentes entre les parois
+    "rock_desert": ((6, 2.5), (4, -2.0), (8, 3.0), (4, -3.0), (8, 2.5), (10, 1.0)),
+    # taïga : longues montées douces
+    "boreal_forest": ((6, 2.5), (4, -2.0), (6, 3.0), (4, -2.5), (6, 2.5), (4, -2.0), (10, 1.5)),
+    # bush en collines basses
+    "eucalypt_woodland": ((6, 2.0), (4, -2.0), (6, 2.5), (4, -2.0), (6, 2.0), (4, -1.5), (10, 1.0)),
+    # forêt pluviale : côtes franches sous les grands conifères
+    "temperate_rainforest": ((6, 4.0), (4, -3.0), (6, 4.5), (4, -3.5), (6, 4.0), (4, -2.0), (10, 3.0)),
+    # forêt de nuages : la montée finit au col des Nuages (sommet du parcours)
+    "cloud_forest": ((8, 3.0), (4, -3.0), (8, 5.0), (4, -2.0), (8, 5.5), (8, 4.0)),
+    # forêt de chênes : côtes et descentes de moyenne montagne
+    "temperate_forest": ((5, 3.0), (3, -3.0), (6, 4.0), (4, -2.0), (6, 3.0), (4, -4.0), (6, 4.0), (6, 2.0)),
+    # banquise : longues ondulations de la glace
+    "polar": ((10, 1.5), (6, -1.0), (10, 2.0), (6, -1.5), (8, 1.0)),
+    # hauts plateaux : faux plats en altitude
+    "high_plateau": ((8, 1.5), (6, -1.0), (8, 1.5), (6, -1.0), (12, 1.0)),
+    # steppe : faux plats et petites descentes
+    "steppe": ((8, 1.5), (4, -1.0), (8, 1.5), (4, -1.5), (8, 1.0), (8, 0.5)),
+    # toundra : ondulations douces
+    "tundra": ((8, 2.0), (6, -1.5), (8, 2.0), (6, -1.5), (12, 1.0)),
+    # prairie : faux plats et bosses entre les prés (lot DPB1c)
+    "temperate_grassland": ((8, 1.5), (4, -1.5), (8, 2.0), (4, -1.5), (8, 1.5), (10, 0.5)),
+    # méditerranéen : collines du maquis, de mas en mas, un dernier long faux plat (lot DPB1c)
+    "mediterranean": ((6, 3.0), (4, -3.0), (6, 3.5), (4, -2.5), (6, 3.0), (4, -3.0), (12, 1.5)),
+    # terres agricoles (lot DPB1c) : pas de pente moyenne, pas de profil (ondulations `GRADE` du biome)
+    # désert de sable et delta : pas de pente moyenne, pas de profil (pente `GRADE` du biome)
+}
+PROFILE_RAMP_M = 400.0
 # Tour des nouveaux paysages (lot DB1) : par bloc de 2 km, (biome, paysage du lot U25, sol, toits) ; le paysage,
 # le sol et les toits forment la variante régionale des tuiles du bloc (`None` : ce que donne le biome). Ordre
 # choisi pour que deux blocs voisins ne partagent aucun biome de base de leurs paysages (section `landscapes`
@@ -186,7 +274,10 @@ NORD_CLIMB_M = 120.0         # du départ (taïga) à la banquise ; pente au plu
 NORD_HILLS_M = 35.0          # collines loin de la route (moraines, croupes de la toundra)
 # Variante régionale des parcours d'un seul biome (lot DJ1) : celle que le compilateur donne à une vraie route de
 # la région (zones `japon_*` de data/regional_variants.toml : sol basalte, toits kawara, test_japon_demo).
-BIOME_VARIANTS = {"japan": {"ground": "basalte", "roofs": "kawara", "landscape": None}}
+BIOME_VARIANTS = {"japan": {"ground": "basalte", "roofs": "kawara", "landscape": None},
+                  # lot DPB1 : le désert de roche n'a de décor que dans son paysage de canyon (lot U25, comme au tour des
+                  # nouveaux paysages)
+                  "rock_desert": {"ground": "gres_rose", "roofs": None, "landscape": "canyon"}}
 # Circuit de démonstration (lot O38) : boucle de 3 km (un tour de 5 à 7 minutes), prairie, départ au hameau.
 CIRCUIT_M = 3000.0
 CIRCUIT_BIOME = "temperate_grassland"
@@ -216,6 +307,32 @@ VIGNES_M = 5000.0
 VIGNES_BIOME = "farmland"
 VIGNES_LOBES = ((2, 0.2, 0.3), (3, 0.1, 1.0))
 VIGNES_WIGGLES = ((11, 38.0, 0.0), (19, 12.0, 0.7))
+# Avenue de la Lagune (lot NV6, parcours vitrine de la ville néon) : boucle plate de 15 km dans une ville de bord de mer
+# inventée (biome `coast`, paysage `ville_neon` sur toutes les tuiles, toits plats) : avenue d'immeubles, front de mer
+# (la mer et la plage à gauche), port et sa butte (seule bosse, 3 % au plus), vieux quartier, retour à l'avenue.
+LAGUNE_M = 15000.0
+LAGUNE_BIOME = "coast"
+LAGUNE_LOBES = ((2, 0.22, 0.4), (3, 0.05, 1.1))
+LAGUNE_SEA = (2400.0, 6000.0)    # front de mer (abscisses), la mer à gauche (`SEA_SIDE`, l'extérieur)
+LAGUNE_PORT = (6000.0, 7400.0)   # port ; la butte est en son milieu
+LAGUNE_BUMP_M = 5.0              # hauteur de la butte du port
+LAGUNE_OLD_M = 2000.0           # vieux quartier, après le port
+LAGUNE_TOWERS_M = 2400.0        # quartier des tours, après le vieux quartier
+LAGUNE_VILLAS_M = 2000.0        # quartier des villas, avant le retour sur l'avenue
+# Variante de recette (demande du propriétaire du 27 novembre : 15 km au jeu, 5 km gardés pour les bancs) : la boucle
+# d'avant, sans le quartier des tours ni celui des villas. `LOOP_RECETTE` : boucle prise par `Plan(recette=True)`.
+LAGUNE_RECETTE_M = 5000.0
+LAGUNE_RECETTE_SEA = (1400.0, 2900.0)
+LAGUNE_RECETTE_PORT = (2900.0, 3800.0)
+LAGUNE_LAYOUTS = {"lagune": {"sea": LAGUNE_SEA, "port": LAGUNE_PORT, "old_m": LAGUNE_OLD_M,
+                             "towers_m": LAGUNE_TOWERS_M, "villas_m": LAGUNE_VILLAS_M, "town_s": 1200.0},
+                  "lagune_recette": {"sea": LAGUNE_RECETTE_SEA, "port": LAGUNE_RECETTE_PORT, "old_m": 1150.0,
+                                     "towers_m": 0.0, "villas_m": 0.0, "town_s": 700.0}}
+LOOP_RECETTE = {"lagune": "lagune_recette"}
+LAGUNE_BUMP_SIGMA_M = 140.0      # pente de la butte : 0,86 × 5 / 140, soit 3,1 % au plus
+LAGUNE_VARIANT = {"ground": None, "roofs": "toit_plat_blanc", "landscape": "ville_neon"}
+# Façades pastel des immeubles (aucune couleur d'enseigne ni de marque : des teintes de crépi).
+LAGUNE_PASTELS = ("#f4b8c8", "#a8e0dc", "#c9b8ee", "#ffd9a8", "#f7f1e6", "#9fd4f0", "#f6c9a0", "#e6a6c4")
 # Aires `sea` de la Corniche jusqu'à 1 600 m de la route : au-delà du trou de l'anneau d'horizon de l'engine (1 500 m
 # autour de la caméra, `sea_mesh.gd`), aucun fond marin à sec ne se voit entre les aires et l'horizon.
 CORNICHE_SEA_BAND_M = (BEACH_M[1], 1600.0)
@@ -227,35 +344,98 @@ CORNICHE_SEA_BAND_M = (BEACH_M[1], 1600.0)
 # description s'affiche sur la carte du parcours au menu ; mêmes textes que le guide d'utilisation. Une seule table
 # pour la fiche entière (description et étiquettes) ; une démonstration écrite avec une autre fiche est remplacée
 # par les contenus de départ (`openride_core.demo_world.biome_demo_outdated`).
+# Lot GPL1 (demande du propriétaire du 21 novembre) : les boucles du Récif, du Volcan et du Grand Nord passent la
+# règle des routes du Grand Prix ; étiquetées `grandprix` et `libre` (`mode_routes.FREE_TAG`), elles sont au Grand
+# Prix et restent dans la liste générale.
 DEMO_LIBRARY = {
-    "demo-biomes-paysages": {"description": "14 km du fjord aux hauts plateaux, par les landes atlantiques, les "
+    "demo-biomes-paysages": {"description": "{km} km du fjord aux hauts plateaux, par les landes atlantiques, les "
                                             "rizières, le Japon, une île volcanique et un canyon rouge."},
-    "demo-japon": {"description": "6 km de montée douce au Japon, entre forêts de cèdres, villages aux toits de "
+    "demo-japon": {"description": "{km} km de montée douce au Japon, entre forêts de cèdres, villages aux toits de "
                                   "tuiles et belvédères."},
-    "demo-circuit": {"description": "Boucle de 3 km dans les prés, pour les courses en tours.",
+    "demo-circuit": {"description": "Boucle de {km} km dans les prés, pour les courses en tours.",
                      "tags": ["grandprix"]},
-    "demo-recif": {"description": "Boucle de 8 km sous la mer, du lagon au tombant, entre laminaires et coraux, "
-                                  "jusqu'à une épave."},
-    "demo-volcan": {"description": "Boucle de 8 km dans un volcan en éruption, entre coulées de lave, braises et "
-                                   "fumées, jusqu'à la crête du cratère."},
-    "demo-biomes-sud": {"description": "12 km des oliviers au delta, par la steppe, les dunes, la savane et la "
+    "demo-recif": {"description": "Boucle de {km} km sous la mer, du lagon au tombant, entre laminaires et coraux, "
+                                  "jusqu'à une épave.",
+                   "tags": ["grandprix", "libre"]},
+    "demo-volcan": {"description": "Boucle de {km} km dans un volcan en éruption, entre coulées de lave, braises et "
+                                   "fumées, jusqu'à la crête du cratère.",
+                    "tags": ["grandprix", "libre"]},
+    "demo-biomes-sud": {"description": "{km} km des oliviers au delta, par la steppe, les dunes, la savane et la "
                                        "jungle."},
-    "demo-biomes-nord": {"description": "Boucle de 10 km de la taïga à la banquise par la toundra, et retour."},
-    "demo-biomes-forets": {"description": "6 km de montée du bush à eucalyptus à la forêt de nuages, par la forêt "
+    "demo-biomes-nord": {"description": "Boucle de {km} km de la taïga à la banquise par la toundra, et retour.",
+                         "tags": ["grandprix", "libre"]},
+    "demo-biomes-forets": {"description": "{km} km de montée du bush à eucalyptus à la forêt de nuages, par la forêt "
                                           "pluviale tempérée."},
     # Lot GP13b : les deux parcours propres au Grand Prix des objets, avec le Circuit des Prés.
-    "demo-corniche": {"description": "Boucle de 2,5 km au-dessus de la mer, entre maquis, pins et falaises.",
+    "demo-corniche": {"description": "Boucle de {km} km au-dessus de la mer, entre maquis, pins et falaises.",
                       "tags": ["grandprix"]},
-    "demo-vignes": {"description": "Boucle sinueuse de 5 km dans les vignes, de coteau en coteau, entre villages et "
+    "demo-vignes": {"description": "Boucle sinueuse de {km} km dans les vignes, de coteau en coteau, entre villages et "
                                    "domaines.",
                     "tags": ["grandprix"]},
+    # Lot NV6 : parcours vitrine de la ville néon, dans la liste générale.
+    "demo-lagune": {"description": "Boucle plate de {km} km dans une ville de bord de mer au coucher du soleil, puis de "
+                                   "nuit : avenue aux néons, front de mer, port, vieux quartier, tours et villas."},
+    # Lot DPB1 : une démonstration par biome, étiquette `biome` (filtre possible du menu).
+    "demo-alpages": {"description": "{km} km de la vallée au col, par les alpages, deux montées et un replat.",
+                     "tags": ["biome"]},
+    "demo-littoral": {"description": "{km} km au bord de la mer, de port en port, entre pointes et plages.",
+                      "tags": ["biome"]},
+    "demo-jungle": {"description": "{km} km sous la canopée de la jungle, de clairière en ruisseau, montées et descentes courtes.",
+                    "tags": ["biome"]},
+    "demo-savane": {"description": "{km} km de faux plats dans la savane, entre baobabs, acacias et villages.",
+                    "tags": ["biome"]},
+    "demo-landes": {"description": "{km} km dans les landes atlantiques, entre bruyères, ajoncs et hameaux de granit.",
+                    "tags": ["biome"]},
+    "demo-canyons": {"description": "{km} km au fond des canyons rouges, entre parois de grès et ranchs.",
+                     "tags": ["biome"]},
+    "demo-dunes": {"description": "{km} km dans les dunes du désert, d'oasis en oasis.", "tags": ["biome"]},
+    "demo-delta": {"description": "{km} km à plat dans le delta, entre mares, chenaux et villages sur pilotis.",
+                   "tags": ["biome"]},
+    "demo-taiga": {"description": "{km} km dans la taïga, de lac en lac, entre cabanes de rondins et conifères.",
+                   "tags": ["biome"]},
+    "demo-bush": {"description": "{km} km de collines dans le bush à eucalyptus, de ferme en ferme.",
+                  "tags": ["biome"]},
+    "demo-grands-cedres": {"description": "{km} km de côtes sous les grands douglas et thuyas de la forêt pluviale, "
+                                          "de cascade en cascade.",
+                           "tags": ["biome"]},
+    "demo-nuages": {"description": "{km} km de montée dans la forêt de nuages, de finca en finca, jusqu'au col.",
+                    "tags": ["biome"]},
+    "demo-chenes": {"description": "{km} km de côtes sous les chênes et les hêtres, d'étang en étang.",
+                    "tags": ["biome"]},
+    "demo-banquise": {"description": "{km} km sur la glace de la banquise, de station en station.", "tags": ["biome"]},
+    "demo-altiplano": {"description": "{km} km de faux plats sur les hauts plateaux, entre lamas et salars.",
+                       "tags": ["biome"]},
+    "demo-steppes": {"description": "{km} km dans la steppe, de campement de yourtes en campement.",
+                     "tags": ["biome"]},
+    "demo-toundra": {"description": "{km} km dans la toundra, de refuge en refuge.", "tags": ["biome"]},
+    # Lot DPB1c : prairie, méditerranéen et terres agricoles en parcours libre.
+    "demo-prairies": {"description": "{km} km de faux plats dans les prés, de hameau en hameau, au bord des ruisseaux.",
+                      "tags": ["biome"]},
+    "demo-oliviers": {"description": "{km} km de collines dans le maquis, entre oliviers et mas.", "tags": ["biome"]},
+    "demo-moissons": {"description": "{km} km d'ondulations entre les champs, de ferme en ferme, sous les éoliennes.",
+                      "tags": ["biome"]},
 }
 
 
-def library_of(name: str) -> dict | None:
-    """Fiche du manifeste d'un parcours de démonstration (copie), ou None pour un parcours sans fiche."""
+def library_of(name: str, recette: bool = False) -> dict | None:
+    """Fiche du manifeste d'un parcours de démonstration (copie), ou None pour un parcours sans fiche. La longueur
+    d'une route ouverte (`{km}` de la description) est celle du jeu, ou de la variante de recette (lot DL1)."""
     lib = DEMO_LIBRARY.get(name)
-    return None if lib is None else {k: list(v) if isinstance(v, list) else v for k, v in lib.items()}
+    if lib is None:
+        return None
+    out = {k: list(v) if isinstance(v, list) else v for k, v in lib.items()}
+    if "{km}" in out.get("description", ""):
+        which = next(w for n, _t, w, *_ in DEMO_SET if n == name)
+        km = demo_length_m(which, recette) / 1000.0
+        out["description"] = out["description"].replace("{km}", f"{km:g}".replace(".", ","))
+    return out
+
+
+def demo_length_m(which: str, recette: bool = False) -> float:
+    """Longueur (m) du parcours `which` de `DEMO_SET` dans le jeu, ou dans la variante de recette (lots DL1, DL2)."""
+    if which in LOOPS:
+        return loop_length_m(which, recette)
+    return len(tour_blocks(which, recette)[0]) * BLOCK_M
 
 
 # Volcan en flammes (lot DB2, demande du 13 novembre : « parcours démo exagéré feu et flammes », en boucle) : 8 km,
@@ -274,68 +454,148 @@ VOLCAN_WALL_M = 140.0        # largeur des parois du cratère (pente moyenne d'e
 VOLCAN_CONE_M = 1300.0       # largeur du cône (relief loin de la route)
 VOLCAN_ROAD_M = 220.0        # au-delà, le relief ne suit plus le profil de la route mais le cône
 GAME_DEMOS = tuple(name for name, *_, base in DEMO_SET if base)     # écrits par les contenus de départ
+# Lot DL1 (demande du propriétaire du 20 novembre : « les circuits en ligne au minimum 40 km ») : la route ouverte d'un
+# parcours du jeu de base fait au moins `LINE_MIN_M`, chaque bloc de 2 km étant répété à la suite (un biome sur 6 ou
+# 8 km au lieu de 2, même ordre climatique, `tour_blocks`), comme le Col du lacet (`demo`, core : 40 km). Les boucles
+# (tours à enchaîner), les parcours de recette seuls (tour des six paysages, côte, alpin, gravel) et toute la
+# variante de recette (`--recette`, demande du 20 novembre : « garder la version courte pour les bancs le temps de
+# finir le jeu ») ne changent pas.
+LINE_MIN_M = 40000.0
+# Lot DL2 (demande du propriétaire du 27 novembre : « toutes les boucles à au moins 15 km, on peut laisser 5 km pour
+# les bancs de test ») : une boucle du jeu de base fait au moins `LOOP_MIN_M`, `loop_repeat` fois sa longueur de
+# `LOOPS` (la longueur de recette, celle des bancs). Une boucle d'un seul biome au décor par tronçon (`LOOP_BLOCKS`,
+# sauf le volcan) est agrandie à l'identique (mêmes lobes, autant de lacets par kilomètre) et son décor revient à
+# chaque tronçon de la longueur de recette (`_Section`), avec d'autres noms de lieux ; le volcan (`whole`) reste une
+# seule montée jusqu'à un seul cratère, son relief suivant la boucle agrandie ; une boucle à plusieurs blocs (Grand
+# Nord) répète chacun de ses blocs à la suite, comme une route ouverte du lot DL1.
+LOOP_MIN_M = 15000.0
 RETIRED_DEMOS = tuple(name for name, *_, base in DEMO_SET if not base)
-# Lieux du jeu de base : un nom par bloc du même biome (trois blocs au plus), dans l'ordre de la route ; le col
-# est compté depuis la fin (le dernier bloc alpin porte le sommet, nommé sur son panneau). Variante de recette :
-# les noms « Fictif » d'avant le lot O37.
+# Lieux du jeu de base : un nom par bloc du même biome, dans l'ordre de la route, repris au début de la liste quand
+# les blocs du biome sont plus nombreux que ses noms. Un lieu de sommet (`SUMMIT_KEYS`) porte son premier nom au seul
+# dernier bloc du parcours (le sommet, nommé sur son panneau), les autres blocs prenant les suivants (lot DL1 : sans
+# cette règle, la Route des Érables de vingt blocs aurait eu sept « Col des Cèdres »). Variante de recette : les noms
+# « Fictif » d'avant le lot O37.
+SUMMIT_KEYS = frozenset({"col", "plateau", "japon_vue", "nuages"})
 PLACE_NAMES = {
-    "port": ("Port-Lanterne", "Anse aux Mouettes", "Port-Galets"),
-    "pointe": ("Pointe des Goélands", "Pointe du Phare", "Pointe aux Sternes"),
-    "mas": ("Mas des Oliviers", "Mas de la Cigale", "Mas des Lavandes"),
-    "hameau": ("Hameau des Prés", "Les Granges", "Hameau du Ruisseau"),
-    "etang": ("Étang des Saules", "Étang du Moulin", "Étang aux Hérons"),
-    "col": ("Col des Edelweiss", "Belvédère du Glacier", "Belvédère des Marmottes"),
-    # Tour des nouveaux paysages (lot DB1) : un bloc par biome, un nom par clé.
-    "fjord": ("Port-Bouleau",),
-    "fjord_vue": ("Belvédère du Fjord",),
-    "lande": ("Hameau des Murets",),
-    "lande_vue": ("Pointe des Ajoncs",),
-    "rizieres": ("Village des Rizières",),
-    # Route des Érables (lot DJ1) : trois blocs `japan` ; le dernier belvédère est le sommet du parcours.
-    "japon": ("Village des Érables", "Hameau du Torii", "Village des Lanternes"),
-    "japon_vue": ("Belvédère des Cerisiers", "Belvédère du Lac", "Col des Cèdres"),
-    "volcan": ("Cratère des Fumerolles",),
-    "canyon": ("Belvédère du Canyon Rouge",),
-    "plateau": ("Col des Lamas",),
-    "lagon": ("Lagon des Tortues",),
-    "laminaires": ("Forêt des Laminaires",),
-    "corail": ("Jardin de Corail",),
-    "tombant": ("Tombant Bleu",),
-    "epave": ("Épave de la Belle-Tortue",),
+    # Lot DPB1 : des noms en plus à la fin des listes, pour les démonstrations de 40 km d'un seul biome (les
+    # premiers noms ne changent pas : mêmes lieux sur les parcours d'avant).
+    "port": ("Port-Lanterne", "Anse aux Mouettes", "Port-Galets", "Port-Corail", "Anse des Pêcheurs",
+             "Port-Sardine", "Anse du Sémaphore"),
+    "pointe": ("Pointe des Goélands", "Pointe du Phare", "Pointe aux Sternes", "Pointe des Cormorans",
+               "Pointe du Moulin", "Pointe des Embruns", "Pointe aux Huîtres"),
+    # Route des Oliviers (lot DPB1c) : sept noms.
+    "mas": ("Mas des Oliviers", "Mas de la Cigale", "Mas des Lavandes", "Mas des Câpriers", "Mas des Figuiers",
+            "Mas du Romarin", "Mas des Amandiers"),
+    # Circuit des Prés (lot DL2) : cinq tronçons, un hameau et un étang chacun ; Route des Prairies (lot DPB1c) : sept noms.
+    "hameau": ("Hameau des Prés", "Les Granges", "Hameau du Ruisseau", "Hameau des Pommiers", "Les Trois Chênes",
+               "Hameau des Coquelicots", "Hameau du Vieux Pont"),
+    "etang": ("Étang des Saules", "Étang du Moulin", "Étang aux Hérons", "Étang des Libellules", "Étang des Joncs"),
+    "col": ("Col des Edelweiss", "Belvédère du Glacier", "Belvédère des Marmottes", "Belvédère des Chamois",
+            "Belvédère de la Cascade Blanche", "Belvédère des Gentianes", "Belvédère du Lac Vert"),
+    # Tour des nouveaux paysages (lot DB1) : trois blocs par biome depuis le lot DL1 (`LINE_MIN_M`), un nom par bloc.
+    "fjord": ("Port-Bouleau", "Anse des Phoques", "Port-Saumon"),
+    "fjord_vue": ("Belvédère du Fjord", "Pointe des Eiders", "Belvédère de la Cascade"),
+    "lande": ("Hameau des Murets", "Hameau des Bruyères", "Hameau du Menhir", "Hameau des Genêts",
+              "Hameau du Dolmen", "Hameau des Chaumes", "Hameau de la Fontaine"),
+    "lande_vue": ("Pointe des Ajoncs", "Pointe du Calvaire", "Pointe des Courlis", "Pointe des Korrigans",
+                  "Pointe du Moulin à Vent", "Pointe des Pluviers", "Pointe de la Lande Haute"),
+    "rizieres": ("Village des Rizières", "Village des Terrasses", "Village des Buffles"),
+    # Route des Érables (lot DJ1) : vingt blocs `japan` depuis le lot DL1 ; le belvédère du dernier bloc est le sommet
+    # du parcours (`SUMMIT_KEYS`), les noms des autres blocs reviennent tous les 18 à 20 km.
+    "japon": ("Village des Érables", "Hameau du Torii", "Village des Lanternes", "Hameau des Bambous",
+              "Village du Thé", "Hameau des Glycines", "Village des Pruniers", "Hameau du Sanctuaire",
+              "Village des Pins", "Hameau des Kakis"),
+    "japon_vue": ("Col des Cèdres", "Belvédère des Cerisiers", "Belvédère du Lac", "Belvédère de la Pagode",
+                  "Belvédère des Cascades", "Belvédère des Grues", "Belvédère du Jardin de Mousse",
+                  "Belvédère des Rizières", "Belvédère du Pont Rouge", "Belvédère des Lucioles"),
+    "volcan": ("Cratère des Fumerolles", "Cratère des Cendres", "Cratère du Soufre"),
+    "canyon": ("Belvédère du Canyon Rouge", "Belvédère des Arches", "Belvédère des Cheminées", "Belvédère des Mesas",
+               "Belvédère de la Gorge Étroite", "Belvédère des Buttes", "Belvédère du Rocher Percé"),
+    "plateau": ("Col des Lamas", "Belvédère des Vigognes", "Belvédère de l'Altiplano", "Belvédère des Alpagas",
+                "Belvédère du Salar", "Belvédère des Condors", "Belvédère de la Puna"),
+    # Récif des tortues : deux tronçons depuis le lot DL2, un nom chacun.
+    "lagon": ("Lagon des Tortues", "Lagon des Raies"),
+    "laminaires": ("Forêt des Laminaires", "Forêt des Hippocampes"),
+    "corail": ("Jardin de Corail", "Jardin des Gorgones"),
+    "tombant": ("Tombant Bleu", "Tombant des Mérous"),
+    "epave": ("Épave de la Belle-Tortue", "Épave du Vieux Phare"),
     # Volcan en flammes : hameau du départ, belvédère des coulées, crête du cratère.
     "scories": ("Hameau des Scories",),
     "coulees": ("Belvédère des Coulées",),
     "brasier": ("Cratère du Brasier",),
-    # Route du Sud et Route du Grand Nord (lot DB3) : deux noms quand la boucle repasse dans le même biome.
-    "yourtes": ("Campement des Yourtes",),
-    "oasis": ("Oasis des Palmiers",),
-    "dunes": ("Belvédère des Dunes",),
-    "savane": ("Village des Baobabs",),
-    "savane_vue": ("Point de vue des Girafes",),
-    "canopee": ("Belvédère de la Canopée",),
-    "pilotis": ("Village des Pilotis",),
-    "delta": ("Pointe des Palétuviers",),
-    "mares": ("Mare aux Hérons",),
-    "chenal": ("Chenal des Roseaux",),
-    "trappeurs": ("Hameau des Trappeurs", "Cabanes du Lac Gelé"),
-    "lac_nord": ("Lac des Huards", "Lac aux Castors"),
-    "toundra": ("Refuge du Caribou", "Refuge des Lichens"),
-    "banquise": ("Station de la Banquise",),
-    "banquise_vue": ("Belvédère des Glaces",),
+    # Route du Sud (lot DB3, quatre blocs par biome depuis le lot DL1) et Route du Grand Nord (deux noms quand la
+    # boucle repasse dans le même biome).
+    "yourtes": ("Campement des Yourtes", "Campement des Chevaux", "Campement du Puits", "Campement des Aigles",
+                "Campement des Grues", "Campement des Marmottes", "Campement du Lac Salé"),
+    "oasis": ("Oasis des Palmiers", "Oasis des Dattiers", "Oasis de la Source", "Oasis des Caravanes",
+              "Oasis des Gazelles", "Oasis du Puits Profond", "Oasis des Nomades"),
+    "dunes": ("Belvédère des Dunes", "Belvédère du Grand Erg", "Belvédère des Sables", "Belvédère du Mirage",
+              "Belvédère des Fennecs", "Belvédère de la Dune Rouge", "Belvédère du Vent de Sable"),
+    "savane": ("Village des Baobabs", "Village des Acacias", "Village des Termitières", "Village des Gazelles",
+               "Village des Marabouts", "Village du Grand Puits", "Village des Impalas"),
+    "savane_vue": ("Point de vue des Girafes", "Point de vue des Éléphants", "Point de vue des Zèbres",
+                   "Point de vue des Lions", "Point de vue des Gnous", "Point de vue du Kopje",
+                   "Point de vue des Buffles"),
+    "canopee": ("Belvédère de la Canopée", "Belvédère des Toucans", "Belvédère des Lianes", "Belvédère des Orchidées",
+                "Belvédère des Singes Hurleurs", "Belvédère de la Cascade Verte", "Belvédère des Fromagers"),
+    "pilotis": ("Village des Pilotis", "Village des Pêcheurs", "Village des Pirogues", "Village des Nénuphars",
+                "Village des Nasses", "Village des Lotus", "Village du Grand Bras"),
+    "delta": ("Pointe des Palétuviers", "Pointe des Flamants", "Pointe des Ibis", "Pointe des Pélicans",
+              "Pointe des Spatules", "Pointe des Martins-Pêcheurs", "Pointe des Cigognes"),
+    "mares": ("Mare aux Hérons", "Mare aux Grenouilles", "Mare des Caïmans", "Mare aux Aigrettes",
+              "Mare aux Tortues", "Mare des Libellules", "Mare aux Canards"),
+    "chenal": ("Chenal des Roseaux", "Chenal des Papyrus", "Chenal des Loutres", "Chenal des Joncs",
+               "Chenal des Lentilles d'Eau", "Chenal des Saules", "Chenal du Héron Cendré"),
+    # Grand Nord : chaque bloc deux fois depuis le lot DL2 (quatre blocs de taïga et de toundra, deux de banquise).
+    "trappeurs": ("Hameau des Trappeurs", "Cabanes des Bûcherons", "Cabanes du Lac Gelé", "Hameau des Élans"),
+    "lac_nord": ("Lac des Huards", "Lac des Ours", "Lac aux Castors", "Lac des Loups"),
+    "toundra": ("Refuge du Caribou", "Refuge des Harfangs", "Refuge du Renard Polaire", "Refuge des Lichens"),
+    "banquise": ("Station de la Banquise", "Station des Phoques"),
+    "banquise_vue": ("Belvédère des Glaces", "Belvédère des Icebergs"),
     # Route des Trois Forêts (lot V6-r4) : un bloc par biome.
-    "bush": ("Ferme des Kangourous",),
-    "bush_vue": ("Belvédère des Gommiers",),
-    "cedres": ("Cabanes des Grands Cèdres",),
-    "cascade": ("Cascade des Mousses",),
-    "finca": ("Finca des Palmiers",),
-    "nuages": ("Col des Nuages",),
+    # Route des Trois Forêts : sept blocs par biome depuis le lot DL1, un nom par bloc ; le col au dernier bloc.
+    "bush": ("Ferme des Kangourous", "Ferme des Émeus", "Station du Billabong", "Ferme des Wombats",
+             "Station des Kookaburras", "Ferme de la Tôle Rouge", "Station des Koalas"),
+    "bush_vue": ("Belvédère des Gommiers", "Belvédère des Termitières", "Belvédère du Billabong",
+                 "Belvédère des Cacatoès", "Belvédère de la Terre Rouge", "Belvédère des Wallabies",
+                 "Belvédère des Acacias"),
+    "cedres": ("Cabanes des Grands Cèdres", "Cabanes des Douglas", "Cabanes des Thuyas", "Cabanes des Saumons",
+               "Cabanes des Fougères", "Cabanes des Ours", "Cabanes des Lichens"),
+    "cascade": ("Cascade des Mousses", "Cascade des Fougères", "Cascade du Brouillard", "Cascade des Saumons",
+                "Cascade des Thuyas", "Cascade de la Pluie", "Cascade des Loutres"),
+    "finca": ("Finca des Palmiers", "Finca du Café", "Finca des Orchidées", "Finca des Colibris",
+              "Finca des Broméliacées", "Finca des Quetzals", "Finca de la Brume"),
+    "nuages": ("Col des Nuages", "Belvédère des Fougères Géantes", "Belvédère des Colibris", "Belvédère des Quetzals",
+               "Belvédère des Palmiers à Cire", "Belvédère de la Brume", "Belvédère des Singes"),
     # Boucle de la Corniche et Route des Vignes (lot GP13b).
-    "corniche": ("Village des Câpriers",),
-    "corniche_vue": ("Belvédère de la Corniche",),
-    "pinede": ("Pointe des Pins",),
-    "vignes": ("Village des Vendanges", "Hameau des Pressoirs", "Clos des Tonneliers"),
-    "domaine": ("Domaine des Coteaux", "Domaine du Puits", "Domaine des Grives"),
-    "vignes_vue": ("Belvédère des Sarments", "Belvédère des Tonneaux", "Belvédère des Coteaux"),
+    # Lot DL2 : la Corniche a six tronçons (un village, un belvédère et une pointe chacun), les Vignes trois (trois
+    # lieux de chaque clé par tronçon).
+    "corniche": ("Village des Câpriers", "Village des Figuiers", "Village des Pêcheurs", "Village des Agaves",
+                 "Village des Cigales", "Village des Lauriers"),
+    "corniche_vue": ("Belvédère de la Corniche", "Belvédère des Calanques", "Belvédère des Mouettes",
+                     "Belvédère du Phare", "Belvédère des Criques", "Belvédère des Embruns"),
+    "pinede": ("Pointe des Pins", "Pointe des Genévriers", "Pointe du Sémaphore", "Pointe des Romarins",
+               "Pointe des Arbousiers", "Pointe des Cormorans"),
+    "vignes": ("Village des Vendanges", "Hameau des Pressoirs", "Clos des Tonneliers", "Village des Grappes",
+               "Hameau des Cuves", "Clos des Vendangeurs", "Village du Muscat", "Hameau des Sarments",
+               "Clos du Vieux Cep"),
+    "domaine": ("Domaine des Coteaux", "Domaine du Puits", "Domaine des Grives", "Domaine des Échalas",
+                "Domaine de la Treille", "Domaine des Fûts", "Domaine du Chai", "Domaine des Merles",
+                "Domaine des Terrasses"),
+    "vignes_vue": ("Belvédère des Sarments", "Belvédère des Tonneaux", "Belvédère des Coteaux",
+                   "Belvédère des Vendanges", "Belvédère des Grappes", "Belvédère des Ceps", "Belvédère du Pressoir",
+                   "Belvédère des Treilles", "Belvédère du Clos"),
+    # Avenue de la Lagune (lot NV6) : noms inventés pour OpenRide.
+    "lagune": ("Ville de la Lagune",),
+    "lagune_hotel": ("Hôtel Lagune", "Hôtel des Flamants", "Hôtel du Ponton", "Hôtel Corail", "Hôtel des Alizés",
+                     "Hôtel de la Jetée"),
+    "lagune_cine": ("Ciné Étoile",),
+    "lagune_cafe": ("Café Corail", "Café des Palmes", "Café du Phare", "Café de la Plage"),
+    "lagune_vue": ("Promenade des Flamants",),
+    "lagune_port": ("Port de la Lagune",),
+    "lagune_vieux": ("Vieux Quartier",),
+    "lagune_tours": ("Quartier des Tours",),
+    "lagune_villas": ("Les Jardins de la Lagune",),
 }
 RECETTE_PLACE_NAMES = {"port": "Port Fictif", "pointe": "Pointe Fictive", "mas": "Mas Fictif",
                        "hameau": "Hameau Fictif", "etang": "Étang Fictif", "col": "Col Fictif",
@@ -356,7 +616,11 @@ RECETTE_PLACE_NAMES = {"port": "Port Fictif", "pointe": "Pointe Fictive", "mas":
                        "bush": "Hameau Fictif", "bush_vue": "Belvédère Fictif", "cedres": "Hameau Fictif",
                        "cascade": "Étang Fictif", "finca": "Village Fictif", "nuages": "Col Fictif",
                        "corniche": "Village Fictif", "corniche_vue": "Belvédère Fictif", "pinede": "Pointe Fictive",
-                       "vignes": "Village Fictif", "domaine": "Hameau Fictif", "vignes_vue": "Belvédère Fictif"}
+                       "vignes": "Village Fictif", "domaine": "Hameau Fictif", "vignes_vue": "Belvédère Fictif",
+                       "lagune": "Village Fictif", "lagune_hotel": "Hôtel Fictif", "lagune_cine": "Cinéma Fictif",
+                       "lagune_cafe": "Café Fictif", "lagune_vue": "Pointe Fictive", "lagune_port": "Port Fictif",
+                       "lagune_vieux": "Hameau Fictif", "lagune_tours": "Quartier Fictif",
+                       "lagune_villas": "Lotissement Fictif"}
 
 # Pente de la route (%) dans un bloc, selon la position u (m) dans le bloc.
 GRADE = {
@@ -387,6 +651,29 @@ GRADE = {
     "temperate_rainforest": lambda u: 4.0 + 1.5 * math.sin(u / 220.0),
     "cloud_forest": lambda u: 5.5 + 1.5 * math.sin(u / 240.0),
 }
+# Pente moyenne de chaque biome sur un bloc (lot DPB1) : les ondulations d'un parcours à profil sont `GRADE` moins elle.
+GRADE_MEAN = {b: sum(f((k + 0.5) * STEP_M) for k in range(int(BLOCK_M / STEP_M))) / int(BLOCK_M / STEP_M)
+              for b, f in GRADE.items()}
+
+
+def profile_grade(profile: tuple[tuple[float, float], ...], s: float) -> float:
+    """Pente (%) du profil `profile` (tronçons (km, %), lot DPB1) à l'abscisse `s` : celle du tronçon, fondue
+    linéairement sur `PROFILE_RAMP_M` autour de chaque changement ; le dernier tronçon se prolonge."""
+    edges, end = [], 0.0
+    for km, _pct in profile[:-1]:
+        end += km * 1000.0
+        edges.append(end)
+    grades = [pct for _km, pct in profile]
+    k = sum(1 for e in edges if s >= e)
+    g = grades[k]
+    half = PROFILE_RAMP_M / 2.0
+    if k > 0 and s - edges[k - 1] < half:          # juste après un changement
+        t = 0.5 + (s - edges[k - 1]) / PROFILE_RAMP_M
+        g = grades[k - 1] + (g - grades[k - 1]) * t
+    elif k < len(edges) and edges[k] - s < half:   # juste avant un changement
+        t = 0.5 - (edges[k] - s) / PROFILE_RAMP_M
+        g = g + (grades[k + 1] - g) * t
+    return g
 # Relief de part et d'autre de la route : (pente des flancs, pente au-delà de 160 m, amplitude des collines).
 FAR_RISE_M = 800.0   # longueur de la pente lointaine : palier à far_slope × 800 m (360 m en montagne)
 SIDES = {
@@ -428,15 +715,24 @@ class Plan:
 
     def __init__(self, biomes: tuple[str, ...], gravel: bool, sea: bool, recette: bool = False,
                  circuit: bool = False, loop: str | None = None,
-                 variants: tuple[dict | None, ...] | None = None) -> None:
+                 variants: tuple[dict | None, ...] | None = None,
+                 profile: tuple[tuple[float, float], ...] | None = None) -> None:
         loop = loop or ("circuit" if circuit else None)
+        loop = LOOP_RECETTE.get(loop, loop) if recette else loop   # variante courte des bancs (Lagune : 5 km)
         circuit = loop is not None
         if circuit and LOOPS[loop]["biome"] is not None and len(set(biomes)) != 1:
             raise ValueError("circuit : un seul biome")
-        if circuit and LOOPS[loop]["biome"] is None and abs(BLOCK_M * len(biomes) - LOOPS[loop]["length_m"]) > 1.0:
+        # Lot DL2 : boucle du jeu de base agrandie `repeat` fois (1 en recette)
+        self.repeat = loop_repeat(loop, recette) if loop else 1
+        if circuit and LOOPS[loop]["biome"] is None and \
+                abs(BLOCK_M * len(biomes) - LOOPS[loop]["length_m"] * self.repeat) > 1.0:
             raise ValueError("boucle à plusieurs blocs : 2 km par bloc, sur toute la boucle")
         if variants is not None and len(variants) != len(biomes):
             raise ValueError("une variante par bloc")
+        if profile is not None and loop is not None:
+            raise ValueError("profil (lot DPB1) : route ouverte seulement")
+        # Profil de la route ouverte (lot DPB1, `LINE_PROFILES`) ; None : pente `GRADE` de chaque biome.
+        self.profile = tuple(profile) if profile else None
         self.biomes = biomes
         # Variante régionale de chaque bloc (lot DB1) : {"ground", "roofs", "landscape"} ou None.
         self.variants = tuple(variants) if variants is not None else (None,) * len(biomes)
@@ -444,13 +740,13 @@ class Plan:
         self.gravel = gravel
         self.circuit = circuit
         self.loop = loop
-        self.relief = LOOPS[loop]["relief"] if loop else None
+        # Lot DL2 : la longueur d'un tronçon de décor (celle de recette) et la boucle, agrandie dans le jeu
+        self.section_m = LOOPS[loop]["length_m"] if loop else None
         # Mer : le long des blocs `coast` de la route ouverte, ou le long du tronçon `sea` d'une boucle (lot GP13b).
         self.sea = sea and (bool(LOOPS[loop].get("sea")) if circuit else "coast" in biomes)
-        self.road = sim.LoopRoad(LOOPS[loop]["length_m"], LOOPS[loop]["lobes"], LOOPS[loop].get("wiggles", ())) \
-            if loop \
-            else sim.SRoad(BLOCK_M * len(biomes))
+        self.road = loop_road(loop, self.repeat) if loop else sim.SRoad(BLOCK_M * len(biomes))
         self.length_m = self.road.length_m
+        self.relief = loop_relief(loop, self.road, self.repeat) if loop else None
         self.offset = tuple(float(v) for v in self.road.xz(0.0))
         self._alt = [self.altitude_at(*self.road.xz(0.0), 0.0)]
         n = int(self.length_m / STEP_M)
@@ -481,17 +777,19 @@ class Plan:
             return self.relief(x, z, s, np.zeros_like(np.asarray(x, dtype=float)) if d is None else d)
         return np.interp(s, np.arange(len(self._alt)) * STEP_M, self._alt)
 
-    def place(self, key: str, i: int, nth: int | None = None) -> str:
+    def place(self, key: str, i: int, nth: int | None = None, ahead: int = 0) -> str:
         """Nom du lieu `key` dans le bloc `i` (voir `PLACE_NAMES`) ; `nth` : le n-ième nom de la clé (lieux d'une boucle
-        d'un seul bloc, lot GP13b)."""
+        d'un seul bloc, lot GP13b) ; `ahead` : lieu du tronçon suivant d'une boucle agrandie (`_Section`, lot DL2),
+        sans effet ici."""
         if self.recette:
             return RECETTE_PLACE_NAMES[key]
-        biome = self.biomes[i]
+        names = PLACE_NAMES[key]
         if nth is not None:
-            k = nth
-        else:
-            k = self.biomes[i + 1:].count(biome) if key == "col" else self.biomes[:i].count(biome)
-        return PLACE_NAMES[key][k % len(PLACE_NAMES[key])]
+            return names[nth % len(names)]
+        k = self.biomes[:i].count(self.biomes[i])
+        if key not in SUMMIT_KEYS:
+            return names[k % len(names)]
+        return names[0] if i == len(self.biomes) - 1 else names[1 + k % (len(names) - 1)]
 
     def block(self, s: float) -> int:
         """Bloc de 2 km de l'abscisse `s`."""
@@ -534,7 +832,8 @@ class Plan:
         if not self.sea:
             return []
         if self.circuit:
-            return [tuple(LOOPS[self.loop]["sea"])]
+            s0, s1 = LOOPS[self.loop]["sea"]
+            return [(j * self.section_m + s0, j * self.section_m + s1) for j in range(self.repeat)]
         return [(i * BLOCK_M, (i + 1) * BLOCK_M) for i, b in enumerate(self.biomes) if b == "coast"]
 
     def sea_weight(self, s, weights: dict):
@@ -544,12 +843,16 @@ class Plan:
         import numpy as np
         if not self.circuit:
             return weights.get("coast", 0.0)
-        s0, s1 = LOOPS[self.loop]["sea"]
         s = np.asarray(s, dtype=float)
-        return np.clip(np.minimum(s - s0, s1 - s) / SEA_RAMP_M, 0.0, 1.0)
+        # Lot DL2 : un tronçon `sea` par tronçon de décor de la boucle agrandie
+        inside = np.max([np.minimum(s - s0, s1 - s) for s0, s1 in self.sea_stretches()], axis=0)
+        return np.clip(inside / SEA_RAMP_M, 0.0, 1.0)
 
     def grade(self, s: float) -> float:
         u = s % BLOCK_M
+        if self.profile:
+            return (sum(w * (GRADE[b](u) - GRADE_MEAN[b]) for b, w in self.weights(s).items())
+                    + profile_grade(self.profile, s))
         return sum(w * GRADE[b](u) for b, w in self.weights(s).items())
 
     def altitude(self, s: float) -> float:
@@ -568,25 +871,28 @@ class Plan:
         return "paved"
 
 
-def circuit_relief(x, z, s=None, d=None):
+def circuit_relief(x, z, s=None, d=None, repeat=1):
     """Relief du circuit (m) : une croupe au nord-ouest, un vallon au sud-est, une pente douce vers l'est.
-    Pente de la route de −5 à +5 % environ, 37 m de montée par tour (`test_circuit_loop`)."""
+    Pente de la route de −5 à +5 % environ, 37 m de montée par tour (`test_circuit_loop`). Lot DL2 : sur la boucle
+    agrandie `repeat` fois, la pente douce s'étale autant (même dénivelé d'un bord à l'autre, pentes gardées)."""
     import numpy as np
     x = np.asarray(x, dtype=float)
     z = np.asarray(z, dtype=float)
     return (BASE_ALT_M + 40.0 + 14.0 * np.sin(x / 210.0 + 0.6) * np.cos(z / 260.0)
-            - 12.0 * np.exp(-((x - 260.0) ** 2 + (z - 200.0) ** 2) / 90000.0) + _soft_cap(x / 60.0, 15.0, 30.0))
+            - 12.0 * np.exp(-((x - 260.0) ** 2 + (z - 200.0) ** 2) / 90000.0)
+            + _soft_cap(x / (60.0 * repeat), 15.0, 30.0))
 
 
-def corniche_relief(x, z, s=None, d=None):
+def corniche_relief(x, z, s=None, d=None, repeat=1):
     """Relief de la Boucle de la Corniche (m, lot GP13b) : la terre monte de la mer (à l'est) vers les collines de
     l'intérieur (à l'ouest), avec des croupes ; la route longe la falaise à mi-hauteur sur le côté est et passe le
     col de l'ouest. Pente de la route de −6 à +6 % environ, 30 à 45 m de montée par tour (`test_corniche_loop`) ; la falaise et la mer viennent de
-    `make_terrain` (tronçon `sea` de la boucle)."""
+    `make_terrain` (tronçon `sea` de la boucle). Lot DL2 : sur la boucle agrandie `repeat` fois, la montée de la mer
+    vers l'intérieur s'étale autant (la route reste en haut de la falaise, jamais au niveau de la mer)."""
     import numpy as np
     x = np.asarray(x, dtype=float)
     z = np.asarray(z, dtype=float)
-    return (BASE_ALT_M + 40.0 + _soft_cap(-x / 22.0, 26.0, 30.0)
+    return (BASE_ALT_M + 40.0 + _soft_cap(-x / (22.0 * repeat), 26.0, 30.0)
             + 6.0 * np.sin(x / 190.0 + 2.0) * np.cos(z / 230.0 - 0.4))
 
 
@@ -598,6 +904,26 @@ def vignes_relief(x, z, s=None, d=None):
     z = np.asarray(z, dtype=float)
     return (BASE_ALT_M + 30.0 + 14.0 * np.sin(x / 280.0 + 0.3) * np.cos(z / 336.0 - 0.2)
             + 6.0 * np.sin(z / 190.0 + 1.0) * np.cos(x / 247.0))
+
+
+def lagune_relief(x, z, s=None, d=None, port=None):
+    """Relief de l'Avenue de la Lagune (m, lot NV6) : ville plate à l'altitude de base, et la butte du port
+    (`LAGUNE_BUMP_M` au milieu de `LAGUNE_PORT`, pente de 3,1 % au plus, `test_lagune_loop`), qui s'efface à 250 m de
+    la route ; la plage et la mer viennent de `make_terrain` (tronçon `sea` de la boucle)."""
+    import numpy as np
+    base = BASE_ALT_M + np.zeros_like(np.asarray(x, dtype=float))
+    if s is None:
+        return base
+    port = LAGUNE_PORT if port is None else port
+    mid = (port[0] + port[1]) / 2.0
+    bump = LAGUNE_BUMP_M * np.exp(-((np.asarray(s, dtype=float) - mid) / LAGUNE_BUMP_SIGMA_M) ** 2)
+    fade = 1.0 if d is None else np.clip(1.0 - (np.asarray(d, dtype=float) - 60.0) / 190.0, 0.0, 1.0)
+    return base + bump * fade
+
+
+def lagune_recette_relief(x, z, s=None, d=None):
+    """Relief de la variante de recette de l'Avenue de la Lagune (5 km) : la butte au milieu de son port."""
+    return lagune_relief(x, z, s, d, LAGUNE_RECETTE_PORT)
 
 
 def _soft_cap(v, knee: float, rise: float):
@@ -631,6 +957,14 @@ def reef_cap(h):
 _VOLCAN_ROAD = []
 
 
+def volcano_scale(length_m: float) -> tuple[float, float]:
+    """(montée de la route jusqu'à la crête, largeur du cône) du volcan sur une boucle de `length_m` (lot DL2) : celles
+    de recette sur 8 km ; sur une boucle plus longue, le cône grandit comme la boucle et la montée un peu moins
+    (puissance 3/4 : 370 m sur 16 km, pente au plus ~7 % hors ondulations)."""
+    k = length_m / VOLCAN_M
+    return VOLCAN_CLIMB_M * k ** 0.75, VOLCAN_CONE_M * k
+
+
 def volcano_road():
     """Boucle du volcan (`fake_osm.LoopRoad`), la même que celle de `Plan` : le relief se construit sur elle."""
     if not _VOLCAN_ROAD:
@@ -638,33 +972,36 @@ def volcano_road():
     return _VOLCAN_ROAD[0]
 
 
-def volcano_crater() -> tuple[float, float]:
-    """Centre du cratère : à `VOLCAN_RIM_M` de la route à mi-boucle, vers l'intérieur de la boucle (son centre)."""
-    road = volcano_road()
+def volcano_crater(road=None) -> tuple[float, float]:
+    """Centre du cratère : à `VOLCAN_RIM_M` de la route `road` (défaut : la boucle de recette) à mi-boucle, vers
+    l'intérieur de la boucle (son centre)."""
+    road = road or volcano_road()
     px, pz = road.xz(road.length_m / 2.0)
     r0 = math.hypot(px, pz)
     return px * (1.0 - VOLCAN_RIM_M / r0), pz * (1.0 - VOLCAN_RIM_M / r0)
 
 
-def volcano_relief(x, z, s, d):
+def volcano_relief(x, z, s, d, road=None):
     """Relief du volcan en flammes (lot DB2) : profil de la route en cosinus surélevé (départ au plus bas, crête du
     cratère à mi-boucle, `VOLCAN_CLIMB_M` de montée, petites ondulations) ; loin de la route, un cône centré sur le
     cratère (à l'intérieur de la boucle), creusé d'un cratère de `VOLCAN_CRATER_M` de rayon dont la route suit la crête
     (`VOLCAN_RIM_M`) ; entre les deux, fondu sur `VOLCAN_ROAD_M` (le profil de la route ne fait jamais de marche au
-    milieu de la boucle). Borné partout."""
+    milieu de la boucle). Borné partout. Lot DL2 : sur la boucle agrandie du jeu (`road`, défaut : celle de recette),
+    la montée et le cône grandissent avec elle (`volcano_scale`), les pentes restant sous 10 %."""
     import numpy as np
-    road = volcano_road()
+    road = road or volcano_road()
     length = road.length_m
-    cx, cz = volcano_crater()
-    peak = BASE_ALT_M + VOLCAN_CLIMB_M
+    cx, cz = volcano_crater(road)
+    climb, cone_m = volcano_scale(length)
+    peak = BASE_ALT_M + climb
 
     def profile(s):
-        return (BASE_ALT_M + VOLCAN_CLIMB_M * 0.5 * (1.0 - np.cos(2.0 * np.pi * s / length))
+        return (BASE_ALT_M + climb * 0.5 * (1.0 - np.cos(2.0 * np.pi * s / length))
                 + 1.2 * np.sin(2.0 * np.pi * s / 500.0) * np.sin(np.pi * s / length))
 
     def field(x, z):
         r = np.hypot(x - cx, z - cz)
-        cone = peak * np.exp(-(r / VOLCAN_CONE_M) ** 2)
+        cone = peak * np.exp(-(r / cone_m) ** 2)
         # Parois raides sur VOLCAN_WALL_M puis fond plat (lacs de lave du paysage `volcan_actif`)
         t = np.clip((VOLCAN_CRATER_M - r) / VOLCAN_WALL_M, 0.0, 1.0)
         crater = -VOLCAN_DEPTH_M * t * t * (3.0 - 2.0 * t)
@@ -691,7 +1028,7 @@ def nord_road():
     return _NORD_ROAD[0]
 
 
-def nord_relief(x, z, s, d):
+def nord_relief(x, z, s, d, road=None):
     """Relief de la Route du Grand Nord (lot DB3), qui ne dépend que du point (x, z) et de la distance à la route (la
     boucle revient à son altitude de départ, aucune marche entre deux rives) : pente douce le long de l'axe du départ
     (taïga) au point le plus éloigné (banquise), `NORD_CLIMB_M` de montée en marche lissée, petites ondulations et
@@ -699,7 +1036,7 @@ def nord_relief(x, z, s, d):
     (`sides` faux) : ceux de `SIDES` dépendent du bloc de la route la plus proche, ce qui ferait une marche à
     mi-chemin de deux blocs qui se font face."""
     import numpy as np
-    road = nord_road()
+    road = road or nord_road()   # lot DL2 : la boucle agrandie du jeu, ou celle de recette
     x0, z0 = road.xz(0.0)
     x1, z1 = road.xz(road.length_m / 2.0)
     ux, uz = x1 - x0, z1 - z0
@@ -760,7 +1097,13 @@ def build_overpass(frame, plan: Plan, seed: int) -> sim.Overpass:
     rng = random.Random(seed)
     op = sim.Overpass(frame, rng, plan.road)
     if plan.loop in LOOP_BLOCKS:
-        LOOP_BLOCKS[plan.loop](op, rng, plan)
+        if plan.repeat == 1 or LOOPS[plan.loop].get("whole"):
+            LOOP_BLOCKS[plan.loop](op, rng, plan)
+            return op
+        # Lot DL2 : boucle agrandie, le décor de la boucle de recette à chaque tronçon
+        for j in range(plan.repeat):
+            view = _Section(op, plan, j, plan.repeat)
+            LOOP_BLOCKS[plan.loop](view, rng, view)
         return op
     for i in range(len(plan.biomes)):
         s0 = i * BLOCK_M
@@ -893,8 +1236,9 @@ def _corniche(op, rng, plan):
     sea0, sea1 = LOOPS["corniche"]["sea"]
     colours = ["#f0e6d2", "#e3c9a8", "#f5efe0", "#e8b98a", "#ffffff"]
     _houses(op, rng, 30.0, sea0 - 20.0, (inside, out), colours, plan.place("corniche", 0), church=False)
-    _houses(op, rng, plan.length_m - 150.0, plan.length_m - 20.0, (inside, out), colours, plan.place("corniche", 0),
-            church=True)
+    # le village de l'arrivée est celui du départ (du tronçon suivant d'une boucle agrandie, lot DL2)
+    _houses(op, rng, plan.length_m - 150.0, plan.length_m - 20.0, (inside, out), colours,
+            plan.place("corniche", 0, ahead=1), church=True)
     _veg(op, sea0 + 20.0, sea0 + 520.0, inside, 20.0, 120.0, {"natural": "scrub"})
     _veg(op, sea0 + 560.0, sea1 + 150.0, inside, 20.0, 120.0, {"natural": "wood"})
     op.node(*op.point((sea0 + sea1) / 2.0, out * 26.0), {"tourism": "viewpoint", "name": plan.place("corniche_vue", 0)})
@@ -927,6 +1271,96 @@ def _vignes(op, rng, plan):
     _houses(op, rng, 3180.0, 3420.0, (out,), colours, plan.place("vignes", 0, 2), gap=(26.0, 36.0), church=False)
     _veg(op, 2300.0, 2600.0, out, 160.0, 320.0, {"natural": "wood"})
     _veg(op, 4100.0, 4400.0, out, 160.0, 320.0, {"natural": "wood"})
+
+
+def _row(op, rng, s0: float, s1: float, side: int, offset: float, levels: tuple[int, int],
+         length: tuple[float, float], depth: tuple[float, float], gap: tuple[float, float], kinds: tuple[str, ...],
+         colours: tuple[str, ...], names: list[str] | None = None, every: int = 0) -> None:
+    """Rangée d'immeubles mitoyens ou presque le long de la route (lot NV6) : façade à `offset` m de l'axe, `levels`
+    étages, `gap` m entre deux immeubles ; un immeuble sur `every` prend le nom suivant de `names` (hôtels, cafés)."""
+    s, n = s0, 0
+    while s < s1:
+        ln, dp = rng.uniform(*length), rng.uniform(*depth)
+        if s + ln > s1:
+            break
+        tags = {"building": rng.choice(kinds), "building:levels": str(rng.randint(*levels)),
+                "building:colour": rng.choice(colours)}
+        if names and every and n % every == every - 1:
+            tags["name"] = names.pop(0)
+            names.append(tags["name"])
+        op.building(s + ln / 2.0, side * (offset + dp / 2.0), tags, ln, dp)
+        s += ln + rng.uniform(*gap)
+        n += 1
+
+
+def _lagune(op, rng, plan):
+    """Avenue de la Lagune (lot NV6) : ville de bord de mer inventée, dense partout. Avenue : immeubles de 3 à 10
+    étages des deux côtés, tours au second rang ; front de mer : rien côté mer (plage et mer du tronçon `sea`), hôtels
+    de 5 à 12 étages côté ville, promenade ; port : entrepôts bas et hangars, deux côtés ; vieux quartier : maisons de
+    ville de 2 à 4 étages, plus près de la route, cinéma et cafés ; quartier des tours : tours de 12 à 30 étages et
+    commerces à leur pied ; quartier des villas : maisons basses dans leurs jardins. Les néons, enseignes et palmiers sont ceux du
+    paysage `ville_neon` (engine), pas des éléments OSM."""
+    inside, out = sim.LoopRoad.INSIDE, -sim.LoopRoad.INSIDE
+    lay = LAGUNE_LAYOUTS[plan.loop]
+    sea0, sea1 = lay["sea"]
+    port0, port1 = lay["port"]
+    pastels = LAGUNE_PASTELS
+    hotels = [plan.place("lagune_hotel", 0, k) for k in range(len(PLACE_NAMES["lagune_hotel"]))]
+    cafes = [plan.place("lagune_cafe", 0, k) for k in range(len(PLACE_NAMES["lagune_cafe"]))]
+    town = ("apartments", "apartments", "retail", "commercial", "hotel")
+    # Avenue (départ et retour) : deux rangs de chaque côté.
+    old0, old1 = port1 + 10.0, port1 + lay["old_m"] - 20.0
+    tow0, tow1 = old1 + 20.0, old1 + lay["towers_m"]   # quartiers absents de la variante de recette (longueur 0)
+    vil0, vil1 = tow1 + 20.0, tow1 + lay["villas_m"]
+    for a, b in ((20.0, sea0 - 30.0), (vil1 + 20.0, plan.length_m - 20.0)):
+        for side in (inside, out):
+            _row(op, rng, a, b, side, 15.0, (3, 10), (18.0, 30.0), (14.0, 20.0), (0.0, 5.0), town, pastels,
+                 hotels, 6)
+            _row(op, rng, a + 15.0, b - 15.0, side, 52.0, (8, 16), (20.0, 28.0), (20.0, 26.0), (25.0, 60.0),
+                 ("apartments", "office"), pastels)
+    op.node(*op.point(lay["town_s"], inside * 12.0), {"place": "town", "name": plan.place("lagune", 0)})
+    # Front de mer : hôtels côté ville (l'intérieur), la plage et la mer à gauche.
+    _row(op, rng, sea0, sea1, inside, 17.0, (5, 12), (24.0, 40.0), (16.0, 22.0), (4.0, 12.0),
+         ("hotel", "hotel", "apartments"), pastels, hotels, 3)
+    _row(op, rng, sea0 + 30.0, sea1 - 30.0, inside, 62.0, (10, 18), (22.0, 30.0), (22.0, 28.0), (30.0, 70.0),
+         ("apartments", "office"), pastels)
+    op.node(*op.point((sea0 + sea1) / 2.0, out * 20.0), {"tourism": "viewpoint", "name": plan.place("lagune_vue", 0)})
+    # Port : entrepôts et hangars, bas et larges.
+    for side in (inside, out):
+        _row(op, rng, port0 + 30.0, port1 - 20.0, side, 18.0, (1, 3), (30.0, 55.0), (18.0, 28.0), (6.0, 18.0),
+             ("warehouse", "industrial", "retail"), ("#cfd6dc", "#a8e0dc", "#f4b8c8", "#e9e2d2"))
+    op.node(*op.point((port0 + port1) / 2.0, out * 30.0), {"harbour": "yes", "name": plan.place("lagune_port", 0)})
+    # Vieux quartier : maisons de ville serrées, cinéma et cafés.
+    for side in (inside, out):
+        _row(op, rng, old0, old1, side, 11.0, (2, 4), (9.0, 16.0), (9.0, 13.0), (0.0, 2.5),
+             ("apartments", "retail", "house"), pastels, cafes, 9)
+        _row(op, rng, old0 + 10.0, old1 - 10.0, side, 34.0, (3, 6), (14.0, 22.0), (12.0, 16.0), (6.0, 20.0),
+             ("apartments",), pastels)
+    op.building((old0 + old1) / 2.0, inside * 74.0, {"building": "cinema", "amenity": "cinema", "height": "14 m",
+                                                    "building:colour": "#c9b8ee",
+                                                    "name": plan.place("lagune_cine", 0)}, 34.0, 24.0)
+    op.node(*op.point((old0 + old1) / 2.0, out * 10.0), {"place": "quarter", "name": plan.place("lagune_vieux", 0)})
+    # Quartier des tours : tours de bureaux et d'habitation de 12 à 26 étages, deux rangs, des commerces à leur pied.
+    for side in (inside, out) if lay["towers_m"] else ():
+        _row(op, rng, tow0, tow1, side, 16.0, (2, 4), (20.0, 34.0), (12.0, 16.0), (2.0, 8.0),
+             ("retail", "commercial", "hotel"), pastels, hotels, 7)
+        _row(op, rng, tow0 + 10.0, tow1 - 10.0, side, 40.0, (12, 26), (24.0, 34.0), (24.0, 32.0), (12.0, 30.0),
+             ("office", "apartments", "office"), pastels)
+        _row(op, rng, tow0 + 40.0, tow1 - 40.0, side, 96.0, (16, 30), (26.0, 34.0), (26.0, 34.0), (40.0, 90.0),
+             ("office", "apartments"), pastels)
+    if lay["towers_m"]:
+        op.node(*op.point((tow0 + tow1) / 2.0, inside * 12.0),
+                {"place": "quarter", "name": plan.place("lagune_tours", 0)})
+    # Quartier des villas : maisons basses et espacées dans leurs jardins, petits immeubles au second rang.
+    for side in (inside, out) if lay["villas_m"] else ():
+        _row(op, rng, vil0, vil1, side, 14.0, (1, 2), (11.0, 18.0), (9.0, 13.0), (9.0, 20.0),
+             ("house", "house", "detached", "retail"), pastels, cafes, 14)
+        _row(op, rng, vil0 + 10.0, vil1 - 10.0, side, 44.0, (3, 5), (16.0, 24.0), (12.0, 16.0), (14.0, 34.0),
+             ("apartments",), pastels)
+        _veg(op, vil0 + 20.0, vil1 - 20.0, side, 70.0, 150.0, {"leisure": "park"})
+    if lay["villas_m"]:
+        op.node(*op.point((vil0 + vil1) / 2.0, out * 10.0),
+                {"place": "quarter", "name": plan.place("lagune_villas", 0)})
 
 
 # --- Tour des nouveaux paysages (lot DB1) : un décor par bloc, choisi par le paysage du bloc ou son biome ---
@@ -1193,27 +1627,143 @@ BLOCKS = {"coast": _coast, "mediterranean": _mediterranean, "temperate_grassland
 # Boucles (lots O38, SM1, DB2 et DB3) : longueur, lobes du rayon (`fake_osm.LoopRoad`), biome (`None` : un bloc de 2 km
 # par biome, décor de chaque bloc pris dans `BLOCKS`, sans entrée dans `LOOP_BLOCKS`), relief `relief(x, z, s, d)`,
 # variante régionale de toutes ses tuiles (`variant`, absente : aucune), flancs de `SIDES` (`sides`, absent : oui ;
-# lot DB1), contenu.
+# lot DB1), contenu. Lot DL2 (boucle agrandie du jeu, `loop_relief`) : `road_relief`, relief construit sur la
+# boucle (passée en `road`) ; `stretch`, relief étiré comme la boucle (le lagon du récif reste au départ) ; `trend`,
+# pente d'ensemble du relief étalée comme la boucle (passée en `repeat`, les croupes gardant leur taille) ; `whole`,
+# un seul décor sur toute la boucle (sinon un par tronçon de `length_m`).
 LOOPS = {
-    "circuit": {"length_m": CIRCUIT_M, "lobes": CIRCUIT_LOBES, "biome": CIRCUIT_BIOME, "relief": circuit_relief},
-    "recif": {"length_m": REEF_M, "lobes": REEF_LOBES, "biome": REEF_BIOME, "relief": reef_relief},
+    "circuit": {"length_m": CIRCUIT_M, "lobes": CIRCUIT_LOBES, "biome": CIRCUIT_BIOME, "relief": circuit_relief,
+                "trend": True},
+    "recif": {"length_m": REEF_M, "lobes": REEF_LOBES, "biome": REEF_BIOME, "relief": reef_relief, "stretch": True},
     "volcan": {"length_m": VOLCAN_M, "lobes": VOLCAN_LOBES, "biome": VOLCAN_BIOME, "relief": volcano_relief,
-               "variant": VOLCAN_VARIANT, "sides": False},
-    "nord": {"length_m": NORD_M, "lobes": NORD_LOBES, "biome": None, "relief": nord_relief, "sides": False},
+               "variant": VOLCAN_VARIANT, "sides": False, "road_relief": True, "whole": True},
+    "nord": {"length_m": NORD_M, "lobes": NORD_LOBES, "biome": None, "relief": nord_relief, "sides": False,
+             "road_relief": True},
     # Lot GP13b : `wiggles`, lacets de la route (`fake_osm.LoopRoad`) ; `sea`, tronçon de la route bordé par la mer à gauche ; `sea_band`, aires `sea` de tant à tant de
     # mètres de l'axe (défaut `SEA_BAND_M`) ; `shore`, côte rocheuse seulement.
     "vignes": {"length_m": VIGNES_M, "lobes": VIGNES_LOBES, "wiggles": VIGNES_WIGGLES, "biome": VIGNES_BIOME,
                "relief": vignes_relief, "sides": False},
     "corniche": {"length_m": CORNICHE_M, "lobes": CORNICHE_LOBES, "biome": CORNICHE_BIOME, "relief": corniche_relief,
-                 "sea": CORNICHE_SEA, "sea_band": CORNICHE_SEA_BAND_M, "shore": "rock"},
+                 "sea": CORNICHE_SEA, "sea_band": CORNICHE_SEA_BAND_M, "shore": "rock", "trend": True},
+    # Lot NV6 : `shore` `sand`, plage de sable sur tout le tronçon `sea`.
+    "lagune": {"length_m": LAGUNE_M, "lobes": LAGUNE_LOBES, "biome": LAGUNE_BIOME, "relief": lagune_relief,
+               "variant": LAGUNE_VARIANT, "sides": False, "sea": LAGUNE_SEA, "sea_band": CORNICHE_SEA_BAND_M,
+               "shore": "sand"},
+    "lagune_recette": {"length_m": LAGUNE_RECETTE_M, "lobes": LAGUNE_LOBES, "biome": LAGUNE_BIOME,
+                       "relief": lagune_recette_relief, "variant": LAGUNE_VARIANT, "sides": False,
+                       "sea": LAGUNE_RECETTE_SEA, "sea_band": CORNICHE_SEA_BAND_M, "shore": "sand"},
 }
-LOOP_BLOCKS = {"circuit": _circuit, "recif": _recif, "volcan": _volcan, "corniche": _corniche, "vignes": _vignes}
+LOOP_BLOCKS = {"circuit": _circuit, "recif": _recif, "volcan": _volcan, "corniche": _corniche, "vignes": _vignes,
+               "lagune": _lagune, "lagune_recette": _lagune}
 
 
-def tour_blocks(which: str) -> tuple[tuple[str, ...], tuple[dict | None, ...] | None]:
+def loop_repeat(loop: str, recette: bool = False) -> int:
+    """Nombre de fois que la boucle `loop` de `LOOPS` est agrandie (lot DL2) : assez pour qu'une boucle du jeu de base
+    (`DEMO_SET`) fasse au moins `LOOP_MIN_M` ; 1 dans la variante de recette, que les bancs gardent courte."""
+    if recette or not any(base for _n, _t, w, *_, base in DEMO_SET if w == loop):
+        return 1
+    return max(1, math.ceil(LOOP_MIN_M / LOOPS[loop]["length_m"] - 1e-9))
+
+
+def loop_length_m(loop: str, recette: bool = False) -> float:
+    """Longueur (m) de la boucle `loop` dans le jeu, ou dans la variante de recette (lot DL2) ; la Lagune a sa
+    propre boucle de recette (`LOOP_RECETTE`, lot NV6)."""
+    if recette:
+        loop = LOOP_RECETTE.get(loop, loop)
+    return LOOPS[loop]["length_m"] * loop_repeat(loop, recette)
+
+
+def loop_road(loop: str, repeat: int = 1) -> sim.LoopRoad:
+    """Route de la boucle `loop` agrandie `repeat` fois (lot DL2) : mêmes lobes (même forme), lacets `repeat` fois
+    plus nombreux et de même amplitude (autant de virages par kilomètre, aucun plus serré)."""
+    spec = LOOPS[loop]
+    wiggles = tuple((n * repeat, a, phi) for n, a, phi in spec.get("wiggles", ()))
+    return sim.LoopRoad(spec["length_m"] * repeat, spec["lobes"], wiggles)
+
+
+def loop_relief(loop: str, road: sim.LoopRoad, repeat: int = 1):
+    """Relief `relief(x, z, s, d)` de la boucle `loop` sur sa route `road` (lot DL2, voir les clés de `LOOPS`)."""
+    import functools
+
+    import numpy as np
+    spec = LOOPS[loop]
+    relief = spec["relief"]
+    if spec.get("road_relief"):
+        return functools.partial(relief, road=road)
+    if spec.get("trend"):
+        return functools.partial(relief, repeat=repeat)
+    if spec.get("stretch") and repeat > 1:
+        return lambda x, z, s=None, d=None: relief(np.asarray(x, dtype=float) / repeat,
+                                                    np.asarray(z, dtype=float) / repeat)
+    return relief
+
+
+class _Section:
+    """Tronçon `j` (sur `count`) d'une boucle agrandie (lot DL2) vu par un décor de `LOOP_BLOCKS` écrit pour la boucle
+    de recette : les abscisses du décor (de 0 à `length_m`, la longueur de recette) sont décalées de `j · length_m`
+    sur la route (`op`), et ses lieux prennent les noms suivants de `PLACE_NAMES` (le n-ième nom d'une clé au tronçon
+    `j` : rang `nth · count + j`, `ahead` pour un lieu du tronçon suivant, celui de l'arrivée du tronçon)."""
+
+    def __init__(self, op: sim.Overpass, plan: "Plan", j: int, count: int) -> None:
+        self._op, self._plan, self._j, self._count = op, plan, j, count
+        self._ds = j * plan.section_m
+        self.length_m = plan.section_m
+
+    # Vue de l'Overpass : abscisses décalées
+    def point(self, s: float, offset: float):
+        return self._op.point(s + self._ds, offset)
+
+    def building(self, s: float, offset: float, tags: dict, length: float, depth: float) -> None:
+        self._op.building(s + self._ds, offset, tags, length, depth)
+
+    def band(self, s0: float, s1: float, off0: float, off1: float):
+        return self._op.band(s0 + self._ds, s1 + self._ds, off0, off1)
+
+    def rect_along(self, s: float, offset: float, length: float, depth: float):
+        return self._op.rect_along(s + self._ds, offset, length, depth)
+
+    # Vue du plan : noms des lieux du tronçon
+    def place(self, key: str, i: int, nth: int | None = None, ahead: int = 0) -> str:
+        if self._plan.recette:
+            return RECETTE_PLACE_NAMES[key]
+        names = PLACE_NAMES[key]
+        return names[((nth or 0) * self._count + (self._j + ahead) % self._count) % len(names)]
+
+    def __getattr__(self, name):
+        # le reste (way, node, counts, rng ; loop, recette…) : celui de l'Overpass, sinon celui du plan
+        try:
+            return getattr(self._op, name)
+        except AttributeError:
+            return getattr(self._plan, name)
+
+
+def line_repeat(which: str, blocks: int, recette: bool = False) -> int:
+    """Nombre de fois que chaque bloc de 2 km du parcours `which` est répété (lot DL1) : assez pour que la route
+    ouverte d'un parcours du jeu de base (`DEMO_SET`, hors `LOOPS`) fasse au moins `LINE_MIN_M`, sinon 1 ; 1 aussi
+    dans la variante de recette (`recette`), que les bancs gardent courte le temps de finir le jeu."""
+    if recette or which in LOOPS or not any(base for _n, _t, w, *_, base in DEMO_SET if w == which):
+        return 1
+    return max(1, math.ceil(LINE_MIN_M / (BLOCK_M * blocks) - 1e-9))
+
+
+def tour_blocks(which: str, recette: bool = False) -> tuple[tuple[str, ...], tuple[dict | None, ...] | None]:
     """Biomes et variantes du parcours `which` de `DEMO_SET` : un bloc de 2 km par ligne de `BLOCK_TOURS` (tour des
     nouveaux paysages, Route du Sud, Route du Grand Nord), les six biomes du premier jalon, le biome unique d'une
-    boucle, sinon trois blocs du même biome (variante de `BIOME_VARIANTS`)."""
+    boucle, sinon trois blocs du même biome (variante de `BIOME_VARIANTS`). Route ouverte du jeu de base (lot DL1) :
+    chaque bloc répété à la suite `line_repeat` fois (même biome, même variante, ordre gardé), sauf dans la
+    variante de recette (`recette`)."""
+    biomes, variants = _tour_blocks(which)
+    k = line_repeat(which, len(biomes), recette)
+    if which in LOOPS and LOOPS[which]["biome"] is None:
+        k = loop_repeat(which, recette)   # lot DL2 : boucle à plusieurs blocs (Grand Nord), chaque bloc répété
+    if k == 1:
+        return biomes, variants
+    return (tuple(b for b in biomes for _ in range(k)),
+            None if variants is None else tuple(v for v in variants for _ in range(k)))
+
+
+def _tour_blocks(which: str) -> tuple[tuple[str, ...], tuple[dict | None, ...] | None]:
+    """Blocs de `tour_blocks` avant la répétition du lot DL1."""
     if which in BLOCK_TOURS:
         out = []
         for _biome, landscape, ground, roofs in BLOCK_TOURS[which]:
@@ -1341,7 +1891,7 @@ def write_sea(world: Path, plan: Plan, manifest: dict, route: dict) -> dict[str,
             c0, c1 = max(k * CHUNK_LENGTH_M, b0), min((k + 1) * CHUNK_LENGTH_M, b1)
             if c1 - c0 < 1.0:
                 continue
-            sandy = k % 2 == 0 and not rocky
+            sandy = (k % 2 == 0 or (plan.circuit and LOOPS[plan.loop].get("shore") == "sand")) and not rocky
             # Côte parcourue à rebours de la route : la mer, à gauche du sens de marche, est à droite du sens des
             # points.
             line = [side_pt(s, BEACH_M[1]) for s in _frange(c1, c0, -25.0)]
@@ -1403,9 +1953,20 @@ def _offline_compiler(payload: bytes, terrain, cache: Path):
              {k: os.environ.get(k) for k in ("OPENRIDE_DEM_CACHE", "OPENRIDE_OSM_CACHE")})
     os.environ["OPENRIDE_DEM_CACHE"] = str(cache / "dem-cache")
     os.environ["OPENRIDE_OSM_CACHE"] = str(cache / "osm-cache")
-    socket.socket.connect = sim.no_network              # type: ignore[method-assign]
-    socket.create_connection = sim.no_network           # type: ignore[assignment]
-    urllib.request.urlopen = lambda *_a, **_k: io.BytesIO(payload)   # type: ignore[assignment]
+    # Revue de code K4-02 : la coupure du réseau ne vaut que pour le fil qui compile. Dans le core, cette
+    # génération tourne dans un fil à côté de la boucle : les autres fils (Bluetooth par D-Bus, recherche de
+    # lieu, météo) gardent leurs connexions.
+    owner = threading.get_ident()
+    real_connect, real_create, real_urlopen = saved[:3]
+
+    def scoped(blocked, real):
+        def call(*a, **k):
+            return blocked(*a, **k) if threading.get_ident() == owner else real(*a, **k)
+        return call
+
+    socket.socket.connect = scoped(sim.no_network, real_connect)             # type: ignore[method-assign]
+    socket.create_connection = scoped(sim.no_network, real_create)           # type: ignore[assignment]
+    urllib.request.urlopen = scoped(lambda *_a, **_k: io.BytesIO(payload), real_urlopen)   # type: ignore[assignment]
     cli.make_provider = lambda offline, log=None: SyntheticProvider(*ORIGIN, terrain)   # type: ignore[assignment]
     try:
         yield cli
@@ -1420,13 +1981,15 @@ def _offline_compiler(payload: bytes, terrain, cache: Path):
 
 def generate(out: Path, name: str, biomes: tuple[str, ...], gravel: bool = False, sea: bool = False,
              seed: int = 0, title: str | None = None, recette: bool = False, circuit: bool = False,
-             loop: str | None = None, variants: tuple[dict | None, ...] | None = None) -> dict:
+             loop: str | None = None, variants: tuple[dict | None, ...] | None = None,
+             profile: tuple[tuple[float, float], ...] | None = None) -> dict:
     """Écrit `out/<name>.world` et `out/<name>.json` ; renvoie le résumé (parts des biomes et des surfaces).
     `title` : nom affiché au menu (`name` du manifeste) ; sans lui ou avec `recette`, l'identifiant `name`.
     `circuit` : la boucle du circuit de démonstration (lot O38) au lieu de la route ouverte, un seul biome ;
     `loop` : une boucle de `LOOPS` (`recif` : le récif du lot SM1, seul à employer le biome `reef`) ;
-    `variants` : variante régionale de chaque bloc (lot DB1, voir `PAYSAGES`)."""
-    plan = Plan(biomes, gravel, sea, recette, circuit, loop, variants)
+    `variants` : variante régionale de chaque bloc (lot DB1, voir `PAYSAGES`) ; `profile` : profil de la route
+    ouverte (lot DPB1, `LINE_PROFILES`)."""
+    plan = Plan(biomes, gravel, sea, recette, circuit, loop, variants, profile)
     if plan.loop in LOOP_BLOCKS:
         unknown = [b for b in biomes if b != LOOPS[plan.loop]["biome"]]
     else:
@@ -1464,8 +2027,8 @@ def generate(out: Path, name: str, biomes: tuple[str, ...], gravel: bool = False
     manifest["created"] = CREATED
     manifest["name"] = name if recette or not title else title
     manifest["compiler"] = {"name": GENERATOR, "version": manifest["compiler"]["version"]}
-    if library_of(name):
-        manifest["library"] = library_of(name)
+    if library_of(name, recette):
+        manifest["library"] = library_of(name, recette)
     (world / "route.json").write_text(json.dumps(route, separators=(",", ":")), encoding="utf-8")
     (world / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     info = {"route": name, "name": manifest["name"], "length_m": route["length_m"], "type": route["type"],
@@ -1474,6 +2037,15 @@ def generate(out: Path, name: str, biomes: tuple[str, ...], gravel: bool = False
             "layers": sorted(k for k, v in manifest["layers"].items() if isinstance(v, dict) and v.get("present"))}
     (out / f"{name}.json").write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return info
+
+
+def line_profile(name: str, recette: bool = False) -> tuple[tuple[float, float], ...] | None:
+    """Profil de 40 km de la démonstration `name` (lot DPB1, `LINE_PROFILES`), None pour les autres et dans la
+    variante de recette (trois blocs, pente du biome)."""
+    if recette or name not in GAME_ONLY:
+        return None
+    which = next(w for n, _t, w, *_ in DEMO_SET if n == name)
+    return LINE_PROFILES.get(which)
 
 
 def paysages_variants() -> tuple[dict | None, ...]:
@@ -1493,12 +2065,12 @@ def write_demo_set(out: Path, seed: int = 0, recette: bool = False) -> list[dict
     parcours sortis du jeu de base (tour des six paysages, côte avec la mer, alpin, tour gravel)."""
     infos = []
     for name, title, which, gravel, sea, base in DEMO_SET:
-        if not (base or recette):
+        if not (base or recette) or (recette and name in GAME_ONLY):
             continue
         loop = which if which in LOOPS else None
-        biomes, variants = tour_blocks(which)
+        biomes, variants = tour_blocks(which, recette)
         infos.append(generate(out, name, biomes, gravel=gravel, sea=sea, seed=seed, title=title, recette=recette,
-                              loop=loop, variants=variants))
+                              loop=loop, variants=variants, profile=line_profile(name, recette)))
     return infos
 
 
@@ -1506,24 +2078,34 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", required=True, type=Path, help="dossier de sortie (créé si besoin)")
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--biome", choices=TOUR + ("japan",), help="un seul biome sur 6 km")
+    what.add_argument("--biome", choices=TOUR + ("japan",) + tuple(b for b in LINE_PROFILES if b not in TOUR),
+                      help="un seul biome sur 6 km (40 km ou plus hors --recette pour un biome à démonstration du "
+                           "jeu de base, lots DL1 et DPB1)")
     what.add_argument("--tour", action="store_true", help="les six biomes du premier jalon, 2 km chacun")
-    what.add_argument("--circuit", action="store_true", help="la boucle de 3 km du circuit de démonstration (prairie)")
+    what.add_argument("--circuit", action="store_true", help="la boucle du circuit de démonstration (prairie) : 15 km, 3 km avec --recette")
     what.add_argument("--paysages", action="store_true",
-                      help="le tour des nouveaux paysages (lot DB1) : sept blocs de 2 km, mer le long du fjord")
-    what.add_argument("--recif", action="store_true", help="la boucle de 8 km du récif sous la mer (fond marin)")
+                      help="le tour des nouveaux paysages (lot DB1) : sept paysages de 6 km (2 km avec --recette), "
+                           "mer le long du fjord")
+    what.add_argument("--recif", action="store_true", help="la boucle du récif sous la mer (fond marin) : 16 km, 8 km avec --recette")
     what.add_argument("--volcan", action="store_true",
-                      help="la boucle de 8 km du volcan en flammes (paysage volcan_actif, crête du cratère à mi-boucle)")
+                      help="la boucle du volcan en flammes (paysage volcan_actif, crête du cratère à mi-boucle) : "
+                           "16 km, 8 km avec --recette")
     what.add_argument("--sud", action="store_true",
-                      help="la Route du Sud (lot DB3) : six blocs de 2 km, du méditerranéen aux zones humides")
+                      help="la Route du Sud (lot DB3) : six biomes de 8 km (2 km avec --recette), du méditerranéen "
+                           "aux zones humides")
     what.add_argument("--nord", action="store_true",
-                      help="la Route du Grand Nord (lot DB3) : boucle de 10 km, taïga, toundra et banquise")
+                      help="la Route du Grand Nord (lot DB3) : boucle de 20 km (10 km avec --recette), "
+                           "taïga, toundra et banquise")
     what.add_argument("--forets", action="store_true",
                       help="la Route des Trois Forêts (lot V6-r4) : bush à eucalyptus, forêt pluviale, forêt de nuages")
     what.add_argument("--corniche", action="store_true",
-                      help="la Boucle de la Corniche (lot GP13b, Grand Prix) : boucle de 2,5 km au-dessus de la mer")
+                      help="la Boucle de la Corniche (lot GP13b, Grand Prix) : boucle de 15 km (2,5 km "
+                           "avec --recette) au-dessus de la mer")
     what.add_argument("--vignes", action="store_true",
-                      help="la Route des Vignes (lot GP13b, Grand Prix) : boucle sinueuse de 5 km dans les vignes")
+                      help="la Route des Vignes (lot GP13b, Grand Prix) : boucle sinueuse de 15 km (5 km "
+                           "avec --recette) dans les vignes")
+    what.add_argument("--lagune", action="store_true",
+                      help="l'Avenue de la Lagune (lot NV6) : boucle plate de 15 km en ville néon, la mer sur le front de mer")
     what.add_argument("--demo-set", action="store_true", help="les parcours de demo-biomes (le tour gravel en plus avec --recette)")
     parser.add_argument("--gravel", action="store_true", help="un tiers de la route en gravel ou dirt")
     parser.add_argument("--sea", action="store_true", help="côte inventée et mer le long du biome coast")
@@ -1540,16 +2122,17 @@ def main(argv: list[str] | None = None) -> int:
             which = ("tour" if args.tour else "circuit" if args.circuit else "recif" if args.recif
                      else "volcan" if args.volcan else "paysages" if args.paysages else "sud" if args.sud
                      else "nord" if args.nord else "corniche" if args.corniche else "vignes" if args.vignes
-                     else "forets" if args.forets else args.biome)
+                     else "forets" if args.forets else "lagune" if args.lagune else args.biome)
             loop = which if which in LOOPS else None
-            biomes, variants = tour_blocks(which)
+            biomes, variants = tour_blocks(which, args.recette)
             name = args.name or ("biomes-tour" if args.tour
-                                 else which if which in ("circuit", "recif", "volcan", "corniche", "vignes")
+                                 else which if which in ("circuit", "recif", "volcan", "corniche", "vignes", "lagune")
                                  else f"biomes-{which}")
+            profile = None if args.recette or loop else LINE_PROFILES.get(which)
             infos = [generate(args.out, name, biomes, gravel=args.gravel,
-                              sea=args.sea or args.paysages or args.corniche,
+                              sea=args.sea or args.paysages or args.corniche or args.lagune,
                               seed=args.seed, title=args.title, recette=args.recette, loop=loop,
-                              variants=variants)]
+                              variants=variants, profile=profile)]
     except (RuntimeError, ValueError) as exc:
         print(f"demo_biomes : {exc}", file=sys.stderr)
         return 1

@@ -134,7 +134,7 @@ func _test_scanner() -> void:
 func _test_ui_scripts() -> void:
 	var files := ui_scripts()
 	var expected := ["hud_view.gd", "menu_view.gd", "world_menu_view.gd", "erg_view.gd", "summary_view.gd",
-		"devices_view.gd", "workout_chart_view.gd", "junction_view.gd", "banner.gd", "bots_view_model.gd"]
+		"devices_view.gd", "workout_chart_view.gd", "banner.gd", "bots_view_model.gd"]
 	var missing: Array = []
 	for f in expected:
 		if not f in files:

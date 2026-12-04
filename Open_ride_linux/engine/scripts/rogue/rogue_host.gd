@@ -9,6 +9,7 @@ extends RefCounted
 const RoomStore := preload("res://scripts/rogue/room_store.gd")
 const RogueEnvironment := preload("res://scripts/rogue/rogue_environment.gd")
 const SCENE := preload("res://scenes/rogue.tscn")
+const GraphicStyle := preload("res://scripts/graphic_style.gd")
 const LEAVE_GRACE_S := 1.0         # mode ROGUE sans attente ni run : la scène reste ce temps avant d'être retirée
 
 var store = RoomStore.new()
@@ -28,6 +29,14 @@ var _idle_since := -1.0           # heure de la première trame ROGUE sans atten
 
 func is_active() -> bool:
 	return scene != null
+
+
+## Environnement du monde classique : celui gardé pendant la run (la scène a le sien), sinon celui en place.
+## Le style graphique s'y pose sans toucher l'environnement de Cyber-Rogue (lot CS5).
+func classic_environment(world_env: WorldEnvironment) -> Environment:
+	if scene != null and _classic_env != null:
+		return _classic_env
+	return world_env.environment if world_env != null else null
 
 
 ## Parcours du monde classique à charger pour la trame (lot R-gel). `route_id` : celui de la trame ; sans
@@ -107,6 +116,7 @@ func _enter(parent: Node, classic: Array, world_env: WorldEnvironment, camera: C
 	scene.hud_model.set_ftp(ftp_w)
 	scene.hud_model.guide.load_seen(legends_path)    # lot R22 : légende une seule fois par objet
 	scene.hud_model.set_loot(last_loot)
+	scene.set_meta(GraphicStyle.SKIP_META, true)     # lot CS2 : le style dessin animé ne touche pas Cyber-Rogue
 	parent.add_child(scene)
 	for n in classic:
 		if n is Node3D:

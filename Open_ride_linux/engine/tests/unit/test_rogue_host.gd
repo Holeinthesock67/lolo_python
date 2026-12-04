@@ -88,6 +88,10 @@ func _run() -> void:
 	_check(host.scene == warm_scene and warm_scene.warm_count() == 0, "RUNNING : même scène, préchauffage retiré")
 	_check(not warm_scene.hud_view.banner.visible, "RUNNING : bandeau du préchauffage caché")
 	_check(not terrain.visible and not sun.visible, "monde classique masqué")
+	# Lot CS5 : le style graphique se pose sur l'environnement du monde classique, pas sur celui de la run
+	_check(we.environment != classic_env and host.classic_environment(we) == classic_env,
+		"pendant la run : environnement classique gardé pour le style")
+	_check(host.classic_environment(null) == classic_env, "sans WorldEnvironment : environnement gardé")
 	_check(we.environment != classic_env and we.environment.glow_enabled, "environnement néon en place")
 	_check(not cam.current and host.scene.camera.current, "la caméra de la scène est la caméra courante")
 	_check(not host.scene.ribbon.visible, "pas de ruban tant que la salle est inconnue")
@@ -119,8 +123,13 @@ func _run() -> void:
 	sc._tick_hud(0.016)   # le test n'attend pas d'image : application directe
 	_check(sc.hud_view.visible, "reprise : le HUD revient")
 	host.on_loot({"cards": [{}, {}, {}], "doors": [{}, {}], "reroll_cost": 50, "gold": 10})
-	host.update({"mode": "ROGUE", "rogue": _rogue("CORRIDOR", 5, 120.0)}, main, classic, we, cam, "low", 102.5)
+	# Couloir tel que le vrai core l'envoie (revue E10-05) : salle finie gardée, position et écart nuls, sans ennemi.
+	var corr := _rogue("CORRIDOR", 5, 0.0, 0.0)
+	corr["archetype"] = null
+	host.update({"mode": "ROGUE", "s": 2000.0, "rogue": corr}, main, classic, we, cam, "low", 102.5)
 	_check(sc.hud_model.values()["corridor"]["cards"].size() == 3, "cartes du couloir relayées au modèle")
+	_check(not sc.ribbon.visible and not sc.firewall.visible, "couloir : ni ruban ni Firewall (bande plate, revue E10-05)")
+	_check(is_equal_approx(sc._s_target, 2000.0), "couloir : le vélo avance de la distance de la run, pas figé au début de la salle")
 	# Ennemi (R12) : le corps de l'archétype est construit au premier rendu (de retour en salle, hors couloir)
 	host.update({"mode": "ROGUE", "rogue": _rogue("ROOM", 5, 120.0, 80.0, windows)}, main, classic, we, cam, "low", 102.7)
 	await process_frame

@@ -15,20 +15,6 @@ const EDIT := "edit"
 const NAME_GRID := "profile_name"   # grille du nom d'un profil (profiles_view_model.gd, lot MJ8)
 ## Saisie de texte partagée (text_entry.gd, lot O31) : nom d'un profil et recherche du monde ouvert.
 const WORLD_SEARCH_GRID := "world_search"
-## Saisie du QWKcode (qwk_editor.gd, lot O21) : au clavier, les touches écrivent (main._qwk_key), donc + A
-## et − n'y sont pas des boutons du clavier (boutons du Click : mêmes pastilles que les autres menus) ; les flèches ← → passent d'une ligne à l'autre, Entrée change de ligne
-## ou choisit « Enregistrer » / « Tout effacer ». Touches données une à une (`kb`), comme le monde ouvert.
-const QWK := "workout_qwk"
-const QWK_ENTRIES := [
-	{"keys": ["A"], "hold": true, "text": "Valider", "main": true, "kb": []},
-	{"keys": NEXT_KEYS, "hold": false, "text": "Suivant", "main": false, "kb": []},
-	{"keys": PREV_KEYS, "hold": false, "text": "Précédent", "main": false, "kb": []},
-	{"keys": [], "hold": false, "text": "Écrire", "main": true, "kb": ["touches"]},
-	{"keys": [], "hold": false, "text": "Ligne, valider", "main": false, "kb": ["Entrée"]},
-	{"keys": [], "hold": false, "text": "Déplacer", "main": false, "kb": ["←", "→"]},
-	{"keys": [], "hold": false, "text": "Effacer", "main": false, "kb": ["Retour arrière"]},
-	{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
-]
 const Y_DEFAULT := "Retour"
 ## Double légende : une ligne pour les boutons du Click, une pour les touches du clavier (key_map.gd :
 ## chaque touche double un bouton du Click). Titres des deux lignes.
@@ -42,43 +28,33 @@ const PREV_KEYS := ["−", "B", "←"]
 ## propre), Y = Échap, flèches = flèches.
 const KEYBOARD_KEYS := {"A": ["A"], "A_HOLD": ["Entrée"], "+": ["+"], "−": ["−"], "B": ["−"], "Y": ["Échap"],
 	"→": ["→"], "←": ["←"]}
-## Menu « Monde ouvert » (world_menu_view.gd, lot O22) : une aide par état de world_menu_model.gd, clé
-## WORLD_PREFIX + état. Au clavier, les lettres tapées sur le globe et dans la recherche cherchent un
-## lieu (main._world_menu_key) : A et Y n'y sont donc pas des boutons, d'où des touches données une à
-## une (`kb`). Une entrée sans bouton du Click (`keys` vide) ou sans touche (`kb` vide) n'est montrée que
-## sur l'autre ligne. Mêmes pastilles que les autres menus : flèches ← → du boîtier gauche, − à côté de B.
+## Sélecteur de parcours du globe (world_menu_view.gd, lot SP1, d'après le menu du monde ouvert du lot O22) : une
+## aide par état de world_menu_model.gd, clé WORLD_PREFIX + état (`globe_none` : globe sans parcours choisi, A n'y
+## fait rien). Au clavier, les lettres tapées sur le globe et dans la recherche cherchent un parcours ou un lieu
+## (main._world_menu_key) : A et Y n'y sont donc pas des boutons, d'où des touches données une à une (`kb`). Une
+## entrée sans bouton du Click (`keys` vide) ou sans touche (`kb` vide) n'est montrée que sur l'autre ligne. Mêmes
+## pastilles que les autres menus : flèches ← → du boîtier gauche, − à côté de B.
 const WORLD_PREFIX := "world_"
 const WORLD := {
 	"globe": [
-		{"keys": ["A"], "hold": false, "text": "Carte", "main": true, "kb": []},
+		{"keys": ["A"], "hold": false, "text": "Lancer ce parcours", "main": true, "kb": ["Entrée"]},
+		{"keys": ["+", "−", "B"], "hold": false, "text": "Suivant, précédent", "main": false, "kb": ["+", "−"]},
 		{"keys": ["Z"], "hold": false, "text": "Chercher", "main": true, "kb": ["lettres"]},
 		{"keys": ["←", "→"], "hold": false, "text": "Tourner", "main": false, "kb": ["←", "→"]},
-		{"keys": ["+", "−", "B"], "hold": true, "text": "Incliner", "main": false, "kb": ["Page haut", "Page bas"]},
-		{"keys": ["A"], "hold": true, "text": "Épingler", "main": false, "kb": ["Entrée"]},
-		{"keys": ["Y"], "hold": false, "text": "Quitter", "main": false, "kb": ["Échap"]},
+		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
+	],
+	"globe_none": [
+		{"keys": ["+", "−", "B"], "hold": false, "text": "Parcours suivant, précédent", "main": true, "kb": ["+", "−"]},
+		{"keys": ["Z"], "hold": false, "text": "Chercher", "main": true, "kb": ["lettres"]},
+		{"keys": ["←", "→"], "hold": false, "text": "Tourner", "main": false, "kb": ["←", "→"]},
+		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
 	],
 	"search_results": [
-		{"keys": ["A"], "hold": false, "text": "Choisir le lieu", "main": true, "kb": ["Entrée"]},
-		{"keys": ["+", "−", "B"], "hold": false, "text": "Lieu suivant, précédent", "main": false, "kb": ["+", "−"]},
+		{"keys": ["A"], "hold": false, "text": "Choisir", "main": true, "kb": ["Entrée"]},
+		{"keys": ["+", "−", "B"], "hold": false, "text": "Suivant, précédent", "main": false, "kb": ["+", "−"]},
 		{"keys": ["Z"], "hold": false, "text": "Écrire", "main": false, "kb": ["lettres"]},
 		{"keys": [], "hold": false, "text": "Effacer", "main": false, "kb": ["Retour arrière"]},
-		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
-	],
-	"map": [
-		{"keys": ["A"], "hold": false, "text": "Départ ici", "main": true, "kb": ["Entrée"]},
-		{"keys": ["←", "→"], "hold": false, "text": "Ouest, est", "main": false, "kb": ["←", "→"]},
-		{"keys": ["−", "B", "+"], "hold": false, "text": "Nord, sud", "main": false, "kb": ["−", "+"]},
-		{"keys": ["−", "B", "+"], "hold": true, "text": "Nord, sud 500 m", "main": false, "kb": ["Page bas", "Page haut"]},
-		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
-	],
-	"setup": [
-		{"keys": ["A"], "hold": false, "text": "Démarrer", "main": true, "kb": ["Entrée"]},
-		{"keys": ["+", "−", "B"], "hold": false, "text": "Ligne suivante, précédente", "main": false, "kb": ["+", "−"]},
-		{"keys": ["←", "→"], "hold": false, "text": "Changer la valeur", "main": false, "kb": ["←", "→"]},
-		{"keys": ["Y"], "hold": false, "text": "Retour", "main": false, "kb": ["Échap"]},
-	],
-	"loading": [
-		{"keys": ["Y"], "hold": false, "text": "Annuler", "main": false, "kb": ["Échap"]},
+		{"keys": ["Y"], "hold": false, "text": "Retour au globe", "main": false, "kb": ["Échap"]},
 	],
 }
 
@@ -92,8 +68,6 @@ static func entries(screen: String) -> Array:
 		return text_grid("Voir les résultats")
 	if screen.begins_with(WORLD_PREFIX):
 		return (WORLD.get(screen.substr(WORLD_PREFIX.length()), []) as Array).duplicate(true)
-	if screen == QWK:
-		return QWK_ENTRIES.duplicate(true)
 	var out: Array = [
 		{"keys": ["A"], "hold": true, "text": "Valider", "main": true},
 		{"keys": NEXT_KEYS, "hold": false, "text": "Suivant", "main": false},

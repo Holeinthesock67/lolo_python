@@ -12,8 +12,8 @@ extends RefCounted
 
 const SUPPORTED_MAJOR := 1
 const CHUNK_LENGTH_M := 1000.0
-const OSM_LAYERS := ["buildings", "vegetation", "poi", "water", "roads", "coast", "bridges"]   # coast : lot U9 ; bridges : EA4
-const KNOWN_LAYERS := ["terrain", "buildings", "vegetation", "poi", "water", "roads", "coast", "bridges"]
+const OSM_LAYERS := ["buildings", "vegetation", "poi", "water", "roads", "coast", "bridges", "tunnels"]   # coast : lot U9 ; bridges : EA4 ; tunnels : EA5
+const KNOWN_LAYERS := ["terrain", "buildings", "vegetation", "poi", "water", "roads", "coast", "bridges", "tunnels"]
 
 const BUILDING_ROOFS := ["flat", "gabled"]
 const VEGETATION_KINDS := ["wood", "scrub", "orchard", "meadow", "farmland", "grassland"]   # 1.5 : terrains ouverts (P22)
@@ -136,6 +136,18 @@ static func _valid_bridge(b: Dictionary) -> bool:
 	return true
 
 
+## Tunnel (format 1.11, lot EA5) : axe du tube d'au moins 2 points (x, z, y), demi-chaussée positive.
+static func _valid_tunnel(b: Dictionary) -> bool:
+	var pts = b.get("points", null)
+	if not (_has_id(b) and str(b.get("kind", "")) == "tunnel" and _is_number(b.get("half_width_m", null))
+			and float(b["half_width_m"]) > 0.0 and typeof(pts) == TYPE_ARRAY and (pts as Array).size() >= 2):
+		return false
+	for p in pts:
+		if not _is_point(p, 3):
+			return false
+	return true
+
+
 static func _valid_water_area(a: Dictionary) -> bool:
 	return _has_id(a) and _has_rings(a) and str(a.get("kind", "")) in WATER_AREA_KINDS \
 		and _is_number(a.get("level_y", null))
@@ -253,6 +265,34 @@ static func load_chunk_live(world_dir: String, layer: String, k: int, route) -> 
 	return res
 
 
+## Ponts qui portent la route du tronçon k (22 novembre 2026, sol au relief ×2,5) : talus de la route retirés sur
+## leur tablier (road_builder.gd), contrôle de l'appui sauté (test_herbe_route.gd). Parcours compilé : fichiers des
+## tronçons k − 1 à k + 1 (un pont à cheval sur deux tronçons est rangé dans l'un des deux) ; monde vivant : tous les
+## carrés que touche la boîte du tronçon élargie de BRIDGE_MARGIN_M, même ceux déjà confiés à un tronçon plus bas
+## (`chunk_tiles` les retire, ici il faut tous les ponts proches). Coordonnées absolues ; liste vide sans couche.
+const BRIDGE_MARGIN_M := 50.0
+
+
+static func route_bridges(world_dir: String, route, k: int) -> Array:
+	var items := []
+	if route == null or route.n < 2:
+		return items
+	var files := []
+	if route.live:
+		for t in _tiles_of_rect(chunk_bounds(route, k, BRIDGE_MARGIN_M)):
+			files.append([tile_path(world_dir, "bridges", t.x, t.y), Vector2(t.x * TILE_M, t.y * TILE_M)])
+	else:
+		for kk in [k - 1, k, k + 1]:
+			if kk >= 0:
+				files.append([chunk_path(world_dir, "bridges", kk), Vector2.ZERO])
+	for f in files:
+		if FileAccess.file_exists(f[0]):
+			var one := _load_file(f[0], "bridges", f[1])
+			if one["ok"]:
+				items.append_array(one["items"])
+	return items
+
+
 ## Couches à plusieurs listes : leurs listes, dans l'ordre de `items`.
 const _LISTS := {"water": ["lines", "areas"], "coast": ["lines", "beaches"]}
 
@@ -290,8 +330,8 @@ static func _make_absolute(doc: Dictionary, layer: String, off: Vector2) -> void
 				if typeof(p) == TYPE_DICTIONARY and _is_number(p.get("x", null)) and _is_number(p.get("z", null)):
 					p["x"] = float(p["x"]) + off.x
 					p["z"] = float(p["z"]) + off.y
-		"bridges":
-			var items = doc.get("bridges", [])
+		"bridges", "tunnels":
+			var items = doc.get(layer, [])
 			if typeof(items) != TYPE_ARRAY:
 				return
 			for b in items:
@@ -347,11 +387,11 @@ static func _load_file(path: String, layer: String, offset: Vector2) -> Dictiona
 	if offset != Vector2.ZERO:
 		_make_absolute(doc, layer, offset)
 	match layer:
-		"buildings", "vegetation", "poi", "roads", "bridges":
+		"buildings", "vegetation", "poi", "roads", "bridges", "tunnels":
 			var key: String = {"buildings": "buildings", "vegetation": "areas", "poi": "points", "roads": "lines",
-				"bridges": "bridges"}[layer]
+				"bridges": "bridges", "tunnels": "tunnels"}[layer]
 			var valid: Callable = {"buildings": _valid_building, "vegetation": _valid_vegetation, "poi": _valid_poi,
-				"roads": _valid_road, "bridges": _valid_bridge}[layer]
+				"roads": _valid_road, "bridges": _valid_bridge, "tunnels": _valid_tunnel}[layer]
 			var got = _filter(doc, key, valid)
 			if got == null:
 				res["error"] = "liste « %s » absente dans %s" % [key, path]

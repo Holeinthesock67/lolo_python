@@ -51,20 +51,27 @@ static func tagged_route_ids(raw_routes: Array, tag: String) -> Array:
 
 
 ## Parcours de chaque mode à parcours propres (lot GP13) : `table` mode → étiquette (hello_ack.config.mode_routes).
+## Un parcours de mode est une boucle qui porte l'étiquette du mode (lot GPL1, règle du core `mode_routes.py`) :
+## une trace en ligne étiquetée reste un parcours libre.
 static func mode_route_ids(raw_routes: Array, table: Dictionary) -> Dictionary:
+	var loops: Array = raw_routes.filter(func(r): return r is Dictionary and str(r.get("route_type", "")) == "loop")
 	var out := {}
 	for m in table:
-		out[str(m)] = tagged_route_ids(raw_routes, str(table[m]))
+		out[str(m)] = tagged_route_ids(loops, str(table[m]))
 	return out
 
 
-## Parcours d'une liste : ceux du mode `mode` (lot GP13), ou les parcours libres pour "" (aucun parcours d'un mode).
-static func routes_of_mode(raw_routes: Array, by_mode: Dictionary, mode: String) -> Array:
+## Parcours d'une liste : ceux du mode `mode` (lot GP13), ou les parcours libres pour "" : d'aucun mode, ou d'un
+## mode avec l'étiquette `free_tag` (hello_ack.config.free_route_tag, lot GPL1 : dans son mode et dans la liste générale).
+static func routes_of_mode(raw_routes: Array, by_mode: Dictionary, mode: String, free_tag := "") -> Array:
+	if mode != "":
+		return raw_routes.filter(func(r): return r is Dictionary and str(r.get("id", "")) in by_mode.get(mode, []))
+	var shared: Array = tagged_route_ids(raw_routes, free_tag) if free_tag != "" else []
 	var taken: Array = []
 	for m in by_mode:
 		taken.append_array(by_mode[m])
 	return raw_routes.filter(func(r): return r is Dictionary and (
-		str(r.get("id", "")) in by_mode.get(mode, []) if mode != "" else not str(r.get("id", "")) in taken))
+		not str(r.get("id", "")) in taken or str(r.get("id", "")) in shared))
 
 
 static func route_tags(raw_routes: Array) -> Array:
@@ -224,12 +231,32 @@ static func plan_sheet(plan: Dictionary, active) -> Dictionary:
 	return {"title": "Plan", "name": str(plan.get("name", plan.get("id", ""))), "tiles": tiles, "lines": lines}
 
 
-## Fiche du plan en cours : semaine, part faite, séances faites.
+## Fiche du plan en cours : semaine, part faite, séances faites ; courbe avant et depuis le début du plan (lot PP8b).
 static func active_plan_sheet(active: Dictionary) -> Dictionary:
 	var week := "%s / %d" % [str(active["week"]) if active.get("week", null) != null else "–", int(active.get("weeks", 0))]
-	return {"title": "Plan en cours", "name": str(active.get("name", "")), "lines": [active_progress(active)],
+	return {"title": "Plan en cours", "name": str(active.get("name", "")), "lines": [active_progress(active)] + plan_curve_lines(active),
 		"tiles": [_tile("Semaine", week, ""), _tile("Fait", str(int(round(float(active.get("done_pct", 0.0))))), "%"),
 			_tile("Séances", "%d / %d" % [int(active.get("done", 0)), int(active.get("total", 0))], "")]}
+
+
+## Lot PP8b (`plans.active.curve`) : ta courbe avant le plan et depuis son début, deux durées par ligne
+## (« 5 s : 820 → 850 W · 1 min : 400 → 412 W ») ; une durée sans effort avant le plan : « 5 min : 300 W (nouveau) ».
+## Titre « Avant → depuis le plan » (« Avant → après le plan » une fois fini) ; [] sans courbe (core plus ancien).
+static func plan_curve_lines(active: Dictionary) -> Array:
+	var curve = active.get("curve", [])
+	if not curve is Array or (curve as Array).is_empty():
+		return []
+	var bits: Array = []
+	for c in curve:
+		var label := "%d s" % int(c["s"]) if int(c["s"]) < 60 else "%d min" % (int(c["s"]) / 60)
+		if c.get("before", null) == null:
+			bits.append("%s : %d W (nouveau)" % [label, int(c["after"])])
+		else:
+			bits.append("%s : %d → %d W" % [label, int(c["before"]), int(c["after"])])
+	var out: Array = ["Ta courbe, avant → " + ("après le plan" if active.get("finished", false) else "depuis le début du plan")]
+	for i in range(0, bits.size(), 2):
+		out.append(" · ".join(bits.slice(i, i + 2)))
+	return out
 
 
 static func active_progress(active: Dictionary) -> String:

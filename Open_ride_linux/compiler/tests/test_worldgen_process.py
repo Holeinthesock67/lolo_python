@@ -77,7 +77,7 @@ def line_db(path: Path) -> Path:
     """Une seule route est-ouest coupée tous les kilomètres (classes alternées) : pas d'autre branche."""
     w = OsmDbWriter(path, "test", "test/ligne")
     for k in range(-10, 10):
-        e0, e1 = E_REF + 1000 * k, E_REF + 1000 * (k + 1)
+        e0, _e1 = E_REF + 1000 * k, E_REF + 1000 * (k + 1)
         nodes = [10_000 + 10 * k + d for d in range(11)]
         nodes[-1] = 10_000 + 10 * (k + 1)
         w.add_road(500 + k, {"highway": "tertiary" if k % 2 else "residential"}, nodes,
@@ -404,7 +404,7 @@ def test_ride_into_a_dead_end_turns_back_without_gap_or_pause(tmp_path) -> None:
     alt = np.asarray(route["alt_m"], dtype=float)
     k_same = int(np.argmin(np.abs(x[:k_end] - x[k_back])))          # même endroit, à l'aller
     assert alt[k_back] == pytest.approx(alt[k_same], abs=0.5)
-    assert float(np.max(np.abs(np.asarray(route["grade_pct"])[turn]))) <= 25.0   # la boucle suit le relief
+    assert float(np.max(np.abs(np.asarray(route["grade_pct"])[turn]))) <= 15.0   # la boucle suit le relief (garde-fou : 15 % au plus)
 
 
 def test_turnaround_loop_closes_on_the_dead_end() -> None:

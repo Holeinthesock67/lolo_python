@@ -17,6 +17,7 @@ de la 1.4 est devenu `feather`), la réserve s'appelle `held`, et le cycliste `"
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from collections.abc import Callable, Iterable
@@ -38,6 +39,8 @@ from .powerups import (
 )
 from .records import DATE_FORMAT, RecordBook
 from .segment_timing import SegmentPass, SegmentTimer
+
+log = logging.getLogger("core")
 
 SEGMENT_RESULT_REPEAT = 3        # message `segment_result` répété 3 fois, à une seconde d'intervalle
 SUMMARY_PASSES = 10              # passages gardés dans `summary.segments`
@@ -91,7 +94,6 @@ class ClassicRace:
     seed: int | None = None
     loadout: dict | None = None                             # cadre et roues de la séance (lot V5)
     gain_mode: str = "off"                                  # voir GAIN_MODES
-    open_ended: bool = False                                # monde ouvert (lot W20) : segments ajoutés en roulant
     passes: list[dict] = field(default_factory=list)       # passages du cycliste, pour le bilan
     journal: list[dict] = field(default_factory=list)      # lignes à écrire au journal
     book_dirty: bool = False
@@ -99,7 +101,7 @@ class ClassicRace:
     def __post_init__(self) -> None:
         segs = list(self.segments)
         self._by_id = {s.id: s for s in segs}
-        self.timer = SegmentTimer(segs, self._timer_length(), self.loop, self.rider_mass_kg)
+        self.timer = SegmentTimer(segs, self.length_m, self.loop, self.rider_mass_kg)
         self._bot_timers: dict[str, SegmentTimer] = {}
         self._bot_times: dict[tuple[str, int], dict[str, float]] = {}   # (segment, tour) → {bot: temps}
         self.standings = Standings(segs)
@@ -107,7 +109,7 @@ class ClassicRace:
         self.powerups = (PowerUps(self.table, seed=self.seed, set_name=self.powerup_set) if self.table
                          else PowerUps(seed=self.seed, set_name=self.powerup_set))
         every = self.powerups.table.arch_every_m if self.powerups_on else 0.0
-        self.arches = ArchSchedule(every, self._timer_length(), self.loop)   # sans fin en monde ouvert (W21)
+        self.arches = ArchSchedule(every, self.length_m, self.loop)
         self._prev_s: float | None = None
         self._arches_taken: set[tuple[int, int]] = set()   # (arche, tour) déjà payées : une fois chacune (N25)
         self._s = 0.0
@@ -118,34 +120,6 @@ class ClassicRace:
         self.gain_jobs: list[GainJob] = []
         if self.gain_mode not in GAIN_MODES:
             raise ValueError(f"gain_mode inconnu : {self.gain_mode}")
-
-    def _timer_length(self) -> float:
-        """Longueur vue par les chronomètres : sans fin en monde ouvert (la route s'allonge en roulant)."""
-        return math.inf if self.open_ended else self.length_m
-
-    def add_segments(self, segs: Iterable[Any]) -> None:
-        """Monde ouvert (lot W20) : montées et sprints retenus en roulant, chronométrés comme les autres."""
-        segs = list(segs)
-        if not segs:
-            return
-        for seg in segs:
-            self._by_id[seg.id] = seg
-            self.standings._segs[seg.id] = seg
-            self.timer.add(seg)
-            for timer in self._bot_timers.values():
-                timer.add(seg)
-        self.segments = tuple(sorted(list(self.segments) + segs, key=lambda x: x.s_start))
-
-    def drop_segments(self, ids: Iterable[str]) -> None:
-        """Monde ouvert (lot W20) : segments dont la route a changé, retirés avant d'être finis."""
-        ids = set(ids)
-        if not ids:
-            return
-        for sid in ids:
-            self.timer.drop(sid)
-            for timer in self._bot_timers.values():
-                timer.drop(sid)
-        self.segments = tuple(x for x in self.segments if x.id not in ids)
 
     def start(self, t: float, s: float, bots: Iterable[Any] = ()) -> None:
         """Position de départ du cycliste et des bots : un segment qui commence là est chronométré."""
@@ -164,7 +138,7 @@ class ClassicRace:
     def _bot_timer(self, bot_id: str) -> SegmentTimer:
         timer = self._bot_timers.get(bot_id)
         if timer is None:
-            timer = self._bot_timers[bot_id] = SegmentTimer(list(self.segments), self._timer_length(), self.loop)
+            timer = self._bot_timers[bot_id] = SegmentTimer(list(self.segments), self.length_m, self.loop)
         return timer
 
     # --- pas de séance (50 Hz, RUNNING seulement) -----------------------------------------
@@ -176,6 +150,15 @@ class ClassicRace:
     def power(self, measured_w: float) -> float:
         """Puissance prise en compte par la physique (jamais écrite au journal ni au FIT)."""
         return self.powerups.power(measured_w) if self.powerups_on else measured_w
+
+    def track_gain(self, t: float, p: PhysicsParams, power_used_w: float, grade_pct: float, alt_m: float,
+                   dt: float, alpha_draft: float, before: tuple[float, float], after: tuple[float, float]) -> None:
+        """Temps gagné par le bonus en cours (lot TT-BONUS, `PowerUps.track_gain`), après le pas du cycliste."""
+        if not self.powerups_on:
+            return
+        g = self.powerups.track_gain(t, p, power_used_w, grade_pct, alt_m, dt, alpha_draft, before, after)
+        if g is not None:
+            log.info("Bonus fini : %s, %+.1f s.", self.powerups.table.specs[g.kind].label, g.gain_s)
 
     def set_erg(self, on: bool) -> None:
         self.erg = bool(on)

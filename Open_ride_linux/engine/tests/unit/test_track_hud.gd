@@ -57,7 +57,9 @@ func _run() -> void:
 	_check(v["list"]["title"] == "POINTS" and rows.size() == 4, "points : liste de 4")
 	_check(rows[0]["name"] == "Bastien" and rows[0]["value"] == "14" and rows[1]["name"] == "Toi" and rows[1]["kind"] == "me",
 		"points : Toi surligné en 2e (%s)" % str(rows[1]))
-	_check(v["pursuit"].is_empty() and v["chrono"].is_empty() and v["pacer"].is_empty() and v["center"].is_empty(), "points : pas d'autre bloc")
+	_check(v["pursuit"].is_empty() and v["chrono"].is_empty() and v["pacer"].is_empty(), "points : pas d'autre bloc")
+	_check(m.consigne(_st(_points()))["action"].begins_with("Sprint") and m.consigne(_st(_points()))["detail"].begins_with("Objectif : marquer le plus de points"),
+		"points : consigne du prochain sprint (%s)" % str(m.consigne(_st(_points()))))
 
 	# Cloche du dernier tour
 	var bell := _points()
@@ -96,10 +98,78 @@ func _run() -> void:
 	_check(v["list"]["title"] == "ORDRE DE COURSE" and rows.size() == 6, "élimination : ordre de course et sortis")
 	_check(rows[3]["name"] == "Toi" and rows[3]["value"] == "dernier", "élimination : Toi dernier")
 	_check(rows[4]["kind"] == "out" and rows[4]["name"] == "Hugo" and rows[5]["name"] == "Inès", "élimination : sortis grisés, le dernier sorti en premier")
-	_check(v["center"]["title"] == "DERNIER !" and v["center"]["sub"] == "Remonte Marco avant la ligne (0,4 s)", "élimination : bandeau DERNIER (%s)" % str(v["center"]))
+	var c: Dictionary = m.consigne(_st(el))
+	_check(c["action"] == "Passe Marco avant la ligne : 0,4 s" and c["chips"] == ["pédale plus fort"]
+		and c["detail"] == "Objectif : être le dernier en course · Pourquoi : le dernier sur la ligne est éliminé",
+		"élimination : consigne commune, passer le coureur devant (%s)" % str(c))
+	_check(not v.has("center"), "plus de bandeau du milieu propre à la piste (lot RT1)")
 	el["last"] = "b3"
 	v = m.view(_st(el))
-	_check(v["center"].is_empty() and v["list"]["rows"][2]["kind"] == "danger", "élimination : un bot dernier en rouge")
+	_check(v["list"]["rows"][2]["kind"] == "danger", "élimination : un bot dernier en rouge")
+	_check(m.consigne(_st(el))["action"] == "Ne sois pas dernier sur la ligne · dans 180 m", "élimination : consigne hors danger")
+
+	# Révision 1.33 (essai du 21 novembre) : tours entre deux éliminations, écarts aux voisins, victoire
+	el.merge({"every_laps": 4, "bell": false, "ahead": {"id": "b3", "gap_s": 1.24}, "behind": {"id": "b4", "gap_s": -0.8}}, true)
+	v = m.view(_st(el))
+	_check(v["banner"]["sub"].begins_with("Le dernier sort tous les 4 tours"), "élimination : tous les 4 tours (%s)" % v["banner"]["sub"])
+	_check(v["gaps"]["ahead"]["name"] == "Marco" and v["gaps"]["ahead"]["text"] == "+1,2 s", "écart devant (%s)" % str(v["gaps"]))
+	_check(v["gaps"]["behind"]["name"] == "Hugo" and v["gaps"]["behind"]["text"] == "−0,8 s", "écart derrière")
+	el.merge({"ahead": null}, true)
+	_check(not m.view(_st(el))["gaps"].has("ahead"), "en tête : pas d'écart devant")
+	el.merge({"behind": null}, true)
+	_check(m.view(_st(el))["gaps"].is_empty(), "sans voisin : pas de bloc des écarts")
+	var win := {"event": "elimination", "t_s": 900.0, "lap": 28, "laps": 28, "laps_to_go": 1, "bell": false,
+		"ranking": ["me", "b1", "b2"], "points": null, "eliminated": ["b2", "b1"], "finished": true,
+		"to_elim_m": null, "gap_last_s": null, "last": "me", "alive": 1, "every_laps": 4, "ahead": null, "behind": null}
+	v = m.view(_st(win))
+	_check(v["banner"]["sub"] == "Épreuve terminée", "victoire : bandeau de l'épreuve terminé")
+	_check(m.consigne(_st(win)).is_empty(), "victoire : plus de consigne du mode (consigne de fin commune)")
+	_check(v["list"]["rows"][0]["name"] == "Toi" and v["list"]["rows"][0]["value"] == "" and v["list"]["rows"][0]["kind"] == "me",
+		"victoire : Toi premier, plus « dernier » (%s)" % str(v["list"]["rows"][0]))
+	_check(v["laps"]["label"] == "CLASSEMENT" and v["laps"]["value"] == "1er" and v["laps"]["extra"] == "sur 3",
+		"victoire : classement figé au lieu de « encore en course » (%s)" % str(v["laps"]))
+	var fin_rows: Array = v["list"]["rows"]
+	_check(v["list"]["title"] == "CLASSEMENT FINAL" and fin_rows.size() == 3 and fin_rows[2]["pos"] == "3." and fin_rows[2]["kind"] == "ok",
+		"fin : classement final numéroté, éliminés compris (%s)" % str(v["list"]))
+	var lost := win.duplicate(true)
+	lost.merge({"ranking": ["b1", "b2", "me"], "eliminated": ["me", "b2"], "last": "b1"}, true)
+	_check(m.view(_st(lost))["laps"]["value"] == "3e", "fin : 3e sur 3")
+	# Moments communs (lot RT1) : bot éliminé, cycliste dernier, victoire, place, cycliste éliminé ; une fois chacun
+	var ws = Model.new()
+	var run := win.duplicate()
+	run.merge({"finished": false, "eliminated": ["b2"], "ranking": ["me", "b1", "b2"], "alive": 2, "last": "b1"}, true)
+	_check(ws.sounds(_st(run)) == [] and ws.moments(_st(run)).is_empty(), "épreuve en cours : sortis d'avant non annoncés")
+	var run2 := run.duplicate()
+	run2.merge({"eliminated": ["b2", "b3"], "ranking": ["me", "b1", "b3", "b2"]}, true)
+	var mo: Array = ws.moments(_st(run2))
+	_check(mo.size() == 1 and mo[0]["family"] == "bien" and mo[0]["title"] == "Marco est éliminé" and mo[0]["sub"] == "Plus que 2 en course"
+		and mo[0]["sound"] == "jingle_elim", "bot éliminé : BIEN et jingle (%s)" % str(mo))
+	var run3 := run2.duplicate()
+	run3.merge({"last": "me", "to_elim_m": 240.0}, true)
+	mo = ws.moments(_st(run3))
+	_check(mo.size() == 1 and mo[0]["family"] == "attention" and mo[0]["sub"] == "Ligne d'élimination dans 240 m",
+		"cycliste dernier : ATTENTION (%s)" % str(mo))
+	_check(ws.moments(_st(run3)).is_empty(), "ATTENTION une seule fois")
+	mo = ws.moments(_st(win))
+	_check(mo.size() == 1 and mo[0]["family"] == "resultat" and mo[0]["tone"] == "win" and mo[0]["title"] == "VICTOIRE !"
+		and mo[0]["done_k"] == "COURSE FINIE · 1er sur 3", "victoire : RÉSULTAT or (%s)" % str(mo))
+	_check(ws.moments(_st(win)).is_empty(), "victoire : une seule fois")
+	_check(ws.sounds(_st(win)) == ["track_crowd"] and ws.sounds(_st(win)) == [], "victoire : le public, une fois")
+	var third := win.duplicate()
+	third.merge({"ranking": ["b1", "b2", "me"]}, true)
+	var fm: Dictionary = Model.new().finish_moment(third)
+	_check(fm["title"] == "ARRIVÉE · 3e sur 3" and fm["tone"] == "place" and fm["done_k"] == "COURSE FINIE · 3e sur 3", "arrivée : place")
+	var outs = Model.new()
+	var me_out := run.duplicate()
+	me_out.merge({"eliminated": ["b2", "me"], "ranking": ["b1", "me", "b2"]}, true)
+	outs.moments(_st(run))
+	mo = outs.moments(_st(me_out))
+	_check(mo.size() == 1 and mo[0]["tone"] == "out" and mo[0]["title"] == "ÉLIMINÉ · 2e sur 3" and mo[0]["sound"] == "jingle_elim"
+		and mo[0]["done_action"] == "Roule au calme : la course continue sans toi", "cycliste éliminé : RÉSULTAT rouge (%s)" % str(mo))
+	var fin_out := me_out.duplicate()
+	fin_out.merge({"finished": true}, true)
+	_check(outs.moments(_st(fin_out)).is_empty() and outs.consigne(_st(me_out)).is_empty(),
+		"cycliste éliminé : pas de second résultat à la fin, plus de consigne du mode")
 
 	# Poursuite (maquette 5)
 	var pu := {"event": "pursuit", "t_s": 150.0, "lap": 9, "laps": 16, "laps_to_go": 8, "bell": false,
@@ -152,9 +222,10 @@ func _run() -> void:
 	v = m.view(_st(ma))
 	_check(v["list"]["title"] == "ÉQUIPES · POINTS" and v["list"]["rows"][1]["name"] == "Ton équipe" and v["list"]["rows"][1]["kind"] == "me",
 		"américaine : Ton équipe")
-	_check(v["center"]["title"] == "AU REPOS EN HAUT" and v["center"]["sub"].begins_with("Bastien court"), "américaine : au repos (%s)" % str(v["center"]))
+	_check(m.consigne(_st(ma))["action"] == "Au repos en haut : redescends au passage de Bastien pour le relais",
+		"américaine : au repos, consigne commune (%s)" % str(m.consigne(_st(ma))))
 	ma["racers"]["home"] = "me"
-	_check(m.view(_st(ma))["center"].is_empty(), "américaine : en course, pas de bandeau")
+	_check(m.consigne(_st(ma))["action"].begins_with("Sprint"), "américaine : en course, consigne du sprint")
 
 	# Vitesse par équipes : seuls les sortis de ton équipe sont listés
 	var ts := {"event": "team_sprint", "t_s": 30.0, "lap": 3, "laps": 3, "laps_to_go": 1, "bell": true,
@@ -180,7 +251,7 @@ func _run() -> void:
 	var om := el.duplicate(true)
 	om.merge({"event": "omnium", "sub": "elimination", "sub_index": 3, "subs": 4, "neutral": false, "last": "me", "points": [40, 36, 34, 30, 0, 0]}, true)
 	v = m.view(_st(om))
-	_check(v["banner"]["title"] == "Omnium · Élimination (3 / 4)" and v["center"]["title"] == "DERNIER !", "omnium : sous-épreuve élimination (%s)" % v["banner"]["title"])
+	_check(v["banner"]["title"] == "Omnium · Élimination (3 / 4)" and m.consigne(_st(om))["action"].begins_with("Passe"), "omnium : sous-épreuve élimination (%s)" % v["banner"]["title"])
 
 	# Tableau d'affichage de la salle
 	var board: String = m.board_text(_st(_points()))
@@ -235,5 +306,78 @@ func _run() -> void:
 	view.queue_free()
 	_check(View.ring_point(0.0, 20.0, 10.0) == Vector2(0, 10) and View.ring_point(0.5, 20.0, 10.0).is_equal_approx(Vector2(0, -10)), "anneau : A en bas, B en haut")
 
+	_revue_e11()
 	print("test_track_hud : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+## Revue de code vague 3, lot EC4 : trame allégée (E11-01), omnium suivi sur plusieurs sous-épreuves (E11-02),
+## peloton de plus de 8 coureurs (E11-05).
+func _revue_e11() -> void:
+	# E11-01 : un bot loin sans `name` une trame sur deux garde son nom
+	var m = Model.new()
+	var pts := _points()
+	m.view({"session_state": "RUNNING", "bots": BOTS, "track": pts})
+	var light := [{"id": "b1", "name": "Bastien"}, {"id": "b2"}, {"id": "b3"}]
+	var v: Dictionary = m.view({"session_state": "RUNNING", "bots": light, "track": pts})
+	var names: Array = []
+	for r in v["list"]["rows"]:
+		names.append(r["name"])
+	_check(names == ["Bastien", "Toi", "Léa", "Marco"], "trame allégée : les noms restent (%s)" % str(names))
+	_check(m.name_of("b2") == "Léa", "trame allégée : nom mémorisé gardé")
+	var fresh = Model.new()
+	fresh.view({"session_state": "RUNNING", "bots": [{"id": "b9"}], "track": pts})
+	_check(fresh.name_of("b9") == "b9", "bot jamais nommé : identifiant en repli")
+
+	# E11-02 : omnium, cycliste éliminé à la 3e épreuve, puis course aux points, puis fin
+	var om = Model.new()
+	var el := {"event": "omnium", "sub": "elimination", "sub_index": 3, "subs": 4, "neutral": false, "t_s": 900.0,
+		"lap": 10, "laps": 24, "laps_to_go": 14, "bell": false, "ranking": ["b1", "b2", "me", "b3", "b4", "b5"],
+		"points": [40, 36, 34, 30, 20, 10], "eliminated": ["b5"], "finished": false, "last": "me", "alive": 5}
+	om.moments(_st(el))
+	el.merge({"eliminated": ["b5", "me"], "last": "b4", "alive": 4}, true)
+	var mo: Array = om.moments(_st(el))
+	_check(mo.size() == 1 and mo[0]["family"] == "attention" and not mo[0].has("done_k"),
+		"omnium : éliminé de l'épreuve, moment passager sans consigne de fin (%s)" % str(mo))
+	_check(mo.size() == 1 and mo[0]["title"] == "Éliminé · 5e sur 6" and mo[0]["sub"] == "L'omnium continue à l'épreuve suivante",
+		"omnium : place dans l'élimination, pas au général (%s)" % (str(mo[0]) if mo.size() > 0 else ""))
+	var pr := {"event": "omnium", "sub": "points", "sub_index": 4, "subs": 4, "neutral": false, "t_s": 1300.0,
+		"lap": 2, "laps": 20, "laps_to_go": 19, "bell": false, "ranking": ["b1", "me", "b2", "b3", "b4", "b5"],
+		"points": [40, 38, 36, 30, 20, 10], "eliminated": [], "finished": false, "next_sprint_lap": 10}
+	_check(om.moments(_st(pr)).is_empty() and not om.consigne(_st(pr)).is_empty(),
+		"omnium : course aux points suivante avec sa consigne")
+	pr.merge({"finished": true}, true)
+	var fin: Array = om.moments(_st(pr))
+	_check(fin.size() == 1 and fin[0]["family"] == "resultat" and fin[0]["title"] == "ARRIVÉE · 2e sur 6",
+		"omnium : résultat final annoncé (%s)" % str(fin))
+	var solo := {"event": "elimination", "t_s": 200.0, "lap": 6, "laps": 24, "laps_to_go": 18, "bell": false,
+		"ranking": ["b1", "b2", "me"], "points": null, "eliminated": [], "finished": false, "last": "me", "alive": 3}
+	var se = Model.new()
+	se.moments(_st(solo))
+	solo.merge({"eliminated": ["me"], "alive": 2}, true)
+	var so: Array = se.moments(_st(solo))
+	_check(so.size() == 1 and so[0]["family"] == "resultat" and str(so[0].get("done_k", "")).begins_with("COURSE FINIE POUR TOI"),
+		"élimination seule : course finie pour toi, inchangé")
+
+	# E11-05 : peloton de 12, cycliste 10e, dernier 12e : leurs lignes restent dans les 8
+	var big_bots: Array = []
+	var ranking: Array = []
+	for i in range(1, 12):
+		big_bots.append({"id": "b%d" % i, "name": "Nom%d" % i})
+	for i in range(1, 10):
+		ranking.append("b%d" % i)
+	ranking += ["me", "b10", "b11"]
+	var mass := {"event": "elimination", "t_s": 100.0, "lap": 3, "laps": 40, "laps_to_go": 37, "bell": false,
+		"ranking": ranking, "points": null, "eliminated": [], "finished": false, "last": "b11", "alive": 12}
+	var mb = Model.new()
+	var rows: Array = mb.view({"session_state": "RUNNING", "bots": big_bots, "track": mass})["list"]["rows"]
+	var kinds: Array = []
+	for r in rows:
+		kinds.append("%s:%s" % [r["pos"], r["kind"]])
+	_check(rows.size() == Model.MAX_LINES and rows[rows.size() - 2]["pos"] == "10." and rows[rows.size() - 2]["kind"] == "me"
+		and rows.back()["pos"] == "12." and rows.back()["kind"] == "danger", "12 coureurs : Toi et le dernier gardés (%s)" % str(kinds))
+	_check(rows[0]["pos"] == "1." and rows[5]["pos"] == "6.", "12 coureurs : la tête ensuite, dans l'ordre")
+	var board: String = mb.board_text({"session_state": "RUNNING", "bots": big_bots, "track": mass})
+	_check(board.split("\n").size() <= Model.BOARD_LINES and board.contains("10. TOI") and board.contains("12. NOM11"),
+		"tableau de la salle : Toi et le dernier y sont (%s)" % board.replace("\n", " | "))
+	_check(Model.window_rows([1, 2], 0).is_empty(), "fenêtre de 0 ligne : vide")
