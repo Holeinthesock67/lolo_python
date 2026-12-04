@@ -398,7 +398,7 @@ sim_scenario = ""            # scénario du Bluetooth simulé (vide : demo), voi
 [render]
 quality = "low"      # low, medium, high
 theme = "default"
-visual_grade_scale = 2.5   # exagération visuelle du relief, de 1,0 à 3,0 (lots Q2 et Y15 ; physique et HUD inchangés ; menu : « Relief exagéré » en %, lot O26)
+visual_grade_scale = 1.5   # exagération visuelle du relief, de 1,0 à 3,0 (lots Q2, Y15 et RP1 : 150 % depuis l'essai du 2/12 ; physique et HUD inchangés ; menu : « Relief exagéré » en %, lot O26)
 living = true        # décor vivant de la série P (vent, nuages, sons) ; false : rendu de la 1.0 (menu : « Décor vivant », lot O26)
 load_guard = true    # garde-fou de charge (lot Y6) : coupe SSIL, SSAO, glow puis MSAA quand le GPU sature, sans baisser la résolution ; false pour les mesures
 chart = "reduced"    # courbes de la séance (lot O14) : hidden, reduced (cible et puissance), full

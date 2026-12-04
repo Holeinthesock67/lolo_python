@@ -1,5 +1,5 @@
 {
- "description": "Répétition de l'essai guidé du dimanche 29/11 (programme du propriétaire, 28/11) : à jouer avec --profils-source (COPIE du vrai profil, jamais le vrai) et --parcours demo-recif. Voie clavier (recherche du monde ouvert tapée au clavier ; mêmes gestes A, Y, Z que le Click). 1) Profil : renommer puis remettre le nom, vider le profil d'essai, Historique, sans « Core non joignable » (#1173). 2) Garage, Collection, Ligue. 3) Course en 1 tour du Récif des tortues (8 km, boucle libre ; le Circuit des Prés est au Grand Prix seulement) : échauffement automatique (#1178) passé par Z court, arrivée, fin par Y puis A maintenu deux fois de suite (second appui du Click, #1181) : le bilan reste. 4) Cyber-Rogue 30 min, fin par la pause et A maintenu deux fois au bout de 26 min : bilan gardé (le core n'écrit pas les salles dans son journal : captures toutes les 5 min). 5) Relief exagéré à 150 %, relance, monde ouvert à Annecy puis à l'Alpe d'Huez (réseau, cache séparé du banc). Rapport et captures montrent de vraies données : --out sur le PC seulement.",
+ "description": "Répétition de l'essai guidé du dimanche 29/11 (programme du propriétaire, 28/11) : à jouer avec --profils-source (COPIE du vrai profil, jamais le vrai) et --parcours demo-recif. Voie clavier (recherche du monde ouvert tapée au clavier ; mêmes gestes A, Y, Z que le Click). 1) Profil : renommer puis remettre le nom, vider le profil d'essai, Historique, sans « Core non joignable » (#1173). 2) Garage, Collection, Ligue. 3) Course en 1 tour du Récif des tortues (8 km, boucle libre ; le Circuit des Prés est au Grand Prix seulement) : échauffement automatique (#1178) passé par Z court, arrivée, fin par Y puis A maintenu deux fois de suite (second appui du Click, #1181) : le bilan reste. 4) Cyber-Rogue 30 min, fin par la pause et A maintenu deux fois au bout de 26 min : bilan gardé (le core n'écrit pas les salles dans son journal : captures toutes les 5 min). 5) Relief à 150 % (fixe, lot RP4), relance, monde ouvert à Annecy puis à l'Alpe d'Huez (réseau, cache séparé du banc). Rapport et captures montrent de vraies données : --out sur le PC seulement.",
  "voies": [
   "clavier"
  ],
@@ -533,7 +533,7 @@
    "delai": 10
   },
   {
-   "note": "5. RELIEF À 150 % puis relance",
+   "note": "5. RELIEF À 150 % (fixe depuis le lot RP4, plus de réglage au menu) puis relance",
    "choisir": "settings"
   },
   {
@@ -542,31 +542,10 @@
   {
    "ecran": "settings_group",
    "groupe": "graphics",
-   "delai": 10
-  },
-  {
-   "choisir": "set:render.visual_grade_scale"
-  },
-  {
-   "appui": [
-    "MINUS_SHORT",
-    "MINUS_SHORT",
-    "MINUS_SHORT",
-    "MINUS_SHORT",
-    "A_LONG"
+   "delai": 10,
+   "absent": [
+    "Relief exagéré"
    ]
-  },
-  {
-   "ecran": "settings_group",
-   "edition": false,
-   "contient": [
-    "Relief exagéré — 150 %"
-   ]
-  },
-  {
-   "config": {
-    "render.visual_grade_scale": 1.5
-   }
   },
   {
    "capture": "e5_relief"
@@ -577,11 +556,6 @@
   {
    "ecran": "home",
    "delai": 40
-  },
-  {
-   "config": {
-    "render.visual_grade_scale": 1.5
-   }
   },
   {
    "note": "monde ouvert : Annecy",

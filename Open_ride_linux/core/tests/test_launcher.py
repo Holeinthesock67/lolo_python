@@ -419,7 +419,7 @@ def test_build_supervisor_reads_config_and_checks_paths(tmp_path: Path, monkeypa
         "--quality=high",
         "--theme=alpes",
         "--texture-level=auto",
-        "--visual-grade=2.5",
+        "--visual-grade=1.5",
         "--camera=follow_near",
         "--gravel=dirt",
         "--biome=savanna",
@@ -441,7 +441,7 @@ def test_build_supervisor_reads_config_and_checks_paths(tmp_path: Path, monkeypa
         "--quality=low",
         "--theme=default",
         "--texture-level=auto",
-        "--visual-grade=2.5",
+        "--visual-grade=1.5",
         "--camera=follow_near",
         "--gravel=off",
         "--biome=auto",
@@ -622,7 +622,7 @@ def test_engine_arguments_are_read_again_from_the_config(tmp_path: Path, monkeyp
     godot.write_text("#!/bin/sh\n")
     godot.chmod(0o755)
     sup = launcher.build_supervisor(["--config", str(cfg)], {"GODOT": str(godot), "OPENRIDE_LOG": str(tmp_path / "x.log")})
-    assert "--living=on" in sup.engine_cmd and "--visual-grade=2.5" in sup.engine_cmd
+    assert "--living=on" in sup.engine_cmd and "--visual-grade=1.5" in sup.engine_cmd
     cfg.write_text("[render]\nliving = false\nvisual_grade_scale = 1.0\n")
     fresh = sup.engine_cmd_reader()
     assert "--living=off" in fresh and "--visual-grade=1.0" in fresh

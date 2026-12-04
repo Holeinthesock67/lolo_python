@@ -340,9 +340,23 @@ def test_settings_groups_and_new_entries():
     assert settings.step(cfg, "wind.from_deg", 360, +1) == 360
 
 
+def test_default_relief_is_150_pct_in_core_and_engine():
+    """Lot RP1 (relief perçu, version courte) : relief affiché ×1,5 par défaut, gardé par le propriétaire après
+    l'essai du 2/12 sur Alpe d'Huez. Le core (`config.toml` sans la clé) et l'engine lancé sans `--visual-grade`
+    (bancs, vitrines, contrôles du sol) doivent montrer le même relief que celui roulé."""
+    assert Config().render.visual_grade_scale == 1.5
+    engine_args = Path(__file__).resolve().parents[2] / "engine" / "scripts" / "engine_args.gd"
+    found = re.search(r"^const DEFAULT_VISUAL_GRADE := ([0-9.]+)", engine_args.read_text(encoding="utf-8"), re.M)
+    assert found and float(found.group(1)) == Config().render.visual_grade_scale
+    # Lot RP4 : 150 % pour tous, « Relief exagéré » n'est plus au menu
+    assert "render.visual_grade_scale" not in {it["key"] for it in settings.current(Config())}
+    with pytest.raises(settings.SettingError):
+        settings.check(Config(), "render.visual_grade_scale", 250)
+
+
 def test_bool_and_scaled_settings_in_the_menu(tmp_path: Path):
-    """Lot O26 : booléen en on / off, relief (2,5 affiché 250 %), ressenti du vent. Lot NI4 : « Décor vivant »
-    retiré du menu (clé gardée pour les bancs), « Son » (booléen `audio.enabled`) en tête du groupe Son."""
+    """Lot O26 : booléen en on / off, ressenti du vent (le relief, retiré du menu au lot RP4, n'y est plus). Lot NI4 :
+    « Décor vivant » retiré du menu (clé gardée pour les bancs), « Son » (booléen `audio.enabled`) en tête du groupe Son."""
     cfg = Config()
     items = {it["key"]: it for it in settings.current(cfg)}
     assert "render.living" not in items and cfg.render.living is True
@@ -350,26 +364,21 @@ def test_bool_and_scaled_settings_in_the_menu(tmp_path: Path):
     assert sound == {"key": "audio.enabled", "label": "Son", "group": "sound", "value": "on",
                      "applies": "now", "type": "choice", "choices": ["on", "off"]}
     assert [k for k in items if items[k]["group"] == "sound"][0] == "audio.enabled"
-    relief = items["render.visual_grade_scale"]
-    assert (relief["value"], relief["min"], relief["max"], relief["step"], relief["unit"]) == (250, 100, 300, 25, "%")
-    assert relief["applies"] == "relaunch"
+    assert "render.visual_grade_scale" not in items   # lot RP4
     assert items["wind.feel"]["choices"] == ["grade", "ftms"] and items["wind.feel"]["group"] == "advanced"
-    assert settings.step(cfg, "render.visual_grade_scale", 250, +1) == 275
-    with pytest.raises(settings.SettingError):
-        settings.check(cfg, "render.visual_grade_scale", 310)
     with pytest.raises(settings.SettingError):
         settings.check(cfg, "audio.enabled", True)
     with pytest.raises(settings.SettingError):
         settings.check(cfg, "render.living", "off")   # plus au menu (lot NI4)
     path = tmp_path / "config.toml"
     path.write_text(START, encoding="utf-8")
-    settings.apply(cfg, {"audio.enabled": "off", "render.visual_grade_scale": 150, "wind.feel": "ftms"}, path)
+    settings.apply(cfg, {"audio.enabled": "off", "wind.feel": "ftms"}, path)
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    assert data["audio"]["enabled"] is False and data["render"]["visual_grade_scale"] == 1.5
+    assert data["audio"]["enabled"] is False
     assert data["wind"]["feel"] == "ftms"
-    assert cfg.audio.enabled is False and cfg.render.visual_grade_scale == 1.5
+    assert cfg.audio.enabled is False
     again = config_mod.load(path, None)
-    assert (again.audio.enabled, again.render.visual_grade_scale) == (False, 1.5)
+    assert again.audio.enabled is False
     assert {it["key"]: it["value"] for it in settings.current(again)}["audio.enabled"] == "off"
 
 
