@@ -9,7 +9,11 @@ extends SceneTree
 ##   xvfb-run -a $GODOT --path engine --rendering-driver vulkan --rendering-method forward_plus \
 ##     --audio-driver Dummy --script res://tests/vitrine_rendu.gd -- --out DOSSIER [--quality low,medium,high] \
 ##     [--size 1920x1080] [--views ciel,ciel_proche,panneau_col,borne,portes] [--compare REF] [--seuil-ssim 0.97]
-##     [--tolerance 10]
+##     [--tolerance 10] [--style toon]
+##
+## `--style toon` (lot CS7) : style « dessin animé » posé comme dans la scène principale (graphic_style.gd,
+## style_outline.gd : couleurs, paliers, aplats, contours, coques, occlusion et ombres) ; fichiers
+## <vue>_<préréglage>_toon.png. Vues `herbe` et `herbe_loin` : touffes d'herbe et feuillage allégés en contours.
 ##
 ## Le préréglage demandé est appliqué comme dans la scène principale (render_quality.gd : image, ombres,
 ## brouillard ; lot X32) ; avant, la vitrine n'en appliquait aucun et ne montrait pas les effets de Y13.
@@ -37,6 +41,8 @@ const TreeSpecies := preload("res://scripts/tree_species.gd")
 const RoadsideProps := preload("res://scripts/roadside_props.gd")
 const WindTurbines := preload("res://scripts/wind_turbines.gd")
 const VitrineChecks := preload("res://tests/vitrine_checks.gd")
+const GraphicStyle := preload("res://scripts/graphic_style.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
 
 const DEFAULT_SIZE := Vector2i(1280, 720)
 const ROAD_WIDTH_M := 6.0
@@ -199,6 +205,9 @@ class StraightRoute:
 
 	func sample(s: float) -> Dictionary:
 		return {"x": 0.0, "y": 0.0, "z": -s, "heading_deg": 0.0}
+	## Axe dessiné (route_data.gd `sample_xyzh`), lu par drawn_road.gd pour tenir la chaussée libre.
+	func sample_xyzh(s: float) -> Vector4:
+		return Vector4(0.0, 0.0, -s, 0.0)
 
 
 ## Spectateurs fixes (forme de crowd_model.gd) : deux rangs à droite de la route, un sur deux encourage ;
@@ -244,6 +253,7 @@ var _out_dir := "user://vitrine"
 var _presets := ["low", "medium", "high"]
 var _size := DEFAULT_SIZE
 var _views: Array = VIEWS.keys()
+var _style := GraphicStyle.REALISTIC
 var _checks = VitrineChecks.new()
 
 
@@ -259,6 +269,8 @@ func _init() -> void:
 			_size = Vector2i(int(wh[0]), int(wh[1]))
 		elif args[i] == "--views":
 			_views = Array(args[i + 1].split(","))
+		elif args[i] == "--style" and GraphicStyle.is_valid(args[i + 1]):
+			_style = args[i + 1]
 	_checks.parse_args(args)
 	call_deferred("_run")
 
@@ -269,6 +281,14 @@ func _run() -> void:
 	csv.store_line("vue;préréglage;qualite_appliquee;triangles;appels_dessin;objets")
 	for preset in _presets:
 		var vp := _build_world(preset)
+		if _style != GraphicStyle.REALISTIC:
+			# Comme main.gd (et vitrine_biomes.gd) : étalonnage, contours, occlusion et ombres du style
+			var we: WorldEnvironment = vp.find_children("*", "WorldEnvironment", true, false)[0]
+			var forward_plus := RenderingServer.get_rendering_device() != null
+			we.environment.adjustment_enabled = true
+			GraphicStyle.apply(_style, we.environment, we.environment.adjustment_saturation)
+			StyleOutline.apply(_style, preset, vp.get_node("Camera"), vp, forward_plus)
+			RenderQuality.apply_ao_shadows(StyleOutline.image(_style, QualityPresets.image(preset)), we.environment, forward_plus)
 		for view in _views:
 			var v: Array = VIEWS[view]
 			var cam: Camera3D = vp.get_node("Camera")
@@ -277,9 +297,13 @@ func _run() -> void:
 			# Spectateurs gardés et niveaux de détail choisis depuis la caméra de la vue (Lot Y21)
 			(vp.get_node("Crowd") as Node).update(v[0], 0.0, 0.0)
 			for f in range(SETTLE_FRAMES):
+				if f == SETTLE_FRAMES - 2 and _style != GraphicStyle.REALISTIC:   # décor posé en route compris
+					GraphicStyle.restyle_tree(vp, _style)
+					StyleOutline.hull_tree(vp, _style)
 				await process_frame
 			var img := vp.get_texture().get_image()
-			var path := _out_dir.path_join("%s_%s.png" % [view, preset])
+			var suffix := "" if _style == GraphicStyle.REALISTIC else "_" + _style
+			var path := _out_dir.path_join("%s_%s%s.png" % [view, preset, suffix])
 			img.save_png(path)
 			var rid := vp.get_viewport_rid()
 			var tris := RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)

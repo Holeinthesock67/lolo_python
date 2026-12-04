@@ -7,7 +7,15 @@ extends RefCounted
 ## Pas de class_name : charger par preload("res://scripts/league_view_model.gd").
 
 const SCREEN := "league"
-const SCREENS := [SCREEN]
+## Choix de la date de la classique (lot CH5, maquette CH0 05) : samedis et dimanches de la saison.
+const CLASSIC_SCREEN := "league_classic"
+const SCREENS := [SCREEN, CLASSIC_SCREEN]
+const CLASSIC_RUN_ID := "league_classic_run"
+const CLASSIC_DATE_ID := "league_classic_date"
+const CLASSIC_DAY_PREFIX := "classic_day:"   # élément de l'écran des dates : classic_day:AAAA-MM-JJ
+const CLASSIC_NO_DAY_ID := "classic_day:none"
+const CLASSIC_MIN_LINE_KM := 35   # classique sur un parcours en ligne (league.CLASSIC_MIN_LINE_M du core)
+const DAYS := ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"]
 const RUN_ID := "league_run"
 const NEW_ID := "league_new"
 const PALMARES_ID := "league_palmares"   # lot CH6 : saisons closes, fiche à droite au focus
@@ -29,6 +37,8 @@ var loaded := false
 var message := ""
 ## Jour de la semaine (0 dimanche … 6 samedi, comme Time) ; -1 : celui du système (tests : jour imposé).
 var weekday := -1
+## Écran Prêt ouvert pour la classique (lot CH5) plutôt que pour la manche de la semaine.
+var classic_selected := false
 
 
 func on_league(msg: Dictionary) -> void:
@@ -55,6 +65,7 @@ func _round() -> Dictionary:
 ## saison quand il n'y en a pas (ou qu'elle est finie).
 func items() -> Array:
 	var out := _run_items()
+	out.append_array(classic_items())
 	if not history.is_empty():   # lot CH6 : palmarès dès qu'une saison est close
 		out.append(_item(PALMARES_ID, "Palmarès", true,
 			"%d saison%s close%s" % [history.size(), "s" if history.size() > 1 else "", "s" if history.size() > 1 else ""]))
@@ -151,8 +162,7 @@ func sheet(ftp_w: float, focused := "") -> Dictionary:
 		lines.append(_deadline())
 	lines.append(RECORD_HINT)
 	lines.append("Comptent : tes 6 meilleures manches sur 8.")
-	lines.append("Classique : pas encore datée." if season.get("classic_day") == null
-		else "Classique : le %s." % str(season["classic_day"]))
+	lines.append(classic_sheet_line())
 	return {"title": "Classement général · %d manche%s courue%s par toi" % [done, "s" if done > 1 else "", "s" if done > 1 else ""],
 		"name": str(season.get("home_line", "")),
 		"table": table_rows(season.get("standings", []), ftp_w, int(season.get("weeks", 8))), "lines": lines}
@@ -245,9 +255,10 @@ static func _short_date(iso: String) -> String:
 	return "%d %s %s" % [int(p[2]), MONTHS[clampi(int(p[1]) - 1, 0, 11)], p[0]]
 
 
-## Mode de course de la manche de la semaine (`start.mode`, lot CH4c) : race, survivor, grandprix ou track.
+## Mode de course de la manche de la semaine (`start.mode`, lot CH4c) : race, survivor, grandprix ou track ;
+## la classique se court en Course (lot CH5).
 func round_mode() -> String:
-	return str(_round().get("mode", "race"))
+	return "race" if classic_selected else str(_round().get("mode", "race"))
 
 
 ## Terrain voulu par la manche (`round.terrain` du core) : boucle, arrivee_cote, grandprix ou piste.
@@ -259,6 +270,8 @@ func terrain() -> String:
 ## parcours ("track" pour un vélodrome, "" libre).
 func route_problem(route: Dictionary, rmode := "") -> String:
 	var loop := str(route.get("route_type", "")) == "loop"
+	if classic_selected:
+		return classic_route_problem(route, rmode)
 	match terrain():
 		"piste":
 			return "" if rmode == "track" else "choisis le vélodrome (« Changer de parcours »)"
@@ -277,6 +290,8 @@ func route_problem(route: Dictionary, rmode := "") -> String:
 ## Ligne « Démarrer » de l'écran Prêt d'une manche sur `route` (entrée de la liste des parcours, `rmode` : son mode) :
 ## {enabled, detail} ; grisée et expliquée sur un parcours qui ne va pas au terrain, une manche courue ou pas jouable.
 func ready(route: Dictionary, rmode := "") -> Dictionary:
+	if classic_selected:
+		return classic_ready(route, rmode)
 	var r := _round()
 	if season == null or r.is_empty():
 		return {"enabled": false, "detail": "pas de saison en cours"}
@@ -320,8 +335,8 @@ static func pick_loop(routes: Array, current: String, mode_of: Callable) -> Stri
 func pick_route(routes: Array, current: String, mode_of: Callable) -> String:
 	if _fits(routes, current, mode_of):
 		return current
-	# Grand Prix : une boucle d'abord (tours de la ligue, environ 27 min), un parcours en ligne sinon.
-	for loop_only in ([true, false] if terrain() == "grandprix" else [false]):
+	# Grand Prix et classique : une boucle d'abord (tours de la ligue), un parcours en ligne sinon.
+	for loop_only in ([true, false] if terrain() == "grandprix" or classic_selected else [false]):
 		for m in ["", "grandprix", "track"]:
 			for r in routes:
 				var id := str(r.get("id", "")) if r is Dictionary else ""
@@ -359,9 +374,14 @@ static func summary_lines(summary: Dictionary) -> Array:
 	if not (lg is Dictionary):
 		return []
 	var out: Array = []
-	out.append({"label": "Ligue d'hiver", "value": "manche %d sur %d" % [int(lg.get("round", 1)), int(lg.get("of_rounds", 8))], "unit": ""})
-	out.append({"label": "Manche", "value": "%s sur %d · +%d points" % [ordinal(int(lg.get("place", 0))),
-		int(lg.get("of", 12)), int(lg.get("points", 0))], "unit": ""})
+	if bool(lg.get("classic", false)):   # lot CH5 : points du barème × 1,5, comptés en plus des 6 meilleures
+		out.append({"label": "Ligue d'hiver", "value": "classique de 1 h 30", "unit": ""})
+		out.append({"label": "Classique", "value": "%s sur %d · +%s (barème × 1,5)" % [ordinal(int(lg.get("place", 0))),
+			int(lg.get("of", 12)), _points(lg.get("classic_points", lg.get("points", 0)))], "unit": ""})
+	else:
+		out.append({"label": "Ligue d'hiver", "value": "manche %d sur %d" % [int(lg.get("round", 1)), int(lg.get("of_rounds", 8))], "unit": ""})
+		out.append({"label": "Manche", "value": "%s sur %d · +%d points" % [ordinal(int(lg.get("place", 0))),
+			int(lg.get("of", 12)), int(lg.get("points", 0))], "unit": ""})
 	out.append({"label": "Général", "value": "%s, %s" % [ordinal(int(lg.get("general_after", 0))), str(lg.get("moved", ""))], "unit": ""})
 	if bool(lg.get("easy", false)):
 		out.append({"label": "Intensité", "value": "facile (noté au classement)", "unit": ""})
@@ -371,3 +391,119 @@ static func summary_lines(summary: Dictionary) -> Array:
 			out.append({"label": "%s %s" % [str(int(row.get("place", 0))), "Toi" if me else str(row.get("name", ""))],
 				"value": _points(row.get("points", 0)), "unit": ""})
 	return out
+
+
+# --- Classique (lot CH5, maquette CH0 05) -----------------------------------------------------------------------
+
+## Objet `season.classic` du core (lot CH5) ; {} : core plus ancien ou pas de saison.
+func _classic() -> Dictionary:
+	return season.get("classic", {}) if season is Dictionary and season.get("classic") is Dictionary else {}
+
+
+## Éléments de la classique sur l'écran de la ligue : « Courir la classique » le jour venu, « Classique : date »
+## (choisir ou changer, date écrite à droite) avant, « Classique courue » après ; rien sans saison en cours.
+func classic_items() -> Array:
+	var c := _classic()
+	if c.is_empty() or season.get("closed") != null:
+		return []
+	if bool(c.get("done", false)):
+		var d := ("%s · %s" % [ordinal(int(c["place"])), _points(c.get("points", 0))]) if c.get("place") != null \
+			else "courue par les rivaux"
+		return [_item(CLASSIC_RUN_ID, "Classique courue", false, d)]
+	var out: Array = []
+	if bool(c.get("open", false)):
+		out.append(_item(CLASSIC_RUN_ID, "Courir la classique", true, "1 h 30 · points × 1,5 · une seule fois"))
+	if c.get("from") != null:
+		# libellé court (la colonne de gauche coupe au-delà de ~20 caractères avec le détail) : capture ch5 du 4/12
+		var detail := "choisir la date" if c.get("day") == null else day_label(str(c["day"]))
+		out.append(_item(CLASSIC_DATE_ID, "Classique : date", true, detail))
+	elif not bool(c.get("open", false)) and c.get("day") != null:
+		out.append(_item(CLASSIC_DATE_ID, "Classique : date", false, day_label(str(c["day"]))))
+	return out
+
+
+## Ligne de la fiche de la ligue sur la classique.
+func classic_sheet_line() -> String:
+	var c := _classic()
+	if c.is_empty():   # core d'avant CH5 : date seule
+		return "Classique : pas encore datée." if season.get("classic_day") == null \
+			else "Classique : le %s." % str(season["classic_day"])
+	if bool(c.get("done", false)):
+		return "Classique courue." if c.get("place") != null else "Classique courue par les rivaux seulement."
+	if bool(c.get("open", false)):
+		return "Classique ouverte : 1 h 30, points × 1,5 en plus des 6 meilleures manches."
+	if c.get("day") == null:
+		return "Classique (1 h 30, points × 1,5) : pas encore datée, facultative."
+	return "Classique (1 h 30, points × 1,5) : le %s" % day_label(str(c["day"]))   # « déc. » finit la phrase
+
+
+## « samedi 12 déc. » d'une date AAAA-MM-JJ.
+static func day_label(iso: String) -> String:
+	var p := iso.split("-")
+	if p.size() != 3:
+		return iso
+	var wd := int(Time.get_datetime_dict_from_unix_time(Time.get_unix_time_from_datetime_string(iso + "T12:00:00"))["weekday"])
+	return "%s %d %s" % [DAYS[wd], int(p[2]), MONTHS[clampi(int(p[1]) - 1, 0, 11)]]
+
+
+## Jours proposés pour la classique : samedis et dimanches de `classic.from` à la fin de la saison (`end`).
+func classic_days() -> Array:
+	var c := _classic()
+	var out: Array = []
+	if c.get("from") == null or not (season is Dictionary):
+		return out
+	var t := Time.get_unix_time_from_datetime_string(str(c["from"]) + "T12:00:00")
+	var stop := Time.get_unix_time_from_datetime_string(str(season.get("end", "")) + "T12:00:00")
+	while t <= stop and out.size() < 32:
+		var d := Time.get_datetime_dict_from_unix_time(t)
+		if int(d["weekday"]) in [0, 6]:
+			out.append(Time.get_date_string_from_unix_time(t))
+		t += 86400
+	return out
+
+
+## Éléments de l'écran des dates : un par jour proposé (« choisie » sur la date en cours), puis « Sans date ».
+func classic_date_items() -> Array:
+	var c := _classic()
+	var out: Array = []
+	for iso in classic_days():
+		out.append(_item(CLASSIC_DAY_PREFIX + str(iso), day_label(str(iso)), true,
+			"choisie" if str(c.get("day", "")) == str(iso) else ""))
+	if c.get("day") != null:
+		out.append(_item(CLASSIC_NO_DAY_ID, "Sans date", true, "la classique reste facultative"))
+	return out
+
+
+## Titre de l'écran des dates.
+static func classic_date_title() -> String:
+	return "Classique : choisir la date (1 h 30, samedi ou dimanche)"
+
+
+## Date demandée par un élément de l'écran des dates : "AAAA-MM-JJ", null pour « Sans date », "" sinon.
+static func classic_day_of(id: String):
+	if id == CLASSIC_NO_DAY_ID:
+		return null
+	return id.substr(CLASSIC_DAY_PREFIX.length()) if id.begins_with(CLASSIC_DAY_PREFIX) else ""
+
+
+## Parcours de la classique : une boucle (tours pour environ 1 h 30) ou un parcours en ligne d'au moins 35 km, sur
+## route ("" : il convient).
+static func classic_route_problem(route: Dictionary, rmode := "") -> String:
+	if rmode == "track":
+		return "choisis un parcours sur route (« Changer de parcours »)"
+	if str(route.get("route_type", "")) == "loop":
+		return ""
+	var length = route.get("length_m", null)
+	if (length is float or length is int) and float(length) >= CLASSIC_MIN_LINE_KM * 1000.0:
+		return ""
+	return "choisis une boucle ou un parcours en ligne d'au moins %d km" % CLASSIC_MIN_LINE_KM
+
+
+## Ligne « Démarrer » de l'écran Prêt de la classique.
+func classic_ready(route: Dictionary, rmode := "") -> Dictionary:
+	if not bool(_classic().get("open", false)):
+		return {"enabled": false, "detail": "classique pas ouverte aujourd'hui"}
+	var why := classic_route_problem(route, rmode)
+	if why != "":
+		return {"enabled": false, "detail": why}
+	return {"enabled": true, "detail": "classique · environ 1 h 30 · points × 1,5 · comptée au bilan (Y puis A maintenu)"}
