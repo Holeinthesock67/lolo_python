@@ -1,6 +1,6 @@
 # CI1 : CI et bancs dosés selon le risque
 
-- PR : à venir ; cahier : aucun (décision du propriétaire du 4 décembre 2026, qui remplace « pas d'allègement » du 26 novembre) ; version : 6.0
+- PR : #1286 ; cahier : aucun (décision du propriétaire du 4 décembre 2026, qui remplace « pas d'allègement » du 26 novembre) ; version : 6.0
 - CHANGELOG (section « Modifié ») :
   - Outillage seul, rien ne change dans le jeu : une PR ordinaire passe des contrôles rapides ; la suite complète
     tourne sur chaque train et avant chaque fusion ; le banc PC est réclamé d'office quand l'engine, le pilote du
