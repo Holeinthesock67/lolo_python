@@ -227,20 +227,6 @@ func _deadline() -> String:
 	return "À courir avant dimanche soir : %s." % ("dernier jour" if left == 1 else "encore %d jours" % left)
 
 
-## Boucle où courir la manche (`routes` : liste des parcours du core, `current` : parcours choisi,
-## `mode_of` : mode d'un parcours, "" libre) : `current` si c'est une boucle, sinon la première boucle libre, sinon
-## le premier circuit du Grand Prix (les parcours libres de départ sont en ligne) ; "" : aucune.
-static func pick_loop(routes: Array, current: String, mode_of: Callable) -> String:
-	if is_loop(routes, current):
-		return current
-	for m in ["", "grandprix"]:
-		for r in routes:
-			var id := str(r.get("id", "")) if r is Dictionary else ""
-			if id != "" and str(mode_of.call(id)) == m and is_loop(routes, id):
-				return id
-	return ""
-
-
 ## Parcours où courir la manche selon son terrain (lot CH4c) : `current` s'il convient, sinon le premier qui
 ## convient, parcours libres d'abord, puis ceux du Grand Prix, puis les vélodromes (Grand Prix : boucles d'abord) ;
 ## "" : aucun.

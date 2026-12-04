@@ -591,7 +591,26 @@ CITED_PATH_EXCEPTIONS.update({p: "retiré au nettoyage du code mort du 4/12 (lot
     "core/tests/test_menu_bench_depart_monde_ouvert.py", "engine/tests/menu_scenarios/ea1_lac.json",
     "engine/tests/menu_scenarios/ea2_lac_loin.json", "engine/tests/menu_scenarios/ea3_riviere.json",
     "engine/tests/menu_scenarios/ow_w19_w21_boucle.json", "engine/tests/menu_scenarios/w17_cap.json",
-    "scripts/file_bancs/vent_ec10.toml")})
+    "scripts/file_bancs/vent_ec10.toml",
+    # générateur du monde ouvert, format « monde vivant » et leurs tests (lot MO3)
+    "compiler/src/openride_compiler/worldgen/altitude_guard.py",
+    "compiler/src/openride_compiler/worldgen/edge_profile.py",
+    "compiler/src/openride_compiler/worldgen/fake_tile_server.py",
+    "compiler/src/openride_compiler/worldgen/graph.py", "compiler/src/openride_compiler/worldgen/measure.py",
+    "compiler/src/openride_compiler/worldgen/navigator.py", "compiler/src/openride_compiler/worldgen/netcheck.py",
+    "compiler/src/openride_compiler/worldgen/process.py", "compiler/src/openride_compiler/worldgen/reseau",
+    "compiler/src/openride_compiler/worldgen/squares.py", "compiler/src/openride_compiler/worldgen/synthetic.py",
+    "compiler/src/openride_compiler/worldgen/vector_tiles.py", "compiler/tests/test_altitude_guard.py",
+    "compiler/tests/test_edge_profile.py", "compiler/tests/test_far_water.py", "compiler/tests/test_mvt.py",
+    "compiler/tests/test_navigator.py", "compiler/tests/test_netcheck.py", "compiler/tests/test_session_ground.py",
+    "compiler/tests/test_vector_tiles.py", "compiler/tests/test_world_coast.py",
+    "compiler/tests/test_world_graph.py", "compiler/tests/test_world_measure.py",
+    "compiler/tests/test_world_squares.py", "compiler/tests/test_world_synthetic.py",
+    "compiler/tests/test_worldgen_biome.py", "compiler/tests/test_worldgen_process.py",
+    "core/src/openride_core/live_route.py", "core/tests/test_contract_open_world.py",
+    "core/tests/test_live_route.py", "engine/scripts/live_world.gd", "engine/tests/make_impasse_world.py",
+    "engine/tests/unit/test_live_ground_reload.gd", "engine/tests/unit/test_live_segments.gd",
+    "engine/tests/unit/test_live_world.gd", "engine/tests/unit/test_route_parts.gd")})
 
 
 def _cited_exception(path: str) -> bool:

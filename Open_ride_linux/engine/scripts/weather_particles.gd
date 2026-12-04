@@ -71,10 +71,6 @@ func configure(budget: int) -> void:
 	visible = true
 
 
-func get_budget() -> int:
-	return _budget
-
-
 func is_active() -> bool:
 	return _budget > 0 and ((_rain != null and _rain.emitting) or (_snow != null and _snow.emitting)
 			or (_dust != null and _dust.emitting) or (_leaves != null and _leaves.emitting))

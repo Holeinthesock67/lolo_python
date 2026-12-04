@@ -80,7 +80,6 @@ func _prepare_run(f) -> void:
 
 
 func _run() -> void:
-	_test_open_world_is_not_menu_route()
 	_test_run_left_before_start()
 	_test_run_without_answer()
 	_test_tag_filter_of_shown_list()
@@ -88,31 +87,6 @@ func _run() -> void:
 	_test_end_hint_cleared_by_error()
 	print("test_revue_code_ec1 : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
-
-
-## E2-01 : la balade `ow:<id>` ne remplace pas le parcours du menu ; « Menu principal » recharge celui-ci.
-func _test_open_world_is_not_menu_route() -> void:
-	var f = _flow()
-	f.note_launch("start_open_world")
-	f.on_state({"session_state": "RUNNING", "route_id": "ow:abc"})
-	_check(f.menu.world_id == "vosges" and f.menu.free_world_id == "vosges",
-		"monde ouvert : le parcours du menu reste celui du catalogue (%s)" % f.menu.world_id)
-	f.on_state({"session_state": "FINISHED", "route_id": "ow:abc", "summary": {}})
-	f.menu.focus_item("new_session")
-	var act: Dictionary = f.handle("A_LONG")
-	_check(_list_of(act) == {"action": "list", "route_id": "vosges"}, "Menu principal : le parcours du catalogue est rechargé (%s)" % str(act))
-	# sans parcours connu du menu : aucune demande d'un parcours `ow:`
-	var g = MenuFlow.new()
-	g.connect_done = true
-	g.on_state({"session_state": "IDLE"})
-	g.on_state({"session_state": "RUNNING", "route_id": "ow:abc"})
-	g.on_state({"session_state": "FINISHED", "route_id": "ow:abc", "summary": {}})
-	g.menu.focus_item("new_session")
-	act = g.handle("A_LONG")
-	_check(g.menu.world_id == "" and _list_of(act) == {"action": "list"}, "sans parcours du menu : listes seules (%s)" % str(act))
-	# un parcours du catalogue annoncé par la trame reste suivi
-	g.on_state({"session_state": "READY", "route_id": "demo"})
-	_check(g.menu.world_id == "demo", "parcours du catalogue de la trame : suivi comme avant")
 
 
 ## E2-02 : run préparée puis quittée par Y, puis « Session libre » : le parcours du menu est renvoyé au core.

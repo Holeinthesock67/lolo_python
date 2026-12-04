@@ -99,20 +99,17 @@ func _init() -> void:
 	# Réunion des parties de réponse.
 	var ipc = IpcClientScript.new()
 	ipc.world_menu_received.connect(_on_menu)
-	var part := func(i: int, n: int, rid: int, roads: Array) -> Dictionary:
-		return {"type": "world_map", "v": 1, "request_cmd_id": rid, "part": i, "parts": n, "lat": 44.0, "lon": 5.0,
-			"radius_m": 8000.0, "truncated": false, "roads": roads}
-	ipc._on_world_part("world_map", part.call(2, 2, 7, [{"c": "m", "xz": [1, 2, 3, 4]}]))
+	var part := func(i: int, n: int, rid: int, items: Array) -> Dictionary:
+		return {"type": "places", "v": 1, "request_cmd_id": rid, "part": i, "parts": n, "query": "lac", "items": items}
+	ipc._on_world_part("places", part.call(2, 2, 7, [{"name": "b"}]))
 	_check(_received.is_empty(), "une partie sur deux : rien")
-	ipc._on_world_part("world_map", part.call(1, 2, 7, [{"c": "t", "xz": [0, 0, 5, 5]}]))
-	_check(_received.size() == 1 and _received[0][1]["roads"].size() == 2 and _received[0][1]["lat"] == 44.0, "parties réunies, en-tête gardé")
-	ipc._on_world_part("world_map", part.call(1, 2, 7, []))      # copie renvoyée : pas de seconde livraison
-	ipc._on_world_part("world_map", part.call(2, 2, 7, []))
+	ipc._on_world_part("places", part.call(1, 2, 7, [{"name": "a"}]))
+	_check(_received.size() == 1 and _received[0][1]["items"].size() == 2 and _received[0][1]["query"] == "lac", "parties réunies, en-tête gardé")
+	ipc._on_world_part("places", part.call(1, 2, 7, []))      # copie renvoyée : pas de seconde livraison
+	ipc._on_world_part("places", part.call(2, 2, 7, []))
 	_check(_received.size() == 1, "réponse déjà livrée : ignorée")
 	ipc._on_world_part("places", {"type": "places", "request_cmd_id": 8, "part": 1, "parts": 1, "items": [{"name": "x"}]})
 	_check(_received.size() == 2 and _received[1][0] == "places" and _received[1][1]["items"].size() == 1, "places : une partie")
-	ipc._on_world_part("world_map", part.call(1, 1, 9, [{"c": "t", "xz": [0, 0, 5, 5]}]))
-	_check(_received.size() == 3, "nouvelle demande : livrée")
 	var got_settings := []
 	ipc.settings_received.connect(func(m: Dictionary) -> void: got_settings.append(m))
 	var setting := func(i: int, n: int, key: String) -> Dictionary:
@@ -124,11 +121,6 @@ func _init() -> void:
 	ipc._on_settings_part({"type": "settings", "v": 1, "request_cmd_id": 0, "items": [{"key": "render.fps"}]})
 	ipc._on_settings_part({"type": "settings", "v": 1, "request_cmd_id": 0, "items": [{"key": "render.fps"}]})
 	_check(got_settings.size() == 3, "settings sans parties : chaque message livré")
-	ipc._track_open_world({"route_id": "ow:x", "open_world": {"rev": 3}})
-	ipc._track_open_world({"route_id": "ow:x"})
-	_check(ipc.open_world.get("rev") == 3, "open_world gardé quand une trame l'omet")
-	ipc._track_open_world({"route_id": "demo"})
-	_check(ipc.open_world.is_empty(), "hors monde ouvert : vidé")
 
 	ipc.free()
 	print("test_world_menu_view : %d vérifications, %d échecs" % [_checked, _failures])

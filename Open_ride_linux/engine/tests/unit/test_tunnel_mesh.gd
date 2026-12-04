@@ -226,14 +226,6 @@ func _test_layer_reading() -> void:
 	_check(res["ok"] and (res["items"] as Array).size() == 1 and int(res["ignored"]) == 2,
 		"couche tunnels : un tunnel valide, deux ignorés (%s)" % str(res.get("error", "")))
 	_check(OsmLayers.layers_present({"layers": {"tunnels": {"present": true}}}).has("tunnels"), "couche tunnels reconnue au manifeste")
-	DirAccess.make_dir_recursive_absolute(dir.path_join("live/tunnels"))
-	f = FileAccess.open(dir.path_join("live/tunnels/tile_2_-1.json"), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"version": "1.0", "tunnels": [_tunnel()]}))
-	f.close()
-	var one := OsmLayers._load_file(dir.path_join("live/tunnels/tile_2_-1.json"), "tunnels", Vector2(2000.0, -1000.0))
-	var t: Dictionary = one["items"][0]
-	_check(is_equal_approx(float(t["points"][1][0]), 2000.0) and is_equal_approx(float(t["points"][1][1]), -1010.0)
-		and is_equal_approx(float(t["points"][1][2]), 100.0), "monde vivant : axe ramené au repère de la séance")
 
 
 func _test_performance() -> void:

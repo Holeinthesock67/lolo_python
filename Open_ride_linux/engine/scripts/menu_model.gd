@@ -96,12 +96,12 @@ const TRACK_OPTION_PREFIX := "track:"
 ## Modes de séance de l'accueil, dans l'ordre d'affichage : {mode: libellé}. Filtrés par `modes`, la
 ## liste que le core annoncera dans hello_ack.config (2.0, PLAN_SERIE_R §6) ; absente : DEFAULT_MODES.
 ## Un nouveau mode (Cyber-Rogue) n'ajoute qu'une ligne ici.
-const HOME_MODES := {"ride": "Session libre", "erg": "Session ERG", "open_world": "Monde ouvert",
+const HOME_MODES := {"ride": "Session libre", "erg": "Session ERG",
 	"rogue": "Cyber-Rogue", "wtf": "Mode WTF", "survivor": "Dernier survivant", "grandprix": "Grand Prix des objets",
 	"race": "Course", "track": "Vélodrome"}
 const DEFAULT_MODES := ["ride", "erg"]
 ## Ligne d'explication d'un mode de l'accueil (lot O22), à droite de son libellé.
-const HOME_DETAILS := {"open_world": "route créée en roulant", "survivor": "à chaque arche, le dernier sort",
+const HOME_DETAILS := {"survivor": "à chaque arche, le dernier sort",
 	"grandprix": "course contre les bots, objets à lancer", "race": "contre les bots, sans objets",
 	"track": "épreuves sur la piste, en SIM ou en ERG"}
 ## Modes à écran Prêt de réglages (Dernier survivant, lot DS7 ; Grand Prix des objets, lot GP9) : le core
@@ -1223,8 +1223,6 @@ func _validate() -> Dictionary:
 				"erg":
 					_workouts_return = HOME
 					_open(WORKOUTS)
-				"open_world":
-					return {"action": "open_world_menu"}
 				"settings":
 					_open(SETTINGS)
 				"quit":

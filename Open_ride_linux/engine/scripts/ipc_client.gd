@@ -47,10 +47,8 @@ signal league_received(msg: Dictionary)
 ## set_watch_advice et clear_watch_advice.
 signal coach_received(msg: Dictionary)
 
-## Monde ouvert (lot W10, contrat 1.5) : avancement de la préparation du monde (`world_status`).
-signal world_status_received(msg: Dictionary)
-## Menu du monde ouvert (lot W11) : réponses complètes (parties réunies) à `world_search`, `world_map`,
-## `world_regions` et `world_pin`. `kind` : "places", "world_map" ou "world_regions".
+## Recherche de lieux du globe (lot W11 ; carte et régions retirées au lot MO3) : réponse complète (parties
+## réunies) à `world_search`. `kind` : "places".
 signal world_menu_received(kind: String, msg: Dictionary)
 ## Message de test autre que send_command (seulement avec --test-mode), traité par main.gd (captures d'écran).
 signal test_message_received(msg: Dictionary)
@@ -114,11 +112,6 @@ var test_mode := false
 
 ## Configuration reçue dans hello_ack (ftp_w, gears_total, theme) ; vide tant que le core n'a pas répondu.
 var core_config: Dictionary = {}
-## Dernier champ `open_world` reçu dans un `state` (une trame sur 30 porte `devices` et l'omet : on garde
-## le précédent, contrat §4 « Monde ouvert »). Vide hors monde ouvert.
-var open_world: Dictionary = {}
-## Dernier `world_status` reçu.
-var world_status: Dictionary = {}
 var core_version: String = ""
 ## Révision du contrat annoncée par le core (vide : core antérieur à la révision 1.3).
 var core_rev: String = ""
@@ -271,10 +264,6 @@ func test_log(text: String) -> void:
 		print("[test] ", text)
 
 
-func is_core_reachable() -> bool:
-	return _core_reachable
-
-
 func is_hello_acked() -> bool:
 	return _hello_acked
 
@@ -383,10 +372,7 @@ func _poll_incoming() -> void:
 				league_received.emit(json_obj)
 			"coach":
 				_on_coach(json_obj)
-			"world_status":
-				world_status = json_obj
-				world_status_received.emit(json_obj)
-			"places", "world_map", "world_regions":
+			"places":
 				_on_world_part(msg_type, json_obj)
 			"scan_results":
 				scan_results_received.emit(json_obj)
@@ -519,16 +505,15 @@ func _on_state(msg: Dictionary) -> void:
 		test_log("core_returned")
 		core_returned.emit()
 	_ack_pending(int(msg.get("last_cmd_id", 0)))
-	_track_open_world(msg)
 	state_received.emit(msg)
 
 
 var _parts: Dictionary = {}     # type -> {rid, parts, got, done}
 
 
-## Menu du monde ouvert : réponse émise quand toutes ses parties sont là.
+## Recherche de lieux du globe : réponse émise quand toutes ses parties sont là.
 func _on_world_part(kind: String, msg: Dictionary) -> void:
-	var whole := _assemble_parts(kind, msg, "roads" if kind == "world_map" else "items")
+	var whole := _assemble_parts(kind, msg, "items")
 	if not whole.is_empty():
 		world_menu_received.emit(kind, whole)
 
@@ -540,7 +525,7 @@ func _on_settings_part(msg: Dictionary) -> void:
 		settings_received.emit(whole)
 
 
-## Réunit les parties d'une réponse (`places`, `world_map`, `world_regions` ; `settings` depuis le lot O27) :
+## Réunit les parties d'une réponse (`places` ; `settings` depuis le lot O27) :
 ## le message entier, liste `key` complète, quand la dernière partie arrive, sinon {}. Une réponse en
 ## plusieurs parties déjà livrée (la commande est renvoyée tant qu'elle n'est pas acquittée) n'est pas
 ## livrée deux fois ; une réponse en une partie, ou sans `part` ni `parts` (core d'avant le lot O27, ou
@@ -570,15 +555,6 @@ func _assemble_parts(kind: String, msg: Dictionary, key: String) -> Dictionary:
 	whole[key] = all
 	return whole
 
-
-
-## Garde le dernier `open_world` tant que la séance est un monde ouvert (route `ow:<id>`) ; le vide sinon.
-func _track_open_world(msg: Dictionary) -> void:
-	var ow = msg.get("open_world", null)
-	if typeof(ow) == TYPE_DICTIONARY:
-		open_world = ow
-	elif not str(msg.get("route_id", "")).begins_with("ow:"):
-		open_world = {}
 
 
 ## Messages de test (type « _test », seulement avec --test-mode) : permettent au faux core de
@@ -897,7 +873,7 @@ func send_command(cmd_name: String, args: Dictionary = {}) -> int:
 
 
 ## Clés de hello_ack.config écrites telles quelles au journal (revue E1-07) : rien de personnel. Les autres
-## (last_choices et sa position du monde ouvert, ftp_w, profile, open_world_dir…) ne sont nommées que par leur clé.
+## (last_choices, ftp_w, profile…) ne sont nommées que par leur clé.
 const HELLO_LOG_KEYS: Array[String] = ["gears_total", "theme", "chart", "difficulty_pct", "modes",
 		"free_route_tag"]
 

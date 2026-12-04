@@ -304,14 +304,6 @@ def cmd_start_resume() -> bytes:
     return bytes([OP_START_RESUME])
 
 
-def cmd_stop() -> bytes:
-    return bytes([OP_STOP_PAUSE, 0x01])
-
-
-def cmd_pause() -> bytes:
-    return bytes([OP_STOP_PAUSE, 0x02])
-
-
 def _sint16(value: float) -> int:
     return max(-32768, min(32767, int(round(value))))
 

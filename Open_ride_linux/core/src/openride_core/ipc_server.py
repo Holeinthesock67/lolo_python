@@ -33,19 +33,20 @@ CONTRACT_REV = revisions_ipc.revision_courante()
 # ceux-là. Monde ouvert : révision 1.5, lot W9 ; rogue : lot R8 ; wtf : lot WTF2 ; survivor : lot DS2 ; track : révision 1.7,
 # lot VD6, proposé par l'écran Prêt du vélodrome (lot VD10, pas d'entrée à l'accueil) ; grandprix : révision 1.7,
 # lot GP2, annoncé au lot GP9 avec son entrée à l'accueil. Monde ouvert : plus annoncé depuis le lot MO1 (30 novembre,
-# mode abandonné le 27 novembre) : son entrée disparaît de l'accueil, le core sait encore le lancer.
+# mode abandonné le 27 novembre), code retiré aux lots MO2 et MO3 (4/12).
 CORE_MODES = ("ride", "erg", "rogue", "wtf", "survivor", "track", "grandprix", "race")
 # Modes que le core sait lancer (`start` avec `mode`) mais pas encore annoncés, avec le lot qui les annoncera
 # en même temps que leur entrée à l'accueil (même règle que `config.PENDING_KEYS`) ; ce lot les passe dans
-# CORE_MODES. Monde ouvert : masqué (lot MO1, abandonné), retrait du code à décider.
-PENDING_MODES: dict[str, str] = {"open_world": "MO1"}
+# CORE_MODES. Vide depuis le lot MO3 (monde ouvert retiré).
+PENDING_MODES: dict[str, str] = {}
 MAX_LIST_DATAGRAM_SIZE = 60000
 # Messages en parties (`part`, `parts`), `plans` et `settings` : 60 000 octets au plus par datagramme (contrat §2,
-# même liste que le contrat ; `garage` et `room` depuis la révision 1.4, le monde ouvert depuis la 1.5,
+# même liste que le contrat ; `garage` et `room` depuis la révision 1.4, `places` depuis la 1.5 (carte et régions
+# du monde ouvert retirées au lot MO3),
 # `settings` depuis le 30 octobre : 26 réglages et les thèmes installés passaient 4 096 octets ; l'historique,
 # lot O28 ; le conseil `coach`, lot CO3).
 LIST_MESSAGE_TYPES = ("routes", "workouts", "route_imports", "plans", "settings", "garage", "room", "contents",
-                      "places", "world_map", "world_regions", "history", "history_session", "coach", "collection")
+                      "places", "history", "history_session", "coach", "collection")
 INVALID_LOG_PERIOD_S = 10.0   # au plus un avertissement « datagramme rejeté » par période
 # Copies d'une requête (bandeau « Core non joignable » du 28 novembre) : l'engine renvoie une commande toutes les
 # 200 ms tant que `last_cmd_id` ne l'accuse pas. Quand la boucle du core prend du retard, les copies s'empilent et
@@ -100,7 +101,6 @@ class IpcState:
     riders: list[dict[str, Any]] | None = None     # révision 1.5 (lot AS7) : cyclistes du décor proches, 10 Hz
     road_part: list[int] | None = None             # révision 1.20 (lot AS11) : [rang, parties] de `vehicles` ou `riders`
     draft_w: int | None = None             # révision 1.5 (lot AS5) : watts économisés, abri d'au moins 0,02
-    open_world: dict[str, Any] | None = None   # révision 1.5 (lot W9) : jamais dans une trame avec devices
     # Révision 1.4 (série T, lot T7) : absents sans segment, hors bonus ou sans bot.
     segment: dict[str, Any] | None = None
     powerup: dict[str, Any] | None = None
@@ -153,8 +153,6 @@ class IpcState:
             d.pop("road_part", None)
         if self.draft_w is None:
             d.pop("draft_w", None)
-        if self.open_world is None or self.devices is not None:
-            d.pop("open_world", None)
         for key in ("segment", "powerup", "jerseys", "rogue", "wtf", "workout_done", "start_wait", "survivor", "gp", "track", "dir", "arrival", "chain"):
             if d[key] is None:
                 d.pop(key)
@@ -343,10 +341,6 @@ class IpcServer:
         }
         self.send_raw(msg)
 
-    def send_world_status(self, status: dict[str, Any]) -> None:
-        """`world_status` (révision 1.5) : avancement de la préparation du monde ouvert."""
-        self.send_raw({"type": "world_status", "v": CONTRACT_VERSION, **status})
-
     def send_shutdown(self) -> None:
         msg = {
             "type": "shutdown",
@@ -436,7 +430,7 @@ class IpcServer:
             # d'entraînement est idempotente (même fichier, même identifiant), lot N16.
             is_query = name in ("list_routes", "list_workouts", "create_workout", "create_workout_qwk",
                                 "list_route_imports", "import_route",
-                                "world_search", "world_map", "world_regions", "list_contents",
+                                "world_search", "list_contents",
                                 "list_history", "history_session", "get_coach", "set_next_race",
                                 "clear_next_race", "set_watch_advice", "clear_watch_advice",
                                 "list_collection", "league_status",   # league_status : lecture seule (revue F1-14)

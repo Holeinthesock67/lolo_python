@@ -7,6 +7,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from openride_core.game_modes import registry as game_modes
 from openride_core import bot_effort, fit_export, profile, rivals, settings
 from openride_core.bots import ProfileBot
 from openride_core.config import Config
@@ -70,7 +71,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             if i % 15 == 0:
                 s.state.bots = [b.to_dict() for b in s.bots] or None
                 s._fill_race_frame()
-                s._fill_survivor_frame()
+                game_modes.BY_ID["survivor"].fill_frame(s._mode_ctx)
                 if check:
                     check(s)
 

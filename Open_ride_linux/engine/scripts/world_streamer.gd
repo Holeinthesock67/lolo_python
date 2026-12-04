@@ -128,13 +128,6 @@ var _instances: Dictionary = {}      # clé -> MeshInstance3D
 var _jobs: Dictionary = {}           # clé -> {task, arrays, origin, gen}
 var _ready: Array = []               # travaux terminés, à instancier : {key, arrays, origin}
 var _generation := 0
-## Monde ouvert (22/11, règle sol / route) : le générateur règle de nouveau le sol d'une tuile proche quand la route
-## engagée change près d'elle, même affichée. Empreinte (MD5) du fichier lu pour chaque tuile proche construite ;
-## à chaque révision (`swap_route`) et avant d'afficher un maillage, fichier relu : s'il a changé, la tuile est
-## refaite en tâche de fond et l'ancien maillage reste affiché jusqu'au nouveau (pas de trou).
-var _near_md5: Dictionary = {}       # clé "near:x:z" -> empreinte du fichier du maillage affiché
-var _stale_near: Dictionary = {}     # clé -> vrai : fichier réécrit, maillage à refaire
-var _live_tiles := false             # vrai dès la première révision : tuiles proches susceptibles de changer
 var _road_material: Material
 ## Lot P17 : marquages de P14 (`set_road_markings`), un matériau par tronçon qui porte des chiffres
 ## peints (`set_road_marks`), chaussée mouillée (`set_road_wetness`).
@@ -155,10 +148,6 @@ var _ground: MeshInstance3D = null
 var _theme_dict: Dictionary = {}
 var _theme_dir := ""
 var _manifest: Variant = null
-## Monde vivant (lot W10) : amorces des branches non suivies des carrefours, clé "<carrefour>:<branche>" -> MeshInstance3D.
-const PREVIEW_FADE_M := 100.0
-var _previews: Dictionary = {}
-var _preview_material: Material = null
 ## Talus des bords de la route (road_builder.gd build_skirt_arrays), couleur du sol : second matériau des tronçons.
 var _skirt_material: StandardMaterial3D = null
 
@@ -455,58 +444,6 @@ func rideable_half(s: float, road_width_m: float = RoadBuilder.ROAD_WIDTH_M) -> 
 	return RoadSurface.rideable_half(route, s, gravel_mode, _surfaces, road_width_m)
 
 
-## Monde vivant (lot W10) : nouvelle route (prolongée ou réécrite depuis la partie `from_part`) et tuiles
-## de terrain nouvellement écrites. Les tronçons de ruban touchés sont reconstruits, les autres gardés ;
-## les travaux en cours gardent l'ancienne route, qui n'est plus modifiée.
-func swap_route(new_route, from_part: int) -> void:
-	_drop_road_chunks(from_part)
-	route = new_route
-	if has_terrain or _has_layer("terrain"):
-		var near_new := TerrainTiles.scan_index(world_dir, "near")
-		var far_new := TerrainTiles.scan_index(world_dir, "far")
-		# Copies : les tâches de fond en cours lisent les index (raccords des tuiles, sink_under_near)
-		_near_index = _near_index.duplicate()
-		_far_index = _far_index.duplicate()
-		for t in near_new:
-			if not _near_index.has(t):
-				_near_index[t] = true
-				_free_flat_tile(t)
-				_biome_tile_arrived("near", t)
-		for t in far_new:
-			if not _far_index.has(t):
-				_biome_tile_arrived("far", t)
-			_far_index[t] = true
-		has_terrain = not (_near_index.is_empty() and _far_index.is_empty())
-		_live_tiles = true
-		_mark_rewritten_near()
-	if osm_streamer != null:
-		osm_streamer.swap_route(new_route, from_part)
-
-
-## Tuiles proches affichées dont le fichier a changé depuis leur construction : à refaire (voir `_near_md5`).
-func _mark_rewritten_near() -> void:
-	for key in _near_md5:
-		if _instances.has(key) and _near_file_md5(key) != _near_md5[key]:
-			_stale_near[key] = true
-
-
-func _near_file_md5(key: String) -> String:
-	var parts := key.split(":")
-	return FileAccess.get_md5(TerrainTiles.tile_path(world_dir, "near", int(parts[1]), int(parts[2])))
-
-
-## Tuiles proches à refaire (fichier réécrit par le générateur), pour les tests.
-func stale_near_count() -> int:
-	return _stale_near.size()
-
-
-## Tuile de terrain arrivée en cours de séance (monde vivant) : sa tuile de biome, liée avant elle par le
-## générateur (lot W17), sera lue au lieu du biome par défaut noté si on l'a cherchée trop tôt.
-func _biome_tile_arrived(level: String, t: Vector2i) -> void:
-	if biome_model != null:
-		biome_model.layer.forget_missing(level, t.x, t.y)
-
-
 ## Tronçons de ruban k ≥ `from_part` oubliés (travaux, maillages prêts, instances) : refaits au fil des images.
 func _drop_road_chunks(from_part: int) -> void:
 	for key in _jobs.keys():
@@ -520,58 +457,6 @@ func _drop_road_chunks(from_part: int) -> void:
 			_free_instance(key)
 
 
-## Amorces voulues, telles que `live_world.previews(s)` les décrit : crée celles qui manquent, libère
-## les autres. Chaque amorce est un ruban de la largeur de la route dont les 100 derniers mètres se fondent.
-func set_previews(items: Array) -> void:
-	var wanted := {}
-	for it in items:
-		wanted[it["key"]] = it
-	for key in _previews.keys():
-		if not wanted.has(key):
-			_free_preview(key)
-	if route == null:
-		return
-	for key in wanted:
-		if _previews.has(key):
-			continue
-		var it: Dictionary = wanted[key]
-		var ys: Array = it["ys"]
-		if route.relief_k != 1.0:
-			ys = ys.map(func(y): return route.display_y(float(y)))
-		var arrays := RoadBuilder.build_polyline_arrays(it["xs"], ys, it["zs"], _road_width_m, PREVIEW_FADE_M)
-		if arrays.is_empty():
-			continue
-		if _preview_material == null:
-			_preview_material = RoadBuilder.make_preview_material(_road_color)
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(0, _preview_material)
-		var mi := MeshInstance3D.new()
-		mi.name = "preview_" + (key as String).replace(":", "_")
-		mi.mesh = mesh
-		add_child(mi)
-		_previews[key] = mi
-
-
-func preview_count() -> int:
-	return _previews.size()
-
-
-func _free_preview(key: String) -> void:
-	var mi: MeshInstance3D = _previews[key]
-	_previews.erase(key)
-	remove_child(mi)
-	mi.mesh = null
-	mi.free()
-
-
-## Une tuile « flat » provisoire est remplacée par la vraie tuile dès qu'elle existe.
-func _free_flat_tile(t: Vector2i) -> void:
-	var key := "flat:%d:%d" % [t.x, t.y]
-	if _instances.has(key):
-		_free_instance(key)
-
-
 ## Retire tout : objets de scène, travaux en cours (attendus puis ignorés), sol plat.
 func clear() -> void:
 	var t0 := Time.get_ticks_usec()
@@ -582,13 +467,9 @@ func clear() -> void:
 	t0 = Time.get_ticks_usec()
 	_ready.clear()
 	_wanted.clear()
-	_stale_near.clear()
-	_live_tiles = false
 	var freed := _instances.size()
 	for key in _instances.keys():
 		_free_instance(key)
-	for key in _previews.keys():
-		_free_preview(key)
 	if tree_renderer != null:
 		tree_renderer.clear()
 	if forest_impostors != null:
@@ -759,7 +640,7 @@ func _start_jobs() -> void:
 		queued[r["key"]] = true
 	var todo := []
 	for key in _wanted:
-		if (not _instances.has(key) or _stale_near.has(key)) and not _jobs.has(key) and not queued.has(key):
+		if not _instances.has(key) and not _jobs.has(key) and not queued.has(key):
 			todo.append(key)
 	todo.sort_custom(func(a, b): return float(_wanted[a]["dist"]) < float(_wanted[b]["dist"]))
 	for key in todo:
@@ -768,8 +649,7 @@ func _start_jobs() -> void:
 		var job := {"key": key, "spec": _wanted[key], "arrays": [], "origin": Vector3.ZERO, "gen": _generation,
 			"route": route, "world_dir": world_dir, "road_width_m": _road_width_m,
 			"gravel": {"mode": gravel_mode, "surfaces": _surfaces, "look": _road_look()},
-			"near_index": _near_index, "far_index": _far_index, "rebuild": _instances.has(key)}
-		_stale_near.erase(key)
+			"near_index": _near_index, "far_index": _far_index}
 		job["task"] = BgTasks.add(_build_job.bind(job), false, "maillage " + key)
 		_jobs[key] = job
 
@@ -800,8 +680,6 @@ func _build_job(job: Dictionary) -> void:
 				skirt_ground)
 		"near", "far":
 			var t: Vector2i = spec["tile"]
-			if spec["kind"] == "near":   # avant la lecture : un fichier remplacé entre les deux sera refait
-				job["md5"] = FileAccess.get_md5(TerrainTiles.tile_path(job["world_dir"], "near", t.x, t.y))
 			var heights := TerrainTiles.load_filled(job["world_dir"], spec["kind"], t.x, t.y, r)
 			if heights.is_empty():
 				return
@@ -879,10 +757,7 @@ func _poll_jobs(wait: bool) -> void:
 		BgTasks.wait(job["task"])
 		_jobs.erase(key)
 		if job["gen"] == _generation and _wanted.has(key) and not (job["arrays"] as Array).is_empty():
-			var ready_item := {"key": key, "arrays": job["arrays"], "origin": job["origin"], "kind": job["spec"]["kind"],
-				"rebuild": job.get("rebuild", false)}
-			if job.has("md5"):
-				ready_item["md5"] = job["md5"]
+			var ready_item := {"key": key, "arrays": job["arrays"], "origin": job["origin"], "kind": job["spec"]["kind"]}
 			if job.has("trees_data"):
 				ready_item["trees_data"] = job["trees_data"]
 			if job.has("forest_heights"):
@@ -909,14 +784,8 @@ func integrate(max_new: int) -> int:
 		var r: Dictionary = _ready.pop_front()
 		if not _wanted.has(r["key"]):
 			continue
-		if _live_tiles and r.has("md5") and _near_file_md5(r["key"]) != r["md5"]:
-			if _instances.has(r["key"]):
-				_stale_near[r["key"]] = true     # lue avant la réécriture : refaite, l'ancien maillage reste
-			continue                             # sans maillage affiché : `_start_jobs` la relance
 		if _instances.has(r["key"]):
-			if not r.get("rebuild", false):
-				continue
-			_free_instance(r["key"])             # tuile refaite : l'ancien maillage laisse la place au nouveau
+			continue
 		var t0 := Time.get_ticks_usec()
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r["arrays"])
@@ -933,8 +802,6 @@ func integrate(max_new: int) -> int:
 		mi.position = r["origin"]
 		add_child(mi)
 		_instances[r["key"]] = mi
-		if r.has("md5"):
-			_near_md5[r["key"]] = r["md5"]
 		var t1 := Time.get_ticks_usec()
 		PerfProbe.mark("route" if r["kind"] == "road" else "tuile", r["key"], (t1 - t0) / 1000.0)
 		var warm_nodes: Array = [mi]
@@ -1056,8 +923,6 @@ func wait_jobs() -> void:
 func _free_instance(key: String) -> void:
 	var mi: MeshInstance3D = _instances[key]
 	_instances.erase(key)
-	_near_md5.erase(key)
-	_stale_near.erase(key)
 	if mi.get_parent() == self:   # tuile retirée de la scène en attendant ses doublures (lot AC6) : pas d'enfant
 		remove_child(mi)
 	if biome_textures != null and not key.begins_with("road:"):
@@ -1084,7 +949,6 @@ func set_theme(theme_dict: Dictionary, theme_dir: String = "") -> void:
 	print(TextureLevels.log_line("décor", decor_textures, maps))   # toujours écrite : niveau vérifiable au banc
 	var road_tex: Texture2D = ThemeLoader.texture_for(theme_dict, theme_dir, "road.texture", decor_textures) if theme_dir != "" else null
 	_road_color = r_params["color"]
-	_preview_material = null
 	_road_texture = road_tex
 	_rebuild_road_material()
 
@@ -1166,10 +1030,6 @@ func set_road_wetness(w: float) -> void:
 		(_chunk_road_materials[k] as ShaderMaterial).set_shader_parameter("wetness", w)
 
 
-func road_wetness() -> float:
-	return _road_wetness
-
-
 func _make_ground() -> void:
 	if _ground != null:
 		return
@@ -1198,12 +1058,6 @@ func _make_ground() -> void:
 
 func loaded_keys() -> Array:
 	var keys := _instances.keys()
-	keys.sort()
-	return keys
-
-
-func wanted_keys() -> Array:
-	var keys := _wanted.keys()
 	keys.sort()
 	return keys
 

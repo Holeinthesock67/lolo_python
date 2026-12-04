@@ -232,9 +232,6 @@ def _cases(s: vc.Session, names: list[str] | None) -> None:
         if cas.get("last_choices") != core.last_choices:
             core.last_choices = cas.get("last_choices")
             core.send_hello_ack()
-        if "open_world" not in cas.get("state", {}):
-            with core.lock:   # hors monde ouvert, pas de champ `open_world` (mini-carte et carrefour cachés)
-                core.fields.pop("open_world", None)
         state = dict(SIM) | cas.get("state", {})
         with core.lock:   # trame d'un mode (piste, Dernier survivant) retirée hors de son cas (lot RW)
             for key in ("track", "survivor"):
