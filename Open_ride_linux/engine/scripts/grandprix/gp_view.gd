@@ -21,6 +21,11 @@ const BotReserve := preload("res://scripts/bot_reserve.gd")
 
 const INK := Items.INK
 const PAPER := Items.PAPER
+## Fond du classement (place + bande de course) : gris blanc doux, sans le bord à l'encre ni l'ombre du papier
+## cartoon, dans l'esprit des panneaux arrondis du HUD au-dessus ; le crème #FFF6E0 était trop blanc (user, 4/12).
+const BOARD := Color(0.84, 0.855, 0.875, 0.88)   # #D6DADF à 88 %
+const BOARD_EDGE := Color(0.082, 0.071, 0.110, 0.35)
+const BOARD_RADIUS := 8
 const BORDER := 4
 const RADIUS := 16
 const SHADOW := 5
@@ -112,7 +117,7 @@ func _build() -> void:
 	add_child(_fx_line)
 
 	# Place, tours, écart (colonne de droite)
-	_place = _panel(PAPER)
+	_place = _board()
 	_place.anchor_left = 1.0
 	_place.anchor_right = 1.0
 	_place.offset_left = -MARGIN - COLUMN_W
@@ -139,7 +144,7 @@ func _build() -> void:
 	add_child(_place)
 
 	# Bande de course (gauche)
-	_strip = _panel(PAPER)
+	_strip = _board()
 	_strip.offset_left = MARGIN
 	_strip.offset_right = MARGIN + COLUMN_W
 	_strip.offset_top = STRIP_TOP
@@ -482,6 +487,18 @@ func _panel(fill: Color) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", _style(fill))
 	p.visible = false
+	return p
+
+
+## Panneau du classement : fond BOARD, bord fin, coins du HUD (hud_view.gd), pas d'ombre portée.
+func _board() -> PanelContainer:
+	var p := _panel(BOARD)
+	var s := p.get_theme_stylebox("panel") as StyleBoxFlat
+	s.border_color = BOARD_EDGE
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(BOARD_RADIUS)
+	s.shadow_size = 0
+	s.shadow_offset = Vector2.ZERO
 	return p
 
 
