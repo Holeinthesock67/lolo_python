@@ -1369,7 +1369,10 @@ def verification_courte(proj: Path, godot: Path | None, journal: Journal, ui: Fe
         ok = "Core démarré" in sortie and "Traceback" not in sortie
         out.append(("Le core démarre", ok, "" if ok else "le core ne démarre pas (voir le journal)"))
         ui.etape("Vérification : le compilateur lit la route de démo")
-        demo = Path(tmp) / ".local" / "share" / "openride" / "routes" / "demo.world"
+        # ~/OpenRide/Parcours depuis le dossier unique (lot J9-R4) ; l'ancien emplacement pour une version d'avant
+        demo = next((d for d in (Path(tmp) / "OpenRide" / "Parcours" / "demo.world",
+                                 Path(tmp) / ".local" / "share" / "openride" / "routes" / "demo.world")
+                     if d.is_dir()), Path(tmp) / "OpenRide" / "Parcours" / "demo.world")
         r = journal.lancer([venv / "openride-compiler", "verify", demo], timeout=60, env=env)
         ok = r.returncode == 0
         out.append(("Le compilateur lit une route de démo", ok, "" if ok else "route de démo illisible"))
