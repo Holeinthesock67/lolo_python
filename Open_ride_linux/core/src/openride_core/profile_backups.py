@@ -36,7 +36,8 @@ BACKUPS_DIRNAME = "Sauvegardes"   # dans `~/OpenRide/`, à côté de `Profils/` 
 PROFILE_BACKUPS = "profils"       # sous-dossier des copies de profils, un dossier par profil
 MANIFEST = "copie.toml"
 WEEKLY = "semaine"
-REASONS: dict[str, int] = {WEEKLY: 8, "mise-a-jour": 10, "remise-a-zero": 3, "restauration": 3}
+REASONS: dict[str, int] = {WEEKLY: 8, "mise-a-jour": 10, "remise-a-zero": 3, "restauration": 3,
+                           "dossier-unique": 2}   # avant le déménagement vers ~/OpenRide (lot J9-R4)
 WEEK = timedelta(days=7)
 SKIPPED = (profiles.LOCK_NAME, ".cache")   # verrou de la séance, caches recalculés depuis les séances
 SHOWN = 16                                  # copies listées au menu (message `profile_backups`)

@@ -117,6 +117,7 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 | `Sauvegardes/` | les sauvegardes elles-mêmes (lot SV1, déjà dans `main`), portées à 10 versions (§5.3) | — (c'est la destination) |
 | `Logs/`, `Journaux/` | journaux | Non |
 
+- **Dossier `Themes/` (jusqu'à 5 Go), décision du propriétaire du 4 décembre 2026 :** sauvegardé seulement par la grosse sauvegarde sur disque externe, jamais dans les 10 sauvegardes rapides du PC (place et durée du lancement).
 - **Règle de sauvegarde unique :** copier **tout** `~/OpenRide`, sauf `Sauvegardes/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
 - **Sauvegarde incrémentale** : chaque version ne recopie que les fichiers changés ; les autres sont des liens durs vers la version précédente (comme SV1). Dix versions ne coûtent donc guère plus qu'une.
 - **Deux niveaux, aucun service en ligne** (décision du propriétaire du 3 décembre 2026, 21 h 40 : « une grosse sauvegarde sur disque externe, on oublie Google Drive ») :

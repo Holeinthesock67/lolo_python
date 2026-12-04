@@ -42,6 +42,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
 
+from .. import install_paths
+
 
 @dataclass(frozen=True)
 class Trial:
@@ -202,7 +204,7 @@ class Sound:
     @staticmethod
     def _file(kind: str) -> Path:
         """Fichiers gardés en cache : un bip encore en lecture à la fin de l'essai n'est pas coupé."""
-        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "openride" / "bips"
+        cache = install_paths.cache_dir() / "bips"
         path = cache / f"{kind}.wav"
         if not path.exists():
             cache.mkdir(parents=True, exist_ok=True)

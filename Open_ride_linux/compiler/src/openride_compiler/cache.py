@@ -1,6 +1,6 @@
 """Cache brut des données téléchargées (SRS §7, deux étages de cache ; lot B2 §3.2).
 
-- Dossier racine : `~/.cache/openride/dem/`, ou la variable d'environnement
+- Dossier racine : `~/OpenRide/Cache/compilateur/dem/`, ou la variable d'environnement
   `OPENRIDE_DEM_CACHE` (tests).
 - Téléchargement : fichier temporaire voisin puis renommage, délai d'attente de 60 s,
   3 reprises à délai croissant, un message par fichier.
@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from . import install_paths
 from .errors import CacheMissError, CompileError, NetworkError
 
 CACHE_ENV = "OPENRIDE_DEM_CACHE"
@@ -41,7 +42,7 @@ def stderr_log(message: str) -> None:
 
 def dem_cache_dir() -> Path:
     env = os.environ.get(CACHE_ENV)
-    return Path(env) if env else Path.home() / ".cache" / "openride" / "dem"
+    return Path(env) if env else install_paths.cache_dir() / "dem"
 
 
 class NotFoundError(CompileError):

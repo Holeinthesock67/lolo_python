@@ -31,6 +31,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from .. import install_paths
 from .log_report import format_jitter, jitter_report
 
 DEFAULT_OUT = Path.home() / "OpenRide" / "gigue"
@@ -100,7 +101,7 @@ def run(duration: float, charge: str, out: Path) -> dict:
     repo = Path(__file__).resolve().parents[4]
     tmp = Path(tempfile.mkdtemp(prefix="openride-gigue-"))
     home = tmp / "home"
-    routes = home / ".local" / "share" / "openride" / "routes"
+    routes = install_paths.new_routes_dir(home)
     routes.mkdir(parents=True)
     paths = [str(repo / "core" / "src"), str(repo / "compiler" / "src")]
     env = {**os.environ, "HOME": str(home), "PYTHONUNBUFFERED": "1",

@@ -118,13 +118,59 @@ def depot_url() -> str:
     return os.environ.get("OPENRIDE_DEPOT_URL") or f"https://github.com/{DEPOT}.git"
 
 
+# Anciens emplacements des données, regroupés sous ~/OpenRide par le lot J9-R4 (`install_paths.py` du core) :
+# (nom dans ~/OpenRide et dans la copie, ancien chemin avec « ~ » et « {projet} »).
+ANCIENS = (("Parcours", "~/.local/share/openride/routes"), ("Cache/compilateur", "~/.cache/openride"),
+           ("Paquet", "{projet}/paquet"))
+
+
 def emplacements(proj: Path | None = None) -> list[tuple[str, str]]:
-    """Emplacements actuels des données (avant le dossier unique du lot J9-R4) : (nom dans la copie, chemin
-    sur le PC, avec « ~ » pour le dossier personnel et « {projet} » pour Open_ride_linux). La racine « »
-    est `~/OpenRide` ; les autres sont rangés sous le nom prévu par le cahier §5.7."""
-    paquet = os.environ.get("OPENRIDE_PAQUET") or "{projet}/paquet"
-    return [("", "~/OpenRide"), ("Parcours", "~/.local/share/openride/routes"),
-            ("Cache/compilateur", "~/.cache/openride"), ("Paquet", paquet)]
+    """Emplacements actuels des données : (nom dans la copie, chemin sur le PC, avec « ~ » pour le dossier
+    personnel et « {projet} » pour Open_ride_linux). La racine « » est `~/OpenRide`. Un ancien emplacement
+    (avant le dossier unique du lot J9-R4) n'est ajouté que s'il est encore un vrai dossier et que son nouvel
+    emplacement sous ~/OpenRide n'existe pas : après le déménagement, tout est sous la racine (l'ancien
+    chemin n'est plus qu'un lien)."""
+    out = [("", "~/OpenRide")]
+    for nom, chemin in ANCIENS:
+        if nom == "Paquet" and os.environ.get("OPENRIDE_PAQUET"):
+            chemin = os.environ["OPENRIDE_PAQUET"]
+        ancien, nouveau = resoudre(chemin, proj), openride_dir() / nom
+        if ancien.is_dir() and not ancien.is_symlink() and not nouveau.exists() and not nouveau.is_symlink():
+            out.append((nom, chemin))
+    return out
+
+
+def destination(nom: str, chemin: str, proj: Path | None = None) -> Path:
+    """Où remettre une partie d'une copie : toujours le dossier unique ~/OpenRide (lot J9-R4), même pour une
+    copie faite avant le déménagement ; la racine « » est ~/OpenRide."""
+    if nom in {n for n, _ in ANCIENS}:
+        return openride_dir() / nom
+    return resoudre(chemin, proj)
+
+
+def liens_compatibilite(proj: Path, de_cote: Path, journal: "Journal") -> None:
+    """Après une remise : à chaque ancien emplacement, un lien vers ~/OpenRide/<nom> (une version plus ancienne
+    du jeu et les outils du dépôt y retrouvent leurs fichiers). Un vrai dossier resté à l'ancien emplacement est
+    d'abord mis de côté (jamais effacé)."""
+    for nom, chemin in ANCIENS:
+        nouveau, ancien = openride_dir() / nom, resoudre(chemin, proj)
+        if not nouveau.is_dir():
+            continue
+        try:
+            if ancien.is_symlink():
+                if ancien.resolve() == nouveau.resolve():
+                    continue
+                ancien.unlink()
+            elif ancien.exists():
+                cible = de_cote / "anciens-emplacements" / nom
+                cible.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(ancien), str(cible))
+                journal.ecrire(f"ancien emplacement mis de côté : {ancien} → {cible}")
+            ancien.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(nouveau, ancien, target_is_directory=True)
+            journal.ecrire(f"lien {ancien} → {nouveau}")
+        except OSError as exc:
+            journal.ecrire(f"lien {ancien} → {nouveau} impossible : {exc}")
 
 
 def resoudre(chemin: str, proj: Path | None = None) -> Path:
@@ -1097,7 +1143,50 @@ def installer_programme(proj: Path, journal: Journal) -> Path:
             f.write_text(f"[Desktop Entry]\nType=Application\nName={titre}\nComment={aide}\nExec={dest}{opt}\n"
                          "Icon=openride\nTerminal=false\nCategories=Game;Sports;\n", encoding="utf-8")
             journal.ecrire(f"icône ajoutée : {f}")
+    try:
+        n = copier_skills(proj, openride_dir() / "Outils" / "skills")
+        journal.ecrire(f"skills copiées dans ~/OpenRide/Outils/skills : {n}")
+    except OSError as exc:
+        journal.ecrire(f"copie des skills impossible : {exc}")
     return dest
+
+
+# --- skills et fiche IA (lot J9-R5, cahier §5.7 et §5.9) --------------------------------------------------
+
+SKILLS = ("nouvelle-route", "revue-captures")
+
+
+def sources_skills(proj: Path) -> dict[str, Path]:
+    """Dossier de chaque skill de création de parcours : la copie du compte Claude synchronisée sur ce PC si
+    elle existe (`~/.claude/skills/…`, la plus à jour), sinon celle du dépôt (`docs/skills/`)."""
+    out: dict[str, Path] = {}
+    racine_claude = maison() / ".claude" / "skills"
+    for nom in SKILLS:
+        candidats = [racine_claude / nom] + sorted(racine_claude.glob(f"*/*/{nom}")) if racine_claude.is_dir() \
+            else []
+        candidats.append(proj / "docs" / "skills" / nom)
+        for c in candidats:
+            if (c / "SKILL.md").is_file():
+                out[nom] = c
+                break
+    return out
+
+
+def copier_skills(proj: Path, dest: Path) -> int:
+    """Copie les skills dans `dest/<nom>/` (remplacées d'un coup : dossier temporaire puis renommage).
+    Renvoie le nombre de skills copiées."""
+    n = 0
+    for nom, src in sources_skills(proj).items():
+        cible = dest / nom
+        tmp = cible.with_name(nom + ".sauvegarde-tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, tmp, symlinks=False)
+        if cible.exists():
+            shutil.rmtree(cible)
+        os.replace(tmp, cible)
+        n += 1
+    return n
 
 
 def _version_programme(chemin: Path) -> int:
@@ -1108,7 +1197,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 2   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 3   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
@@ -1162,7 +1251,7 @@ def remettre_donnees(copie: Path, proj: Path, stamp: str, journal: Journal, ui: 
         src = copie / nom if nom else copie
         if not src.is_dir():
             continue
-        dest = resoudre(chemin, proj)
+        dest = destination(nom, chemin, proj)
         ui.etape(f"Remise des données : {nom or '~/OpenRide'}")
         if nom:
             entrees = [(src, dest, nom)]
@@ -1175,7 +1264,8 @@ def remettre_donnees(copie: Path, proj: Path, stamp: str, journal: Journal, ui: 
                 entrees.append((src / CACHE_PROTEGE, dest / CACHE_PROTEGE, CACHE_PROTEGE))
         for s, d, rel in entrees:
             if rel == CACHE_PROTEGE or rel.startswith(CACHE_PROTEGE + "/"):
-                n += _fusionner(s, d, sauter={"compilateur"} if rel == CACHE_PROTEGE else set())
+                n += _fusionner(s, d, sauter={"compilateur"} if rel == CACHE_PROTEGE and "Cache/compilateur" in noms
+                               else set())
                 continue
             if d.exists() or d.is_symlink():
                 (de_cote / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -1188,6 +1278,7 @@ def remettre_donnees(copie: Path, proj: Path, stamp: str, journal: Journal, ui: 
             else:
                 shutil.copy2(s, d, follow_symlinks=False)
                 n += 1
+    liens_compatibilite(proj, de_cote, journal)
     return n, de_cote
 
 
@@ -1214,7 +1305,7 @@ def comparer_copie(copie: Path, proj: Path) -> list[str]:
         if nom.startswith(CACHE_PROTEGE):
             continue
         src = copie / nom if nom else copie
-        dest = resoudre(chemin, proj)
+        dest = destination(nom, chemin, proj)
         sauter = {CACHE_PROTEGE, FICHIER_EMPLACEMENTS, "copie.json"} | {n for n, _ in lire_emplacements(copie) if n}
         for el in _parcourir(src, "", sauter if not nom else set()):
             if el.genre != "fichier":
@@ -1278,7 +1369,10 @@ def verification_courte(proj: Path, godot: Path | None, journal: Journal, ui: Fe
         ok = "Core démarré" in sortie and "Traceback" not in sortie
         out.append(("Le core démarre", ok, "" if ok else "le core ne démarre pas (voir le journal)"))
         ui.etape("Vérification : le compilateur lit la route de démo")
-        demo = Path(tmp) / ".local" / "share" / "openride" / "routes" / "demo.world"
+        # ~/OpenRide/Parcours depuis le dossier unique (lot J9-R4) ; l'ancien emplacement pour une version d'avant
+        demo = next((d for d in (Path(tmp) / "OpenRide" / "Parcours" / "demo.world",
+                                 Path(tmp) / ".local" / "share" / "openride" / "routes" / "demo.world")
+                     if d.is_dir()), Path(tmp) / "OpenRide" / "Parcours" / "demo.world")
         r = journal.lancer([venv / "openride-compiler", "verify", demo], timeout=60, env=env)
         ok = r.returncode == 0
         out.append(("Le compilateur lit une route de démo", ok, "" if ok else "route de démo illisible"))
@@ -1361,6 +1455,8 @@ def reinstaller(ui: Fenetres) -> int:
                                                            if de_cote.exists() else ""))
         else:
             faites.append(remettre_profils_rapides(journal).capitalize())
+        # dossier unique (lot J9-R4) : liens des anciens emplacements vers ~/OpenRide, pour toute version
+        liens_compatibilite(proj, openride_dir() / "Sauvegardes" / f"avant-reinstallation-{stamp}", journal)
         ecrire_version_json(proj, choix, figees, godot, journal)
         etape = "archive datée de la version"
         try:
@@ -1614,6 +1710,16 @@ def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
             lisezmoi = Path(__file__).resolve().parent.parent / "docs" / "INSTALLATION.md"
         if lisezmoi.is_file():
             shutil.copy2(lisezmoi, racine / "LISEZMOI.txt")
+            fiche_ia = lisezmoi.with_name("PROCEDURE_IA_REINSTALLATION.md")
+            if fiche_ia.is_file():
+                shutil.copy2(fiche_ia, racine / "PROCEDURE_IA.md")
+        ui.etape("Copie des skills de création de parcours")
+        projet_skills = lisezmoi.parent.parent if lisezmoi.is_file() else proj
+        try:
+            journal.ecrire(f"skills copiées dans {racine / 'Outils' / 'skills'} : "
+                           f"{copier_skills(projet_skills, racine / 'Outils' / 'skills')}")
+        except OSError as exc:   # les données sont déjà sauvegardées : dit au journal, sans faire échouer
+            journal.ecrire(f"copie des skills sur le disque impossible : {exc}")
     except DisqueEnErreur as exc:
         shutil.rmtree(tmp, ignore_errors=True)
         _ecrire_derniere(racine, date, plan, f"ÉCHEC : disque en erreur ({exc})")

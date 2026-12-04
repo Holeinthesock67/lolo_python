@@ -11,7 +11,7 @@ Arborescence sous `[open_world] cache_dir` (`~/OpenRide/Cache/monde` par défaut
     seances/<id>.world/                  mondes vivants des séances (W8)
     index.sqlite                         une ligne par entrée : taille, dernière utilisation, versions
 
-- Le relief déjà téléchargé par le compilateur (`~/.cache/openride/dem/`) est relu sans copie et
+- Le relief déjà téléchargé par le compilateur (`~/OpenRide/Cache/compilateur/dem/`) est relu sans copie et
   n'est jamais supprimé : il appartient au compilateur.
 - Éviction au-delà du plafond : carrés et tuiles de biome générés d'abord (ils se recalculent sans réseau), puis
   tuiles lointaines, puis données brutes ; chaque fois la moins récemment utilisée d'abord ; les

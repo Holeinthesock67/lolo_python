@@ -10,7 +10,7 @@ vergers de la base OSM du monde ouvert, variante régionale au centre de la tuil
   séance, dont l'origine est un multiple de 5 000 m : une tuile du cache se lie telle quelle (§13).
 - Cache : `genere/<zone>/biome/near/<IX>_<IN>.json` et `genere/<zone>/biome/far/<IX5>_<IN5>.json`, entrées
   de sorte `biome`, recalculables sans réseau (évincées avec les carrés).
-- WorldCover : le cache du compilateur (`~/.cache/openride/landcover/`), jamais supprimé. Une tuile calculée
+- WorldCover : le cache du compilateur (`~/OpenRide/Cache/compilateur/landcover/`), jamais supprimé. Une tuile calculée
   sans WorldCover (hors ligne, ou carré de 0,1° pas encore arrivé) note `"landcover": "absent"` dans ses
   versions : elle est recalculée à la séance suivante dès que la donnée est là.
 - Une tuile calculée seule peut différer de sa voisine sur leur bord commun seulement quand l'une des deux
