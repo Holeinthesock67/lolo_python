@@ -44,6 +44,6 @@ sa séance longue de 1 h 30 du week-end, dès la fusion (après la manche du sam
 - Core : `test_league_classic.py` (date retirée, points × 1,5 et une seule tentative, tours pour 1 h 30, taille
   du message avec palmarès, départ et arrivée dans la séance, refus, « Prochaine course »).
 - Engine : `test_league_menu.gd` (`_test_classic`).
-- Menus : scénario `menu_scenarios/ligue_classique.json`, captures `ch5_ligue`, `ch5_dates`, `ch5_ligue_datee`
+- Menus : scénario `menu_scenarios/ligue_classique.json` (Click, clavier et souris), captures `ch5_ligue`, `ch5_dates`, `ch5_ligue_datee`
   (banc medium) à valider par le propriétaire.
 - Sur le vélo : la classique elle-même, le jour choisi.
