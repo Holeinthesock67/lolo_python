@@ -79,3 +79,51 @@ def test_bout_en_bout_attend_la_fin_de_l_export_fit():
     assert '"FIT écrit en %.1f s hors de la boucle : %s"' in recorder and '"Export FIT impossible : %s"' in recorder
     assert re.search(pattern, "FIT écrit en 0.1 s hors de la boucle : /tmp/x.fit")
     assert re.search(pattern, "Export FIT impossible : disque plein")
+
+
+class _Proc:
+    def poll(self):
+        return None
+
+
+class _Engine:
+    p = _Proc()
+
+
+class _Report:
+    def __init__(self):
+        self.infos = []
+
+    def check(self, ok, label, measure):
+        self.infos.append((ok, label, measure))
+
+
+def test_geste_simule_renvoye_jusqu_a_l_accuse_meme_identifiant():
+    mb = _load("menu_bench")
+
+    class FakeRun:
+        send_gesture = mb.Run.send_gesture
+
+        def __init__(self, acks_after):
+            self.engine, self.report, self._test_id, self.sent, self.calls = _Engine(), _Report(), 0, [], 0
+            self.acks_after = acks_after
+
+        def slowdown(self):
+            return 1.0
+
+        def _send(self, msg):
+            self.sent.append(msg)
+
+        def wait_engine(self, pattern, delay, after):
+            self.calls += 1
+            assert delay == mb.TEST_ACK_S and "recu id=" in pattern
+            return (0.0, None) if self.calls >= self.acks_after else None
+
+    run = FakeRun(acks_after=3)   # deux datagrammes perdus pendant un gel, le troisième accusé
+    run.send_gesture({"type": "_test", "action": "mouse", "kind": "wheel_down", "item": ""})
+    assert len(run.sent) == 3 and {m["test_id"] for m in run.sent} == {1}
+    assert run.report.infos and run.report.infos[0][1] == "geste simulé renvoyé"
+    run2 = FakeRun(acks_after=1)
+    run2._test_id = 1
+    run2.send_gesture({"type": "_test", "action": "key", "key": "Plus"})
+    assert len(run2.sent) == 1 and run2.sent[0]["test_id"] == 2 and not run2.report.infos
