@@ -37,7 +37,7 @@ DEFAULT_DENYLIST = Path.home() / "OpenRide" / "privacy_denylist.txt"
 TEST_MAC = re.compile(
     r"^(C1:1C:00:00:00:..|AA:00:00:00:00:..|BB:00:00:00:00:..|AA:BB:CC:..:..:..|C0:FF:EE:00:..:.."
     r"|5A:1A:00:00:00:..|D1:22:33:44:55:66|11:22:33:44:55:66|12:34:56:78:9A:BC|11:11:11:11:11:11"
-    r"|00:00:00:00:00:00|FF:FF:FF:FF:FF:FF)$")
+    r"|00:00:00:00:00:00|(?:FF:){5}FF)$")
 # Séparateur « : », « - » ou « _ » (forme des journaux BlueZ : dev_E4_5F_…), le même partout.
 MAC = re.compile(r"(?<![0-9A-Fa-f])(?<![0-9A-Fa-f]{2}[:_-])"
                  r"[0-9A-Fa-f]{2}([:_-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}"
