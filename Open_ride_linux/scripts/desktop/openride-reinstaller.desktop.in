@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OpenRide – Réinstaller
+Comment=Réinstaller OpenRide après un crash (GitHub, disque externe ou archive du PC)
+Exec=@REINSTALLER@
+Icon=openride
+Terminal=false
+Categories=Game;Sports;

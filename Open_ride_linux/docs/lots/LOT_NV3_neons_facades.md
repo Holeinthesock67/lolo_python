@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Tubes de néon dessinés par le shader des bâtiments dans le paysage `ville_neon` (un par étage, sous l'égout, aux angles), fenêtres et luminaires allumés dès le coucher du soleil du paysage | GDScript | NV2, Y8, P35 | Moyenne | **En revue** (26 novembre) |
+| Tubes de néon dessinés par le shader des bâtiments dans le paysage `ville_neon` (un par étage, sous l'égout, aux angles), fenêtres et luminaires allumés dès le coucher du soleil du paysage | GDScript | NV2, Y8, P35 | Moyenne | Livré le 3 décembre 2026 (PR #1089, train #1252) ; banc PC de la Lagune à faire |
 
 Troisième lot du parcours « Avenue de la Lagune » (cadrage hors dépôt : `/mnt/project-files/plans/CADRAGE_AVENUE_LAGUNE_2026-11-26.md`). Les immeubles pastel à toit plat viennent du parcours lui-même (lot NV6, balises de couleur et de niveaux des bâtiments) ; les enseignes et le mobilier du lot NV4.
 

@@ -13,6 +13,11 @@ extends RefCounted
 ## Lot CS4 : en dessin animé, image() coupe aussi l'occlusion ambiante et passe les ombres du soleil à bord net
 ## (main.gd les pose par RenderQuality.apply_ao_shadows), pour tenir le budget GPU de medium et high.
 ##
+## Lot CS5 (modes spéciaux) : le trait ne passe pas le brouillard. follow_fog() ramène sa distance de fondu
+## sous la fin du brouillard en profondeur (sous l'eau du récif, brume de la météo) ; sans brouillard (salle du
+## vélodrome) elle reste FADE_M. Cyber-Rogue garde son anticrénelage : main.gd pose le style réaliste sur la vue
+## pendant la run (view_style()).
+##
 ## En `realistic`, rien n'est créé : aucun quad, aucune coque, anticrénelage du préréglage. Cyber-Rogue a sa
 ## caméra et sa scène : le quad, enfant de la caméra du jeu, n'y est pas dessiné.
 ## Pas de class_name : charger par preload("res://scripts/style_outline.gd").
@@ -36,6 +41,10 @@ const NONE := ""
 const DEPTH := "depth"       # profondeur seule (low)
 const FULL := "full"         # profondeur et normales (medium, high)
 ## Occlusion ambiante et filtre des ombres du soleil en dessin animé (lot CS4), dans les trois qualités.
+## Part de la fin du brouillard en profondeur où le trait a fini de s'effacer (lot CS5).
+const FOG_FADE_PART := 0.6
+## Écart de distance de fondu (m) qui justifie de reposer le paramètre du quad.
+const FOG_FADE_EPS_M := 1.0
 const TOON_SSAO := "off"
 const TOON_SHADOW_FILTER := "hard"
 
@@ -114,6 +123,35 @@ static func apply(style: String, preset_name: String, camera: Camera3D, viewport
 		viewport.screen_space_aa = RenderQuality.SCREEN_AA[str(img["screen_aa"])] if forward_plus \
 			else Viewport.SCREEN_SPACE_AA_DISABLED
 	return mode
+
+
+## Style de la vue : celui du réglage, sauf pendant une run Cyber-Rogue, qui garde l'image réaliste (pas de
+## quad, anticrénelage et ombres de son préréglage). Lot CS5.
+static func view_style(style: String, rogue_active: bool) -> String:
+	return GraphicStyle.REALISTIC if rogue_active else style
+
+
+## Distance de fondu du trait pour un environnement : FADE_M, ramenée à FOG_FADE_PART de la fin du brouillard en
+## profondeur quand il est plus proche (lot CS5 : sous l'eau, les traits ne doivent pas sortir du bleu).
+static func fog_fade_m(env: Environment) -> float:
+	if env == null or not env.fog_enabled or env.fog_mode != Environment.FOG_MODE_DEPTH or env.fog_depth_end <= 0.0:
+		return FADE_M
+	return clampf(env.fog_depth_end * FOG_FADE_PART, 10.0, FADE_M)
+
+
+## À chaque image : cale le fondu du quad (s'il existe) sur le brouillard de `env`. Rend la distance posée, ou
+## -1 sans quad (style réaliste : rien n'est fait).
+static func follow_fog(camera: Camera3D, env: Environment) -> float:
+	if camera == null:
+		return -1.0
+	var quad := camera.get_node_or_null(NODE_NAME) as MeshInstance3D
+	if quad == null:
+		return -1.0
+	var fade := fog_fade_m(env)
+	if absf(float(quad.get_meta("fade_m", FADE_M)) - fade) > FOG_FADE_EPS_M:
+		(quad.material_override as ShaderMaterial).set_shader_parameter("fade_m", fade)
+		quad.set_meta("fade_m", fade)
+	return fade
 
 
 static func _new_quad() -> MeshInstance3D:

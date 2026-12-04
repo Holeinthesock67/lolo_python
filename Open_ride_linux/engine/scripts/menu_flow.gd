@@ -125,6 +125,8 @@ const CoachViewModel := preload("res://scripts/coach_view_model.gd")
 const LeagueViewModel := preload("res://scripts/league_view_model.gd")
 const ContentsViewModel := preload("res://scripts/contents_view_model.gd")
 const DiagnosticViewModel := preload("res://scripts/diagnostic_view_model.gd")   # lot DG1
+const SauvegardeViewModel := preload("res://scripts/sauvegarde_view_model.gd")   # lot J9-R6
+const LisezmoiHelp := preload("res://scripts/lisezmoi_help.gd")   # lot J9-R6
 
 const OW_PREFIX := "ow:"   # balade du monde ouvert : pas un parcours du catalogue
 const SUMMARY := "summary"
@@ -341,6 +343,8 @@ var _preview_objective := ""   # objectif de la dernière réponse `bots_preview
 ## Contenus installables (lot O25) : écran « Réglages › Contenus ».
 var contents = ContentsViewModel.new()
 var diagnostic = DiagnosticViewModel.new()   # « Réglages › Diagnostic » (lot DG1)
+var sauvegarde = SauvegardeViewModel.new()   # « Réglages › Sauvegarde et réinstallation » (lot J9-R6)
+var lisezmoi = LisezmoiHelp.new()   # aide : le LISEZMOI dans le jeu (lot J9-R6)
 
 
 func _init() -> void:
@@ -352,6 +356,10 @@ func _init() -> void:
 	menu.add_screen({"id": ContentsViewModel.SCREEN, "title": "Contenus", "on_back": MenuModel.SETTINGS, "items": []})
 	menu.add_screen({"id": DiagnosticViewModel.SCREEN, "title": "Diagnostic", "on_back": MenuModel.SETTINGS,
 		"items": diagnostic.menu_items()})
+	menu.add_screen({"id": SauvegardeViewModel.SCREEN, "title": SauvegardeViewModel.TITLE,
+		"on_back": MenuModel.SETTINGS, "items": sauvegarde.menu_items()})
+	menu.add_screen({"id": LisezmoiHelp.SCREEN, "title": LisezmoiHelp.TITLE, "on_back": SauvegardeViewModel.SCREEN,
+		"items": []})
 	menu.add_screen({"id": WORKOUT_CREATE, "title": "Créer un entraînement", "on_back": MenuModel.WORKOUTS,
 		"items": []})
 	menu.add_screen({"id": ROUTE_IMPORT, "title": "Importer une trace", "on_back": MenuModel.ROUTES, "items": []})
@@ -627,6 +635,7 @@ func _refresh_settings() -> void:
 	var items: Array = [{"id": "devices", "label": "Appareils : rechercher et appairer"},
 		{"id": "contents", "label": "Contenus : entraînements, plans, parcours"}]
 	items.append_array(settings.group_items())
+	items.append({"id": "sauvegarde", "label": "Sauvegarde et réinstallation : disque externe, aide"})
 	items.append({"id": "diagnostic", "label": "Diagnostic : créer un fichier pour signaler un problème"})
 	if settings.items.is_empty():
 		items.append({"id": "none", "label": "Réglages : en attente du core", "enabled": false})
@@ -924,6 +933,10 @@ func card(st: Dictionary) -> Dictionary:
 		return contents.sheet(focused)
 	if screen == DiagnosticViewModel.SCREEN:
 		return diagnostic.sheet(focused)
+	if screen == SauvegardeViewModel.SCREEN:
+		return sauvegarde.sheet(focused)
+	if screen == LisezmoiHelp.SCREEN:
+		return lisezmoi.sheet(focused)
 	if screen == SETTINGS_GROUP:
 		return settings.sheet(focused.substr(4)) if focused.begins_with("set:") else {}
 	if screen == WORKOUT_CREATE:
@@ -1653,11 +1666,24 @@ func _handle_event(event: String) -> Dictionary:
 			_refresh_diagnostic()
 			menu.push_screen(DiagnosticViewModel.SCREEN)
 			return {}
+		if item_id == "sauvegarde":
+			_refresh_sauvegarde()
+			menu.push_screen(SauvegardeViewModel.SCREEN)
+			return {}
 		if item_id.begins_with("group:"):
 			settings_group = item_id.substr(6)
 			_refresh_settings()
 			menu.push_screen(SETTINGS_GROUP)
 		return {}
+	if act.get("action", "") == "item" and act.get("screen", "") == SauvegardeViewModel.SCREEN:
+		var choice: Dictionary = sauvegarde.handle(str(act["id"]))
+		_refresh_sauvegarde()
+		if choice.get("open", "") == SauvegardeViewModel.HELP:
+			lisezmoi.reload()
+			menu.set_screen_items(LisezmoiHelp.SCREEN, lisezmoi.items())
+			menu.push_screen(LisezmoiHelp.SCREEN)
+			return {}
+		return choice
 	if act.get("action", "") == "item" and act.get("screen", "") == DiagnosticViewModel.SCREEN:
 		var choice: Dictionary = diagnostic.handle(str(act["id"]))
 		_refresh_diagnostic()
@@ -2305,6 +2331,18 @@ func on_diagnostic(msg: Dictionary) -> void:
 	_refresh_diagnostic()
 
 
+# --- sauvegarde sur le disque externe et aide (lot J9-R6) --------------------------------------
+
+func _refresh_sauvegarde() -> void:
+	menu.set_screen_items(SauvegardeViewModel.SCREEN, sauvegarde.menu_items())
+
+
+## Message `external_backup` du core (lot J9-R6) : étape en cours ou bilan sur la ligne d'état.
+func on_external_backup(msg: Dictionary) -> void:
+	sauvegarde.on_external_backup(msg)
+	_refresh_sauvegarde()
+
+
 # --- contenus installables (lot O25) -----------------------------------------------------------
 
 func _refresh_contents() -> void:
@@ -2731,6 +2769,17 @@ func records_file() -> String:
 	return RecordsViewModel.default_path(profiles.current_id())
 
 
+## Segments du parcours chargé (main.gd, étape « segments » du chargement). Si l'écran des records est déjà
+## ouvert, il est reconstruit : ouvert juste après « Prêt », avant la fin du chargement, il restait vide (banc
+## des menus du train #1266, passage records_profil à la souris, 3 décembre). Le focus est gardé.
+func set_record_segments(segments: Array, seg_profiles: Dictionary = {}) -> void:
+	records.set_segments(segments, seg_profiles)
+	if menu.current_screen() == RECORDS:
+		menu.set_screen_items(RECORDS, records.segment_items(menu.world_id))
+	elif menu.current_screen() == RECORD_TABLE:
+		_refresh_record_table()
+
+
 ## Écrans des records (lot T10) : « Records du parcours » (écran Prêt) relit le fichier et liste les
 ## segments ; un segment ouvre sa table « sans bonus » ; « A : voir les temps avec bonus » bascule.
 func _handle_records(screen: String, item_id: String) -> void:
@@ -2938,6 +2987,9 @@ func state() -> Dictionary:
 	elif st["screen"] == DiagnosticViewModel.SCREEN:
 		st["status"] = diagnostic.message
 		st["status_error"] = diagnostic.message.begins_with("Échec")
+	elif st["screen"] == SauvegardeViewModel.SCREEN:
+		st["status"] = sauvegarde.message
+		st["status_error"] = sauvegarde.message.begins_with("Échec")
 	elif st["screen"] == ContentsViewModel.SCREEN:
 		st["status"] = contents.message
 		st["status_error"] = contents.message.begins_with("Échec")

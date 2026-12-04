@@ -495,6 +495,9 @@ func _ready() -> void:
 	ipc.diagnostic_received.connect(func(msg: Dictionary) -> void:
 		menu_flow.on_diagnostic(msg)
 		_refresh_menu())
+	ipc.external_backup_received.connect(func(msg: Dictionary) -> void:   # lot J9-R6
+		menu_flow.on_external_backup(msg)
+		_refresh_menu())
 	ipc.error_received.connect(_on_core_error)
 	ipc.shutdown_received.connect(_on_core_shutdown)
 	ipc.core_lost.connect(_on_core_lost)
@@ -689,21 +692,26 @@ static func _quality_from_cli() -> bool:
 ## Style graphique (lot CS1) par-dessus le préréglage : la saturation que RenderQuality vient de poser (essais
 ## de rendu compris) est gardée en réaliste et remplacée en dessin animé. À rappeler après chaque apply_preset.
 func _apply_style() -> void:
-	GraphicStyle.apply(_style_name, world_env.environment, RenderQuality.look_saturation())
-	# Contours d'écran et anticrénelage du style (lot CS3) ; les essais du lot CS0 gardent leur propre quad
+	# Pendant une run Cyber-Rogue, l'environnement en place est le sien : le style va à celui du monde classique,
+	# retrouvé à la sortie (lot CS5, rogue_host.classic_environment)
+	var env: Environment = rogue_host.classic_environment(world_env)
+	GraphicStyle.apply(_style_name, env, RenderQuality.look_saturation())
+	# Contours d'écran et anticrénelage du style (lot CS3) ; les essais du lot CS0 gardent leur propre quad.
+	# Cyber-Rogue garde l'image réaliste de son préréglage : ni quad, ni SMAA, ni ombres nettes (lot CS5).
 	var essai := not ToonEssai.wanted().is_empty()
-	StyleOutline.apply(GraphicStyle.REALISTIC if essai else _style_name, _quality_name, camera, get_viewport(),
+	var view := StyleOutline.view_style(_style_name, rogue_host.is_active())
+	StyleOutline.apply(GraphicStyle.REALISTIC if essai else view, _quality_name, camera, get_viewport(),
 		_forward_plus(), essai)
 	# Occlusion ambiante coupée et ombres à bord net en dessin animé (lot CS4) ; en réaliste, celles du préréglage
 	if not essai:
-		RenderQuality.apply_ao_shadows(RenderQuality.diagnostic_image(_style_image()), world_env.environment,
-			_forward_plus())
+		RenderQuality.apply_ao_shadows(RenderQuality.diagnostic_image(_style_image()), env, _forward_plus())
 
 
 ## Qualité d'image du préréglage en cours, vue par le style (en dessin animé : SMAA à la place du MSAA, sans
-## occlusion ambiante, ombres nettes).
+## occlusion ambiante, ombres nettes ; celle du préréglage pendant une run Cyber-Rogue, lot CS5).
 func _style_image() -> Dictionary:
-	return StyleOutline.image(_style_name, QualityPresets.image(_quality_name))
+	return StyleOutline.image(StyleOutline.view_style(_style_name, rogue_host.is_active()),
+		QualityPresets.image(_quality_name))
 
 
 ## Ombrage à paliers (lot CS2) : au changement du style, tous les matériaux de la scène passent dans le nouveau
@@ -1075,6 +1083,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("create_diagnostic", {"dest": str(act["dest"]),
 				"engine_version": str(act.get("engine_version", "")),
 				"gpu": RenderingServer.get_video_adapter_name()})
+		"start_external_backup":   # grosse sauvegarde sur le disque externe (lot J9-R6)
+			ipc.send_command("start_external_backup", {})
 		"list_profiles":   # profils de joueurs (lot MJ8, contrat 1.5)
 			ipc.send_command("list_profiles", {})
 		"list_profile_backups":   # copies du profil en cours (lot SV1)
@@ -1506,6 +1516,7 @@ func _step_living(delta: float, s_route: float, v: float) -> void:
 	if living_world != null and living_world.neon != null and (living_world.neon.active() or atmosphere_view.neon_level > 0.0):
 		atmosphere_view.set_neon(living_world.neon.neon_level, living_world.neon.night, living_world.neon.palette)
 	atmosphere_view.step(now_s, s_route, camera, living_decor.weather_eval if living_decor != null else {})
+	StyleOutline.follow_fog(camera, world_env.environment)   # lot CS5 : trait effacé dans le brouillard (sous l'eau)
 	if moon_view != null:
 		moon_view.update(camera.global_position, atmosphere_view.cycle)
 	if fireflies != null and living_world != null:
@@ -1834,7 +1845,7 @@ func _load_segments(job: Dictionary) -> void:
 	for seg in route.segments:
 		seg_profiles[str(seg["id"])] = hud.vm.profile(route, float(seg["s_start"]), 0.0,
 			float(seg["s_end"]) - float(seg["s_start"]), SEGMENT_PROFILE_COLUMNS)
-	menu_flow.records.set_segments(route.segments, seg_profiles)
+	menu_flow.set_record_segments(route.segments, seg_profiles)   # écran des records rafraîchi s'il est ouvert
 	# Fichier des records de remplacement (tests visuels) ; vide : celui du profil en cours (lot EC9).
 	menu_flow.records_path = OS.get_environment("OPENRIDE_RECORDS_FILE")
 	_route_profile = {"id": job["id"], "profile": hud.vm.profile(route, 0.0, 0.0, route.length_m, ROUTE_PROFILE_COLUMNS)}
@@ -2658,6 +2669,10 @@ func _on_state_received(state: Dictionary) -> void:
 		_release_route_world()
 	elif rogue_before and not rogue_host.is_active():
 		ipc.test_log("rogue_scene_left")
+	if rogue_host.is_active() != rogue_before and _style_name != GraphicStyle.REALISTIC:
+		_apply_style()   # lot CS5 : image réaliste pendant la run, dessin animé retrouvé à la sortie
+		if load_guard != null:
+			load_guard.reset(_style_image(), _forward_plus())
 	if menu_view != null:
 		_sync_hud(_full_screen_menu())   # entrée et sortie de la run dans la même trame
 

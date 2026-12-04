@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Série TT : Plume, Casque aéro et Puissance à 30 s et plus forts ; « Casque aéro : +4,2 s » à la fin du bonus (révision IPC à la fusion) | Python + GDScript | TT8 | Petite | **En revue** (PR à fusionner sur « go » du propriétaire) |
+| Série TT : Plume, Casque aéro et Puissance à 30 s et plus forts ; « Casque aéro : +4,2 s » à la fin du bonus (révision IPC à la fusion) | Python + GDScript | TT8 | Petite | Livré le 27 novembre 2026 (PR #1093, train #1153, révision IPC 1.41) |
 
 Série TT (bonus tactiques, version 4.0). Source : essai vélo du propriétaire du 22 novembre (« essai 4 : bonus trop courts et trop faibles ») et fiche de cohérence du level design au home trainer du même jour, §3 bis (hors dépôt, profils synthétiques, FTP fictive 250 W).
 

@@ -103,7 +103,8 @@
         "bots_preview",
         "league_status",
         "league_new",
-        "create_diagnostic"
+        "create_diagnostic",
+        "start_external_backup"
       ]
     },
     "args": {

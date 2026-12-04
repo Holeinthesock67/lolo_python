@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| À-coups de main : préchauffage des tronçons OSM (bâtiments, eau, mer, écume, plages, ponts) dans le plan unique | GDScript | PI2 | Petite | En cours (PR #953, banc PC à faire) |
+| À-coups de main : préchauffage des tronçons OSM (bâtiments, eau, mer, écume, plages, ponts) dans le plan unique | GDScript | PI2 | Petite | Livré le 29 novembre 2026 (PR #953, train #1201) ; banc PC à faire |
 
 Fil global « Supprimer les à-coups récurrents de main » (21/11). Analyse : `/mnt/project-files/statut/ACOUPS_MAIN_2026-11-21.md`.
 
@@ -47,3 +47,7 @@ Catégorie : rendu. Low, medium et high, **shaders à froid** (`--shaders froid`
 (nominal, 50 km/h) ; attendu : plus d'image de plus de 200 ms vers 1,9 km, étape « préchauffage osm » au chargement,
 budgets GPU 8/13/16 ms inchangés. Depuis le 25/11 : étapes « préchauffage osm <sorte> », aucune image de plus
 de 1 s juste après elles (monde ouvert `ea1_lac` medium, shaders froids, cache séparé).
+
+## Livraison
+
+Livré le 29 novembre 2026 (PR #953, train #1201) ; banc PC à faire. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

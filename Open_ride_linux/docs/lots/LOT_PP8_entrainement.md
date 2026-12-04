@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Coach : point faible tiré de la courbe (PP5), test de rampe proposé seulement quand la FTP estimée s'écarte ; intervalles calés sur la courbe et courbe avant/après un plan en PP8b | Python | PP2, PP5, série CO | Moyenne | PR ouverte le 21 novembre (série PP, 6.0) ; PP8b en cahier |
+| Coach : point faible tiré de la courbe (PP5), test de rampe proposé seulement quand la FTP estimée s'écarte ; intervalles calés sur la courbe et courbe avant/après un plan en PP8b | Python | PP2, PP5, série CO | Moyenne | Livré le 27 novembre 2026 (PP8 #979 ; PP8b #1101, train #1157, révision IPC 1.43) |
 
 ## 1. Objectif
 
@@ -35,3 +35,7 @@ Idées du §8.4 du plan `docs/6.0/PLAN_SERIE_PP.md`, retenues par le propriétai
 1. `core/tests/test_coach_courbe.py` : point faible de la courbe sans test récent, départage R7 ; R4 proposé quand l'estimation s'écarte, retenu quand elle confirme la FTP malgré un test ancien, règle d'âge sans estimation.
 2. Les tests existants du coach (`test_coach*.py`) passent sans changement.
 3. Recette PC : logique, fumée + medium.
+
+## Livraison
+
+Livré le 27 novembre 2026 (PP8 #979 ; PP8b #1101, train #1157, révision IPC 1.43). Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.
