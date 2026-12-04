@@ -59,6 +59,10 @@ build_one() {
     for f in "${RECIPES}"/*.toml; do
         id="$(basename "${f}" .toml)"
         [[ "${id}" == "pack" ]] && continue
+        if [[ -z "${ONLY:-}" ]] && grep -q '^hors_paquet *=' "${f}"; then
+            say "${PACK} : ${id} hors du paquet (recette marquée « hors_paquet », route refusée à corriger)"
+            continue
+        fi
         if [[ -z "${ONLY:-}" || ",${ONLY}," == *",${id},"* ]]; then
             IDS+=("${id}")
         fi

@@ -26,6 +26,7 @@ import hashlib
 import json
 import logging
 import re
+import tomllib
 import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -103,19 +104,46 @@ class RouteEntry:
     pin: dict | None = None      # épingle du globe {lat, lon, place} (lot SP1, route_pins.py)
 
 
+# Plan C « Routes du monde », lot PC3 (décision du 3/12 : regrouper sans déplacer) : tout parcours à topographie
+# réelle d'un pack livré porte l'étiquette `monde`, calculée ici depuis le pack.toml de son dossier. Les dossiers
+# installés, les fiches et les identifiants (records, ligue) ne changent pas ; aucune migration.
+WORLD_TAG = "monde"
+WORLD_PACK_NAMES = frozenset({"Cols célèbres", "Tours célèbres", "Routes du monde"})
+
+
+def _pack_name(folder: Path) -> str | None:
+    meta = folder / "pack.toml"
+    try:
+        data = tomllib.loads(meta.read_text(encoding="utf-8")) if meta.is_file() else {}
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    name = data.get("name")
+    return name.strip() if isinstance(name, str) else None
+
+
+def _with_world_tag(lib: dict | None, track: Path | None) -> dict | None:
+    """Ajoute l'étiquette `monde` à la fiche d'une trace rangée dans un pack « Routes du monde » (lot PC3)."""
+    if track is None or _pack_name(track.parent) not in WORLD_PACK_NAMES:
+        return lib
+    out = dict(lib or {})
+    out["tags"] = sorted(set(out.get("tags") or []) | {WORLD_TAG})
+    return out
+
+
 def _library_for(track: Path | None, manifest: dict | None) -> dict | None:
-    """Fiche saisie : `<trace>.toml` à côté de la trace, sinon celle copiée dans le manifeste."""
+    """Fiche saisie : `<trace>.toml` à côté de la trace, sinon celle copiée dans le manifeste ; étiquette `monde`
+    ajoutée aux parcours des packs à topographie réelle (lot PC3)."""
     if track is not None:
         stem = track_stem(track.name)
         side = sidecar_path(track, stem[0] if stem else track.stem)
         if side.is_file():
             try:
-                return load_library(side)
+                return _with_world_tag(load_library(side), track)
             except LibraryError as exc:
                 log.warning("fiche de parcours ignorée : %s", exc)
-                return None
+                return _with_world_tag(None, track)
     lib = (manifest or {}).get("library")
-    return lib if isinstance(lib, dict) else None
+    return _with_world_tag(lib if isinstance(lib, dict) else None, track)
 
 
 def _normalize_name(text: str) -> str:

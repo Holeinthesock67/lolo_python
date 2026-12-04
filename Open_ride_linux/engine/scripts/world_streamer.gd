@@ -1033,6 +1033,21 @@ func pending_count() -> int:
 	return n
 
 
+## Tuiles voulues pas encore affichées, par clé (au plus `limit`), et matériaux en préparation (`shader_warm:N`) :
+## dit au tour visuel lesquelles restent en attente (Madère au km 30, rPLANC du 3/12 : 5 tuiles pendant 25 s).
+func pending_keys(limit: int = 8) -> Array:
+	var out := []
+	var warm := 0 if shader_warm == null else int(shader_warm.pending())
+	if warm > 0:
+		out.append("shader_warm:%d" % warm)
+	for key in _wanted:
+		if out.size() >= limit:
+			break
+		if not _instances.has(key):
+			out.append(str(key) + (" (en construction)" if _jobs.has(key) else ""))
+	return out
+
+
 ## Attend les travaux en cours sans dépasser le budget d'objets par image (tests en temps simulé).
 func wait_jobs() -> void:
 	_poll_jobs(true)

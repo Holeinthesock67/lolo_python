@@ -66,6 +66,8 @@ BASE_PACKS = {
                                "Alpe d'Huez, Ventoux, Teide…", "livrées avec le jeu"),
     "tours_celebres": PackWords("tour célèbre", "tours célèbres", "boucle célèbre", "boucles célèbres",
                                 "lac d'Annecy", "livrées avec le jeu"),
+    "routes_du_monde": PackWords("route du monde", "routes du monde", "route réelle", "routes réelles",
+                                 "Corniche basque, fjords de Tromsø, quais de Lyon…", "livrées avec le jeu"),
 }
 
 

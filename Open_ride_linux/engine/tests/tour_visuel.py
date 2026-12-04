@@ -399,6 +399,8 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
                                          "camera": info.get("camera_view"),
                                          "particles": int(info.get("decor", {}).get("particles", 0)),
                                          "wetness": round(float(info.get("decor", {}).get("wetness", 0.0)), 2)}
+            if info is not None and m["pending"] > 0:   # tuiles restées en attente, par clé (rPLANC du 3/12)
+                m["pending_keys"] = [str(k) for k in info.get("streaming_pending_keys", [])][:8]
             print(f"[{'OK' if ok else 'ÉCHEC'}] {p['id']} à {p['s']:.0f} m ({p['camera']}) : "
                   + (f"{m['triangles']} triangles, {m['draw_calls']} appels, {m['pending']} tuile(s) en attente"
                      if ok else "pas de capture"), flush=True)

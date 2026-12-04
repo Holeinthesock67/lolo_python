@@ -254,3 +254,15 @@ def test_tours_line_installs_from_the_bundle(tmp_path, monkeypatch):
     assert not job.failed and job.message == "Pack installé : 1 tour(s) sur 1."
     with pytest.raises(contents.ContentError, match="inconnu"):
         svc.start("routes:pack_qui_n_existe_pas")
+
+
+def test_manifest_credits_name_the_ground_relief(tmp_path):
+    """Lot RL4 : un pack au relief IGN (Routes du monde) cite IGN et FABDEM dans les crédits de son manifeste."""
+    pdir = make_bundle(tmp_path / "paquet", pack="routes_du_monde", name="Routes du monde")
+    meta = next((pdir / "gpx").iterdir()) / "pack.toml"
+    meta.write_text(meta.read_text(encoding="utf-8") + 'relief = "ign"\n', encoding="utf-8")
+    man = pack_bundle.write_manifest(pdir)
+    assert "IGN RGE ALTI" in man["credits"] and "CC BY-NC-SA" in man["credits"]
+    assert "Copernicus" in man["credits"]
+    cols = pack_bundle.write_manifest(make_bundle(tmp_path / "autre"))
+    assert "IGN" not in cols["credits"] and "FABDEM" not in cols["credits"]
