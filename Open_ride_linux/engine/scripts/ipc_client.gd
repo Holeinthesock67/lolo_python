@@ -88,6 +88,8 @@ signal interrupted_received(msg: Dictionary)
 signal contents_received(msg: Dictionary)
 ## Fichier de diagnostic (lot DG1, contrat 1.37) : réponse à create_diagnostic.
 signal diagnostic_received(msg: Dictionary)
+## Grosse sauvegarde sur le disque externe (lot J9-R6) : état en mots jusqu'au bilan.
+signal external_backup_received(msg: Dictionary)
 
 const EngineArgs := preload("res://scripts/engine_args.gd")
 
@@ -412,6 +414,8 @@ func _poll_incoming() -> void:
 				contents_received.emit(json_obj)
 			"diagnostic":
 				diagnostic_received.emit(json_obj)
+			"external_backup":
+				external_backup_received.emit(json_obj)
 			"xp_result":
 				xp_result_received.emit(json_obj)
 			"room":

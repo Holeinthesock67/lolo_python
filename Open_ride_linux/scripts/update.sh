@@ -15,6 +15,10 @@
 # Lot SV1 : avant le `git pull`, chaque profil de joueur est copié dans ~/OpenRide/Sauvegardes/profils/
 # (`openride-core profil sauvegarde --tous --raison mise-a-jour`, avec le core d'avant la mise à jour) ;
 # si la copie échoue, la mise à jour est refusée et rien n'est changé.
+# Lot J9-R2 (cahier J9 §5.3, §5.7) : avant de changer quoi que ce soit, la grosse sauvegarde sur le disque
+# externe est proposée s'il est branché (`Reinstaller-OpenRide --avant-mise-a-jour`), puis une sauvegarde rapide
+# des données du joueur est faite (`--sauvegarde-rapide mise-a-jour`) ; après la mise à jour, l'archive datée
+# de la nouvelle version est faite en arrière-plan (`--archiver`, pour réinstaller sans réseau).
 
 set -uo pipefail
 
@@ -187,6 +191,37 @@ backup_profiles() {
     log "${out}"
 }
 
+# --- sauvegardes du lot J9-R2 ---------------------------------------------------------------
+
+reinstaller() {   # chemin du programme « Réinstaller OpenRide » (copie de ~/OpenRide/Outils, sinon du dépôt)
+    local r="${OPENRIDE_DIR}/Outils/Reinstaller-OpenRide"
+    [[ -f "${r}" ]] || r="${SCRIPT_DIR}/Reinstaller-OpenRide"
+    [[ -f "${r}" ]] && command -v python3 >/dev/null 2>&1 && echo "${r}"
+}
+
+backup_before_update() {
+    local r out
+    r="$(reinstaller)" || { log "Réinstaller OpenRide absent : pas de sauvegarde du lot J9-R2"; return 0; }
+    # grosse sauvegarde proposée si le disque est branché (ses fenêtres disent le résultat)
+    python3 "${r}" --avant-mise-a-jour >>"${LOG}" 2>&1 \
+        || fail "la grosse sauvegarde sur le disque externe n'a pas été faite (voir sa fenêtre). Rien n'a été changé. Relancez « Mettre à jour » ; pour mettre à jour sans elle, choisissez « Mettre à jour sans »."
+    out="$(python3 "${r}" --sauvegarde-rapide mise-a-jour 2>&1)" || {
+        log "${out}"
+        fail "la sauvegarde rapide de tes données a échoué (disque plein ?). Rien n'a été changé. Libère de la place, puis relance « Mettre à jour »."
+    }
+    log "${out}"
+}
+
+archive_after_update() {   # en arrière-plan : la mise à jour est finie, l'archive ne la retarde pas
+    local r
+    r="$(reinstaller)" || return 0
+    if command -v setsid >/dev/null 2>&1; then
+        setsid python3 "${r}" --archiver >>"${LOG}" 2>&1 </dev/null &
+    else
+        nohup python3 "${r}" --archiver >>"${LOG}" 2>&1 </dev/null &
+    fi
+}
+
 # --- mise à jour -------------------------------------------------------------------------
 
 # Tout le travail est dans une fonction : bash la lit en entier avant que `git pull` ne
@@ -223,7 +258,10 @@ main() {
 
     wait_game_closed   # le jeu a pu être lancé pendant le fetch
     # lot SV1 : profils copiés avant de changer quoi que ce soit (pas de copie si déjà à jour)
-    [[ "$(git rev-parse HEAD)" == "$(git rev-parse "${upstream}")" ]] || backup_profiles
+    if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "${upstream}")" ]]; then
+        backup_before_update   # lot J9-R2
+        backup_profiles
+    fi
     before="$(git rev-parse --short HEAD)"
     err="$(git pull --ff-only --quiet 2>&1)" || { log "${err}"; fail "git pull --ff-only a échoué (voir le journal)."; }
     after="$(git rev-parse --short HEAD)"
@@ -239,6 +277,7 @@ main() {
     if [[ "${before}" == "${after}" ]]; then
         notify 0 "OpenRide est déjà à jour (${after})."
     else
+        [[ "${OPENRIDE_NO_PIP:-0}" == "1" ]] || archive_after_update   # lot J9-R2
         notify 0 "OpenRide mis à jour : ${before} → ${after}."
     fi
 }

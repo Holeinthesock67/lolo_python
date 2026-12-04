@@ -1,11 +1,12 @@
 extends SceneTree
 
-## Affichage du menu « Monde ouvert » et réunion des parties de réponse du core (lot W11), sans écran.
+## Affichage du sélecteur de parcours du globe (lot SP1) et réunion des parties de réponse du core (lot W11),
+## sans écran.
 ## Lancement : godot --headless --path engine --script res://tests/unit/test_world_menu_view.gd
 
 const View := preload("res://scripts/world_menu_view.gd")
 const IpcClientScript := preload("res://scripts/ipc_client.gd")
-const MenuModel := preload("res://scripts/menu_model.gd")
+const ModelTest := preload("res://tests/unit/test_world_menu_model.gd")
 
 var _checked := 0
 var _failures := 0
@@ -31,81 +32,68 @@ func _init() -> void:
 	_check(View.lonlat_to_vec(90.0, 0.0).is_equal_approx(Vector3(1, 0, 0)), "lon 90 : vers +x")
 	_check(View.lonlat_to_vec(10.0, 90.0).is_equal_approx(Vector3(0, 1, 0)), "pôle nord : +y")
 
-	# Entrée « Monde ouvert » de l'accueil, seulement si le core l'annonce.
-	var menu = MenuModel.new()
-	var ids := func() -> Array:
-		var out := []
-		for it in menu.state()["items"]:
-			out.append(it["id"])
-		return out
-	_check(not ids.call().has("open_world"), "sans l'annonce du core : pas d'entrée")
-	menu.set_modes(["ride", "erg", "open_world"])
-	_check(ids.call().has("open_world"), "annoncé : entrée « Monde ouvert »")
-	menu.handle("PLUS_SHORT")
-	var guard := 0
-	while menu.state()["items"][menu.state()["focus"]]["id"] != "open_world" and guard < 20:
-		menu.handle("PLUS_SHORT")
-		guard += 1
-	_check(str(menu.state()["items"][menu.state()["focus"]]["detail"]).contains("roulant"), "entrée de l'accueil expliquée (lot O22)")
-	_check(menu.handle("A_LONG")["action"] == {"action": "open_world_menu"}, "valider l'entrée : ouvre le menu du globe")
+	# Projection : le centre du globe au milieu de l'image, l'autre face cachée, l'est à droite.
+	var c: Dictionary = View.project(45.0, 6.0, 45.0, 6.0, 560.0)
+	_check(c["visible"] and (c["pos"] as Vector2).is_equal_approx(Vector2(280, 280)), "centre du globe : milieu de l'image")
+	_check(not View.project(-45.0, -174.0, 45.0, 6.0, 560.0)["visible"], "antipode : caché")
+	var east: Dictionary = View.project(45.0, 16.0, 45.0, 6.0, 560.0)
+	var north: Dictionary = View.project(55.0, 6.0, 45.0, 6.0, 560.0)
+	_check(east["visible"] and (east["pos"] as Vector2).x > 280.0, "est : à droite")
+	_check(north["visible"] and (north["pos"] as Vector2).y < 280.0, "nord : en haut")
 
-	# Affichage de bout en bout.
+	# Affichage de bout en bout (lot SP1) : épingles nommées, fiche du parcours choisi, « Lancer ce parcours ».
 	var v = View.new()
 	root.add_child(v)
+	_check(v.globe_rect() == Rect2(680, 80, 560, 560), "globe à droite, centré en hauteur (1280 × 720 sans mise en page)")
 	_check(not v.visible, "caché au départ")
-	v.open()
-	_check(v.visible and v.globe_view.visible and v.body_label.text.contains("Centre"), "globe affiché")
-	# Lot O22 : explication de l'état et double légende (Click, clavier) du bandeau des boutons.
-	_check(v.help_label.text.contains("OpenStreetMap") and v.help_label.text.contains("épinglée"), "globe : explication")
-	_check(v.hint_text().begins_with("A : Carte") and v.hint_text().contains("A maintenir : Épingler")
-		and v.hint_text().contains("Clavier — lettres : Chercher") and v.hint_text().contains("Échap : Quitter"),
-		"globe : boutons du Click et touches du clavier")
-	_check(not v.hint_text().contains(" : Carte · Clavier") and v.button_bar.visible, "globe : « Carte » sur la ligne du Click seulement")
+	v.open(ModelTest.routes(), "alpe-d-huez")
+	_check(v.visible and v.globe_view.visible and v.title_label.text == "Choisir un parcours sur le globe", "globe affiché")
+	_check(v.body_label.text.begins_with("▶ Alpe d'Huez") and v.body_label.text.contains("Lieu : Oisans")
+		and v.body_label.text.contains("13,8 km · 1120 m de montée") and v.body_label.text.contains("Parcours 2 sur 6")
+		and v.body_label.text.contains("A : Lancer ce parcours"), "fiche du parcours choisi : %s" % v.body_label.text)
+	_check(v.help_label.text.contains("épingle") and v.help_label.text.contains("Aucun téléchargement"), "globe : explication")
+	_check(v.hint_text().begins_with("A : Lancer ce parcours") and v.hint_text().contains("Suivant, précédent")
+		and v.hint_text().contains("Clavier — Entrée : Lancer ce parcours") and v.hint_text().contains("Échap : Retour"),
+		"globe : boutons du Click et touches du clavier : %s" % v.hint_text())
+	# Noms écrits sur les épingles visibles : le choisi avec « ▶ », les voisins (Annecy, Ballon) sans chevauchement.
+	var labels: Array = v.pin_labels()
+	var texts: Array = []
+	for l in labels:
+		texts.append(l["text"])
+	_check(texts.size() >= 3 and texts[0] == "▶ Alpe d'Huez", "nom du parcours choisi écrit, avec « ▶ » : %s" % str(texts))
+	_check(not texts.has("Route de l'Altiplano"), "parcours de l'autre face du globe : pas écrit")
+	for i in range(labels.size()):
+		for j in range(i + 1, labels.size()):
+			_check(not (labels[i]["rect"] as Rect2).intersects(labels[j]["rect"]), "noms sans chevauchement : %s, %s" % [texts[i], texts[j]])
+	# Rien au centre : dit en mots, A n'est plus dans l'aide.
+	v.vm.globe_lat = 0.0
+	v.vm.globe_lon = -150.0
+	v.vm.handle("LEFT_SHORT")
+	v.update_display()
+	_check(v.body_label.text.contains("Aucun parcours au centre") and v.body_label.text.contains("6 sur le globe")
+		and not v.hint_text().contains("Lancer"), "rien au centre : expliqué, pas de « Lancer »")
+	# Recherche : parcours d'abord, marqués « (parcours) », puis les lieux.
 	v.vm.type_text("ve")
 	v.vm.on_places([{"name": "Mont Ventoux", "kind": "peak", "lat": 44.17, "lon": 5.27, "cached": true, "source": "base"}])
 	v.update_display()
-	_check(v.vm.state == "search" and v.body_label.text.contains("Mont Ventoux") and v.body_label.text.contains("en cache"), "résultats de la recherche")
+	_check(v.vm.state == "search" and v.body_label.text.contains("Mont Ventoux") and v.pin_labels().is_empty(), "résultats de la recherche")
+	v.vm.type_text("rs")    # « vers » : rien
+	v.vm.on_places([])
+	v.update_display()
+	_check(v.body_label.text.contains("aucun résultat"), "aucun résultat dit en mots")
+	v.vm.handle("Y_SHORT")
+	v.vm.type_text("annecy")
+	v.update_display()
+	_check(v.body_label.text.contains("Tour du lac d'Annecy  (parcours)"), "parcours trouvé écrit « (parcours) »")
 	v.vm.handle("A_SHORT")
 	v.update_display()
-	_check(v.vm.state == "map" and not v.globe_view.visible and v.body_label.text.contains("Chargement"), "carte : globe caché, attente des routes")
-	_check(v.help_label.text.contains("route la plus proche") and v.hint_text().contains("Entrée : Départ ici"), "carte : explication et légende")
-	# Carte sans route (tuiles pas téléchargées, 25 novembre) : dit en mots, pas un fond muet.
-	v.vm.on_map({"roads": []})
-	v.update_display()
-	_check(v.body_label.text.contains("Aucune route") and not v.body_label.text.contains("Chargement"), "carte vide expliquée")
-	v.vm.on_map({"roads": [{"c": "t", "xz": [0, 0, 500, 0]}]})
-	v.update_display()
-	_check(not v.body_label.text.contains("Aucune route"), "carte avec routes : pas de message de carte vide")
-	v.vm.handle("A_SHORT")
-	v.update_display()
-	_check(v.vm.state == "setup" and v.help_label.text.begins_with("Balade") and v.help_label.text.contains("carrefour")
-		and v.hint_text().contains("Changer la valeur"), "cap : navigation et carrefours expliqués")
-	v.vm.handle("PLUS_SHORT")
-	v.vm.handle("RIGHT_SHORT")
-	v.update_display()
-	_check(v.help_label.text.begins_with("Destination"), "cap : explication de la navigation choisie")
-	v.vm.handle("LEFT_SHORT")
-	v.vm.handle("PLUS_SHORT")
-	v.vm.handle("PLUS_SHORT")              # ligne du biome (lot W17)
-	v.update_display()
-	_check(v.body_label.text.contains("▶ Biome : automatique (suit la région)") and v.help_label.text.begins_with("Biome automatique")
-		and v.help_label.text.contains("change en roulant"), "cap : ligne biome automatique et son explication")
-	v.vm.handle("RIGHT_SHORT")
-	v.update_display()
-	_check(v.body_label.text.contains("Biome : prairie") and v.body_label.text.contains("(forcé)") and v.help_label.text.begins_with("Biome forcé")
-		and v.help_label.text.contains("Biome du décor"), "cap : biome forcé, nom du menu des réglages et explication")
-	v.vm.handle("LEFT_SHORT")
-	v.vm.field_index = 1
-	v.vm.handle("MINUS_SHORT")
-	v.vm.handle("A_SHORT")
-	v.update_display()
-	_check(v.vm.state == "loading" and v.hint_label.text.contains("NASA") and v.hint_label.text.contains("Natural Earth"), "préchargement : attributions")
-	_check(v.help_label.text.contains("retéléchargé") and v.hint_text().begins_with("Y : Annuler"), "préchargement : explication et légende")
-	v.vm.on_status({"phase": "dem", "done_bytes": 5_000_000, "total_bytes": 10_000_000, "squares_ready": 0, "squares_needed": 0, "message": "relief"})
-	v.update_display()
-	_check(v.body_label.text.contains("5 Mo / 10 Mo"), "barre et octets")
+	_check(v.vm.state == "globe" and v.body_label.text.begins_with("▶ Tour du lac d'Annecy"), "parcours trouvé : fiche sur le globe")
 	v.close()
 	_check(not v.visible, "fermé")
+	# Aucun parcours avec épingle : dit en mots.
+	v.open([], "")
+	_check(v.body_label.text.contains("Aucun parcours à placer"), "sans épingle : expliqué")
+	v.close()
 	v.queue_free()
 
 	# Réunion des parties de réponse.

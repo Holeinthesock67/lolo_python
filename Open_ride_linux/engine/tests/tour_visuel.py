@@ -325,7 +325,7 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
     cmd += ["--", f"--ipc-state-port={state_port}", f"--ipc-cmd-port={cmd_port}", f"--routes-dir={routes}",
             "--test-mode", f"--quality={args.quality}", "--camera=subjective"]
     if args.visual_grade is not None:
-        cmd.append(f"--visual-grade={args.visual_grade}")   # relief affiché ; défaut de l'engine sinon (2,5)
+        cmd.append(f"--visual-grade={args.visual_grade}")   # relief affiché ; défaut de l'engine sinon (1,5)
     cmd += list(getattr(args, "engine_arg", []) or [])   # lot PG1 : catalogue des graphismes de départ
     import bancs_processus
     home_godot, home_env = bancs_processus.home_temporaire()   # revue vague 5, O3-09 : pas le vrai profil
@@ -428,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tour", type=Path, help="liste de points (engine/tests/tours/*.json, ou un nom de ce dossier)")
     ap.add_argument("--quality", default="low", help="low, medium ou high (défaut low)")
     ap.add_argument("--visual-grade", type=float, default=None,
-                    help="exagération du relief de 1.0 à 3.0 (défaut : celle de l'engine, 2.5 comme en séance)")
+                    help="exagération du relief de 1.0 à 3.0 (défaut : celle de l'engine, 1.5 comme en séance)")
     ap.add_argument("--size", default="1280x720")
     ap.add_argument("--native", action="store_true", help="fenêtre sur l'écran réel, sans Xvfb")
     ap.add_argument("--out", type=Path, default=Path.home() / "OpenRide" / "tour_visuel" / time.strftime("%Y-%m-%d_%H%M%S"))

@@ -1,0 +1,21 @@
+# Versions figées de cette version d'OpenRide (lot J9-R1, cahier J9 §5.4).
+# « Réinstaller OpenRide » (scripts/Reinstaller-OpenRide) installe exactement ces versions et les recopie dans
+# ~/OpenRide/.version.json : réinstaller la même version donne le même résultat qu'à la première installation.
+# La version du jeu est celle du fichier VERSION et de l'étiquette git ; core/tests/test_reinstaller.py
+# vérifie que ce fichier, VERSION, constraints.txt et requirements-figees.txt vont ensemble.
+
+[jeu]
+version = "2.0.0"
+
+[godot]
+version = "4.7.2-stable"
+fichier = "Godot_v4.7.2-stable_linux.x86_64"
+url = "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
+# empreintes SHA-512 : l'archive officielle (fichier SHA512-SUMS.txt de la version) et le programme qu'elle contient
+sha512_archive = "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65"
+sha512 = "ac9f3af3d8b62237694bc03e7422b8f7b1a39095cf4eeaa8361b7465f13bc9dbaad47f60ac0ac217c9f0b2b3712be207039cd83953f4c72087214bd0357cabbc"
+
+[python]
+version = "3.14"
+# bibliothèques du jeu installé (core et compilateur, sans les outils de test), toutes en version exacte
+verrouillees = "requirements-figees.txt"

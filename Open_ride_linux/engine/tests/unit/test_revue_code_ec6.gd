@@ -1,8 +1,9 @@
 extends SceneTree
 
-## Lot EC6, menu du monde ouvert (revue de code, vague 3, E3-01 à E3-03), sans écran : plus de 8 lieux
-## trouvés (le choix reste visible, « n / total »), carte d'un lieu quitté pendant le chargement (réponse
-## jetée), noms longs d'OpenStreetMap sur une ligne, liste qui reste au-dessus du bandeau des boutons.
+## Lot EC6, recherche du globe (revue de code, vague 3, E3-01 et E3-03 ; sélecteur de parcours du lot SP1), sans
+## écran : plus de 8 lieux trouvés (le choix reste visible, « n / total »), noms longs d'OpenStreetMap sur une
+## ligne, liste qui reste au-dessus du bandeau des boutons. E3-02 (carte d'un lieu quitté pendant son chargement)
+## est parti avec la carte du monde ouvert (lot SP1).
 ## Lancement : godot --headless --path engine --script res://tests/unit/test_revue_code_ec6.gd
 
 const Model := preload("res://scripts/world_menu_model.gd")
@@ -42,14 +43,13 @@ func _places(n: int, long_names: bool = false) -> Array:
 
 func _run() -> void:
 	_e3_01_results_window()
-	_e3_02_stale_map()
 	_e3_03_long_names()
 	print("test_revue_code_ec6 : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
 
 
 ## E3-01 : 20 lieux reçus, le choix descend au 13e : il reste écrit avec le repère, « 13 / 20 » le dit,
-## et A ouvre la carte du lieu affiché.
+## et A tourne le globe vers le lieu affiché.
 func _e3_01_results_window() -> void:
 	var v = View.new()
 	root.add_child(v)
@@ -72,14 +72,14 @@ func _e3_01_results_window() -> void:
 	_check(v.body_label.text.contains("▶ Lieu 20") and v.body_label.text.contains("20 / 20"), "dernier lieu : visible")
 	v.vm.place_index = 12
 	v.vm.handle("A_SHORT")
-	_check(v.vm.state == Model.MAP and is_equal_approx(v.vm.map_lat, 46.2), "A : carte du lieu affiché")
+	_check(v.vm.state == Model.GLOBE and is_equal_approx(v.vm.globe_lat, 46.2), "A : globe tourné vers le lieu affiché")
 	# Saisie à la grille : quatre lieux et le nombre total ; huit lieux ou moins sans compteur.
 	v.vm.reset()
 	v.vm.handle("Z_SHORT")
 	v.vm.on_places(_places(20))
 	v.update_display()
 	_check(v.vm.typing and v.body_label.text.contains("Lieu 03") and not v.body_label.text.contains("Lieu 04")
-		and v.body_label.text.contains("20 lieux en tout"), "saisie : 3 lieux et « 20 lieux en tout »")
+		and v.body_label.text.contains("20 en tout"), "saisie : 3 lieux et « 20 en tout »")
 	v.vm.on_places(_places(3))
 	v.update_display()
 	_check(not v.body_label.text.contains("en tout"), "3 lieux en saisie : pas de compteur")
@@ -87,40 +87,6 @@ func _e3_01_results_window() -> void:
 	v.update_display()
 	_check(not v.vm.typing and not v.body_label.text.contains(" / "), "3 lieux en liste : pas de compteur")
 	v.queue_free()
-
-
-## E3-02 : Y pendant « Chargement de la carte… », autre lieu, la réponse du premier arrive en dernier.
-func _e3_02_stale_map() -> void:
-	var m = Model.new()
-	m.reset()
-	var a1: Dictionary = m.handle("A_SHORT")
-	_check(a1.get("action") == "world_map" and m.map_request == -1, "carte demandée : identifiant remis à inconnu")
-	m.map_request = 10                       # posé par main.gd (send_command)
-	var lat1: float = m.map_lat
-	var lon1: float = m.map_lon
-	m.handle("Y_SHORT")
-	m.handle("RIGHT_SHORT")                  # globe tourné de 10°
-	m.handle("A_SHORT")
-	m.map_request = 11
-	var road1 := [{"c": "t", "xz": [3000, 3000, 3500, 3000]}]
-	m.on_map({"lat": lat1, "lon": lon1, "roads": road1}, 10)
-	_check(not m.map_ready and m.roads.is_empty(), "réponse de la carte quittée : jetée")
-	m.on_map({"lat": lat1, "lon": lon1, "roads": road1}, -1)
-	_check(not m.map_ready, "sans identifiant, centre d'un autre lieu : jetée")
-	var road2 := [{"c": "t", "xz": [0, 0, 500, 0]}]
-	m.on_map({"lat": m.map_lat, "lon": m.map_lon, "roads": road2}, 11)
-	_check(m.map_ready and m.roads == road2 and m.cursor.length() < 1.0, "réponse de la carte affichée : prise")
-	m.handle("A_SHORT")
-	var start: Dictionary = m.handle("A_SHORT")
-	var args: Dictionary = start.get("args", {})
-	_check(start.get("action") == "start_open_world" and absf(float(args["lon"]) - m.map_lon) < 1e-3
-		and absf(float(args["lat"]) - m.map_lat) < 1e-3, "départ au lieu choisi, pas décalé par les routes du premier")
-	# Core ou essai sans identifiant ni centre : réponse prise (comportement d'avant).
-	var m2 = Model.new()
-	m2.reset()
-	m2.handle("A_SHORT")
-	m2.on_map({"roads": road2})
-	_check(m2.map_ready, "réponse sans identifiant ni centre : prise")
 
 
 ## E3-03 : noms complets d'OpenStreetMap ramenés à une ligne ; liste et explication au-dessus du bandeau.

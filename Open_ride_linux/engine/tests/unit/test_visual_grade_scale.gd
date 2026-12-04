@@ -233,4 +233,14 @@ func _run() -> void:
 	_check(fov_up < 65.0 and fov_up >= 65.0 - CameraViews.FOV_CLIMB_DEG, "champ de vision resserré en montée (%.1f°)" % fov_up)
 	_check(fov_down > 65.0 and fov_down <= 65.0 + CameraViews.FOV_DESCENT_DEG, "champ de vision élargi en descente (%.1f°)" % fov_down)
 	_check(CameraViews.fov_deg(65.0, 40.0) == 65.0 - CameraViews.FOV_CLIMB_DEG, "écart du champ de vision borné")
+	# Lot RP3 : au relief par défaut (150 %), une montée de 8 % réels resserre déjà tout le champ de vision, comme
+	# à 250 % avec les anciens réglages (10° affichés) ; la rampe reste plus inclinée que le regard.
+	var pitch_8_k15 := rad_to_deg(atan(0.08 * 1.5))
+	var pitch_8_k25 := rad_to_deg(atan(0.08 * 2.5))
+	_check(is_equal_approx(CameraViews.fov_deg(65.0, pitch_8_k15), 65.0 - CameraViews.FOV_CLIMB_DEG),
+		"150 %% : champ de vision plein resserré dès 8 %% réels (%.1f° affichés)" % pitch_8_k15)
+	_check(pitch_8_k25 >= 10.0, "250 %% : 8 %% réels atteignaient le plein effet de l'ancien seuil (%.1f°)" % pitch_8_k25)
+	_check(CameraViews.CAMERA_PITCH_FOLLOW < 0.5, "150 % : regard moins incliné qu'au lot Y15 (rampe plus marquée)")
+	var ramp_8_k15 := pitch_8_k15 - CameraViews.camera_pitch_deg(pitch_8_k15)
+	_check(ramp_8_k15 > pitch_8_k15 * 0.5, "150 %% : rampe vue à l'écran %.2f° (plus que la moitié de la pente affichée)" % ramp_8_k15)
 	route.relief_k = 1.0

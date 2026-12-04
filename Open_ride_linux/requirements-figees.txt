@@ -1,0 +1,23 @@
+# Bibliothèques Python du jeu installé, toutes en version exacte (lot J9-R1, cahier J9 §5.4), Python 3.14.
+# Calculé depuis core/ et compiler/ avec constraints.txt :
+#   uv pip compile --python-version 3.14 core/pyproject.toml compiler/pyproject.toml -c constraints.txt --no-header --no-annotate
+# setuptools sert à installer core et compilateur sans réseau (« Réinstaller OpenRide » depuis le disque externe).
+affine==3.0.1
+attrs==26.1.0
+bleak==3.0.2
+certifi==2026.11.20
+click==8.5.1
+click-plugins==1.1.1.2
+cligj==0.7.2
+dbus-fast==5.2.0
+fit-tool==0.9.16
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+numpy==2.4.6
+pyparsing==3.3.3
+pyproj==3.7.2
+rasterio==1.4.4
+referencing==0.37.0
+rpds-py==2026.9.1
+scipy==1.17.1
+setuptools==84.2.1

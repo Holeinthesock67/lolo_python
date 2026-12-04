@@ -2,7 +2,7 @@
 Type=Application
 Name=OpenRide
 Comment=Simulateur de cyclisme indoor 3D natif Linux
-Exec=@OPENRIDE@
+Exec=env OPENRIDE_BIN=@OPENRIDE@ @LANCER@
 Icon=openride
 Terminal=false
 Categories=Game;Sports;

@@ -69,6 +69,9 @@ def route_entry_to_dict(entry: Any, ftp_w: float = 250.0) -> dict[str, Any]:
     if stats is not None:
         out["stats"] = stats
     out["terrain"] = _route_terrain(stats)
+    pin = getattr(entry, "pin", None)
+    if pin:   # épingle du globe, sélecteur de parcours (lot SP1, révision en attente SP1)
+        out["pin"] = {"lat": pin["lat"], "lon": pin["lon"], "place": pin.get("place", "")}
     library = getattr(entry, "library", None)
     if library:
         out["library"] = {"description": library.get("description"), "region": library.get("region"),

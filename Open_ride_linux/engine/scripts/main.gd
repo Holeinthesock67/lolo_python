@@ -16,6 +16,8 @@ const AnimClock := preload("res://scripts/anim_clock.gd")
 const RenderQuality := preload("res://scripts/render_quality.gd")
 const GraphicStyle := preload("res://scripts/graphic_style.gd")
 const ToonEssai := preload("res://scripts/toon_essai.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
+const RenderDiag := preload("res://scripts/render_diag.gd")
 const DisplayMode := preload("res://scripts/display_mode.gd")
 const HudViewModel := preload("res://scripts/hud_view_model.gd")
 const HudView := preload("res://scripts/hud_view.gd")
@@ -190,6 +192,8 @@ var sound_player = null
 var _quality_name: String = "low"
 ## Style graphique (lot CS1, réglage `render.style`) : `realistic` tant que le core n'a rien envoyé.
 var _style_name: String = GraphicStyle.DEFAULT_STYLE
+var _style_forced := false               # style fixé par l'essai de rendu `style=toon` : le réglage du core est ignoré
+var _style_pending: Array = []   # objets 3D entrés en scène, à passer en dessin animé en fin d'image (lot CS2)
 var _visual_grade_scale: float = 1.0   # exagération visuelle du relief (--visual-grade, lots Q2 et Y15)
 var _base_fov := 65.0                  # champ de vision de la scène, avant la respiration selon la pente (lot Y15)
 var _theme_name: String = "default"
@@ -400,10 +404,17 @@ func _ready() -> void:
 		if streamer.osm_streamer != null:
 			streamer.osm_streamer.sound_player = sound_player
 	RenderQuality.apply_preset(_quality_name, camera, sun, world_env.environment, get_viewport(), streamer)
+	var forced_style := RenderDiag.value("style")   # essai de rendu `style=toon` (bancs de coût du style, lot CS3)
+	if forced_style != _style_name and GraphicStyle.is_valid(forced_style):
+		_style_name = forced_style
+		_style_forced = true
+		print("Essai de rendu : style graphique ", _style_name)
 	_apply_style()
+	if _style_forced:
+		_restyle_scene()
 	if ToonEssai.attach(camera) != null:   # essais de rendu du dessin animé (lot CS0), jamais sans OPENRIDE_RENDER_DIAG
 		print("Essai de rendu : dessin animé ", ToonEssai.wanted())
-	load_guard = LoadGuard.new(QualityPresets.image(_quality_name), bool(cfg["load_guard"]), _forward_plus())
+	load_guard = LoadGuard.new(_style_image(), bool(cfg["load_guard"]), _forward_plus())
 	if load_guard.enabled:   # temps GPU de la vue lu à chaque image
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	print("Garde-fou de charge : ", "actif" if load_guard.enabled else "coupé")
@@ -483,6 +494,9 @@ func _ready() -> void:
 		_refresh_menu())
 	ipc.diagnostic_received.connect(func(msg: Dictionary) -> void:
 		menu_flow.on_diagnostic(msg)
+		_refresh_menu())
+	ipc.external_backup_received.connect(func(msg: Dictionary) -> void:   # lot J9-R6
+		menu_flow.on_external_backup(msg)
 		_refresh_menu())
 	ipc.error_received.connect(_on_core_error)
 	ipc.shutdown_received.connect(_on_core_shutdown)
@@ -570,7 +584,6 @@ func _ready() -> void:
 	wtf_scene = WtfScene.new()
 	add_child(wtf_scene)
 	ipc.world_menu_received.connect(_on_world_menu_received)
-	ipc.world_status_received.connect(func(msg: Dictionary) -> void: _world_menu_status(msg))
 	menu_layer = CanvasLayer.new()
 	menu_layer.name = "MenuLayer"
 	menu_layer.layer = hud.layer + 1
@@ -680,6 +693,54 @@ static func _quality_from_cli() -> bool:
 ## de rendu compris) est gardée en réaliste et remplacée en dessin animé. À rappeler après chaque apply_preset.
 func _apply_style() -> void:
 	GraphicStyle.apply(_style_name, world_env.environment, RenderQuality.look_saturation())
+	# Contours d'écran et anticrénelage du style (lot CS3) ; les essais du lot CS0 gardent leur propre quad
+	var essai := not ToonEssai.wanted().is_empty()
+	StyleOutline.apply(GraphicStyle.REALISTIC if essai else _style_name, _quality_name, camera, get_viewport(),
+		_forward_plus(), essai)
+	# Occlusion ambiante coupée et ombres à bord net en dessin animé (lot CS4) ; en réaliste, celles du préréglage
+	if not essai:
+		RenderQuality.apply_ao_shadows(RenderQuality.diagnostic_image(_style_image()), world_env.environment,
+			_forward_plus())
+
+
+## Qualité d'image du préréglage en cours, vue par le style (en dessin animé : SMAA à la place du MSAA, sans
+## occlusion ambiante, ombres nettes).
+func _style_image() -> Dictionary:
+	return StyleOutline.image(_style_name, QualityPresets.image(_quality_name))
+
+
+## Ombrage à paliers (lot CS2) : au changement du style, tous les matériaux de la scène passent dans le nouveau
+## style (Cyber-Rogue exclu, SKIP_META). En dessin animé, chaque objet 3D qui entre ensuite en scène (tuiles,
+## décor, bots, véhicules) est repris en fin d'image, une fois ses matériaux posés par son script. En réaliste,
+## rien n'est suivi : le chemin par défaut ne change pas.
+func _restyle_scene() -> void:
+	var toon := _style_name == GraphicStyle.TOON
+	var watched := get_tree().node_added.is_connected(_on_node_added_style)
+	if toon and not watched:
+		get_tree().node_added.connect(_on_node_added_style)
+	elif not toon and watched:
+		get_tree().node_added.disconnect(_on_node_added_style)
+	_style_pending.clear()
+	var seen := GraphicStyle.restyle_tree(get_tree().root, _style_name)
+	var hulls := StyleOutline.hull_tree(get_tree().root, _style_name)   # coques des cyclistes et des bots (lot CS3)
+	ipc.test_log("style restyled=%s objets=%d coques=%d" % [_style_name, seen, hulls])
+
+
+func _on_node_added_style(node: Node) -> void:
+	if not node is GeometryInstance3D:
+		return
+	if _style_pending.is_empty():
+		_flush_style_pending.call_deferred()
+	_style_pending.append(node)
+
+
+func _flush_style_pending() -> void:
+	var nodes := _style_pending
+	_style_pending = []
+	for node in nodes:
+		if is_instance_valid(node) and node.is_inside_tree() and not GraphicStyle.is_skipped(node):
+			GraphicStyle.restyle_node(node, _style_name)
+			StyleOutline.hull_node(node, _style_name)
 
 
 func _on_settings(msg: Dictionary) -> void:
@@ -690,18 +751,21 @@ func _on_settings(msg: Dictionary) -> void:
 	fps_counter.set_mode(str(menu_flow.settings.item(FpsCounter.SETTING_KEY).get("value", "off")))
 	photo_moments.enabled = str(menu_flow.settings.item(PhotoMomentsModel.SETTING_KEY).get("value", "on")) != "off"
 	var style := str(menu_flow.settings.item(GraphicStyle.SETTING_KEY).get("value", _style_name))
-	var style_changed := style != _style_name and GraphicStyle.is_valid(style)
+	var style_changed := style != _style_name and GraphicStyle.is_valid(style) and not _style_forced
 	if style_changed:
 		_style_name = style
 		print("Style graphique : ", _style_name)
 		ipc.test_log("style applied=%s" % _style_name)
 		_apply_style()
+		_restyle_scene()
+		if load_guard != null:
+			load_guard.reset(_style_image(), _forward_plus())   # l'anticrénelage du style change (lot CS3)
 	var q := str(menu_flow.settings.item("render.quality").get("value", _quality_name))
 	if q != _quality_name and q in EngineArgs.VALID_QUALITIES:
 		_quality_name = q
 		RenderQuality.apply_preset(_quality_name, camera, sun, world_env.environment, get_viewport(), streamer)
 		_apply_style()
-		load_guard.reset(QualityPresets.image(_quality_name), _forward_plus())
+		load_guard.reset(_style_image(), _forward_plus())
 		fps_counter.shed = ""
 		atmosphere_view.set_quality(_quality_name)
 		if fireflies != null:
@@ -994,10 +1058,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("u_turn", {})
 		"start_run":
 			ipc.start_run(act.get("args", {}))
-		"open_world_menu":
-			world_menu_view.open()
-			world_menu_view.vm.biome = streamer.forced_biome   # ligne « Biome » de l'écran du cap (lot W17)
-			ipc.send_command("world_regions")
+		"open_world_menu", "open_globe":   # sélecteur de parcours du globe (lot SP1) : épingles de la liste affichée
+			world_menu_view.open(menu_flow.globe_routes(), menu_flow.menu.world_id)
 		"list_garage":
 			ipc.request_garage()
 		"equip":
@@ -1016,6 +1078,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("create_diagnostic", {"dest": str(act["dest"]),
 				"engine_version": str(act.get("engine_version", "")),
 				"gpu": RenderingServer.get_video_adapter_name()})
+		"start_external_backup":   # grosse sauvegarde sur le disque externe (lot J9-R6)
+			ipc.send_command("start_external_backup", {})
 		"list_profiles":   # profils de joueurs (lot MJ8, contrat 1.5)
 			ipc.send_command("list_profiles", {})
 		"list_profile_backups":   # copies du profil en cours (lot SV1)
@@ -1039,12 +1103,13 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("rename_profile", {"id": str(act["id"]), "name": str(act["name"])})
 
 
-# --- menu « Monde ouvert » (lot W11) -----------------------------------------------------
+# --- sélecteur de parcours du globe (lot SP1, d'après le menu « Monde ouvert » du lot W11) ----------------
 
-## Événement du menu pendant que le globe est ouvert : le modèle répond par une action à envoyer au core.
+## Événement du menu pendant que le globe est ouvert : le modèle répond par une action.
 func _world_menu_event(event_name: String) -> void:
 	_run_world_action(world_menu_view.vm.handle(event_name))
-	world_menu_view.update_display()
+	if world_menu_view.visible:
+		world_menu_view.update_display()
 
 
 func _run_world_action(act: Dictionary) -> void:
@@ -1052,37 +1117,18 @@ func _run_world_action(act: Dictionary) -> void:
 		"close":
 			world_menu_view.close()
 			_refresh_menu()
-		"cancel_loading":
-			ipc.send_command("end_session", {"save": false})
-			world_menu_view.vm.reset()
 		"world_search":
 			world_menu_view.vm.search_request = ipc.send_command("world_search", {"query": act["query"]})
-		"world_map":
-			world_menu_view.vm.map_request = ipc.send_command("world_map", {"lat": act["lat"], "lon": act["lon"], "radius_m": act["radius_m"]})
-		"world_pin":
-			ipc.send_command("world_pin", {"region_id": act["region_id"], "pinned": act["pinned"]})
-		"start_open_world":   # monde ouvert retiré (lot MO2) : le globe reste pour de futurs parcours
+		"pick_route":   # « Lancer ce parcours » : comme le choix du parcours dans la liste (écran Prêt)
+			ipc.test_log("globe_pick " + str(act["route_id"]))
 			world_menu_view.close()
+			_run_menu_action(menu_flow.pick_route(str(act["route_id"])))
 			_refresh_menu()
-		"set_setting":   # ligne « Biome » de l'écran du cap (lot W17) : même réglage que le menu des réglages
-			ipc.set_setting(str(act["key"]), act["value"])
 
 
 func _on_world_menu_received(kind: String, msg: Dictionary) -> void:
-	var vm = world_menu_view.vm
-	match kind:
-		"places":
-			vm.on_places(msg.get("items", []), int(msg.get("request_cmd_id", -1)))
-		"world_map":
-			vm.on_map(msg, int(msg.get("request_cmd_id", -1)))
-		"world_regions":
-			vm.on_regions(msg.get("items", []))
-	world_menu_view.update_display()
-
-
-func _world_menu_status(msg: Dictionary) -> void:
-	if world_menu_view != null:
-		world_menu_view.vm.on_status(msg)
+	if kind == "places":
+		world_menu_view.vm.on_places(msg.get("items", []), int(msg.get("request_cmd_id", -1)))
 		world_menu_view.update_display()
 
 
@@ -1137,7 +1183,10 @@ func _set_trial_badge(on: bool) -> void:
 ## profil, courbes) est caché ; le compteur d'images/s reste. Attente du départ (écran « Start your engines »
 ## de la 3.0) : HUD caché aussi, l'écran montre lui-même la cadence (ses panneaux passaient sous le titre).
 func _sync_hud(menu_shown: bool) -> void:
+	var was_shown: bool = hud.visible
 	hud.visible = not menu_shown and not rogue_host.is_active() and menu_flow.start_wait.is_empty()
+	if hud.visible and not was_shown:
+		PerfProbe.event("HUD affiché")   # lot PM3
 	if overlay_layer != null:
 		overlay_layer.visible = not menu_shown
 	if segment_markers != null:
@@ -1459,6 +1508,8 @@ func _step_living(delta: float, s_route: float, v: float) -> void:
 	_step_cycle(now_s)
 	if living_world != null and living_world.volcano != null:
 		atmosphere_view.set_fire(living_world.volcano.fire_level, living_world.volcano.glow_color)
+	if living_world != null and living_world.neon != null and (living_world.neon.active() or atmosphere_view.neon_level > 0.0):
+		atmosphere_view.set_neon(living_world.neon.neon_level, living_world.neon.night, living_world.neon.palette)
 	atmosphere_view.step(now_s, s_route, camera, living_decor.weather_eval if living_decor != null else {})
 	if moon_view != null:
 		moon_view.update(camera.global_position, atmosphere_view.cycle)
@@ -2300,10 +2351,9 @@ func _on_hello_ack(_ack: Dictionary) -> void:
 		menu_flow.set_routes(menu_flow.routes_raw)   # table reçue après la liste : parcours des modes recalculés
 	menu_flow.on_hello_interrupted(ipc.core_config.get("interrupted"))   # lot O34
 	menu_flow.rogue.configure(ipc.core_config.get("rogue"))
-	# Derniers choix du profil (lot O32) : bot, fantôme, entraînement, départ du monde ouvert.
+	# Derniers choix du profil (lot O32) : bot, fantôme, entraînement.
 	var last = ipc.core_config.get("last_choices")
 	menu_flow.menu.set_last_choices(last)
-	world_menu_view.vm.set_last_start(last.get("open_world") if last is Dictionary else null)
 	menu_flow.set_versions(ipc.engine_version, ipc.core_version)
 
 
@@ -2405,8 +2455,12 @@ func _step_cycle(now_s: float, force: bool = false) -> void:
 	if living_decor != null:
 		living_decor.set_sun_elevation(float(light["sun_elevation_deg"]) if lit else NAN)
 	var glow := NightLights.level(light)
-	if glow != NightLights.current or lit != NightLights.enabled:
-		NightLights.apply(glow, lit)
+	# Ville néon (lot NV3) : fenêtres, vitrines et luminaires allumés dès le coucher du soleil du paysage
+	var neon_k: float = living_world.neon.neon_level if living_world != null and living_world.neon != null else 0.0
+	var lights_on := lit or neon_k > 0.0
+	glow = maxf(glow, neon_k)
+	if glow != NightLights.current or lights_on != NightLights.enabled:
+		NightLights.apply(glow, lights_on)
 	var season: Dictionary = out["season"]
 	var params: Dictionary = season["params"] if bool(season["active"]) else {}
 	# Pas de neige dans un paysage en feu (DB2, volcano_fx.gd `melt_snow`) : la limite ne descend plus l'hiver
@@ -2425,9 +2479,6 @@ func _step_cycle(now_s: float, force: bool = false) -> void:
 
 
 func _on_core_error(code: String, message: String) -> void:
-	if world_menu_view != null and world_menu_view.visible:
-		world_menu_view.vm.on_error(code, message)
-		world_menu_view.update_display()
 	var explained: bool = menu_flow.explains_error(code)   # départ refusé, expliqué sur l'écran Prêt (lot RT4)
 	menu_flow.on_error(code, message)
 	_refresh_menu()
@@ -2492,6 +2543,7 @@ func _on_state_received(state: Dictionary) -> void:
 			_warmup.add("wtf", func(): wtf_scene.warm_up(camera))
 	elif _was_start_waiting and str(state.get("session_state", "")) == "RUNNING":
 		start_screen.show_go()
+		PerfProbe.event("feux verts")   # lot PM3 : image lente du départ nommée dans la sonde
 	else:
 		start_screen.show_wait(null, 0.0)
 		if str(state.get("session_state", "")) != "RUNNING":   # séance finie ou en pause : pas de feux sur le bilan
@@ -2504,6 +2556,7 @@ func _on_state_received(state: Dictionary) -> void:
 	var previous_session_state := session_state
 	if new_session_state != session_state:
 		session_state = new_session_state
+		PerfProbe.event("séance " + session_state)   # lot PM3
 		if streamer.shader_warm != null:   # lot AC6 : rien de caché en séance (une tuile retardée se verrait)
 			streamer.shader_warm.set_active(session_state != "RUNNING")
 		# Rappel des commandes au départ et à la reprise ; effacé hors séance.
@@ -2529,14 +2582,6 @@ func _on_state_received(state: Dictionary) -> void:
 	var route_id = state.get("route_id", null)
 	if live_world.route != null:
 		live_world.on_open_world(ipc.open_world)
-	if world_menu_view != null and world_menu_view.visible:
-		# Le monde est prêt : le menu se ferme et la balade démarre (départ au pédalage, lot W18).
-		var ow_act: Dictionary = world_menu_view.vm.on_session(session_state, str(route_id))
-		if not ow_act.is_empty():
-			world_menu_view.close()
-			if ow_act["action"] == "start":
-				_run_menu_action(ow_act)
-			_refresh_menu()
 	# Aucun parcours choisi : la démo tourne en fond des menus (lot N6). Pendant une run Cyber-Rogue, pause
 	# comprise, le monde classique reste gelé et vide (lot R-gel) : la pause demandait la démo, construite en
 	# entier sous la scène du mode (images de 140 ms vers 104 s, passes PC r842b et r842c du 12 novembre).
@@ -2919,7 +2964,7 @@ func _step_load_guard(delta: float) -> void:
 		print(LoadGuard.log_line(load_guard.gain_measured, t_s))
 	if change.is_empty():
 		return
-	load_guard.apply(QualityPresets.image(_quality_name), world_env.environment, get_viewport(), _forward_plus())
+	load_guard.apply(_style_image(), world_env.environment, get_viewport(), _forward_plus())
 	fps_counter.shed = load_guard.shed_text()
 	print(LoadGuard.log_line(change, t_s))
 

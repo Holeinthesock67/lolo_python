@@ -11,3 +11,6 @@ render_mode cull_disabled;
 //   brûleur d'une montgolfière, feux à éclats d'un avion ou d'un hélicoptère (Lot P26).
 // Corps du shader dans vehicle.gdshaderinc, partagé avec vehicle_far.gdshader.
 #include "res://shaders/vehicle.gdshaderinc"
+
+// Style dessin animé (lot CS2) : éclairage à paliers, seulement dans la variante dessin animé de GraphicStyle.
+#include "res://shaders/style_toon.gdshaderinc"

@@ -104,7 +104,7 @@ def test_demo_set_valid_worlds(demo_set: Path, recette_set: Path) -> None:
                  "demo-banquise.world", "demo-altiplano.world", "demo-steppes.world", "demo-toundra.world",
                  "demo-prairies.world", "demo-oliviers.world", "demo-moissons.world"]   # lot DPB1 : jeu seul, jamais dans la recette
     assert names == sorted(["demo-biomes-forets.world", "demo-biomes-nord.world", "demo-biomes-paysages.world",
-                            "demo-biomes-sud.world", "demo-circuit.world", "demo-corniche.world", "demo-japon.world",
+                            "demo-biomes-sud.world", "demo-circuit.world", "demo-corniche.world", "demo-japon.world", "demo-lagune.world",
                             "demo-recif.world", "demo-vignes.world", "demo-volcan.world", *game_only])
     retired = ["demo-biomes-alpin.world", "demo-biomes-cote.world", "demo-biomes-gravel.world",
                "demo-biomes-tour.world"]
@@ -179,6 +179,7 @@ def test_game_set_has_route_names_and_no_test_labels(demo_set: Path, mbw) -> Non
                       "demo-volcan": "Volcan en flammes", "demo-biomes-sud": "Route du Sud",
                       "demo-biomes-nord": "Route du Grand Nord", "demo-corniche": "Boucle de la Corniche",
                       "demo-vignes": "Route des Vignes", "demo-biomes-forets": "Route des Trois Forêts",
+                      "demo-lagune": "Avenue de la Lagune",
                       # lot DPB1
                       "demo-alpages": "Route des Alpages",
                       "demo-littoral": "Route du Littoral", "demo-jungle": "Route de la Jungle",
@@ -282,11 +283,16 @@ def test_game_loops_at_least_15_km(demo_set: Path, recette_set: Path, mbw) -> No
     garde la boucle d'avant, et sa fiche aussi ; une boucle à plusieurs blocs répète chacun de ses blocs ; une
     boucle agrandie a d'autres noms de lieux à chaque tronçon."""
     loops = sorted(which for _n, _t, which, *_, base in mbw.DEMO_SET if base and which in mbw.LOOPS)
-    assert loops == ["circuit", "corniche", "nord", "recif", "vignes", "volcan"]
-    assert {w: mbw.loop_length_m(w) for w in loops} == {"circuit": 15000.0, "corniche": 15000.0, "nord": 20000.0,
+    assert loops == ["circuit", "corniche", "lagune", "nord", "recif", "vignes", "volcan"]
+    assert {w: mbw.loop_length_m(w) for w in loops} == {"circuit": 15000.0, "corniche": 15000.0, "lagune": 15000.0, "nord": 20000.0,
                                                         "recif": 16000.0, "vignes": 15000.0, "volcan": 16000.0}
     for name, _title, which, *_, base in mbw.DEMO_SET:
         if which not in mbw.LOOPS:
+            continue
+        if which in mbw.LOOP_RECETTE:   # lot NV6 : la Lagune n'est pas agrandie, sa recette est une autre boucle
+            assert mbw.loop_repeat(which) == 1 and mbw.loop_length_m(which, recette=True) == 5000.0
+            assert " 15 km " in mbw.library_of(name)["description"]
+            assert " 5 km " in mbw.library_of(name, recette=True)["description"]
             continue
         short = mbw.LOOPS[which]["length_m"]
         k = mbw.loop_repeat(which)
@@ -359,7 +365,7 @@ def test_outdated_demos_replaced_at_install(tmp_path: Path, demo_set: Path, rece
     assert biome_demo_outdated(routes / "demo-circuit.world") and not biome_demo_outdated(mine)
     written, note = contents.install_biome_demos(routes)
     assert note == "" and sorted(written) == sorted(["demo-biomes-forets", "demo-biomes-nord", "demo-biomes-sud", "demo-circuit",
-                                                 "demo-corniche", "demo-japon", "demo-recif", "demo-vignes", "demo-volcan",
+                                                 "demo-corniche", "demo-japon", "demo-lagune", "demo-recif", "demo-vignes", "demo-volcan",
                                                  *BIOME_LINES])   # lot DPB1
     assert not gravel.exists()
     assert _json(old)["name"] == "Circuit des Prés"
@@ -395,8 +401,9 @@ def test_cli_demo_biomes(tmp_path: Path, capsys) -> None:
     assert "demo-biomes-nord (Route du Grand Nord) : 20.0 km" in out
     assert "demo-corniche (Boucle de la Corniche) : 15.0 km" in out and "demo-vignes (Route des Vignes) : 15.0 km" in out
     assert "demo-biomes-forets (Route des Trois Forêts) : " in out
+    assert "demo-lagune (Avenue de la Lagune) : 15.0 km" in out
     assert "demo-alpages (Route des Alpages) : 42." in out   # lot DPB1
-    assert len(list(tmp_path.glob("*.world"))) == 10 + len(BIOME_LINES)
+    assert len(list(tmp_path.glob("*.world"))) == 11 + len(BIOME_LINES)
 
 
 def test_circuit_loop(demo_set: Path, mbw) -> None:
@@ -875,6 +882,68 @@ def test_corniche_loop(demo_set: Path, mbw) -> None:
         h = float(terrain(*map(np.asarray, plan.road.point(s, off))))
         assert (h < 0.0) == below, (s, off, h)
     assert _json(demo_set / "demo-corniche.json")["generated"]["poi"] >= 2 * k
+
+
+def test_lagune_loop(demo_set: Path, mbw) -> None:
+    """Avenue de la Lagune (lot NV6) : boucle fermée de 15 km, plate (pente de −3,5 à +3,5 %, la butte du port pour
+    seule bosse : 4 à 7 m de montée par tour), toutes les tuiles dans le paysage `ville_neon` à toits plats ; ville
+    dense (plus de 1 000 bâtiments, tours de 80 m et plus, hôtels, cafés et cinéma à noms inventés) ; le front de mer : plage de sable sur tout
+    le tronçon `sea`, aucun bâtiment côté mer, la mer à gauche."""
+    import numpy as np
+    from openride_compiler.regional import LANDSCAPES
+
+    world = demo_set / "demo-lagune.world"
+    route = _json(world / "route.json")
+    manifest = _json(world / "manifest.json")
+    assert manifest["name"] == "Avenue de la Lagune" and "tags" not in manifest["library"]
+    assert route["type"] == "loop" and route["length_m"] == pytest.approx(mbw.LAGUNE_M, abs=5.0)
+    assert (route["x"][0], route["z"][0], route["alt_m"][0]) == (route["x"][-1], route["z"][-1], route["alt_m"][-1])
+    assert -3.5 <= min(route["grade_pct"]) and max(route["grade_pct"]) <= 3.5
+    climb = sum(max(b - a, 0.0) for a, b in zip(route["alt_m"], route["alt_m"][1:]))
+    assert 4.0 <= climb <= 7.0, climb
+    assert manifest["layers"]["biome"]["shares"] == {"coast": 100.0}
+    tiles = sorted(f for level in ("near", "far") for f in (world / "biome" / level).glob("tile_*.json"))
+    assert tiles and "ville_neon" in LANDSCAPES
+    for f in tiles:
+        assert _json(f)["variant"] == {"ground": None, "roofs": "toit_plat_blanc", "landscape": "ville_neon"}, f.name
+    buildings = [b for f in (world / "buildings").glob("chunk_*.json") for b in _json(f)["buildings"]]
+    assert mbw.LAGUNE_M >= 15000.0 and len(buildings) > 1000 and max(b["height_m"] for b in buildings) >= 80.0
+    colours = {b["hint"]["colour"] for b in buildings}
+    assert colours >= set(mbw.LAGUNE_PASTELS)
+    coast = manifest["layers"]["coast"]
+    assert coast["present"] and coast["beaches_count"] == coast["lines_count"] >= 2
+    for f in sorted((world / "coast").glob("chunk_*.json")):
+        jsonschema.validate(_json(f), _schema("coast"))
+        assert all(line["shore"] == "sand" for line in _json(f)["lines"])
+    plan = mbw.Plan(("coast",), False, True, loop="lagune")
+    terrain = mbw.make_terrain(plan)
+    s0, s1 = mbw.LAGUNE_SEA
+    mid = (s0 + s1) / 2.0
+    for s, off, below in ((mid, -300.0, True), (mid, -150.0, True), (mid, 150.0, False), (mid, -20.0, False),
+                          (s0 - 200.0, -150.0, False), (s1 + 300.0, -150.0, False)):
+        h = float(terrain(*map(np.asarray, plan.road.point(s, off))))
+        assert (h < 0.0) == below, (s, off, h)
+    # Aucun bâtiment entre la route et la mer le long du front de mer.
+    for b in buildings:
+        cx = float(np.mean([p[0] for p in b["outer"]])) + plan.offset[0]
+        cz = float(np.mean([p[1] for p in b["outer"]])) + plan.offset[1]
+        s, dx = plan.road.locate(np.asarray(cx), np.asarray(cz))
+        assert not (s0 < float(s) < s1 and float(dx) * mbw.SEA_SIDE > 0.0), b["id"]
+    assert _json(demo_set / "demo-lagune.json")["generated"]["poi"] >= 6
+
+
+def test_lagune_recette(recette_set: Path, mbw) -> None:
+    """Variante de recette de l'Avenue de la Lagune (27 novembre) : la boucle de 5 km d'avant, gardée pour les
+    bancs ; même ville néon, sans le quartier des tours ni celui des villas."""
+    world = recette_set / "demo-lagune.world"
+    route = _json(world / "route.json")
+    assert route["type"] == "loop" and route["length_m"] == pytest.approx(mbw.LAGUNE_RECETTE_M, abs=5.0)
+    assert -3.5 <= min(route["grade_pct"]) and max(route["grade_pct"]) <= 3.5
+    for f in sorted(f for level in ("near", "far") for f in (world / "biome" / level).glob("tile_*.json")):
+        assert _json(f)["variant"]["landscape"] == "ville_neon", f.name
+    buildings = [b for f in (world / "buildings").glob("chunk_*.json") for b in _json(f)["buildings"]]
+    assert 300 < len(buildings) < 700
+    assert mbw.Plan(("coast",), False, True, recette=True, loop="lagune").loop == "lagune_recette"
 
 
 def test_vignes_loop(demo_set: Path, mbw) -> None:

@@ -114,6 +114,70 @@ static func foot_y_on_route(ground_at: Callable, xf: Transform3D, route, s: floa
 	return y - FOOT_SINK_M
 
 
+## Recherche de la coupe qui passe par un point (3 décembre 2026, contrôle final plan C : spectateurs de 6 cols
+## enfouis ou en l'air près des sommets, jusqu'à +5,15 m au Stelvio au relief ×1,5). La route dessinée est faite de
+## coupes tracées le long de la normale au cap (road_builder.gd) ; dans un virage, le point posé à `lateral` de
+## l'axe sur la normale de SA coupe est aussi traversé par les coupes voisines, et la chaussée, le bas-côté et le
+## talus visibles sous lui sont ceux de la coupe dont il est le plus près le long du cap (règle de
+## test_herbe_route.gd, `_visible_ground`). Au creux d'une épingle serrée (rayon de quelques mètres, pas de 10 m
+## du compilateur), plusieurs portions de la route, à des hauteurs différentes, passent par le même point.
+const COUPE_SEARCH_M := 15.0       # demi-fenêtre de recherche autour de l'abscisse annoncée (comme le contrôle)
+const COUPE_SEARCH_STEP_M := 0.25  # pas de la recherche (comme le contrôle)
+const COUPE_ACROSS_MAX_M := 20.0   # coupe ignorée si le point est plus loin que ceci en travers
+## Autre portion de la route qui passe aussi par le point (épingle) : à plus de COUPE_OTHER_M de la coupe gardée,
+## à moins de COUPE_OTHER_ALONG_M le long de son cap, sur sa chaussée, son bas-côté ou son talus.
+const COUPE_OTHER_M := 3.0
+const COUPE_OTHER_ALONG_M := 0.5
+## Écart de hauteur toléré entre la coupe gardée et une autre portion qui passe par le point.
+const COUPE_AMBIGUOUS_M := 0.03
+
+
+## Sol visible en `p` lu sur la coupe de la route qui passe par lui (écart le long du cap le plus petit à moins de
+## COUPE_SEARCH_M de `s`), comme le contrôle du sol. NAN si une autre portion de la route passe aussi par `p` à une
+## hauteur différente (creux d'une épingle) : aucun sol sûr, l'objet n'y est pas posé.
+static func visible_ground_on_coupe(ground_at: Callable, route, s: float, p: Vector3, half_m: float) -> float:
+	var reach := half_m + RoadBuilder.SHOULDER_WIDTH_M + RoadBuilder.SKIRT_OUT_M
+	var best := INF
+	var best_t := 0.0
+	var d := INF
+	var road_y := 0.0
+	var near := []   # [t, y de la surface de la route en p] des coupes qui passent par p
+	var t := maxf(0.0, s - COUPE_SEARCH_M)
+	var t_end := minf(route.length_m, s + COUPE_SEARCH_M)
+	while t <= t_end:
+		var a: Vector4 = route.sample_xyzh(t)   # mêmes calculs que sample_point et sample_heading_deg, plus rapide
+		var h := a.w
+		var v := Vector2(p.x - a.x, p.z - a.z)
+		var along := absf(v.dot(Vector2(sin(h), -cos(h))))
+		var across := absf(v.dot(Vector2(cos(h), sin(h))))
+		if along < best and across < COUPE_ACROSS_MAX_M:
+			best = along
+			best_t = t
+			d = across
+			road_y = a.y
+		if along < COUPE_OTHER_ALONG_M and across <= reach:
+			near.append([t, road_surface_y(a.y, across, half_m)])
+		t += COUPE_SEARCH_STEP_M
+	if is_inf(best):
+		return float(ground_at.call(p.x, p.z))
+	var own := road_surface_y(road_y, d, half_m)
+	for c in near:
+		if absf(float(c[0]) - best_t) > COUPE_OTHER_M and absf(float(c[1]) - own) > COUPE_AMBIGUOUS_M:
+			return NAN
+	return maxf(float(ground_at.call(p.x, p.z)), own)
+
+
+## Point `pos` (un seul appui) posé sur le sol visible de la coupe qui passe par lui (`visible_ground_on_coupe`),
+## enfoncé de FOOT_SINK_M ; Vector3(NAN, …) au creux d'une épingle. Sans `ground_at` : `pos` inchangé.
+static func on_ground_coupe(ground_at: Callable, route, s: float, pos: Vector3, half_m: float) -> Vector3:
+	if not ground_at.is_valid():
+		return pos
+	var y := visible_ground_on_coupe(ground_at, route, s, pos, half_m)
+	if is_nan(y):
+		return Vector3(NAN, NAN, NAN)
+	return Vector3(pos.x, y - FOOT_SINK_M, pos.z)
+
+
 ## Point `pos` (un seul appui) posé sur le sol visible, même règle.
 static func on_ground(ground_at: Callable, pos: Vector3, axis: Vector3, right: Vector3, half_m: float) -> Vector3:
 	return Vector3(pos.x, foot_y(ground_at, Transform3D(Basis(), pos), axis, right, half_m), pos.z)

@@ -148,3 +148,6 @@ void fragment() {
 	// surface en gris bleuté quelle que soit sa couleur (planches gravier v2 et v3 du 03/11).
 	SPECULAR = mix(0.5, 0.08, unpaved * on_road * (1.0 - wetness));
 }
+
+// Style dessin animé (lot CS2) : éclairage à paliers, seulement dans la variante dessin animé de GraphicStyle.
+#include "res://shaders/style_toon.gdshaderinc"

@@ -17,7 +17,7 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 DESKTOP_IN = ROOT_DIR / "scripts" / "desktop" / "openride.desktop.in"
 ICON_SVG = ROOT_DIR / "scripts" / "desktop" / "openride.svg"
 INSTALL_SH = ROOT_DIR / "scripts" / "install-desktop.sh"
-ENTRIES = ("openride", "openride-release", "openride-update")
+ENTRIES = ("openride", "openride-release", "openride-update", "openride-reinstaller", "openride-sauvegarde")
 
 
 def _read_desktop(path: Path) -> configparser.ConfigParser:
@@ -54,7 +54,8 @@ def test_desktop_template_valid_configparser():
         assert key in sec and sec[key].strip(), f"clé manquante ou vide : {key}"
     assert sec["Type"] == "Application"
     assert sec["Name"] == "OpenRide"
-    assert sec["Exec"] == "@OPENRIDE@"
+    # lot J9-R2 : l'icône passe par scripts/lancer-openride.sh (sauvegarde rapide, puis le jeu)
+    assert sec["Exec"] == "env OPENRIDE_BIN=@OPENRIDE@ @LANCER@"
     assert sec["Icon"] == "openride"
     assert sec["Terminal"] == "false"
     assert "Game;" in sec["Categories"] and "Sports;" in sec["Categories"]
@@ -100,13 +101,18 @@ def test_install_and_uninstall_desktop_script(tmp_path: Path):
     first_icon_bytes = icon_out.read_bytes()
 
     cp = _read_desktop(desktop_out)
-    assert cp["Desktop Entry"]["Exec"] == expected_exec
+    lancer = _to_shell_path(bash_bin, ROOT_DIR / "scripts" / "lancer-openride.sh")
+    assert cp["Desktop Entry"]["Exec"] == f"env OPENRIDE_BIN={expected_exec} {lancer}"
     apps = prefix_dir / "applications"
     assert sorted(p.name for p in apps.glob("*.desktop")) == sorted(f"{e}.desktop" for e in ENTRIES)
     release = _read_desktop(apps / "openride-release.desktop")["Desktop Entry"]
     assert release["Exec"] == f"{expected_exec} --release-trainer" and release["Terminal"] == "false"
     update = _read_desktop(apps / "openride-update.desktop")["Desktop Entry"]
     assert update["Exec"].endswith("/scripts/update.sh") and "@" not in update["Exec"]
+    reinstaller = f"{sh_home}/OpenRide/Outils/Reinstaller-OpenRide"   # lot J9-R1 : copie hors du dépôt
+    assert os.access(empty_home / "OpenRide" / "Outils" / "Reinstaller-OpenRide", os.X_OK)
+    assert _read_desktop(apps / "openride-reinstaller.desktop")["Desktop Entry"]["Exec"] == reinstaller
+    assert _read_desktop(apps / "openride-sauvegarde.desktop")["Desktop Entry"]["Exec"] == f"{reinstaller} --sauvegarder"
 
     # 2) Deuxième installation de suite : résultat identique.
     r2 = subprocess.run(

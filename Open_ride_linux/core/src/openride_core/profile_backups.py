@@ -10,8 +10,10 @@ du profil (un journal complété en place ne modifie donc aucune copie). Huit co
 à peu près la place d'un profil et des séances de la saison, dans un seul dossier.
 
 Raisons (`REASONS`, nombre de copies gardées par raison, les plus anciennes au-delà sont effacées) :
-`semaine` (au choix du profil si la dernière a 7 jours ou plus), `mise-a-jour` (`scripts/update.sh`),
-`remise-a-zero` (avant la remise à zéro du lot RZ1) et `restauration` (l'état actuel, avant une restauration).
+`semaine` (au choix du profil si la dernière a 7 jours ou plus), `mise-a-jour` (`scripts/update.sh`, 10 copies
+gardées depuis le lot J9-R2, cahier J9 §5.3), `remise-a-zero` (avant la remise à zéro du lot RZ1) et
+`restauration` (l'état actuel, avant une restauration). Les copies faites à chaque lancement par l'icône (lot
+J9-R2) sont celles de `scripts/Reinstaller-OpenRide --sauvegarde-rapide`, dans `Sauvegardes/rapides/`.
 """
 
 from __future__ import annotations
@@ -34,11 +36,18 @@ BACKUPS_DIRNAME = "Sauvegardes"   # dans `~/OpenRide/`, à côté de `Profils/` 
 PROFILE_BACKUPS = "profils"       # sous-dossier des copies de profils, un dossier par profil
 MANIFEST = "copie.toml"
 WEEKLY = "semaine"
-REASONS: dict[str, int] = {WEEKLY: 8, "mise-a-jour": 3, "remise-a-zero": 3, "restauration": 3}
+REASONS: dict[str, int] = {WEEKLY: 8, "mise-a-jour": 10, "remise-a-zero": 3, "restauration": 3}
 WEEK = timedelta(days=7)
 SKIPPED = (profiles.LOCK_NAME, ".cache")   # verrou de la séance, caches recalculés depuis les séances
 SHOWN = 16                                  # copies listées au menu (message `profile_backups`)
 _ENTRY_RE = re.compile(r"^(?P<stamp>\d{8}-\d{6})_(?P<reason>[a-z-]+)$")
+# Sauvegardes rapides de « Réinstaller OpenRide » (lot J9-R2) : un dossier pour tous les profils,
+# `Sauvegardes/rapides/<AAAAMMJJ-HHMMSS>_<raison>/Profils/<id>/`. Listées ici (lot J9-R6) avec la raison
+# `rapide` et l'id `<stamp>_rapide-<raison>`, restaurables comme les autres copies ; jamais écrites ni effacées ici.
+QUICK_DIRNAME = "rapides"
+QUICK = "rapide"
+QUICK_SHOWN = 5   # au menu, les 5 plus récentes : les copies de la semaine restent dans la liste
+_QUICK_ID_RE = re.compile(r"^(?P<stamp>\d{8}-\d{6})_rapide-(?P<reason>[a-z-]+)$")
 _LOCK = threading.Lock()   # une copie ou une restauration à la fois dans ce processus
 
 
@@ -183,6 +192,22 @@ def entries(ctx: profiles.ProfileContext, base: Path | None = None) -> list[dict
         out.append({"id": p.name, "reason": m["reason"], "date": f"{s[:4]}-{s[4:6]}-{s[6:8]}",
                     "time": f"{s[9:11]}:{s[11:13]}",
                     "sessions": sessions if isinstance(sessions, int) else _sessions(p)})
+    for name, p in sorted(_quick(ctx, base), reverse=True)[:QUICK_SHOWN]:
+        s = name[:15]
+        out.append({"id": f"{s}_{QUICK}-{name[16:]}", "reason": QUICK, "date": f"{s[:4]}-{s[4:6]}-{s[6:8]}",
+                    "time": f"{s[9:11]}:{s[11:13]}", "sessions": _sessions(p)})
+    return sorted(out, key=lambda e: e["id"][:15], reverse=True)
+
+
+def _quick(ctx: profiles.ProfileContext, base: Path | None) -> list[tuple[str, Path]]:
+    """Sauvegardes rapides qui contiennent ce profil : (nom du dossier, dossier du profil dedans)."""
+    d = _base(ctx, base).parent / BACKUPS_DIRNAME / QUICK_DIRNAME
+    if ctx.id is None or not d.is_dir():
+        return []
+    out = []
+    for q in d.iterdir():
+        if _ENTRY_RE.match(q.name) and (q / profiles.PROFILES_DIRNAME / str(ctx.id) / profiles.FILE_NAME).is_file():
+            out.append((q.name, q / profiles.PROFILES_DIRNAME / str(ctx.id)))
     return out
 
 
@@ -230,7 +255,11 @@ def restore(ctx: profiles.ProfileContext, entry: Any, base: Path | None = None,
     remplacé par une copie (jamais un lien dur) des fichiers de `entry`, réglages et FTP compris. Le verrou du
     profil doit être tenu par l'appelant. Renvoie la copie de l'état actuel."""
     _check(ctx)
-    src = folder(ctx, base) / entry if isinstance(entry, str) and _ENTRY_RE.match(entry) else None
+    src = None
+    if isinstance(entry, str) and (q := _QUICK_ID_RE.match(entry)):   # sauvegarde rapide (lot J9-R6)
+        src = dict(_quick(ctx, base)).get(f"{q['stamp']}_{q['reason']}")
+    elif isinstance(entry, str) and _ENTRY_RE.match(entry):
+        src = folder(ctx, base) / entry
     if src is None or not src.is_dir():
         raise BackupError(f"copie introuvable pour « {ctx.name or ctx.id} » : « {entry} »")
     saved = create(ctx, "restauration", base, now)

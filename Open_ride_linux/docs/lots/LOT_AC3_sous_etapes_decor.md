@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| À-coups de main : sous-étapes du décor vivant notées dans la sonde (météo, faune, cyclistes, circulation, ciel et bateaux, spectateurs, passants), pour nommer les images lentes « decor » de DB1 | GDScript | AC1, X15 | Petite | En cours (PR #953, banc PC à faire) |
+| À-coups de main : sous-étapes du décor vivant notées dans la sonde (météo, faune, cyclistes, circulation, ciel et bateaux, spectateurs, passants), pour nommer les images lentes « decor » de DB1 | GDScript | AC1, X15 | Petite | Livré le 29 novembre 2026 (PR #953, train #1201) ; banc PC à faire |
 
 Fil global « Supprimer les à-coups récurrents de main » (21/11), repris du fil PI1 (« pose des arbres sur DB1 »).
 
@@ -21,3 +21,7 @@ Fil global « Supprimer les à-coups récurrents de main » (21/11), repris du f
 ## Recette PC
 Catégorie : logique (passe avec la recette de #953) : le banc DB1 high de #953 donne la partie en cause ; la
 correction viendra ensuite, sur cette mesure.
+
+## Livraison
+
+Livré le 29 novembre 2026 (PR #953, train #1201) ; banc PC à faire. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

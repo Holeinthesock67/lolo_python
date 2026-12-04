@@ -6,7 +6,11 @@ extends SceneTree
 ## donne les captures « avant » (bots_view.gd sans set_quality : appel sauté).
 ##
 ##   xvfb-run -a $GODOT --path engine --rendering-driver vulkan --rendering-method forward_plus \
-##     --audio-driver Dummy --script res://tests/vitrine_bots.gd -- --out DOSSIER [--quality low,medium,high]
+##     --audio-driver Dummy --script res://tests/vitrine_bots.gd -- --out DOSSIER [--quality low,medium,high] \
+##     [--style toon]
+##
+## `--style toon` (lot CS3) : style « dessin animé » (ombrage à paliers, contours d'écran, coques des cyclistes) ;
+## fichiers bots_<vue>_<préréglage>_toon.png.
 ##
 ## Écrit DOSSIER/bots_<vue>_<préréglage>.png et DOSSIER/vitrine_bots.csv (vue ; préréglage ; triangles de
 ## l'image ; appels de dessin ; bots affichés ; bots par niveau de détail 0/1/2). Les temps du processeur
@@ -18,6 +22,8 @@ const BotsView := preload("res://scripts/bots_view.gd")
 const BotsViewModel := preload("res://scripts/bots_view_model.gd")
 const QualityPresets := preload("res://scripts/quality_presets.gd")
 const RenderQuality := preload("res://scripts/render_quality.gd")
+const GraphicStyle := preload("res://scripts/graphic_style.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
 const RoadBuilder := preload("res://scripts/road_builder.gd")
 const TerrainMaterial := preload("res://scripts/terrain_material.gd")
 const ThemeRenderParams := preload("res://scripts/theme_render_params.gd")
@@ -59,6 +65,7 @@ class StraightRoute:
 
 var _out_dir := "user://vitrine_bots"
 var _presets: Array = ["medium"]
+var _style := GraphicStyle.REALISTIC
 
 
 func _init() -> void:
@@ -68,6 +75,8 @@ func _init() -> void:
 			_out_dir = args[i + 1]
 		elif args[i] == "--quality":
 			_presets = Array(args[i + 1].split(","))
+		elif args[i] == "--style" and GraphicStyle.is_valid(args[i + 1]):
+			_style = args[i + 1]
 	call_deferred("_run")
 
 
@@ -93,6 +102,11 @@ func _run() -> void:
 			var cam: Camera3D = vp.get_node("Camera")
 			cam.fov = v[2]
 			cam.look_at_from_position(v[0], v[1])
+			if _style != GraphicStyle.REALISTIC:
+				var we: WorldEnvironment = vp.find_children("*", "WorldEnvironment", true, false)[0]
+				we.environment.adjustment_enabled = true
+				GraphicStyle.apply(_style, we.environment, we.environment.adjustment_saturation)
+				StyleOutline.apply(_style, preset, cam, vp, RenderingServer.get_rendering_device() != null)
 			var items := []
 			for b in v[3]:
 				var kind: String = b[1]
@@ -103,8 +117,11 @@ func _run() -> void:
 				bots.update_view(items, route)
 				if bots.has_method("wait_builds"):
 					bots.wait_builds()   # niveaux construits dans un fil de travail : la capture montre le niveau voulu
+				if f == SETTLE_FRAMES - 2:
+					GraphicStyle.restyle_tree(vp, _style)
+					StyleOutline.hull_tree(vp, _style)
 				await process_frame
-			var path := _out_dir.path_join("bots_%s_%s.png" % [view, preset])
+			var path := _out_dir.path_join("bots_%s_%s%s.png" % [view, preset, "" if _style == GraphicStyle.REALISTIC else "_" + _style])
 			vp.get_texture().get_image().save_png(path)
 			var rid := vp.get_viewport_rid()
 			var tris := RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)

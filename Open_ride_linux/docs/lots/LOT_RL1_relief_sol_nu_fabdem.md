@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Monde ouvert au relief au sol nu FABDEM (Copernicus sans bâtiments ni arbres), tuiles d'un degré lues dans les archives de 10° par requêtes partielles, Copernicus en repli par tuile | Python | W8, #961 | Moyenne | En revue, **version 6.0** (décision du propriétaire du 25 novembre) |
+| Monde ouvert au relief au sol nu FABDEM (Copernicus sans bâtiments ni arbres), tuiles d'un degré lues dans les archives de 10° par requêtes partielles, Copernicus en repli par tuile | Python | W8, #961 | Moyenne | Livré le 30 novembre 2026 (PR #1073, train #1223), **version 6.0** |
 
 ## Constat (25 novembre)
 - Balade de Biarritz du 22/11 (copie, sans le cache) : pentes de 18 à 21 % sur 20 à 30 m au HUD, avant le
@@ -49,3 +49,7 @@ comparées à main.
 ## Suite
 - Lot RL2 : IGN RGE ALTI en France (même PR #1073, FABDEM devient le repli de l'IGN) ; RL3 essais ; RL4
   parcours déjà générés.
+
+## Livraison
+
+Livré le 30 novembre 2026 (PR #1073, train #1223), **version 6.0**. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.
