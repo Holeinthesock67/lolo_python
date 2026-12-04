@@ -49,12 +49,16 @@ def _check_pack_meta(path: Path) -> dict[str, Any]:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise CompileError(f"{PACK_FILE} invalide : {exc}") from exc
-    unknown = sorted(set(data) - set(PACK_KEYS) - {"layers"})
+    unknown = sorted(set(data) - set(PACK_KEYS) - {"layers", "relief"})
     if unknown:
         raise CompileError(f"{PACK_FILE} : clé(s) inconnue(s) : {', '.join(unknown)}")
     out: dict[str, Any] = {}
     if "layers" in data:
         out["layers"] = _check_layers(data["layers"])
+    if "relief" in data:
+        if data["relief"] not in RELIEFS:
+            raise CompileError(f"{PACK_FILE} : relief : {', '.join(RELIEFS)} attendu, pas {data['relief']!r}")
+        out["relief"] = data["relief"]
     for key, limit in PACK_KEYS.items():
         if key in data:
             value = data[key]
@@ -62,6 +66,18 @@ def _check_pack_meta(path: Path) -> dict[str, Any]:
                 raise CompileError(f"{PACK_FILE} : {key} : texte non vide de {limit} caractères au plus attendu")
             out[key] = value.strip()
     return out
+
+
+RELIEFS = ("copernicus", "fabdem", "ign")
+
+
+def pack_relief(folder: Path) -> str | None:
+    """Relief demandé par un pack (`relief` du pack.toml du dossier : copernicus, fabdem ou ign ; lot RL4),
+    None sans pack ni clé. `folder` : dossier du pack (recettes ou traces installées)."""
+    meta = Path(folder) / PACK_FILE
+    if not meta.is_file():
+        return None
+    return _check_pack_meta(meta).get("relief")
 
 
 def pack_layers(track: Path) -> tuple[str, ...] | None:
