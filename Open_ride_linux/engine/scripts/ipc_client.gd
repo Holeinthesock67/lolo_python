@@ -855,6 +855,11 @@ func league_new() -> int:
 	return send_command("league_new", {})
 
 
+## Date de la classique de la ligue (lot CH5) : "AAAA-MM-JJ" ou null (date retirée) ; réponse : league_received.
+func league_classic(day) -> int:
+	return send_command("league_classic", {"day": day})
+
+
 ## Cartes montrées au joueur (clés « id » ou « id:année »), notées dans collection_vue.json du profil ;
 ## pas de réponse (clé inconnue : error bad_args).
 func collection_seen(keys: Array) -> int:

@@ -1272,6 +1272,14 @@
             "easy": {
               "type": "boolean"
             },
+            "classic": {
+              "type": "boolean",
+              "description": "Facultatif, lot CH5 : encart de la classique ; `round` est alors la semaine où elle est courue, `points` ceux du barème et `classic_points` ceux comptés (× 1,5)."
+            },
+            "classic_points": {
+              "type": "number",
+              "minimum": 0
+            },
             "rows": {
               "type": "array",
               "maxItems": 5,

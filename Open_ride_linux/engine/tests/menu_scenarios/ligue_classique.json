@@ -1,0 +1,29 @@
+{
+  "description": "Classique de la ligue d'hiver (série CH, lot CH5, maquette CH0 05) : profil neuf, « Commencer la saison 1 », « Classique : date » (choisir la date) sur l'écran de la ligue, écran des dates (samedis et dimanches de la saison, écrits en mots), premier jour choisi (league_classic, ligue.json écrit par le core), retour à l'écran de la ligue avec la date écrite, puis « Sans date ». Rivaux fictifs, FTP fictive 250 W. Captures ch5_ligue, ch5_dates et ch5_ligue_datee pour la validation du propriétaire (lancer avec --qualite medium).",
+  "voies": ["click", "clavier", "souris"],
+  "config": {"rider.ftp_w": 250},
+  "etapes": [
+    {"ecran": "home", "delai": 15, "elements": ["league"]},
+    {"aller": "league"},
+    {"choisir": "league"},
+    {"ecran": "league", "elements": ["league_new"], "delai": 10},
+    {"choisir": "league_new"},
+    {"ecran": "league", "elements": ["league_run", "league_classic_date"], "contient": ["Classique : date", "choisir la date"], "delai": 10},
+    {"aller": "league_classic_date"},
+    {"capture": "ch5_ligue"},
+    {"choisir": "league_classic_date"},
+    {"ecran": "league_classic", "titre": "Classique : choisir la date (1 h 30, samedi ou dimanche)", "delai": 5},
+    {"attendre": 1},
+    {"capture": "ch5_dates"},
+    {"choisir": "classic_day:*"},
+    {"ecran": "league", "elements": ["league_classic_date"], "contient": ["Classique : date", "Classique (1 h 30, points × 1,5) : le "], "delai": 10},
+    {"journal": "core", "motif": "Ligue d'hiver : classique le ", "delai": 10},
+    {"aller": "league_classic_date"},
+    {"capture": "ch5_ligue_datee"},
+    {"choisir": "league_classic_date"},
+    {"ecran": "league_classic", "elements": ["classic_day:none"], "delai": 5},
+    {"choisir": "classic_day:none"},
+    {"journal": "core", "motif": "Ligue d'hiver : classique sans date", "delai": 10},
+    {"ecran": "league", "contient": ["choisir la date"], "delai": 10}
+  ]
+}
