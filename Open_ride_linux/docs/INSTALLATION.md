@@ -67,7 +67,7 @@ Il faut Python 3.14 sur le PC (paquets `python3.14` et `python3.14-venv`) : s'il
 
 ## 4. Sauvegarder
 
-**Sauvegardes rapides, automatiques, sur le PC.** À chaque lancement du jeu par son icône, à chaque mise à jour et avant chaque réinstallation, vos profils, traces, entraînements, plans et `config.toml` sont copiés dans `~/OpenRide/Sauvegardes/rapides/`. Les 10 dernières sont gardées ; la plus ancienne est effacée à la onzième. Les fichiers qui n'ont pas changé ne prennent pas de place en plus. Chaque profil a aussi ses propres copies (chaque semaine et avant chaque mise à jour) dans `~/OpenRide/Sauvegardes/profils/`, restaurables depuis le jeu.
+**Sauvegardes rapides, automatiques, sur le PC.** À chaque lancement du jeu par son icône, à chaque mise à jour et avant chaque réinstallation, vos profils, traces, entraînements, plans et `config.toml` sont copiés dans `~/OpenRide/Sauvegardes/rapides/`. Les thèmes (`Themes/`, jusqu'à 5 Go) n'y sont pas : ils sont gardés par la grosse sauvegarde sur le disque externe. Les 10 dernières sont gardées ; la plus ancienne est effacée à la onzième. Les fichiers qui n'ont pas changé ne prennent pas de place en plus. Chaque profil a aussi ses propres copies (chaque semaine et avant chaque mise à jour) dans `~/OpenRide/Sauvegardes/profils/`, restaurables depuis le jeu.
 
 **Grosse sauvegarde sur le disque externe.** Elle copie tout : profils, jeu, parcours, thèmes, paquet et caches.
 
