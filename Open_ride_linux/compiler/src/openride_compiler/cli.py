@@ -16,8 +16,13 @@
     openride-compiler info <dossier.world>
     openride-compiler compare-garmin <dossier.world> --pente-max P --dplus D [--longueur KM] [--fenetre 100] [--json]
     openride-compiler world-measure --lat LAT --lon LON [--heading DEG] [--km 10] [--region R] [--synthetic]
+    openride-compiler route-precheck <pack|dossier de recettes> [--only ID,ID] [--out DOSSIER] [--offline]
+                                     [--reprises-differees 10,30,90] [--longueur-km MIN,MAX]   (lots NR1, NR2)
+    openride-compiler route-prefetch <pack|dossier de recettes> [--only ID,ID] [--archive DOSSIER]
+                                     [--reprises-differees 10,30,90]   (lot NR2)
 
-Codes de retour : 0 succès, 1 erreur d'entrée, 2 erreur interne.
+Codes de retour : 0 succès, 1 erreur d'entrée, 2 erreur interne ; route-precheck et route-prefetch : 1 si une
+route est refusée, 3 si aucune n'est refusée mais au moins une reste en panne de réseau (état RÉSEAU).
 """
 
 from __future__ import annotations
@@ -295,6 +300,8 @@ def build_parser() -> argparse.ArgumentParser:
     wp = sub.add_parser("world-prefetch",
                         help="monde ouvert : précharge tuiles et relief autour des départs habituels (lot W13)")
     vector_tiles.add_prefetch_arguments(wp)
+    from .route_precheck import add_parsers as add_precheck_parsers   # route-precheck, route-prefetch (NR1, NR2)
+    add_precheck_parsers(sub)
 
     return parser
 
@@ -1157,7 +1164,8 @@ COMMANDS = {
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return COMMANDS[args.command](args)
+        from .route_precheck import COMMANDS as PRECHECK_COMMANDS
+        return {**COMMANDS, **PRECHECK_COMMANDS}[args.command](args)
     except CompileError as exc:
         print(f"openride-compiler : erreur : {exc}", file=sys.stderr)
         return EXIT_INPUT

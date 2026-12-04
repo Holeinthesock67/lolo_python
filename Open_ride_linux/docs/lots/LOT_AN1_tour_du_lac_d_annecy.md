@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| « Tour du lac d'Annecy » (boucle de 38 km depuis Sevrier, lac, villages et ponts dessinés) dans un pack « Tours célèbres » livré à côté des Cols : couches choisies par pack (`layers` du `pack.toml`), paquet et écran Contenus à plusieurs packs | Python + Bash | PK1, EA1, EA4 | Moyenne | **En PR le 20 novembre** |
+| « Tour du lac d'Annecy » (boucle de 38 km depuis Sevrier, lac, villages et ponts dessinés) dans un pack « Tours célèbres » livré à côté des Cols : couches choisies par pack (`layers` du `pack.toml`), paquet et écran Contenus à plusieurs packs | Python + Bash | PK1, EA1, EA4 | Moyenne | Livré le 29 novembre 2026 (PR #943, train #1203) |
 
 ## 1. Objectif
 
@@ -43,3 +43,7 @@ Depuis `~/Games/lolo_python/Open_ride_linux`, branche du lot, `HOME` réel non t
 5. **Captures** medium : lac vu de la route à Sevrier, Annecy (maisons), Talloires, un pont ; écran « Réglages › Contenus » avec les deux packs.
 
 **Part du propriétaire** : valider la planche et le poids.
+
+## Livraison
+
+Livré le 29 novembre 2026 (PR #943, train #1203). Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

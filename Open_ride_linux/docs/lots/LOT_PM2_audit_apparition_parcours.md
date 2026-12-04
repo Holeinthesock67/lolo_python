@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Relevé des à-coups à l'apparition du parcours | GDScript | AC6, PG1 | Petite | **En revue** (PR #1234) |
+| Relevé des à-coups à l'apparition du parcours | GDScript | AC6, PG1 | Petite | Livré le 2 décembre 2026 (PR #1234, train #1239) : relevé seul |
 
 Statut : feu vert du propriétaire le 2/12 ; relevé fait (ci-dessous) sur les sondes déjà passées et le code. Aucun code
 changé. Le banc étendu à d'autres parcours reste à passer sur le PC.
@@ -67,3 +67,7 @@ Monde ouvert : sans objet (abandonné le 30/11).
 4. D : confort, au plus bas.
 5. Le banc étendu de la méthode (Tour du lac d'Annecy, Ballon d'Alsace, une démo par biome) sur la branche de PM1,
    pour confirmer A et chercher d'autres causes propres à un parcours.
+
+## Livraison
+
+Livré le 2 décembre 2026 (PR #1234, train #1239) : relevé seul. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

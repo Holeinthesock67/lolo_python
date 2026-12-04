@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Rue de la ville néon remplie : palmiers à 16 palmes en rangée, lampadaires à globe, enseignes sur mât à noms inventés, guirlandes d'ampoules, voitures garées (part du lot NV5) | GDScript | NV3, NV6, P25 | Moyenne | **En revue** (26 novembre) |
+| Rue de la ville néon remplie : palmiers à 16 palmes en rangée, lampadaires à globe, enseignes sur mât à noms inventés, guirlandes d'ampoules, voitures garées (part du lot NV5) | GDScript | NV3, NV6, P25 | Moyenne | Livré le 3 décembre 2026 (PR #1089, train #1252) ; banc PC de la Lagune à faire |
 
 Cinquième lot du parcours « Avenue de la Lagune ». Remarque du propriétaire du 26 novembre sur les captures du lot NV6 : « mis à part les bâtiments le monde est un peu vide ».
 
@@ -40,3 +40,7 @@ Par tronçon de 100 m de ville : 10 palmiers, 8 lampadaires, 4 enseignes, 2 guir
 - Les passants sont ceux du décor vivant (budget inchangé) : densité à revoir au lot NV5.
 - Les enseignes sont sur mât au bord du trottoir, pas encore accrochées aux façades ni aux toits.
 - Les voitures garées n'ont pas d'ombre ; quelques-unes gardent leurs feux allumés.
+
+## Livraison
+
+Livré le 3 décembre 2026 (PR #1089, train #1252) ; banc PC de la Lagune à faire. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

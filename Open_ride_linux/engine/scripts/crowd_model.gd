@@ -113,8 +113,11 @@ func configure(route, climbs: Array, water: Dictionary = {}, crowd_all_climbs: b
 					var edge := lerpf(EDGE_M.x, EDGE_M.y, _u(VegetationPlacer._mix(hk + 1)))
 					var lateral := float(side) * (half + edge)
 					var axis := Vector3(smp["x"], smp["y"], smp["z"])
-					var pos := RoadsideGround.on_ground(ground_at, axis + right * lateral, axis, right, half)
-					if _in_water(pos, water) or not DrawnRoad.off_road(route, pos, half):
+					# Sol de la coupe qui passe par le spectateur, et non de celle de son échantillon : dans un virage
+					# serré, elles diffèrent (3/12, plan C : jusqu'à +5 m en l'air au sommet du Stelvio) ; aucun
+					# spectateur au creux d'une épingle où deux portions de la route passent à des hauteurs différentes.
+					var pos := RoadsideGround.on_ground_coupe(ground_at, route, s, axis + right * lateral, half)
+					if is_nan(pos.x) or _in_water(pos, water) or not DrawnRoad.off_road(route, pos, half):
 						continue   # garde finale (lot CD1d) : pas de spectateur sur une autre portion de la chaussée
 					var to_road := -right * float(side)
 					spectators.append({

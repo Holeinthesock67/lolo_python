@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Une démonstration de 42 km en ligne pour chaque biome qui n'avait qu'un tronçon d'une démonstration partagée ; profil de 40 km propre ; jeu de base seul (bancs inchangés) ; 20 biomes (DPB1a : 12, DPB1b : les 5 autres, après le correctif des cyclistes du décor DPS1 ; DPB1c : prairie, méditerranéen et terres agricoles) | Python, JSON | DL1, DB1, DB3, VR4 | Moyenne | En PR |
+| Une démonstration de 42 km en ligne pour chaque biome qui n'avait qu'un tronçon d'une démonstration partagée ; profil de 40 km propre ; jeu de base seul (bancs inchangés) ; 20 biomes (DPB1a : 12, DPB1b : les 5 autres, après le correctif des cyclistes du décor DPS1 ; DPB1c : prairie, méditerranéen et terres agricoles) | Python, JSON | DL1, DB1, DB3, VR4 | Moyenne | Livré le 30 novembre 2026 (PR #1143, train #1202) ; DPB1c le 2 décembre (PR #1236, train #1241) |
 
 Demande du propriétaire du 27 novembre 2026 (3 h 50) : « Oui » à une démonstration dédiée à chaque biome, puis « et au moins 40 km si ligne droite » (boucles d'au moins 15 km, variantes courtes réservées aux bancs). Cadrage : `/mnt/project-files/plans/CADRAGE_DEMO_PAR_BIOME_2026-11-27.md` (bibliothèque du projet).
 
