@@ -1,26 +1,100 @@
 {
-  "description": "Réglages › Sauvegarde et réinstallation (lot J9-R6) : « Sauvegarder tout sur le disque externe » lance le vrai programme « Réinstaller OpenRide » sans fenêtre ; sans disque déjà choisi, l'échec est dit en mots sur la ligne d'état. « Aide : sauvegarder et réinstaller » affiche le LISEZMOI chapitre par chapitre.",
+  "description": "Réglages › Sauvegarde et réinstallation (lot J9-R6) : « Sauvegarder tout sur le disque externe » lance le vrai programme « Réinstaller OpenRide » sans fenêtre ; sans disque déjà choisi, l'échec est dit en mots sur la ligne d'état. « Aide : sauvegarder et réinstaller » affiche le LISEZMOI chapitre par chapitre. Le LISEZMOI est la copie installée dans ~/OpenRide/Outils/ (chapitres 4 et 5 ici).",
+  "fichiers": {
+    "OpenRide/Outils/LISEZMOI.txt": "# OpenRide – LISEZMOI\n\n## 4. Sauvegarder\n\n**Sauvegardes rapides, automatiques, sur le PC.** À chaque lancement du jeu par son icône, à chaque mise à jour et avant chaque réinstallation, vos profils, traces, entraînements, plans et `config.toml` sont copiés dans `~/OpenRide/Sauvegardes/rapides/`. Les 10 dernières sont gardées ; la plus ancienne est effacée à la onzième. Les fichiers qui n'ont pas changé ne prennent pas de place en plus. Chaque profil a aussi ses propres copies (chaque semaine et avant chaque mise à jour) dans `~/OpenRide/Sauvegardes/profils/`, restaurables depuis le jeu.\n\n**Grosse sauvegarde sur le disque externe.** Elle copie tout : profils, jeu, parcours, thèmes, paquet et caches.\n\n1. Branchez le disque externe. Il doit être au format Linux **ext4** (voir plus bas).\n2. Cliquez sur l'icône **OpenRide – Sauvegarder tout sur le disque externe** (aussi possible depuis « Réinstaller OpenRide »).\n3. La première fois, choisissez le disque dans la liste : le programme y crée `OpenRide-Sauvegarde/` et le reconnaîtra seul les fois suivantes.\n4. Le programme affiche la taille totale, ce qui est à recopier et la place libre, puis demande « Lancer la sauvegarde ».\n5. À la fin, il écrit « Tout est sauvegardé » ou ce qui a échoué. Le même résultat est écrit dans `derniere-sauvegarde.txt` sur le disque. Éjectez le disque avant de le débrancher.\n\n**Depuis le jeu.** Une fois le disque choisi par l'icône, la même sauvegarde se lance aussi depuis le menu : **Réglages**, **Sauvegarde et réinstallation**, **Sauvegarder tout sur le disque externe** (hors séance). Elle se fait sans fenêtre ; la ligne du bas de l'écran dit où elle en est, puis « Fini : Tout est sauvegardé » ou ce qui a échoué. Depuis le jeu, rien n'est jamais effacé sur le disque : pour faire de la place, lancez la sauvegarde par l'icône. Le même écran a une ligne **Aide : sauvegarder et réinstaller**, qui affiche ce LISEZMOI chapitre par chapitre.\n\n**Place sur le disque.** Seuls les fichiers changés depuis la sauvegarde précédente sont recopiés ; les autres sont partagés entre les copies datées. Au-delà de 10 copies, le programme propose d'effacer les plus anciennes ; si le disque manque de place, il propose d'effacer les plus anciennes copies nécessaires. Rien n'est jamais effacé sans votre « oui », et jamais la dernière copie.\n\n**Format du disque.** Le disque doit être en ext4. S'il est en exFAT ou NTFS (le cas d'un disque neuf), le programme l'explique et ne le reformate jamais seul. Pour le reformater, ce qui efface tout ce qu'il contient : application **Disques**, choisissez le disque externe, menu ⋮ **Formater le disque**, puis **+** pour créer une partition, type **Ext4**, nom « OpenRide ». Si le programme dit ensuite que le disque appartient à l'administrateur, acceptez sa proposition : il demande votre mot de passe une fois pour créer son dossier.\n\n**Conseil :** deux disques en alternance, dont un rangé hors de la pièce du PC. Le programme reconnaît les deux.\n\n## 5. Après un crash : réinstaller\n\nLe programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester utilisable même si le PC a tout perdu :\n\n1. sur le PC : icône **OpenRide – Réinstaller** (fichier `~/OpenRide/Outils/Reinstaller-OpenRide`) ;\n2. à la racine du disque externe : `OpenRide-Sauvegarde/Reinstaller-OpenRide`, recopié à chaque grosse sauvegarde ;\n3. sur GitHub : joint à chaque version publiée (chapitre 2, étapes 1 et 2).\n\n**Pas à pas :**\n\n1. Fermez le jeu. Lancez le programme (icône, ou clic droit puis **Exécuter comme un programme** sur le disque externe).\n2. Choisissez la source :\n   - **Tout remettre depuis le disque externe** : le jeu et toutes les données, sans réseau. C'est le bon choix après un vrai crash du PC.\n   - **Jeu de base depuis GitHub** : la version choisie, avec ses démos et ses packs. Vos profils sont gardés s'ils sont encore sur le PC, sinon remis depuis les sauvegardes rapides du PC, sinon un profil neuf est créé.\n   - **Une version déjà installée, depuis l'archive gardée sur ce PC** : sans réseau.\n   - **Réparer sur place** : le jeu présent est gardé ; seuls les dépendances et la vérification sont refaites.\n3. Choisissez la version : la plus récente par défaut, une plus ancienne pour revenir en arrière.\n4. Depuis le disque externe, répondez **Oui, tout remettre** pour remettre aussi les données de la dernière sauvegarde.\n5. Attendez le bilan. « Tout est bon, vous pouvez rouler » : lancez le jeu depuis son icône.\n\n**Rien n'est effacé :** l'ancien dossier du jeu est gardé à côté (`~/Games/lolo_python.avant-reinstallation-<date>`) et les données remplacées sont rangées dans `~/OpenRide/Sauvegardes/avant-reinstallation-<date>/`. Quand tout marche, vous pouvez les supprimer vous-même. `~/OpenRide/Cache/monde` n'est jamais remplacé : il est remis seulement s'il manque.\n\n**Si le bilan signale un problème :** relancez le programme et choisissez **Réparer sur place** ; si cela ne suffit pas, réinstallez la version précédente. Le journal détaillé est dans `~/OpenRide/Journaux/reinstallation-<date>.log`.\n\n**Si le programme lui-même ne démarre pas :** ouvrez un terminal et tapez `python3 ` suivi du chemin du fichier, par exemple `python3 /media/$USER/OpenRide/OpenRide-Sauvegarde/Reinstaller-OpenRide`. Les questions s'affichent alors dans le terminal. S'il dit que `python3` n'existe pas : `sudo apt install python3`. Si les fenêtres ne s'affichent pas : `sudo apt install zenity`.\n\n"
+  },
   "etapes": [
-    {"ecran": "home", "delai": 15},
-    {"choisir": "settings"},
-    {"ecran": "settings", "titre": "Réglages", "contient": ["Sauvegarde et réinstallation : disque externe, aide"]},
-    {"choisir": "sauvegarde"},
-    {"ecran": "sauvegarde", "titre": "Sauvegarde et réinstallation", "contient": ["Sauvegarder tout sur le disque externe", "Aide : sauvegarder et réinstaller"]},
-    {"aller": "backup"},
-    {"ecran": "sauvegarde", "contient": ["Rien n'est effacé depuis le jeu."]},
-    {"capture": "sauvegarde_avant"},
-    {"choisir": "backup"},
-    {"ecran": "sauvegarde", "contient": ["Échec", "pas branché"], "delai": 20},
-    {"capture": "sauvegarde_echec"},
-    {"journal": "core", "motif": "Grosse sauvegarde sur disque externe lancée depuis le menu"},
-    {"choisir": "help"},
-    {"ecran": "lisezmoi_help", "titre": "Aide : sauvegarder et réinstaller", "contient": ["4. Sauvegarder", "5. Après un crash : réinstaller"]},
-    {"aller": "lis:4-1"},
-    {"ecran": "lisezmoi_help", "contient": ["Sauvegardes rapides, automatiques, sur le PC."]},
-    {"capture": "sauvegarde_aide"},
-    {"appui": "Y_SHORT"},
-    {"ecran": "sauvegarde", "focus": "help"},
-    {"appui": "Y_SHORT"},
-    {"ecran": "settings", "focus": "sauvegarde"}
+    {
+      "ecran": "home",
+      "delai": 15
+    },
+    {
+      "choisir": "settings"
+    },
+    {
+      "ecran": "settings",
+      "titre": "Réglages",
+      "contient": [
+        "Sauvegarde et réinstallation : disque externe, aide"
+      ]
+    },
+    {
+      "choisir": "sauvegarde"
+    },
+    {
+      "ecran": "sauvegarde",
+      "titre": "Sauvegarde et réinstallation",
+      "contient": [
+        "Sauvegarder tout sur le disque externe",
+        "Aide : sauvegarder et réinstaller"
+      ]
+    },
+    {
+      "aller": "backup"
+    },
+    {
+      "ecran": "sauvegarde",
+      "contient": [
+        "Rien n'est effacé depuis le jeu."
+      ]
+    },
+    {
+      "capture": "sauvegarde_avant"
+    },
+    {
+      "choisir": "backup"
+    },
+    {
+      "ecran": "sauvegarde",
+      "contient": [
+        "Échec",
+        "pas branché"
+      ],
+      "delai": 20
+    },
+    {
+      "capture": "sauvegarde_echec"
+    },
+    {
+      "journal": "core",
+      "motif": "Grosse sauvegarde sur disque externe lancée depuis le menu"
+    },
+    {
+      "choisir": "help"
+    },
+    {
+      "ecran": "lisezmoi_help",
+      "titre": "Aide : sauvegarder et réinstaller",
+      "contient": [
+        "4. Sauvegarder",
+        "5. Après un crash : réinstaller"
+      ]
+    },
+    {
+      "aller": "lis:4-1"
+    },
+    {
+      "ecran": "lisezmoi_help",
+      "contient": [
+        "Sauvegardes rapides, automatiques, sur le PC."
+      ]
+    },
+    {
+      "capture": "sauvegarde_aide"
+    },
+    {
+      "appui": "Y_SHORT"
+    },
+    {
+      "ecran": "sauvegarde",
+      "focus": "help"
+    },
+    {
+      "appui": "Y_SHORT"
+    },
+    {
+      "ecran": "settings",
+      "focus": "sauvegarde"
+    }
   ]
 }

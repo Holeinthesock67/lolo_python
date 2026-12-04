@@ -65,11 +65,20 @@ func _test_lisezmoi() -> void:
 	var empty = LisezmoiHelp.new()
 	empty.pages = []
 	_check(not empty.items()[0]["enabled"] and str(empty.items()[0]["label"]).contains("introuvable"), "sans LISEZMOI : dit en mots")
-	var real := LisezmoiHelp.read_text()
-	_check(real.contains("## 11. "), "LISEZMOI du dépôt lu (docs/INSTALLATION.md, 11 chapitres)")
+	OS.set_environment("OPENRIDE_LISEZMOI", "/nulle/part/LISEZMOI.txt")
+	OS.set_environment("HOME", "/nulle/part")
+	_check(LisezmoiHelp.read_text() == "", "sans copie installée : rien (jamais un chemin du projet)")
+	OS.set_environment("OPENRIDE_LISEZMOI", _docs())
+	_check(LisezmoiHelp.read_text().contains("## 11. "), "LISEZMOI lu (docs/INSTALLATION.md, 11 chapitres)")
+
+
+## docs/INSTALLATION.md du dépôt (les tests tournent depuis le dépôt, jamais exportés).
+static func _docs() -> String:
+	return ProjectSettings.globalize_path("res://").path_join("../docs/INSTALLATION.md").simplify_path()
 
 
 func _test_flow() -> void:
+	OS.set_environment("OPENRIDE_LISEZMOI", _docs())
 	var f = MenuFlow.new()
 	f.on_state({"session_state": "IDLE"})
 	f.connect_done = true

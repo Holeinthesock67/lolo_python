@@ -1,8 +1,8 @@
 extends RefCounted
 
 ## Aide « Sauvegarder et réinstaller » (lot J9-R6, cahier J9 §5.7 : troisième copie du LISEZMOI, dans le jeu).
-## Lit le LISEZMOI installé (~/OpenRide/Outils/LISEZMOI.txt, copié par scripts/install-desktop.sh), sinon
-## docs/INSTALLATION.md du dépôt : un sujet par chapitre « ## N. Titre », découpé en pages si le chapitre est long,
+## Lit le LISEZMOI installé (~/OpenRide/Outils/LISEZMOI.txt, copié de docs/INSTALLATION.md par
+## scripts/install-desktop.sh à chaque installation et mise à jour) : un sujet par chapitre « ## N. Titre », découpé en pages si le chapitre est long,
 ## son texte dans la carte de détail à droite (comme l'aide ERG). Markdown simplifié en texte.
 ## Pas de class_name : charger par preload("res://scripts/lisezmoi_help.gd").
 
@@ -12,16 +12,17 @@ const PREFIX := "lis:"
 ## Taille d'une page de la carte, en caractères (au-delà, le chapitre continue sur la ligne suivante).
 const PAGE_CHARS := 650
 
-## Pages : [{id, label, name, lines}], dans l'ordre des chapitres.
+## Pages : [{id, label, name, lines}], dans l'ordre des chapitres ; id « lis:<numéro du chapitre>-<page> ».
 var pages: Array = []
 
 
-## Texte du LISEZMOI : la copie installée, sinon celle du dépôt ; "" si aucune.
+## Texte du LISEZMOI : OPENRIDE_LISEZMOI (essais, développement), sinon la copie installée ; "" si aucune.
+## Jamais un chemin du projet Godot : introuvable une fois exporté en .pck (lot EX1).
 static func read_text() -> String:
-	var paths := [OS.get_environment("HOME").path_join("OpenRide/Outils/LISEZMOI.txt"),
-		ProjectSettings.globalize_path("res://").path_join("../docs/INSTALLATION.md").simplify_path()]
+	var paths := [OS.get_environment("OPENRIDE_LISEZMOI"),
+		OS.get_environment("HOME").path_join("OpenRide/Outils/LISEZMOI.txt")]
 	for p in paths:
-		if FileAccess.file_exists(p):
+		if p != "" and FileAccess.file_exists(p):
 			var f := FileAccess.open(p, FileAccess.READ)
 			if f != null:
 				return f.get_as_text()
@@ -73,7 +74,7 @@ static func paginate(chs: Array) -> Array:
 		for g in range(groups.size()):
 			var title := str(chs[i]["title"])
 			var label := title if groups.size() == 1 else "%s (%d/%d)" % [title, g + 1, groups.size()]
-			out.append({"id": "%s%d-%d" % [PREFIX, i + 1, g + 1], "label": label, "name": label,
+			out.append({"id": "%s%d-%d" % [PREFIX, title.to_int(), g + 1], "label": label, "name": label,
 				"lines": groups[g]})
 	return out
 
