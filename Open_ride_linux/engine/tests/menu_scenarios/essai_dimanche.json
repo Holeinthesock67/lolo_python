@@ -1,12 +1,13 @@
 {
- "description": "Répétition de l'essai guidé du dimanche 29/11 (programme du propriétaire, 28/11) : à jouer avec --profils-source (COPIE du vrai profil, jamais le vrai) et --parcours demo-recif. Voie clavier (recherche du monde ouvert tapée au clavier ; mêmes gestes A, Y, Z que le Click). 1) Profil : renommer puis remettre le nom, vider le profil d'essai, Historique, sans « Core non joignable » (#1173). 2) Garage, Collection, Ligue. 3) Course en 1 tour du Récif des tortues (8 km, boucle libre ; le Circuit des Prés est au Grand Prix seulement) : échauffement automatique (#1178) passé par Z court, arrivée, fin par Y puis A maintenu deux fois de suite (second appui du Click, #1181) : le bilan reste. 4) Cyber-Rogue 30 min, fin par la pause et A maintenu deux fois au bout de 26 min : bilan gardé (le core n'écrit pas les salles dans son journal : captures toutes les 5 min). 5) Relief à 150 % (fixe, lot RP4), relance, monde ouvert à Annecy puis à l'Alpe d'Huez (réseau, cache séparé du banc). Rapport et captures montrent de vraies données : --out sur le PC seulement.",
+ "description": "Répétition de l'essai guidé du dimanche 29/11 (programme du propriétaire, 28/11) : à jouer avec --profils-source (COPIE du vrai profil, jamais le vrai) et --parcours demo-recif,alpe-d-huez. Voie clavier (mêmes gestes A, Y, Z que le Click). 1) Profil : renommer puis remettre le nom, vider le profil d'essai, Historique, sans « Core non joignable » (#1173). 2) Garage, Collection (écran de première ouverture passé s'il vient, étape `si_ecran`), Ligue (saison en cours, manche faite ou à courir selon le jour). 3) Course en 1 tour du Récif des tortues (8 km, boucle libre ; le Circuit des Prés est au Grand Prix seulement) : échauffement automatique (#1178) passé par Z court, arrivée, fin par Y puis A maintenu deux fois de suite (second appui du Click, #1181) : le bilan reste. 4) Cyber-Rogue 30 min, fin par la pause et A maintenu deux fois au bout de 26 min : bilan gardé (le core n'écrit pas les salles dans son journal : captures toutes les 5 min). 5) Relief à 150 % (fixe, lot RP4), relance, session libre sur l'Alpe d'Huez par Parcours (monde ouvert abandonné). Échauffement remis à 10 min comme le vrai profil (le banc le coupe par défaut). Rapport et captures montrent de vraies données : --out sur le PC seulement.",
  "voies": [
   "clavier"
  ],
  "reseau": true,
  "config": {
   "profils.dernier": "principal",
-  "race.laps": 1
+  "race.laps": 1,
+  "depart.echauffement_min": 10
  },
  "etapes": [
   {
@@ -18,8 +19,7 @@
     "garage",
     "league",
     "race",
-    "rogue",
-    "open_world"
+    "rogue"
    ],
    "absent": [
     "non joignable",
@@ -244,10 +244,23 @@
    "choisir": "collection"
   },
   {
+   "note": "la liste des cartes arrive du core ; première ouverture du profil : l'écran « n cartes déjà gagnées » s'ouvre une fois",
+   "attendre": 3
+  },
+  {
    "ecran": [
     "collection_first",
     "collection"
    ],
+   "delai": 10
+  },
+  {
+   "note": "première ouverture seulement : « Ouvrir l'album » ramène à l'album",
+   "si_ecran": "collection_first",
+   "choisir": "open"
+  },
+  {
+   "ecran": "collection",
    "delai": 10
   },
   {
@@ -264,9 +277,16 @@
    "choisir": "league"
   },
   {
+   "note": "manche de la semaine faite (« Manche n faite ») ou à courir (« Courir la manche n ») selon le jour : saison en cours, classement affiché",
    "ecran": "league",
+   "elements": [
+    "league_run"
+   ],
    "contient": [
-    "Manche 1 faite"
+    "Classement général"
+   ],
+   "absent": [
+    "Commencer la saison"
    ],
    "delai": 10
   },
@@ -558,50 +578,43 @@
    "delai": 40
   },
   {
-   "note": "monde ouvert : Annecy",
-   "depart_monde_ouvert": {
-    "recherche": "annecy",
-    "contient": "Annecy"
-   }
+   "note": "relief sur l'Alpe d'Huez par Parcours (monde ouvert abandonné, retiré du jeu)",
+   "choisir": "world"
   },
   {
-   "attendre": 120
+   "ecran": "routes",
+   "elements": [
+    "alpe-d-huez"
+   ],
+   "delai": 10
   },
   {
-   "capture": "e5_annecy_2min"
+   "choisir": "alpe-d-huez"
   },
   {
-   "attendre": 120
+   "ecran": "home",
+   "delai": 10
   },
   {
-   "capture": "e5_annecy_4min"
+   "choisir": "ride"
   },
   {
-   "commande": "end_session",
-   "args": {
-    "save": false
-   }
-  },
-  {
-   "ecran": [
-    "summary",
-    "home"
+   "ecran": "ready",
+   "elements": [
+    "start"
    ],
    "delai": 20
   },
   {
-   "appui": "Y_SHORT"
+   "choisir": "start"
   },
   {
-   "ecran": "home",
-   "delai": 15
+   "journal": "core",
+   "motif": "-> RUNNING",
+   "delai": 300
   },
   {
-   "note": "monde ouvert : Alpe d'Huez",
-   "depart_monde_ouvert": {
-    "recherche": "alpe d'huez",
-    "contient": "Alpe d'Huez"
-   }
+   "menu_cache": true
   },
   {
    "attendre": 120

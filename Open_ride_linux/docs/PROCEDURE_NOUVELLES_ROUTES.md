@@ -1,0 +1,158 @@
+# Procédure : créer de nouvelles routes
+
+Fiche commune au propriétaire et à tout agent (Claude Code, Antigravity, Gemini ou autre), décidée le 3 décembre
+2026 (lot MR1). Elle suit la même chaîne que les skills « nouvelle-route » et « revue-captures ». Les commandes
+citées entre accents graves sont vérifiées par `core/tests/test_procedure_nouvelles_routes.py`.
+
+## En bref : trois gestes, à la main
+
+1. **Recette** (fil Claude, skill « nouvelle-route ») : « crée la route des Crêtes de Nice à Menton ». La recette
+   est écrite, pré-contrôlée, corrigée au besoin (deux tours au plus) et rangée dans la liste « à construire ».
+   Le skill prévient dans le fil.
+2. **Icône « Construire les routes »** (bureau du PC) : un clic construit, contrôle et capture toutes les routes de
+   la liste, une à une. Fin signalée par une notification du bureau, un son et une fenêtre de bilan.
+3. **Revue** (fil Claude, skill « revue-captures ») : « relis les captures ». Verdicts V1 à V10, tableau de statut,
+   planche des seuls doutes ; les recettes fautives sont corrigées et remises dans la liste, les routes bonnes
+   passent dans « à installer ». Le skill prévient dans le fil.
+
+Pas de minuteur ni de tâche programmée : rien ne part tout seul. Pas de notification sur le téléphone.
+
+## Pack local « Mes routes »
+
+Les nouvelles routes vivent hors du dépôt, dans `~/OpenRide/MesRoutes/` : créer, corriger ou retirer une route ne
+passe ni par une PR ni par une fusion. Une PR ne sert que pour livrer une route dans un pack officiel
+(`compiler/src/openride_compiler/route_packs/`) ou pour corriger un défaut du code du jeu, avec le go du
+propriétaire.
+
+| Fichier | Rôle | Écrit par |
+| --- | --- | --- |
+| `recettes/pack.toml` | nom du pack, couches compilées | `mes_routes.py init` |
+| `recettes/<id>.toml` | une recette par route | skill « nouvelle-route », skill « revue-captures » (correction) |
+| `a_construire.txt` | identifiants à construire au prochain clic, un par ligne | les deux skills ; le programme retire les routes passées |
+| `a_installer.txt` | routes acceptées par la revue, installées au clic suivant | skill « revue-captures » |
+| `statut.json` | état et nombre de tours de correction de chaque route | programme et skills |
+| `passages/<date>/` | un dossier par clic : journaux, `bilan.md`, `bilan.json`, images | programme |
+| `paquet/packs/mes_routes/` | dernière construction de chaque route | programme |
+
+Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/Open_ride_linux` :
+`scripts/install-icone-routes.sh` (crée aussi le pack vide ; `--uninstall` la retire).
+
+## Commandes
+
+- `python3 scripts/mes_routes.py init` : crée le pack vide, sans rien écraser.
+- `python3 scripts/mes_routes.py liste` : listes « à construire » et « à installer », état de chaque route.
+- `python3 scripts/mes_routes.py garde` : dit si un passage peut démarrer maintenant, et sinon pourquoi.
+- `python3 scripts/mes_routes.py construire --essai` : garde-fous et liste seulement, rien n'est lancé.
+- `python3 scripts/mes_routes.py construire` : ce que fait l'icône (installe les routes acceptées, puis pour
+  chaque route : pré-contrôle si disponible, construction, `pack-check`, sol sous la chaussée, route à l'image
+  tous les 2 km et aux ponts, captures medium à 25, 50 et 75 %).
+- `python3 scripts/mes_routes.py installer` : installe seulement les routes de `a_installer.txt`.
+- `python3 scripts/mes_routes.py nettoyer --essai` : dit ce que le nettoyage effacerait et la place libérée, sans
+  rien effacer ; `python3 scripts/mes_routes.py nettoyer` l'efface (voir « Nettoyage du disque » ; `--garder N` :
+  nombre de passages gardés en entier, 3 par défaut).
+- `python3 -m openride_compiler route-precheck RECETTES --only ID --out DOSSIER --reprises-differees 0` :
+  pré-contrôle géographique sans le jeu (chantier A1, #1273, cloud ou PC). Codes : 0 accepté (alertes possibles),
+  1 refusé, 2 erreur interne, 3 réseau. `--reprises-differees 0` évite d'attendre 10, 30 puis 90 min en cas de panne
+  (usage interactif et programme de l'icône). Résultat : `DOSSIER/<id>/precheck.json` et `precheck.md`.
+  Tant qu'il n'existe pas : `python3 -m openride_compiler route-pack-build RECETTES --only ID --mesurer`.
+- `python3 -m openride_compiler pack-check RECETTES PACK_CONSTRUIT --out DOSSIER --only ID` : contrôle sans Godot
+  d'une route construite.
+
+`RECETTES` vaut `~/OpenRide/MesRoutes/recettes` ; les commandes se lancent depuis `Open_ride_linux/`.
+
+## Défauts déjà rencontrés
+
+`docs/CATALOGUE_DEFAUTS_ROUTES.md` : pour chaque défaut connu, ce qu'on voit, la cause, une route d'exemple, le critère
+de la revue (V1 à V10) et qui corrige (recette, jeu, outil, réseau), plus ce qui ressemble à un défaut mais est
+normal. Un défaut nouveau ou manqué par l'IA s'y ajoute.
+
+## Écrire une recette
+
+Même format que les packs livrés (`compiler/src/openride_compiler/route_packs/routes_du_monde/*.toml`) :
+
+```toml
+name = "Crêtes de Nice à Menton"
+description = "Une phrase pour le menu."
+region = "Alpes-Maritimes"
+country = "France"
+side = "depuis Nice"
+waypoints = [[43.7000, 7.2800], [43.7300, 7.4200], [43.7750, 7.5000]]
+ref_length_m = 31000     # mesuré par la chaîne, recopié ensuite ; absent tant que la route n'est pas mesurée
+ref_gain_m = 900
+tags = ["côte", "montée"]
+```
+
+- **Points publics seulement :** chaque point est un lieu public nommé (place, col, pont, port, carrefour),
+  trouvé par l'outil (`route-precheck`, Nominatim ou la carte OSM), jamais deviné ni tiré d'une trace personnelle.
+- Coordonnées arrondies à **4 décimales**. Le premier point est le départ, le dernier l'arrivée (identiques pour
+  une boucle).
+- `id` = nom du fichier, en minuscules et `_` (`cretes_nice_menton.toml`).
+- Une référence publique de longueur et de dénivelé (`ref_publique`) peut être notée en commentaire, pour contrôle.
+
+## Corriger une recette refusée
+
+- Lire la raison écrite (pré-contrôle, `bilan.md` du passage ou revue des captures).
+- Déplacer **un seul point** à la fois vers un lieu public sur une route permise, ou en retirer un, puis rejouer le
+  pré-contrôle. Noter le tour en commentaire en tête de la recette (« 1er tour de correction (date) : … »).
+- **Deux tours au plus** (règle du 28/11). Au-delà, la route passe **BLOQUÉE** dans `statut.json` et le propriétaire
+  choisit : réessayer autrement ou abandonner.
+- Une panne réseau (Overpass 429, 502, 503, 504, délai) donne l'état **RÉSEAU** : ce n'est pas une faute de recette,
+  elle ne compte pas dans les deux tours, la route reste dans la liste et repasse au clic suivant.
+- Un défaut du code du jeu (route sous l'herbe partout, plantage d'un outil) est signalé à part ; les routes
+  touchées attendent sa correction.
+
+## États d'une route
+
+À FAIRE, EN COURS, RÉSEAU, REFUSÉE (pré-contrôle), ÉCHEC (un contrôle chiffré du passage), À RELIRE (passage complet,
+images à relire), DOUTE (planche humaine), BLOQUÉE (deux tours atteints), PRÊTE (acceptée, dans « à installer »),
+INSTALLÉE, RETIRÉE (retirée par le propriétaire, effacée au nettoyage).
+
+## Quand ne rien lancer
+
+- **Jeu ouvert**, banc en cours ou file des bancs (`scripts/file_bancs.py`) : le programme refuse de démarrer, et
+  s'arrête entre deux routes si l'un d'eux arrive.
+- **Samedi de 9 h à 12 h** (manche du championnat) : refus, et une route qui déborderait sur 9 h n'est pas commencée.
+- Pendant le plan C et la fin de la v6.0.0 : le PC sert d'abord à la file des bancs ; ne pas cliquer avant la fin du
+  plan C.
+- Pendant un passage, ne pas toucher l'écran : les bancs ouvrent leurs fenêtres (`--native`).
+- Le programme ne lit ni n'écrit jamais `~/OpenRide/Cache/monde`.
+
+## Où lire les résultats
+
+- `~/OpenRide/MesRoutes/passages/<date>/bilan.md` : routes faites, en échec, durée, raison par route (la fenêtre
+  de fin l'affiche).
+- `bilan.json` : la même chose pour les skills ; par route : `construction.log`, `controle/rapport.md`,
+  `sol/resume.txt`, `presence/` (tour visuel), `captures/`.
+- Les rapports et images sont archivés (`mes-routes-<date>.tar.gz`, sans recettes ni traces) et poussés dans les
+  fichiers du projet par la commande `MES_ROUTES_POUSSE` ou `~/mesures-2026-11-01-auto/pousse_auto.sh`.
+
+## Nettoyage du disque
+
+Demandé le 4 décembre 2026 : les images et les constructions ne doivent pas saturer le disque. Le programme nettoie
+seul, sans rien demander, à trois moments : après chaque route (dossier `travail/` effacé, la route utile est déjà
+rangée dans `paquet/`), au début d'un clic et à la fin d'un clic. La revue des captures lance
+`python3 scripts/mes_routes.py nettoyer` après ses verdicts.
+
+| Effacé | Gardé |
+| --- | --- |
+| dossiers `travail/` des passages | `bilan.md`, `bilan.json`, journaux, rapports (`controle/`, `sol/`, verdicts) |
+| images (captures, tour visuel) d'une route INSTALLÉE, REFUSÉE, BLOQUÉE ou RETIRÉE | images d'une route À RELIRE, DOUTE ou ÉCHEC dans son passage |
+| images des passages plus anciens que les 3 derniers | images des 3 derniers passages |
+| archive `.tar.gz` déjà poussée (« Résultats : poussé » au bilan) | archive pas encore poussée |
+| monde et trace d'une route REFUSÉE, BLOQUÉE ou RETIRÉE dans `paquet/` | monde des routes prêtes ou installées |
+
+- **Espace libre :** un clic ne démarre pas s'il reste moins de 20 Go libres après le nettoyage (réglable par la
+  variable `MES_ROUTES_ESPACE_MIN_GO`), et le passage s'arrête entre deux routes si la place vient à manquer ; la
+  raison est écrite dans la notification et le bilan.
+- Le nettoyage ne sort jamais de `~/OpenRide/MesRoutes/` : ni `~/OpenRide/Cache/monde`, ni le jeu installé, ni les
+  caches du relief, de WorldCover et d'Overpass. Il attend la fin d'un passage en cours.
+- Une route retirée par le propriétaire passe à l'état RETIRÉE dans `statut.json` ; son monde est effacé au
+  nettoyage suivant.
+
+## Vie privée
+
+- Jamais dans le dépôt, un rapport ou un message : position du domicile ou point proche, trace personnelle (FIT, GPX,
+  TCX réels), nom réel, poids ou FTP réels, réseau Wi-Fi, adresses Bluetooth, nom ou numéro de série du trainer.
+- Les zones privées sont une liste locale lue par `pack-check` (`PRIVACY_DENYLIST`), jamais écrite ailleurs ; une
+  route qui y passe est refusée.
+- Les rapports désignent un point par son numéro dans la recette, jamais par ses coordonnées.

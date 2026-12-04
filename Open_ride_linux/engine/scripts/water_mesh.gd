@@ -165,9 +165,17 @@ static func _point_strictly_in_ring(p: Vector2, ring: PackedVector2Array) -> boo
 static func _rings_touch_or_cross(r1: PackedVector2Array, r2: PackedVector2Array) -> bool:
 	var n1 := r1.size()
 	var n2 := r2.size()
+	# Boîte de `r2` (un peu agrandie) : un côté de `r1` qui ne la rencontre pas ne peut ni la couper ni la
+	# toucher (île de 30 sommets contre une côte de 500, rPLANC3).
+	var box := Rect2(r2[0], Vector2.ZERO) if n2 > 0 else Rect2()
+	for q in r2:
+		box = box.expand(q)
+	box = box.grow(1e-3)
 	for i in range(n1):
 		var a := r1[i]
 		var b := r1[(i + 1) % n1]
+		if not box.intersects(Rect2(a, Vector2.ZERO).expand(b).grow(1e-3), true):
+			continue
 		for j in range(n2):
 			var c := r2[j]
 			var d := r2[(j + 1) % n2]
@@ -184,6 +192,24 @@ static func _bridge_intersects_ring(a: Vector2, b: Vector2, ring: PackedVector2A
 		if a.distance_to(c) <= DUP_EPS or a.distance_to(d) <= DUP_EPS or b.distance_to(c) <= DUP_EPS or b.distance_to(d) <= DUP_EPS:
 			continue
 		if _segments_intersect_proper_or_touch(a, b, c, d):
+			return true
+	return false
+
+
+## Pont `h_pt` → `o_pt` refusé : il coupe le polygone en cours ou un anneau, ou son milieu sort de l'eau
+## (hors du contour, ou dans un autre trou).
+static func _bridge_blocked(h_pt: Vector2, o_pt: Vector2, poly: PackedVector2Array, all_rings: Array[PackedVector2Array],
+		outer: PackedVector2Array, holes: Array[PackedVector2Array]) -> bool:
+	var mid := (h_pt + o_pt) * 0.5
+	if not Geometry2D.is_point_in_polygon(mid, outer):
+		return true
+	for h_other in holes:
+		if Geometry2D.is_point_in_polygon(mid, h_other):
+			return true
+	if _bridge_intersects_ring(h_pt, o_pt, poly):
+		return true
+	for r in all_rings:
+		if _bridge_intersects_ring(h_pt, o_pt, r):
 			return true
 	return false
 
@@ -218,35 +244,26 @@ static func _triangulate_with_holes(outer: PackedVector2Array, holes: Array[Pack
 		var h_idx: int = item["right_idx"]
 		var h_pt: Vector2 = hole[h_idx]
 
-		var best_o := -1
-		var best_score := INF
+		# Pont vers le sommet le plus proche (à droite du trou d'abord) qui n'est ni coupé ni hors de l'eau. Les
+		# sommets sont essayés par score croissant (puis par indice, comme l'ancien balayage) et le premier valide
+		# gagne : même choix qu'en testant tous les sommets, sans payer les tests de coupure de chacun. La mer de
+		# Madère (532 sommets, 12 îles) coûtait 16 s par tronçon et bloquait la file des tâches de fond (rPLANC3).
+		var order: Array = []
 		for o_i in range(poly.size()):
 			var o_pt := poly[o_i]
 			if o_pt.distance_to(h_pt) <= DUP_EPS:
 				continue
-			var blocked := _bridge_intersects_ring(h_pt, o_pt, poly)
-			if not blocked:
-				for r in all_rings:
-					if _bridge_intersects_ring(h_pt, o_pt, r):
-						blocked = true
-						break
-			if blocked:
-				continue
-			var mid := (h_pt + o_pt) * 0.5
-			if not Geometry2D.is_point_in_polygon(mid, outer):
-				continue
-			var in_any_hole := false
-			for h_other in holes:
-				if Geometry2D.is_point_in_polygon(mid, h_other):
-					in_any_hole = true
-					break
-			if in_any_hole:
-				continue
 			var penalty := 0.0 if o_pt.x >= h_pt.x - 1e-4 else 1e6
-			var score := penalty + h_pt.distance_to(o_pt)
-			if score < best_score:
-				best_score = score
-				best_o = o_i
+			order.append([penalty + h_pt.distance_to(o_pt), o_i])
+		order.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+		var best_o := -1
+		for cand in order:
+			var o_i: int = cand[1]
+			var o_pt := poly[o_i]
+			if _bridge_blocked(h_pt, o_pt, poly, all_rings, outer, holes):
+				continue
+			best_o = o_i
+			break
 
 		if best_o < 0:
 			return []

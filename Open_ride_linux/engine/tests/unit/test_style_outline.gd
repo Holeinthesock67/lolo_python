@@ -1,7 +1,8 @@
 extends SceneTree
 
 ## Tests sans écran des contours du dessin animé (style_outline.gd, lot CS3) : rien en réaliste, mode des
-## contours d'écran par qualité, SMAA à la place du MSAA, quad unique sous la caméra, coques posées et retirées.
+## contours d'écran par qualité, SMAA à la place du MSAA, quad unique sous la caméra, coques posées et retirées,
+## feuillage allégé (lot CS7).
 ## Lancement : godot --headless --path engine --script res://tests/unit/test_style_outline.gd
 
 const GraphicStyle := preload("res://scripts/graphic_style.gd")
@@ -68,6 +69,22 @@ func _init() -> void:
 	var quad := cam.get_node(StyleOutline.NODE_NAME) as MeshInstance3D
 	var mat := quad.material_override as ShaderMaterial
 	_check(mat.shader.code.contains("\n#define OUTLINE_NORMALS\n"), "medium : variante avec normales")
+	# Lot CS7 : feuillage allégé par défaut, réglable aux essais de rendu
+	_check(bool(mat.get_shader_parameter("lighten_foliage")) and Vector2(mat.get_shader_parameter("foliage_edge")) == StyleOutline.FOLIAGE_EDGE
+		and float(mat.get_shader_parameter("foliage_fade_m")) == StyleOutline.FOLIAGE_FADE_M, "medium : feuillage allégé par défaut")
+	var leaf := StyleOutline.foliage_params("")
+	_check(leaf["lighten"] and leaf["edge"] == StyleOutline.FOLIAGE_EDGE and leaf["fade_m"] == StyleOutline.FOLIAGE_FADE_M, "essai vide : défaut")
+	_check(not StyleOutline.foliage_params("style=toon, contours_feuillage=plein")["lighten"], "contours_feuillage=plein : trait d'avant")
+	leaf = StyleOutline.foliage_params("contours_feuillage_m=80,contours_feuillage_seuil=0.2")
+	_check(leaf["lighten"] and leaf["fade_m"] == 80.0 and (leaf["edge"] as Vector2).is_equal_approx(Vector2(0.2, 0.5)), "essais de fondu et de seuil")
+	_check(StyleOutline.foliage_params("contours_feuillage_m=5000")["fade_m"] == StyleOutline.FADE_M, "fondu du feuillage borné à FADE_M")
+	_check(StyleOutline.FOLIAGE_EDGE.x > 0.06 and StyleOutline.FOLIAGE_FADE_M < StyleOutline.FADE_M, "feuillage : rupture plus franche, fondu plus tôt")
+	# Le feuillage marqué l'est seulement en dessin animé (rugosité nulle derrière STYLE_TOON) et lu seulement avec les normales
+	_check(code.find("is_foliage") > code.find("#ifdef OUTLINE_NORMALS") and code.contains("discard;"), "marque du feuillage lue avec les normales")
+	for path in ["res://shaders/tree_sway.gdshader", "res://shaders/tree_impostor.gdshader"]:
+		var sc: String = (load(path) as Shader).code
+		var at := sc.find("ROUGHNESS = 0.0;")
+		_check(at > 0 and sc.rfind("#ifdef STYLE_TOON", at) > sc.rfind("#endif", at), "%s : feuillage marqué en dessin animé seulement" % path.get_file())
 	_check(mat.render_priority == StyleOutline.RENDER_PRIORITY and quad.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 		"quad avant les transparents, sans ombre")
 	_check(quad.has_meta(GraphicStyle.SKIP_META), "quad laissé par l'ombrage à paliers")
