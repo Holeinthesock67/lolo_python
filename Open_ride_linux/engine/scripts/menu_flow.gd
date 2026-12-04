@@ -401,6 +401,8 @@ func _init() -> void:
 		menu.add_screen({"id": screen[0], "title": screen[1], "on_back": screen[2], "items": []})
 	_refresh_coach()
 	menu.add_screen({"id": LeagueViewModel.SCREEN, "title": "Ligue d'hiver", "on_back": MenuModel.HOME, "items": []})
+	menu.add_screen({"id": LeagueViewModel.CLASSIC_SCREEN, "title": LeagueViewModel.classic_date_title(),
+		"on_back": LeagueViewModel.SCREEN, "items": []})   # lot CH5 : date de la classique
 	_refresh_league()
 	menu.add_screen({"id": RECORDS, "title": "Records", "on_back": MenuModel.READY, "items": []})
 	menu.add_screen({"id": RECORD_TABLE, "title": "Records", "on_back": RECORDS, "items": []})
@@ -1633,7 +1635,7 @@ func _handle_event(event: String) -> Dictionary:
 	if act.get("action", "") == "item" and act.get("screen", "") in CoachViewModel.SCREENS:
 		return _handle_coach(str(act["screen"]), str(act["id"]))
 	if act.get("action", "") == "item" and act.get("screen", "") in LeagueViewModel.SCREENS:
-		return _handle_league(str(act["id"]))
+		return _handle_league(str(act["id"]), str(act["screen"]))
 	if act.get("action", "") == "item" and act.get("screen", "") == MenuModel.ROUTES:
 		if str(act["id"]) == MenuModel.ADD_ROUTE_ID:
 			return _open_route_import()
@@ -3170,17 +3172,30 @@ func on_league(msg: Dictionary) -> void:
 func _refresh_league() -> void:
 	menu.set_league_home(league.loaded, league.home_detail())
 	menu.set_screen_items(LeagueViewModel.SCREEN, league.items(), league.title())
+	menu.set_screen_items(LeagueViewModel.CLASSIC_SCREEN, league.classic_date_items(), LeagueViewModel.classic_date_title())
 
 
 ## Écran de la ligue : « Courir la manche » ouvre l'écran Prêt sur un parcours qui va au terrain de la manche
 ## (league.pick_route, lot CH4c : boucle, parcours en ligne, route ou vélodrome ; liste du mode du parcours derrière
 ## « Changer de parcours ») ; « Commencer la saison » demande `league_new`.
-func _handle_league(id: String) -> Dictionary:
+func _handle_league(id: String, screen := LeagueViewModel.SCREEN) -> Dictionary:
+	if screen == LeagueViewModel.CLASSIC_SCREEN:   # lot CH5 : date choisie, retour à l'écran de la ligue
+		var day = LeagueViewModel.classic_day_of(id)
+		if day is String and day == "":
+			return {}
+		menu.handle("Y_SHORT")   # retour à l'écran de la ligue
+		league.message = "Classique : date enregistrée…" if day != null else "Classique : date retirée…"
+		return {"action": "league_classic", "day": day}
 	if id == LeagueViewModel.NEW_ID:
 		league.message = "Création de la saison…"
 		return {"action": "league_new"}
-	if id != LeagueViewModel.RUN_ID:
+	if id == LeagueViewModel.CLASSIC_DATE_ID:
+		_refresh_league()
+		menu.push_screen(LeagueViewModel.CLASSIC_SCREEN)
 		return {}
+	if id != LeagueViewModel.RUN_ID and id != LeagueViewModel.CLASSIC_RUN_ID:
+		return {}
+	league.classic_selected = id == LeagueViewModel.CLASSIC_RUN_ID   # lot CH5 : écran Prêt de la classique
 	var rid: String = league.pick_route(routes_raw, menu.world_id, menu.route_mode_of)   # terrain de la manche (CH4c)
 	ready_message = ""
 	var list: Array = [{"action": "select_workout", "workout_id": null}]
@@ -3188,5 +3203,5 @@ func _handle_league(id: String) -> Dictionary:
 		menu.set_world(rid, str(_route_entry(rid).get("name", rid)))
 		list.push_front({"action": "select_route", "route_id": rid})
 	menu.prepare_league(league.ready(_route_entry(menu.world_id), menu.route_mode_of(menu.world_id)),
-		menu.route_mode_of(menu.world_id), league.round_mode())
+		menu.route_mode_of(menu.world_id), league.round_mode(), league.classic_selected)
 	return {"action": "sequence", "list": list}
