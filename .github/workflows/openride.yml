@@ -280,7 +280,7 @@ jobs:
   python:
     name: python (3.14)
     needs: [portee, python-partie, python-rapide]
-    if: ${{ always() && needs.portee.result == 'success' }}
+    if: ${{ !cancelled() && needs.portee.result == 'success' }}
     runs-on: ubuntu-latest
     # Pas de copie du dépôt dans ce job : le dossier par défaut Open_ride_linux/ n'existe pas.
     defaults:
@@ -473,7 +473,7 @@ jobs:
   suite-complete:
     name: suite complète (avant fusion)
     needs: [portee, analyse, python, engine, menus]
-    if: ${{ always() && needs.portee.outputs.niveau == 'complet' }}
+    if: ${{ !cancelled() && needs.portee.outputs.niveau == 'complet' }}
     runs-on: ubuntu-latest
     defaults:
       run:
