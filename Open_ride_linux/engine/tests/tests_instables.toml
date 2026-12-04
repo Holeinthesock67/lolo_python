@@ -1,0 +1,12 @@
+# Tests instables retirés ou en quarantaine (lot TI2, décision du propriétaire du 4/12 : trier selon l'usage).
+# Lu par engine/tests/tests_instables.py (tests graphiques) ; contrôlé par core/tests/test_tests_instables.py.
+# Un test qui protège le trainer, la séance, l'ERG, l'export FIT, les profils ou la ligue se répare, il n'entre pas
+# ici sauf en quarantaine (ticket et date limite obligatoires). Détail et historique : docs/TESTS_INSTABLES.md.
+
+[[test]]
+id = "visuel:decor_vivant:véhicule croisé en vue"
+suite = "engine (tests graphiques, 1280x720 low)"
+statut = "retiré"
+depuis = "2026-12-04"
+raison = "12 échecs en CI du 29/11 au 2/12 (main, trains, PR) ; aucun véhicule dessiné même avec 120 s d'attente (PR #1212) : défaut intermittent de la circulation du décor, pas du test"
+usage = "décor vivant (véhicules croisés) : ne protège ni trainer, ni séance, ni ERG, ni FIT, ni profils, ni ligue"

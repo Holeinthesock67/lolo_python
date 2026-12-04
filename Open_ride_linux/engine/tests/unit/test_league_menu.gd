@@ -11,6 +11,7 @@ const MenuModel := preload("res://scripts/menu_model.gd")
 const League := preload("res://scripts/league_view_model.gd")
 const Summary := preload("res://scripts/summary_view_model.gd")
 const DetailCard := preload("res://scripts/detail_card.gd")
+const IpcClientScript := preload("res://scripts/ipc_client.gd")
 
 const NAMES := ["Fabien Lacroix", "Gaël Perrin", "Hugo Marchal", "Nils Pujol", "Oscar Lemaire", "Pierre Vasseur",
 	"Simon Barral", "Théo Valette", "Toi", "Victor Chauvin", "Yann Mercier", "Zacharie Brun"]
@@ -69,6 +70,7 @@ func _init() -> void:
 	_test_card()
 	_test_summary()
 	_test_palmares()
+	_test_relance()
 	print("test_league_menu : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -292,3 +294,24 @@ func _test_palmares() -> void:
 	f.menu.focus_item(League.PALMARES_ID)
 	_check(str(f.card(f.state()).get("title", "")) == "Palmarès", "écran de la ligue : fiche du palmarès au focus")
 
+
+
+## Lot TI2 : `league_status` perdu pendant un gel de l'engine (banc des menus, écran de la ligue resté sur la
+## saison d'avant la manche) : renvoyé toutes les 3 s, 3 fois au plus, puis l'écran dit que le core ne répond pas.
+func _test_relance() -> void:
+	var c = IpcClientScript.new()   # sans _ready : aucun port ouvert, envois sans effet
+	var failed: Array = []
+	c.list_failed.connect(func(n: String, _t: String) -> void: failed.append(n))
+	var first: int = c.league_status()
+	c._tick_league(2.9)
+	_check(c._pending_league["cmd_ids"] == [first], "ligue : pas de relance avant 3 s")
+	c._tick_league(0.2)
+	_check(c._pending_league["cmd_ids"].size() == 2, "ligue : league_status renvoyé après 3 s sans réponse")
+	for i in 3:
+		c._tick_league(3.0)
+	_check(failed == ["league"] and c._pending_league.is_empty(), "ligue : échec signalé après 3 relances")
+	c.free()
+	var f = MenuFlow.new()
+	f.on_league(_msg())
+	f.list_failed("league")
+	_check(f.league.message.contains("sans réponse"), "ligue sans réponse : message de la ligue, pas la liste des parcours")

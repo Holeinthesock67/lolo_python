@@ -151,6 +151,20 @@ var _pending_list_route_imports: Dictionary = {}
 ## toutes idempotentes) toutes les 3 s, 3 fois au plus ; le calcul du conseil prend jusqu'à 2 s.
 const COACH_RETRY_S := 3.0
 var _pending_coach: Dictionary = {}
+## Recherche des appareils en attente de son `scan_results` final (lot TI2) : {timeout_s, cmd_ids, retries, since_us}.
+## Ce message part une seule fois ; pendant un gel de l'engine (12 s vus sous Vulkan logiciel), le tampon UDP
+## déborde de trames `state` et le perd : l'écran Appareils restait « Recherche en cours… ». Sans réponse finale
+## SCAN_GRACE_S après la durée de recherche, la commande est renvoyée (le core l'ignore s'il cherche encore),
+## SCAN_MAX_RETRIES fois au plus, puis l'écran reçoit l'erreur `scan_failed`.
+## Demande `league_status` en attente de son message `league` (lot TI2) : même perte possible pendant un gel (banc
+## des menus, scénario `ligue_hiver`, écran de la ligue resté sur la saison d'avant la manche). Lecture seule :
+## renvoyée comme le conseil, toutes les COACH_RETRY_S, LIST_MAX_RETRIES fois au plus. {cmd_ids, retries, timer}.
+var _pending_league: Dictionary = {}
+## Identifiants des messages de test déjà joués (lot TI2), les 256 derniers.
+var _test_ids_seen: Array[int] = []
+const SCAN_GRACE_S := 6.0
+const SCAN_MAX_RETRIES := 2
+var _pending_scan: Dictionary = {}
 var _hello_acked := false
 ## Hello demandés au fil d'horloge (contrat §5) ; _hello_now : envoyer dès son prochain tour.
 var _hello_lock := Mutex.new()
@@ -311,6 +325,8 @@ func _process(delta: float) -> void:
 	_tick_list(_pending_list_route_imports, "list_route_imports", "route_imports",
 		"Aucune réponse pour les traces à importer après 3 tentatives", delta)
 	_tick_coach(delta)
+	_tick_league(delta)
+	_tick_scan(now)
 
 	_resend_pending(now)
 
@@ -380,6 +396,7 @@ func _poll_incoming() -> void:
 			"power_curve":
 				power_curve_received.emit(json_obj)
 			"league":
+				_pending_league.clear()
 				league_received.emit(json_obj)
 			"coach":
 				_on_coach(json_obj)
@@ -389,7 +406,7 @@ func _poll_incoming() -> void:
 			"places", "world_map", "world_regions":
 				_on_world_part(msg_type, json_obj)
 			"scan_results":
-				scan_results_received.emit(json_obj)
+				_on_scan_results(json_obj)
 			"settings":
 				_on_settings_part(json_obj)
 			"segment_result":
@@ -427,8 +444,24 @@ func _poll_incoming() -> void:
 			"mode_options":
 				mode_options_received.emit(json_obj)
 			"_test":
-				if test_mode:
+				if test_mode and _test_first_time(json_obj):
 					_on_test_message(json_obj)
+
+
+## Message de test (banc des menus) : accusé « [test] recu id=N » dès la lecture, avant toute file d'attente ; le banc
+## renvoie le même message tant qu'il n'a pas cet accusé (datagramme perdu pendant un gel, lot TI2) et l'engine
+## ignore les copies d'un id déjà reçu : jamais de double appui. Message sans `test_id` : joué tel quel.
+func _test_first_time(msg: Dictionary) -> bool:
+	if not msg.has("test_id"):
+		return true
+	var id := int(msg["test_id"])
+	test_log("recu id=%d" % id)
+	if id in _test_ids_seen:
+		return false
+	_test_ids_seen.append(id)
+	if _test_ids_seen.size() > 256:
+		_test_ids_seen.pop_front()
+	return true
 
 
 ## Écart (ms) entre deux trames state ; publie la ligne de la minute quand elle est écoulée.
@@ -659,6 +692,8 @@ func coach_command(cmd_name: String, args: Dictionary = {}) -> int:
 func _on_error(code: String, message: String) -> void:
 	if code == "bad_args":
 		_pending_coach.clear()   # saisie du conseil refusée : la renvoyer ne changerait rien
+	if code == "scan_failed" or (code == "busy" and message.begins_with("Recherche")):
+		_pending_scan.clear()   # recherche refusée ou impossible : la renvoyer ne changerait rien
 	print("Erreur du core : ", code, " : ", message)
 	error_received.emit(code, message)
 
@@ -704,7 +739,34 @@ func start_run(args: Dictionary) -> int:
 
 ## Appairage depuis le menu (lot N13, contrat v1.2) : recherche, identification du « + », enregistrement.
 func scan_devices(timeout_s: float = 8.0) -> int:
-	return send_command("scan_devices", {"timeout_s": timeout_s})
+	var cmd_id := send_command("scan_devices", {"timeout_s": timeout_s})
+	_pending_scan.clear()
+	_pending_scan.merge({"timeout_s": timeout_s, "cmd_ids": [cmd_id], "retries": 0, "since_us": Time.get_ticks_usec()})
+	return cmd_id
+
+
+## Message `scan_results` : la réponse finale (`done`) arrête la relance de la recherche (lot TI2).
+func _on_scan_results(msg: Dictionary) -> void:
+	if bool(msg.get("done", false)):
+		_pending_scan.clear()
+	scan_results_received.emit(msg)
+
+
+## Recherche sans réponse finale (lot TI2) : renvoyée, puis abandonnée avec l'erreur `scan_failed`.
+func _tick_scan(now_us: int) -> void:
+	if _pending_scan.is_empty():
+		return
+	if float(now_us - int(_pending_scan["since_us"])) / 1e6 < float(_pending_scan["timeout_s"]) + SCAN_GRACE_S:
+		return
+	_pending_scan["retries"] = int(_pending_scan["retries"]) + 1
+	if int(_pending_scan["retries"]) > SCAN_MAX_RETRIES:
+		_pending_scan.clear()
+		test_log("scan_lost")
+		_on_error("scan_failed", "Aucune réponse de la recherche des appareils : relancez-la.")
+		return
+	test_log("scan_retry retries=%d" % int(_pending_scan["retries"]))
+	_pending_scan["since_us"] = now_us
+	_pending_scan["cmd_ids"].append(send_command("scan_devices", {"timeout_s": _pending_scan["timeout_s"]}))
 
 
 func identify_click_plus() -> int:
@@ -765,7 +827,27 @@ func list_collection() -> int:
 
 ## Ligue d'hiver (lot CH4a) : saison en cours et classement ; réponse : league_received.
 func league_status() -> int:
-	return send_command("league_status", {})
+	var cmd_id := send_command("league_status", {})
+	_pending_league.clear()
+	_pending_league.merge({"cmd_ids": [cmd_id], "retries": 0, "timer": 0.0})
+	return cmd_id
+
+
+## `league_status` sans réponse (lot TI2) : renvoyé toutes les COACH_RETRY_S, LIST_MAX_RETRIES fois au plus.
+func _tick_league(delta: float) -> void:
+	if _pending_league.is_empty():
+		return
+	_pending_league["timer"] = float(_pending_league["timer"]) + delta
+	if _pending_league["timer"] < COACH_RETRY_S:
+		return
+	_pending_league["timer"] = 0.0
+	_pending_league["retries"] = int(_pending_league["retries"]) + 1
+	if _pending_league["retries"] > LIST_MAX_RETRIES:
+		_pending_league.clear()
+		list_failed.emit("league", "Aucune réponse pour la ligue d'hiver après 3 tentatives")
+		return
+	test_log("league_retry retries=%d" % _pending_league["retries"])
+	_pending_league["cmd_ids"].append(send_command("league_status", {}))
 
 
 ## Nouvelle saison de la ligue d'hiver (refusée tant qu'une saison court) ; réponse : league_received.
