@@ -1025,6 +1025,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.league_new()
 		"league_classic":   # lot CH5 : date de la classique (null : retirée)
 			ipc.league_classic(act.get("day"))
+		"league_pause":   # lot CH8 : saison mise en pause (vrai) ou reprise (faux)
+			ipc.league_pause(bool(act.get("paused", false)))
 		"collection_seen":
 			ipc.collection_seen(act.get("keys", []))
 		"list_wtf_rules":
