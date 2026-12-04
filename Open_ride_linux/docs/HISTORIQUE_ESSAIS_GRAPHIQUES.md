@@ -397,4 +397,4 @@ Valeurs de gain en ms (low / medium / high) ; « — » = sans objet dans ce pr�
 | AS6 (#775) | `mesures/2026-11-08-circulation-7ctbis/` | `LOT_AS6` |
 | #773 | `panneaux-approche/` | — |
 | DS8 (#735) | `mesures/ds8/`, `ds8-b/`, `ds8-c/` | — |
-| Série CS (dessin animé) | `plans/EXPLORATION_CELL_SHADING_2026-11-22.md`, `captures/cell-shading-exploration/`, `cell-shading/` (rCS0, cs2, cs3, cs4), `cell-shading_rCS0.tgz`, `rCS3_resultats.tgz`, `rCS4_resultats.tgz` | `STYLE_DESSIN_ANIME.md`, `docs/changements/CS1.md` à `CS6.md` |
+| Série CS (dessin animé) | `plans/EXPLORATION_CELL_SHADING_2026-11-22.md`, `captures/cell-shading-exploration/`, `cell-shading/` (rCS0, cs2, cs3, cs4), `cell-shading_rCS0.tgz`, `rCS3_resultats.tgz`, `rCS4_resultats.tgz` | `STYLE_DESSIN_ANIME.md`, notes CS1 à CS6 (`CHANGELOG.md`) |

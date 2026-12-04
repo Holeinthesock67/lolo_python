@@ -3,7 +3,7 @@
 Lot CS6 (3 décembre 2026). Ce guide rassemble ce que les lots CS1 à CS4 ont livré : comment choisir le style,
 ce qu'il change à l'écran, ce qu'il coûte au processeur graphique, et les règles à suivre pour qu'un nouvel objet
 du jeu suive le style. Le cahier d'origine est `plans/EXPLORATION_CELL_SHADING_2026-11-22.md` (dossier partagé du
-projet) ; les notes de chaque lot sont dans `docs/changements/CS1.md` à `CS4.md`.
+projet) ; les notes de chaque lot (CS1 à CS6) sont dans `CHANGELOG.md` une fois rassemblées par la passe de doc.
 
 ## 1. Pour le joueur
 
