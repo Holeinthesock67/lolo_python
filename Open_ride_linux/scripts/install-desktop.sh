@@ -111,6 +111,11 @@ if [[ -f "${REINSTALLER_SRC}" ]] && { [[ ! -f "${REINSTALLER}" ]] \
     cp -f "${REINSTALLER_SRC}" "${REINSTALLER}"
     chmod 0755 "${REINSTALLER}"
 fi
+# lot J9-R6 : LISEZMOI à côté du programme, lu par l'aide du jeu (« Réglages › Sauvegarde et réinstallation »)
+if [[ -f "${SCRIPT_DIR}/../docs/INSTALLATION.md" ]]; then
+    cp -f "${SCRIPT_DIR}/../docs/INSTALLATION.md" "$(dirname "${REINSTALLER}")/LISEZMOI.txt"
+    chmod 0644 "$(dirname "${REINSTALLER}")/LISEZMOI.txt"
+fi
 for entry in "${ENTRIES[@]}"; do
     sed -e "s|@OPENRIDE@|${OPENRIDE_BIN}|g" -e "s|@UPDATE@|${UPDATE_SH}|g" -e "s|@LANCER@|${LANCER_SH}|g" \
         -e "s|@REINSTALLER@|${REINSTALLER}|g" \
