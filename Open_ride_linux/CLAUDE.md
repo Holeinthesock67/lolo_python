@@ -211,6 +211,7 @@ Vecteurs de route : après toute modification de `route.py`, lancer `python -m o
 - **Git :**
   - une branche par travail ;
   - avant chaque `git push` (branche de lot ou train) : `python3 scripts/avant_poussee.py` depuis `Open_ride_linux/` (lot AP1, 1 à 3 min : `.uid` manquants, `--corriger` les écrit ; révision IPC, `WORLDGEN_VERSION` ou `SCHEMA_VERSION` déjà prise par main ; conflit avec main ; numéros de lot en double ; tests touchés avec le garde-fou `tmp_path`) ; ne pousser que sur « PRÊT À POUSSER » ;
+  - CI dosée selon le risque (lot CI1, 4 décembre, `scripts/niveau_ci.py`) : une PR ordinaire ne passe que les contrôles rapides ; **avant toute fusion, le job « suite complète (avant fusion) » doit être vert sur la tête** (train `train/…` d'office ; PR seule : étiquette `suite-complete`) ; étiquette `banc-pc-requis` (engine, pilote du trainer ou physique touchés) = pas de fusion sans banc PC OK sur la tête ;
   - juste avant de fusionner un train : `python3 scripts/avant_poussee.py --avant-fusion` (lot BM1 : main changé depuis la base du train sur un fichier commun ou partagé = fusionner main dans le train et attendre sa CI) ;
   - messages de commit en français ;
   - fusion dans `main` (`--no-ff`) seulement quand tout est vert ;
