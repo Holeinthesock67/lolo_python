@@ -15,7 +15,7 @@ attente_s = 60
 
 [[pr]]
 id = "rPLANC7"
-pr = 0                                   # numéro de la PR PC2f, recopié à son ouverture
+pr = 1302
 branche = "claude/project-thread-8ghccq-pc2f"
 cache = "separe"
 risque = 1                               # jamais tourné

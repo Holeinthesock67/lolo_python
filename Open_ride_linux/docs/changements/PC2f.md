@@ -1,6 +1,6 @@
 # PC2f : Tromsø, Cabo de Gata et Lyon après la non-régression rPLANC6 (plan C)
 
-- PR : à numéroter ; version : 6.0
+- PR : #1302 ; version : 6.0
 - CHANGELOG : rien pour le joueur tant que les routes du monde ne sont pas livrées.
 - SUIVI :
   - [ ] PC2f : routes voisines (couche `roads`) découpées par tronçon sur les points arrondis au centimètre, tels qu'écrits (`osm_layers.road_pieces`) : un bout de ligne à 0,2 mm du milieu de deux échantillons ne change plus de tronçon entre la construction et `verify` (Fjords de Tromsø, refus « format » de rPLANC6).
