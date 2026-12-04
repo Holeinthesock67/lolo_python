@@ -1,6 +1,6 @@
 # CI1b : niveau de la CI calculé sur les vrais changements de la PR
 
-- PR : à venir ; cahier : aucun (suite de CI1, #1286) ; version : 6.0
+- PR : #1300 ; cahier : aucun (suite de CI1, #1286) ; version : 6.0
 - CHANGELOG (section « Corrigé ») :
   - Outillage seul : une PR ordinaire n'est plus testée au niveau complet parce que main a changé depuis son dernier envoi.
 - SUIVI :
