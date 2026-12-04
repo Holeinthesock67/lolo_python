@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Installation (ou désinstallation) des raccourcis de bureau OpenRide pour l'utilisateur :
-# OpenRide, OpenRide – Libérer le trainer et OpenRide – Mettre à jour (lots L8 et N14).
+# OpenRide, OpenRide – Libérer le trainer et OpenRide – Mettre à jour (lots L8 et N14) ;
+# OpenRide – Réinstaller et OpenRide – Sauvegarder tout sur le disque externe (lot J9-R1, J9-R2) : le programme
+# scripts/Reinstaller-OpenRide est copié dans ~/OpenRide/Outils/ (il doit marcher même si le dépôt est abîmé).
+# L'icône OpenRide passe par scripts/lancer-openride.sh (sauvegarde rapide des profils, puis le jeu).
 # Usage : scripts/install-desktop.sh [--uninstall] [--prefix DOSSIER]
 
 set -euo pipefail
@@ -8,7 +11,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DESKTOP_DIR_IN="${SCRIPT_DIR}/desktop"
 UPDATE_SH="${SCRIPT_DIR}/update.sh"
-ENTRIES=(openride openride-release openride-update)
+LANCER_SH="${SCRIPT_DIR}/lancer-openride.sh"
+REINSTALLER_SRC="${SCRIPT_DIR}/Reinstaller-OpenRide"
+REINSTALLER="${HOME}/OpenRide/Outils/Reinstaller-OpenRide"
+ENTRIES=(openride openride-release openride-update openride-reinstaller openride-sauvegarde)
 ICON_SRC="${SCRIPT_DIR}/desktop/openride.svg"
 
 PREFIX="${HOME}/.local/share"
@@ -97,9 +103,17 @@ if [[ "${OPENRIDE_BIN}" != /* ]]; then
     OPENRIDE_BIN="$(cd "$(dirname "${OPENRIDE_BIN}")" && pwd)/$(basename "${OPENRIDE_BIN}")"
 fi
 
-mkdir -p "${APP_DIR}" "${ICON_DIR}"
+mkdir -p "${APP_DIR}" "${ICON_DIR}" "$(dirname "${REINSTALLER}")"
+revision() { local r; r="$(sed -n 's/^REVISION = \([0-9][0-9]*\).*/\1/p' "$1" 2>/dev/null | head -n 1)"; echo "${r:-0}"; }
+# lot J9-R1 : copie hors du dépôt, gardée par la grosse sauvegarde ; jamais remplacée par une copie plus ancienne
+if [[ -f "${REINSTALLER_SRC}" ]] && { [[ ! -f "${REINSTALLER}" ]] \
+        || (( $(revision "${REINSTALLER_SRC}") >= $(revision "${REINSTALLER}") )); }; then
+    cp -f "${REINSTALLER_SRC}" "${REINSTALLER}"
+    chmod 0755 "${REINSTALLER}"
+fi
 for entry in "${ENTRIES[@]}"; do
-    sed -e "s|@OPENRIDE@|${OPENRIDE_BIN}|g" -e "s|@UPDATE@|${UPDATE_SH}|g" \
+    sed -e "s|@OPENRIDE@|${OPENRIDE_BIN}|g" -e "s|@UPDATE@|${UPDATE_SH}|g" -e "s|@LANCER@|${LANCER_SH}|g" \
+        -e "s|@REINSTALLER@|${REINSTALLER}|g" \
         "${DESKTOP_DIR_IN}/${entry}.desktop.in" > "${APP_DIR}/${entry}.desktop"
     chmod 0644 "${APP_DIR}/${entry}.desktop"
 done

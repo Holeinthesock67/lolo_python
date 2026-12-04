@@ -1,0 +1,1721 @@
+#!/usr/bin/env python3
+"""« Réinstaller OpenRide » : réinstallation après un crash et grosse sauvegarde sur disque externe.
+
+Lots J9-R1 et J9-R2 (cahier `docs/lots/LOT_J9_installeur_fichier_unique.md`, §5). Un seul fichier, en
+Python 3 de la bibliothèque standard, pour marcher même quand le PC a tout perdu. Il est rangé à trois
+endroits : `~/OpenRide/Outils/Reinstaller-OpenRide` (icône du bureau), à la racine du disque externe
+(`OpenRide-Sauvegarde/Reinstaller-OpenRide`, recopié à chaque grosse sauvegarde) et sur GitHub (pièce
+jointe de chaque version publiée). Mode d'emploi : `docs/INSTALLATION.md` (le LISEZMOI).
+
+    Reinstaller-OpenRide                       réinstaller (choix de la source et de la version)
+    Reinstaller-OpenRide --sauvegarder         grosse sauvegarde complète sur le disque externe
+    Reinstaller-OpenRide --avant-mise-a-jour   proposée par scripts/update.sh si le disque est branché
+    Reinstaller-OpenRide --archiver            archive datée de la version installée (sans réseau ensuite)
+    Reinstaller-OpenRide --sauvegarde-rapide R sauvegarde rapide des données du joueur sur le PC (R : lancement
+                                               ou mise-a-jour ; icône du jeu et scripts/update.sh)
+    Reinstaller-OpenRide --verifier            vérification courte seule (moins de 2 minutes)
+
+Fenêtres zenity sans terminal, questions dans le terminal sinon. Chaque étape est dite en mots et le bilan
+final dit « Tout est bon, vous pouvez rouler » ou l'étape qui a échoué et quoi faire. Journal détaillé :
+`~/OpenRide/Journaux/reinstallation-<date>.log` (ou `sauvegarde-<date>.log`).
+
+Règles qui ne se discutent pas :
+- `~/OpenRide/Cache/monde` n'est jamais modifié, déplacé ni effacé : il est lu pour la copie et remis
+  seulement s'il est absent ;
+- rien n'est effacé sans accord : l'ancien dossier du jeu et les données remplacées sont mis de côté ;
+  une vieille copie du disque n'est effacée qu'après un « oui », et jamais la dernière ;
+- rien ne part en ligne : les sauvegardes restent sur le PC ou sur le disque externe.
+
+Variables (essais) : OPENRIDE_NO_GUI=1 (ni fenêtre), OPENRIDE_REPONSES (réponses JSON par question, mode
+automatique), OPENRIDE_JEU_DIR (dossier du jeu, défaut ~/Games/lolo_python), OPENRIDE_DEPOT_URL,
+OPENRIDE_GODOT_URL, OPENRIDE_PYTHON_FIGE (interpréteur à utiliser), OPENRIDE_DISQUES (points de montage
+« chemin=type » séparés par « ; »), OPENRIDE_SANS_RESEAU=1.
+"""
+
+from __future__ import annotations
+
+import argparse
+import errno
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Iterator
+
+PROGRAMME = "Réinstaller OpenRide"
+NOM_FICHIER = "Reinstaller-OpenRide"
+DEPOT = "Holeinthesock67/lolo_python"
+DOSSIER_DISQUE = "OpenRide-Sauvegarde"
+# Règle de sauvegarde unique (cahier §5.7) : tout ~/OpenRide sauf ces dossiers. Écrite ici seulement.
+EXCLUS = ("Sauvegardes", "Logs", "Journaux")
+IGNORES = (".update.lock", ".sauvegarde.lock")      # verrous de ce programme et de update.sh
+VERROUS = (".verrou",)                                # verrou de séance d'un profil, à toute profondeur
+CACHE_PROTEGE = "Cache"                               # jamais écrasé ni déplacé à la remise (Cache/monde)
+RAPIDES = ("Profils", "GPX", "Workouts", "Plans", "config.toml")   # sauvegardes rapides (et fichiers de ~/OpenRide/)
+RAPIDES_GARDEES = 10                                  # la plus ancienne est effacée à la onzième (cahier §5.3)
+RAPIDE_RE = re.compile(r"^(\d{8}-\d{6})_(lancement|mise-a-jour|reinstallation)$")
+COPIES_GARDEES_DISQUE = 10                            # au-delà, proposé à l'effacement (avec accord)
+FS_ACCEPTES = ("ext4",)
+MONTAGES = ("/media/", "/run/media/", "/mnt/")
+FICHIER_EMPLACEMENTS = "emplacements.json"
+FICHIER_ARCHIVE = "archive.json"
+MARGE_OCTETS = 512 * 1024 * 1024                      # place gardée libre sur le disque externe
+VERIF_RE_ENGINE = re.compile(r"Qualité appliquée|Thème :")
+ERREURS_DISQUE = {errno.ENOSPC, errno.EIO, errno.EROFS, errno.ENODEV, errno.ENXIO, errno.EDQUOT}
+
+# Versions figées par défaut, pour une version ancienne sans `versions.toml` (même contenu que le fichier).
+VERSIONS_DEFAUT: dict[str, dict[str, str]] = {
+    "godot": {
+        "version": "4.7.2-stable",
+        "fichier": "Godot_v4.7.2-stable_linux.x86_64",
+        "url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/"
+               "Godot_v4.7.2-stable_linux.x86_64.zip",
+        "sha512_archive": "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b14"
+                          "67edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65",
+        "sha512": "ac9f3af3d8b62237694bc03e7422b8f7b1a39095cf4eeaa8361b7465f13bc9db"
+                  "aad47f60ac0ac217c9f0b2b3712be207039cd83953f4c72087214bd0357cabbc",
+    },
+    "python": {"version": "3.14", "verrouillees": "requirements-figees.txt"},
+}
+
+
+# --- chemins --------------------------------------------------------------------------------------------
+
+def maison() -> Path:
+    return Path(os.environ.get("HOME") or Path.home())
+
+
+def openride_dir() -> Path:
+    return maison() / "OpenRide"
+
+
+def dossier_jeu() -> Path:
+    return Path(os.environ.get("OPENRIDE_JEU_DIR") or maison() / "Games" / "lolo_python")
+
+
+def projet(jeu: Path | None = None) -> Path:
+    return (jeu or dossier_jeu()) / "Open_ride_linux"
+
+
+def archives_pc() -> Path:
+    return openride_dir() / "Sauvegardes" / "versions"
+
+
+def depot_url() -> str:
+    return os.environ.get("OPENRIDE_DEPOT_URL") or f"https://github.com/{DEPOT}.git"
+
+
+def emplacements(proj: Path | None = None) -> list[tuple[str, str]]:
+    """Emplacements actuels des données (avant le dossier unique du lot J9-R4) : (nom dans la copie, chemin
+    sur le PC, avec « ~ » pour le dossier personnel et « {projet} » pour Open_ride_linux). La racine « »
+    est `~/OpenRide` ; les autres sont rangés sous le nom prévu par le cahier §5.7."""
+    paquet = os.environ.get("OPENRIDE_PAQUET") or "{projet}/paquet"
+    return [("", "~/OpenRide"), ("Parcours", "~/.local/share/openride/routes"),
+            ("Cache/compilateur", "~/.cache/openride"), ("Paquet", paquet)]
+
+
+def resoudre(chemin: str, proj: Path | None = None) -> Path:
+    if chemin.startswith("~/") or chemin == "~":
+        chemin = str(maison()) + chemin[1:]
+    return Path(chemin.replace("{projet}", str(proj or projet())))
+
+
+def taille_lisible(n: float) -> str:
+    for unite in ("octets", "Ko", "Mo", "Go"):
+        if n < 1024 or unite == "Go":
+            return f"{n:.0f} {unite}" if unite == "octets" else f"{n:.1f} {unite}".replace(".", ",")
+        n /= 1024
+    return f"{n:.1f} To"
+
+
+def maintenant() -> datetime:
+    return datetime.now()
+
+
+# --- journal et fenêtres --------------------------------------------------------------------------------
+
+class Journal:
+    """Journal détaillé dans ~/OpenRide/Journaux/<nom>-<date>.log (jamais affiché en entier)."""
+
+    def __init__(self, nom: str) -> None:
+        dossier = openride_dir() / "Journaux"
+        try:
+            dossier.mkdir(parents=True, exist_ok=True)
+            self.chemin: Path | None = dossier / f"{nom}-{maintenant():%Y-%m-%d_%Hh%M%S}.log"
+            self.chemin.write_text("", encoding="utf-8")
+        except OSError:
+            self.chemin = None
+
+    def ecrire(self, texte: str) -> None:
+        if self.chemin is None:
+            return
+        try:
+            with self.chemin.open("a", encoding="utf-8") as f:
+                for ligne in texte.rstrip("\n").splitlines() or [""]:
+                    f.write(f"{maintenant():%H:%M:%S} {ligne}\n")
+        except OSError:
+            pass
+
+    def lancer(self, args: list[str], timeout: float | None = None, env: dict[str, str] | None = None,
+               cwd: Path | None = None, entree: int | None = subprocess.DEVNULL) -> subprocess.CompletedProcess[str]:
+        """Lance une commande, sa sortie va au journal. Ne lève jamais : code 127 si absente, 124 si trop
+        longue."""
+        self.ecrire("$ " + " ".join(str(a) for a in args))
+        try:
+            r = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=timeout,
+                               env=env, cwd=cwd, stdin=entree, errors="replace")
+        except FileNotFoundError as exc:
+            r = subprocess.CompletedProcess(args, 127, "", str(exc))
+        except subprocess.TimeoutExpired as exc:
+            sortie = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            r = subprocess.CompletedProcess(args, 124, sortie, "trop long")
+        if r.stdout:
+            self.ecrire(r.stdout[-20000:])
+        if r.stderr:
+            self.ecrire(r.stderr[-20000:])
+        self.ecrire(f"(code {r.returncode})")
+        return r
+
+
+class Fenetres:
+    """Questions et messages : zenity sans terminal, terminal sinon, réponses fixées en mode automatique
+    (OPENRIDE_REPONSES ou OPENRIDE_NO_GUI=1 sans terminal : la réponse par défaut, qui n'efface rien)."""
+
+    def __init__(self, mode: str | None = None) -> None:
+        self.mode = mode or self._mode()
+        try:
+            self.reponses: dict[str, Any] = json.loads(os.environ.get("OPENRIDE_REPONSES") or "{}")
+        except json.JSONDecodeError:
+            self.reponses = {}
+        self._progres: subprocess.Popen[str] | None = None
+
+    @staticmethod
+    def _mode() -> str:
+        if os.environ.get("OPENRIDE_REPONSES"):
+            return "auto"
+        affichage = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+        if os.environ.get("OPENRIDE_NO_GUI") != "1" and affichage and shutil.which("zenity"):
+            return "zenity"
+        if sys.stdin is not None and sys.stdin.isatty():
+            return "terminal"
+        return "auto"
+
+    def _zenity(self, *args: str) -> subprocess.CompletedProcess[str]:
+        self.fin_etape()
+        return subprocess.run(["zenity", f"--title={PROGRAMME}", "--width=620", *args],
+                              capture_output=True, text=True)
+
+    def info(self, texte: str) -> None:
+        print(texte, flush=True)
+        if self.mode == "zenity":
+            self._zenity("--info", f"--text={texte}")
+
+    def erreur(self, texte: str) -> None:
+        print(texte, file=sys.stderr, flush=True)
+        if self.mode == "zenity":
+            self._zenity("--error", f"--text={texte}")
+
+    def question(self, cle: str, texte: str, defaut: bool, oui: str = "Oui", non: str = "Non") -> bool:
+        if self.mode == "auto":
+            rep = bool(self.reponses.get(cle, defaut))
+            print(f"{texte}\n→ {oui if rep else non} (réponse automatique)", flush=True)
+            return rep
+        if self.mode == "zenity":
+            return self._zenity("--question", f"--text={texte}", f"--ok-label={oui}",
+                                f"--cancel-label={non}").returncode == 0
+        self.fin_etape()
+        print(texte)
+        rep = input(f"[o] {oui}   [n] {non}   ({'o' if defaut else 'n'} par défaut) : ").strip().lower()
+        return defaut if not rep else rep.startswith("o")
+
+    def choisir(self, cle: str, texte: str, options: list[tuple[str, str]], defaut: str) -> str | None:
+        """Une option parmi `options` (clé, libellé) ; None si la personne annule."""
+        cles = [c for c, _ in options]
+        if self.mode == "auto":
+            rep = self.reponses.get(cle, defaut)
+            rep = rep if rep in cles else defaut
+            print(f"{texte}\n→ {dict(options).get(rep, rep)} (réponse automatique)", flush=True)
+            return rep
+        if self.mode == "zenity":
+            lignes: list[str] = []
+            for c, libelle in options:
+                lignes += ["TRUE" if c == defaut else "FALSE", libelle, c]
+            r = self._zenity("--list", "--radiolist", f"--text={texte}", "--column=", "--column=Choix",
+                             "--column=cle", "--hide-column=3", "--print-column=3", "--height=420", *lignes)
+            choix = r.stdout.strip().split("|")[0]
+            return choix if r.returncode == 0 and choix in cles else None
+        self.fin_etape()
+        print(texte)
+        for i, (c, libelle) in enumerate(options, 1):
+            print(f"  {i}. {libelle}{'   (par défaut)' if c == defaut else ''}")
+        rep = input("Numéro (Entrée pour le choix par défaut, a pour annuler) : ").strip().lower()
+        if not rep:
+            return defaut
+        if rep.startswith("a"):
+            return None
+        return cles[int(rep) - 1] if rep.isdigit() and 1 <= int(rep) <= len(cles) else defaut
+
+    def etape(self, texte: str) -> None:
+        """Étape en cours, dite en mots (fenêtre de progression ou ligne du terminal)."""
+        print(f"… {texte}", flush=True)
+        if self.mode != "zenity":
+            return
+        if self._progres is None or self._progres.poll() is not None:
+            try:
+                self._progres = subprocess.Popen(
+                    ["zenity", "--progress", "--pulsate", "--no-cancel", f"--title={PROGRAMME}", "--width=620",
+                     f"--text={texte}"], stdin=subprocess.PIPE, text=True, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL)
+            except OSError:
+                self._progres = None
+            return
+        try:
+            assert self._progres.stdin is not None
+            self._progres.stdin.write(f"# {texte}\n")
+            self._progres.stdin.flush()
+        except (OSError, ValueError):
+            pass
+
+    def fin_etape(self) -> None:
+        if self._progres is not None:
+            try:
+                self._progres.terminate()
+                self._progres.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            self._progres = None
+
+
+class Echec(Exception):
+    """Étape ratée : `message` dit ce qui s'est passé et quoi faire, en mots."""
+
+
+# --- petites aides ------------------------------------------------------------------------------------
+
+def sha512(chemin: Path) -> str:
+    h = hashlib.sha512()
+    with chemin.open("rb") as f:
+        for bloc in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloc)
+    return h.hexdigest()
+
+
+def lire_toml(chemin: Path) -> dict[str, Any]:
+    try:
+        import tomllib
+        return tomllib.loads(chemin.read_text(encoding="utf-8"))
+    except ImportError:   # Python 3.10 : lecteur réduit, suffisant pour versions.toml (sections, chaînes)
+        out: dict[str, Any] = {}
+        section: dict[str, Any] = out
+        for ligne in chemin.read_text(encoding="utf-8").splitlines():
+            ligne = ligne.split("#", 1)[0].strip() if not ligne.strip().startswith('"') else ligne.strip()
+            if m := re.fullmatch(r"\[([\w.-]+)\]", ligne):
+                section = out.setdefault(m[1], {})
+            elif m := re.fullmatch(r'([\w-]+)\s*=\s*"([^"]*)"', ligne):
+                section[m[1]] = m[2]
+        return out
+
+
+def versions_figees(proj: Path) -> tuple[dict[str, dict[str, str]], bool]:
+    """Versions figées de la version installée (`versions.toml`) ; (défauts, False) s'il manque."""
+    f = proj / "versions.toml"
+    if not f.is_file():
+        return VERSIONS_DEFAUT, False
+    lu = lire_toml(f)
+    out = {k: dict(v) for k, v in VERSIONS_DEFAUT.items()}
+    for k, v in lu.items():
+        if isinstance(v, dict):
+            out.setdefault(k, {}).update({a: str(b) for a, b in v.items()})
+    return out, True
+
+
+def version_du_jeu(proj: Path) -> str:
+    try:
+        return (proj / "VERSION").read_text(encoding="utf-8").strip() or "?"
+    except OSError:
+        return "?"
+
+
+def reseau_ok() -> bool:
+    if os.environ.get("OPENRIDE_SANS_RESEAU") == "1":
+        return False
+    url = depot_url()
+    if not url.startswith("http"):
+        return True    # dépôt local (essais)
+    try:
+        urllib.request.urlopen(urllib.request.Request("https://github.com", method="HEAD",
+                                                      headers={"User-Agent": "OpenRide-Reinstaller"}), timeout=8)
+        return True
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
+def processus_du_jeu(proj: Path) -> list[int]:
+    """PID des processus de cette installation (lanceur, core, compilateur, Godot sur engine/)."""
+    moi = {os.getpid(), os.getppid()}
+    marque = str(proj)
+    out = []
+    for d in Path("/proc").glob("[0-9]*"):
+        try:
+            pid = int(d.name)
+            if pid in moi or d.stat().st_uid != os.getuid():
+                continue
+            args = (d / "cmdline").read_bytes().split(b"\0")
+        except (OSError, ValueError):
+            continue
+        texte = " ".join(a.decode(errors="replace") for a in args)
+        if marque in texte and NOM_FICHIER not in texte and "update.sh" not in texte:
+            out.append(pid)
+    return out
+
+
+def attendre_jeu_ferme(ui: Fenetres, proj: Path) -> None:
+    while processus_du_jeu(proj):
+        if not ui.question("jeu_ouvert", "OpenRide est ouvert. Fermez le jeu (et une séance en cours) avant de "
+                           "continuer, puis cliquez « Réessayer ». Rien n'a été changé.", True,
+                           oui="Réessayer", non="Annuler"):
+            raise Echec("OpenRide était ouvert : rien n'a été changé. Fermez le jeu, puis relancez le programme.")
+        if ui.mode == "auto":
+            raise Echec("OpenRide est ouvert : rien n'a été changé. Fermez le jeu, puis relancez le programme.")
+
+
+# --- montages et disque externe -------------------------------------------------------------------------
+
+def _montages() -> list[tuple[Path, str]]:
+    """(point de montage, type de système de fichiers), du plus long au plus court."""
+    if os.environ.get("OPENRIDE_DISQUES") is not None:
+        out = []
+        for item in filter(None, os.environ["OPENRIDE_DISQUES"].split(";")):
+            chemin, _, fs = item.partition("=")
+            out.append((Path(chemin), fs or "ext4"))
+        return out
+    out = []
+    try:
+        for ligne in Path("/proc/self/mounts").read_text().splitlines():
+            parts = ligne.split()
+            if len(parts) >= 3:
+                pt = re.sub(r"\\(\d{3})", lambda m: chr(int(m[1], 8)), parts[1])
+                out.append((Path(pt), parts[2]))
+    except OSError:
+        pass
+    return sorted(out, key=lambda x: len(str(x[0])), reverse=True)
+
+
+def type_fs(chemin: Path) -> str:
+    chemin = chemin.resolve()
+    for pt, fs in sorted(_montages(), key=lambda x: len(str(x[0])), reverse=True):
+        if chemin == pt or pt in chemin.parents:
+            return fs
+    return "?"
+
+
+def disques_externes() -> list[Path]:
+    """Disques branchés (points de montage sous /media, /run/media ou /mnt, ou OPENRIDE_DISQUES)."""
+    if os.environ.get("OPENRIDE_DISQUES") is not None:
+        return [p for p, _ in _montages() if p.is_dir()]
+    return [p for p, _ in _montages() if str(p).startswith(MONTAGES) and p.is_dir()]
+
+
+def sauvegardes_branchees() -> list[Path]:
+    """Dossiers OpenRide-Sauvegarde/ trouvés : celui d'où ce programme est lancé, puis les disques branchés."""
+    out: list[Path] = []
+    ici = Path(__file__).resolve().parent
+    if ici.name == DOSSIER_DISQUE:
+        out.append(ici)
+    for d in disques_externes():
+        racine = d / DOSSIER_DISQUE
+        if racine.is_dir() and racine.resolve() not in [o.resolve() for o in out]:
+            out.append(racine)
+    return out
+
+
+def explication_format(fs: str) -> str:
+    return (f"Ce disque est formaté en « {fs} ». La grosse sauvegarde a besoin d'un disque au format Linux ext4 "
+            "(pour que les copies datées ne prennent pas plus de place que les fichiers changés). "
+            "Le programme ne reformate jamais un disque seul. Pour le reformater (cela EFFACE tout ce qu'il "
+            "contient) : ouvrez l'application « Disques », choisissez le disque externe, menu ⋮ « Formater "
+            "le disque », puis « + » pour créer une partition, type « Ext4 », nom « OpenRide ». "
+            "Ensuite, rebranchez-le et relancez « Sauvegarder tout sur le disque externe ».")
+
+
+# --- copie incrémentale ---------------------------------------------------------------------------------
+
+@dataclass
+class Element:
+    source: Path
+    rel: str        # chemin dans la copie
+    genre: str      # "dossier", "fichier" ou "lien"
+    taille: int = 0
+    mtime_ns: int = 0
+    lien_dur: bool = False
+
+
+@dataclass
+class Plan:
+    elements: list[Element] = field(default_factory=list)
+    total: int = 0
+    a_copier: int = 0
+    fichiers: int = 0
+    fichiers_a_copier: int = 0
+    emplacements: list[tuple[str, str]] = field(default_factory=list)
+
+
+def _parcourir(src: Path, rel: str, sauter: set[str]) -> Iterator[Element]:
+    try:
+        entrees = sorted(os.scandir(src), key=lambda e: e.name)
+    except OSError:
+        return
+    for e in entrees:
+        r = f"{rel}/{e.name}" if rel else e.name
+        if r in sauter or e.name.endswith(".sauvegarde-tmp") or e.name in VERROUS:
+            continue
+        try:
+            if e.is_symlink():
+                yield Element(Path(e.path), r, "lien")
+            elif e.is_dir(follow_symlinks=False):
+                yield Element(Path(e.path), r, "dossier")
+                yield from _parcourir(Path(e.path), r, sauter)
+            elif e.is_file(follow_symlinks=False):
+                st = e.stat(follow_symlinks=False)
+                yield Element(Path(e.path), r, "fichier", st.st_size, st.st_mtime_ns)
+        except OSError:
+            continue
+
+
+def planifier(precedente: Path | None, proj: Path | None = None) -> Plan:
+    """Tout ce que copie la grosse sauvegarde (règle unique, `EXCLUS`), et ce qui a changé depuis
+    `precedente` (taille ou date différente : à recopier ; sinon lien dur vers la copie précédente)."""
+    plan = Plan(emplacements=emplacements(proj))
+    noms = [n for n, _ in plan.emplacements if n]
+    for nom, chemin in plan.emplacements:
+        src = resoudre(chemin, proj)
+        if not src.is_dir():
+            continue
+        if nom:
+            parts = nom.split("/")
+            for i in range(1, len(parts)):
+                plan.elements.append(Element(src, "/".join(parts[:i]), "dossier"))
+            plan.elements.append(Element(src, nom, "dossier"))
+            sauter: set[str] = set()
+        else:
+            sauter = set(EXCLUS) | set(IGNORES) | set(noms)
+        for el in _parcourir(src, nom, {f"{nom}/{s}" if nom else s for s in sauter}):
+            if el.genre == "fichier":
+                plan.fichiers += 1
+                plan.total += el.taille
+                anc = precedente / el.rel if precedente is not None else None
+                try:
+                    st = anc.stat() if anc is not None and not anc.is_symlink() else None
+                except OSError:
+                    st = None
+                if st is not None and st.st_size == el.taille and st.st_mtime_ns == el.mtime_ns:
+                    el.lien_dur = True
+                else:
+                    plan.a_copier += el.taille
+                    plan.fichiers_a_copier += 1
+            plan.elements.append(el)
+    vus: set[str] = set()
+    plan.elements = [e for e in plan.elements if not (e.genre == "dossier" and (e.rel in vus or vus.add(e.rel)))]
+    return plan
+
+
+class DisqueEnErreur(Exception):
+    pass
+
+
+def copier_plan(plan: Plan, dest: Path, precedente: Path | None,
+                progres: Callable[[int], None] | None = None) -> list[tuple[str, str]]:
+    """Écrit la copie dans `dest`. Renvoie les fichiers illisibles (chemin, raison) ; lève `DisqueEnErreur`
+    si le disque de destination refuse (plein, débranché, en lecture seule)."""
+    rates: list[tuple[str, str]] = []
+    fait = 0
+    dernier = time.monotonic()
+    dest.mkdir(parents=True, exist_ok=True)
+    for el in plan.elements:
+        cible = dest / el.rel
+        try:
+            if el.genre == "dossier":
+                cible.mkdir(parents=True, exist_ok=True)
+            elif el.genre == "lien":
+                os.symlink(os.readlink(el.source), cible)
+            elif el.lien_dur and precedente is not None:
+                try:
+                    os.link(precedente / el.rel, cible)
+                except OSError as exc:
+                    if exc.errno in ERREURS_DISQUE:
+                        raise
+                    shutil.copy2(el.source, cible)
+            else:
+                shutil.copy2(el.source, cible)
+                fait += el.taille
+        except OSError as exc:
+            if exc.errno in ERREURS_DISQUE or not dest.is_dir():
+                raise DisqueEnErreur(f"{exc.strerror or exc}") from None
+            rates.append((el.rel, exc.strerror or str(exc)))
+        if progres is not None and time.monotonic() - dernier > 2:
+            dernier = time.monotonic()
+            progres(fait)
+    return rates
+
+
+def url_git(url: str) -> str:
+    """Adresse git pour un clonage superficiel : un chemin local devient file:// (sinon --depth est ignoré)."""
+    return url if re.match(r"^[a-z+]+://", url) else Path(url).resolve().as_uri()
+
+
+def recuperer_superficiel(dest: Path, url: str, ref: str, journal: Journal) -> bool:
+    """Dépôt réduit au seul commit voulu (--depth 1) dans `dest` : le dépôt complet pèse des Go (photos et
+    autres projets dans son historique), la version d'OpenRide quelques dizaines de Mo. La branche main
+    suivra origin/main, pour que scripts/update.sh avance ensuite."""
+    journal.lancer(["git", "init", "--quiet", dest])
+    journal.lancer(["git", "-C", dest, "remote", "add", "origin", depot_url()])
+    journal.lancer(["git", "-C", dest, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"])
+    return journal.lancer(["git", "-C", dest, "fetch", "--quiet", "--depth", "1", url_git(url),
+                           f"{ref}:refs/remotes/archive/version"], timeout=1800).returncode == 0
+
+
+# --- archives datées des versions (cahier §5.2) ----------------------------------------------------------
+
+def lire_archive(dossier: Path) -> dict[str, Any] | None:
+    try:
+        meta = json.loads((dossier / FICHIER_ARCHIVE).read_text(encoding="utf-8"))
+        return meta if isinstance(meta, dict) and (dossier / "depot.git.tar").is_file() else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def archives(parent: Path) -> list[tuple[Path, dict[str, Any]]]:
+    """Archives datées d'un dossier (`~/OpenRide/Sauvegardes/versions/` ou `Jeu/` du disque), la plus
+    récente d'abord."""
+    if not parent.is_dir():
+        return []
+    out = [(d, m) for d in parent.iterdir() if d.is_dir() and (m := lire_archive(d))]
+    return sorted(out, key=lambda x: (str(x[1].get("faite", "")), _cle_version(str(x[1].get("version", "")))),
+                  reverse=True)
+
+
+def _cle_version(version: str) -> tuple[int, ...]:
+    """« 9.0.1 » → (9, 0, 1) : à date égale (deux archives faites dans la même seconde), la plus haute version
+    d'abord, au lieu de l'ordre du disque."""
+    return tuple(int(n) for n in re.findall(r"\d+", version))
+
+
+def creer_archive(proj: Path, journal: Journal, ui: Fenetres | None = None,
+                  parent: Path | None = None, roues: bool = True) -> Path | None:
+    """Archive datée de la version installée dans `proj` : dépôt réduit à ce commit (`depot.git.tar`), paquet/ (hors git),
+    versions figées, roues Python (si le réseau le permet) et Godot. Rien si la même version (même
+    commit) est déjà archivée. Renvoie le dossier, ou None si déjà fait."""
+    parent = parent or archives_pc()
+    jeu = proj.parent
+    r = journal.lancer(["git", "-C", jeu, "rev-parse", "HEAD"])
+    if r.returncode != 0:
+        raise Echec(f"le dossier du jeu {jeu} n'est pas un dépôt git : archive impossible.")
+    commit = r.stdout.strip()
+    for d, m in archives(parent):
+        if m.get("commit") == commit:
+            journal.ecrire(f"version {commit[:8]} déjà archivée : {d}")
+            return None
+    version = version_du_jeu(proj)
+    tag = journal.lancer(["git", "-C", jeu, "describe", "--tags", "--exact-match", "HEAD"]).stdout.strip()
+    figees, _ = versions_figees(proj)
+    date = maintenant()
+    dest = parent / f"{version}_{date:%Y-%m-%d}"
+    n = 2
+    while dest.exists():
+        dest = parent / f"{version}_{date:%Y-%m-%d}_{n}"
+        n += 1
+    tmp = dest.with_name(dest.name + ".sauvegarde-tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    try:
+        if ui:
+            ui.etape(f"Archive de la version {version} : copie du code")
+        ref = "refs/openride/archive"
+        journal.lancer(["git", "-C", jeu, "update-ref", ref, commit])
+        with tempfile.TemporaryDirectory(prefix="openride-archive-") as t:
+            ok = recuperer_superficiel(Path(t), str(jeu), ref, journal)
+            journal.lancer(["git", "-C", jeu, "update-ref", "-d", ref])
+            if not ok:
+                raise Echec("la copie du code (git fetch --depth 1) a échoué : voir le journal.")
+            with tarfile.open(tmp / "depot.git.tar", "w") as tar:
+                tar.add(Path(t) / ".git", arcname=".git")
+        paquet = proj / "paquet"
+        if paquet.is_dir():
+            if ui:
+                ui.etape(f"Archive de la version {version} : packs livrés (paquet)")
+            with tarfile.open(tmp / "paquet.tar", "w") as t:
+                t.add(paquet, arcname="paquet")
+        for nom in ("versions.toml", figees["python"].get("verrouillees", "requirements-figees.txt"),
+                    "constraints.txt"):
+            if (proj / nom).is_file():
+                shutil.copy2(proj / nom, tmp / nom)
+        avec_roues = False
+        venv_py = proj / "core" / ".venv" / "bin" / "python"
+        verrou = proj / figees["python"].get("verrouillees", "requirements-figees.txt")
+        if roues and venv_py.exists() and reseau_ok():
+            if ui:
+                ui.etape(f"Archive de la version {version} : bibliothèques Python (pour réinstaller sans réseau)")
+            reqs = [verrou] if verrou.is_file() else [proj / "constraints.txt"]
+            ok = True
+            for req in reqs:
+                ok &= journal.lancer([venv_py, "-m", "pip", "download", "--quiet", "-d", tmp / "roues",
+                                      "-r", req], timeout=1800).returncode == 0
+            ok &= journal.lancer([venv_py, "-m", "pip", "download", "--quiet", "-d", tmp / "roues",
+                                  "setuptools>=68", "wheel"], timeout=600).returncode == 0
+            avec_roues = ok
+        godot = chemin_godot(figees)
+        godot_ok = False
+        if godot.is_file() and sha512(godot) == figees["godot"].get("sha512"):
+            (tmp / "godot").mkdir()
+            meme = next((d / "godot" / godot.name for d, m in archives(parent)
+                         if m.get("godot_sha512") == figees["godot"].get("sha512")
+                         and (d / "godot" / godot.name).is_file()), None)
+            try:
+                os.link(meme, tmp / "godot" / godot.name) if meme else shutil.copy2(godot, tmp / "godot" / godot.name)
+            except OSError:
+                shutil.copy2(godot, tmp / "godot" / godot.name)
+            godot_ok = True
+        meta = {"version": version, "commit": commit, "etiquette": tag or None,
+                "faite": date.isoformat(timespec="seconds"),
+                "python": figees["python"].get("version"), "godot": figees["godot"].get("version"),
+                "godot_sha512": figees["godot"].get("sha512") if godot_ok else None,
+                "roues": avec_roues, "paquet": (tmp / "paquet.tar").is_file()}
+        (tmp / FICHIER_ARCHIVE).write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    journal.ecrire(f"archive datée : {dest}")
+    return dest
+
+
+# --- Godot ----------------------------------------------------------------------------------------------
+
+def chemin_godot(figees: dict[str, dict[str, str]]) -> Path:
+    return maison() / "Applications" / "godot" / figees["godot"]["fichier"]
+
+
+def godot_configure() -> Path | None:
+    cfg = openride_dir() / "config.toml"
+    if not cfg.is_file():
+        return None
+    try:
+        g = lire_toml(cfg).get("engine", {}).get("godot", "")
+    except (OSError, ValueError):
+        return None
+    return resoudre(g) if g else None
+
+
+def installer_godot(figees: dict[str, dict[str, str]], archive: Path | None, journal: Journal,
+                    ui: Fenetres) -> Path:
+    """Godot de la version figée, empreinte vérifiée : déjà là, sinon depuis l'archive, sinon téléchargé."""
+    attendu = figees["godot"].get("sha512", "")
+    for g in filter(None, [godot_configure(), chemin_godot(figees)]):
+        if g.is_file() and sha512(g) == attendu:
+            journal.ecrire(f"Godot déjà en place et vérifié : {g}")
+            return g
+    dest = chemin_godot(figees)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():   # un autre Godot au même nom : mis de côté, jamais effacé
+        os.replace(dest, dest.with_name(f"{dest.name}.ancien-{maintenant():%Y%m%d-%H%M%S}"))
+    tmp = dest.with_name(dest.name + ".sauvegarde-tmp")
+    copie = archive / "godot" / dest.name if archive else None
+    if copie is not None and copie.is_file():
+        ui.etape(f"Godot {figees['godot']['version']} : copie depuis l'archive")
+        shutil.copy2(copie, tmp)
+    else:
+        url = os.environ.get("OPENRIDE_GODOT_URL") or figees["godot"]["url"]
+        if not reseau_ok() and not url.startswith("file:"):
+            raise Echec(f"Godot {figees['godot']['version']} manque et il n'y a pas de réseau. Branchez le "
+                        "disque externe (sa sauvegarde contient Godot) ou connectez le PC à Internet, puis relancez.")
+        ui.etape(f"Godot {figees['godot']['version']} : téléchargement (environ 75 Mo)")
+        zip_tmp = dest.with_name(dest.name + ".zip.sauvegarde-tmp")
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "OpenRide-Reinstaller"}),
+                                        timeout=60) as rep, zip_tmp.open("wb") as f:
+                shutil.copyfileobj(rep, f, 1 << 20)
+        except (urllib.error.URLError, OSError) as exc:
+            zip_tmp.unlink(missing_ok=True)
+            raise Echec(f"le téléchargement de Godot a échoué ({exc}). Vérifiez le réseau puis relancez.") from None
+        if figees["godot"].get("sha512_archive") and sha512(zip_tmp) != figees["godot"]["sha512_archive"]:
+            zip_tmp.unlink(missing_ok=True)
+            raise Echec("l'archive de Godot téléchargée n'a pas l'empreinte attendue (fichier abîmé ou "
+                        "changé) : rien n'a été installé. Relancez plus tard.")
+        with zipfile.ZipFile(zip_tmp) as z, z.open(dest.name) as src, tmp.open("wb") as f:
+            shutil.copyfileobj(src, f, 1 << 20)
+        zip_tmp.unlink(missing_ok=True)
+    if sha512(tmp) != attendu:
+        tmp.unlink(missing_ok=True)
+        raise Echec("le programme Godot n'a pas l'empreinte attendue : rien n'a été installé.")
+    tmp.chmod(0o755)
+    os.replace(tmp, dest)
+    return dest
+
+
+# --- sauvegardes rapides sur le PC (lot J9-R2, cahier §5.3) ----------------------------------------------
+
+def dossier_rapides() -> Path:
+    return openride_dir() / "Sauvegardes" / "rapides"
+
+
+def rapides() -> list[Path]:
+    """Sauvegardes rapides terminées, la plus récente d'abord."""
+    d = dossier_rapides()
+    if not d.is_dir():
+        return []
+    return sorted([c for c in d.iterdir() if c.is_dir() and RAPIDE_RE.match(c.name)], key=lambda c: c.name[:15],
+                  reverse=True)
+
+
+def sauvegarde_rapide(raison: str, journal: Journal | None = None) -> Path | None:
+    """Copie des données du joueur (`RAPIDES` et les fichiers à la racine de ~/OpenRide) dans
+    ~/OpenRide/Sauvegardes/rapides/<AAAAMMJJ-HHMMSS>_<raison>/. Fichiers inchangés : liens durs vers la copie
+    précédente (presque rien en plus). Les 10 dernières sont gardées. None s'il n'y a rien à copier."""
+    racine = openride_dir()
+    if not racine.is_dir():
+        return None
+    plan = Plan()
+    for nom in RAPIDES:
+        src = racine / nom
+        if src.is_file() and not src.is_symlink():
+            st = src.stat()
+            plan.elements.append(Element(src, nom, "fichier", st.st_size, st.st_mtime_ns))
+        elif src.is_dir() and not src.is_symlink():
+            plan.elements.append(Element(src, nom, "dossier"))
+            plan.elements += list(_parcourir(src, nom, set()))
+    for e in sorted(racine.iterdir()):
+        if e.is_file() and not e.is_symlink() and e.name not in RAPIDES and e.name not in IGNORES \
+                and not e.name.startswith(".") and e.suffix in (".toml", ".json"):
+            st = e.stat()
+            plan.elements.append(Element(e, e.name, "fichier", st.st_size, st.st_mtime_ns))
+    if not any(e.genre == "fichier" for e in plan.elements):
+        return None
+    precedente = (rapides() or [None])[0]
+    for el in plan.elements:
+        if el.genre == "fichier" and precedente is not None:
+            try:
+                st = (precedente / el.rel).lstat()
+                el.lien_dur = st.st_size == el.taille and st.st_mtime_ns == el.mtime_ns
+            except OSError:
+                pass
+    dest = dossier_rapides() / f"{maintenant():%Y%m%d-%H%M%S}_{raison}"
+    if dest.exists():
+        return dest
+    tmp = dest.with_name(dest.name + ".sauvegarde-tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        rates = copier_plan(plan, tmp, precedente)
+        os.replace(tmp, dest)
+    except (OSError, DisqueEnErreur) as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        if journal:
+            journal.ecrire(f"sauvegarde rapide impossible : {exc}")
+        raise Echec(f"sauvegarde rapide impossible ({exc}) : disque du PC plein ?") from None
+    if journal and rates:
+        journal.ecrire(f"sauvegarde rapide : {len(rates)} fichier(s) illisible(s) : {rates[:5]}")
+    for vieille in rapides()[RAPIDES_GARDEES:]:
+        shutil.rmtree(vieille, ignore_errors=True)
+    return dest
+
+
+# --- réinstallation -------------------------------------------------------------------------------------
+
+@dataclass
+class Choix:
+    source: str                    # "github", "disque", "archive" ou "sur-place"
+    libelle: str
+    ref: str | None = None         # étiquette ou branche (GitHub)
+    archive: Path | None = None    # archive datée (disque ou PC)
+    sauvegarde: Path | None = None # OpenRide-Sauvegarde/ (disque)
+
+
+def versions_github(journal: Journal) -> list[tuple[str, str]]:
+    """(étiquette, libellé) des versions publiées (non bêta), la plus récente d'abord."""
+    url = depot_url()
+    out: list[tuple[str, str]] = []
+    if url.startswith("https://github.com/"):
+        try:
+            req = urllib.request.Request(f"https://api.github.com/repos/{DEPOT}/releases?per_page=30",
+                                         headers={"User-Agent": "OpenRide-Reinstaller",
+                                                  "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(req, timeout=20) as rep:
+                for rel in json.load(rep):
+                    if rel.get("draft") or rel.get("prerelease"):
+                        continue
+                    date = str(rel.get("published_at") or "")[:10]
+                    jour = f" du {date[8:10]}/{date[5:7]}/{date[:4]}" if len(date) == 10 else ""
+                    out.append((rel["tag_name"], f"Version {rel['tag_name'].lstrip('vV')}{jour}"))
+            return out
+        except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
+            journal.ecrire(f"liste des versions par l'API impossible : {exc}")
+    r = journal.lancer(["git", "ls-remote", "--tags", "--refs", url], timeout=60)
+    tags = [ln.split("refs/tags/")[1] for ln in r.stdout.splitlines() if "refs/tags/" in ln]
+    tags = [t for t in tags if re.fullmatch(r"[vV]?\d+\.\d+\.\d+", t)]
+
+    def cle(t: str) -> tuple[int, ...]:
+        return tuple(int(x) for x in t.lstrip("vV").split("."))
+    return [(t, f"Version {t.lstrip('vV')}") for t in sorted(tags, key=cle, reverse=True)]
+
+
+def choisir_source(ui: Fenetres, journal: Journal) -> Choix:
+    branchees = sauvegardes_branchees()
+    locales = archives(archives_pc())
+    options: list[tuple[str, str]] = []
+    if branchees:
+        options.append(("disque", "Tout remettre depuis le disque externe (le jeu et toutes les données, "
+                                  "sans réseau)"))
+    options.append(("github", "Jeu de base depuis GitHub (réseau nécessaire ; profils gardés ou remis depuis "
+                              "les sauvegardes rapides du PC)"))
+    if locales:
+        options.append(("archive", "Une version déjà installée, depuis l'archive gardée sur ce PC (sans réseau)"))
+    if (projet() / "VERSION").is_file() and (dossier_jeu() / ".git").exists():
+        options.append(("sur-place", "Réparer sur place le jeu déjà présent (dépendances et vérification)"))
+    defaut = options[0][0]
+    if Path(__file__).resolve().parent.name == DOSSIER_DISQUE and branchees:
+        defaut = "disque"
+    source = ui.choisir("source", "D'où réinstaller OpenRide ?", options, defaut)
+    if source is None:
+        raise Echec("annulé : rien n'a été changé.")
+    if source == "sur-place":
+        return Choix("sur-place", "le jeu déjà présent, réparé sur place")
+    if source == "github":
+        if not reseau_ok():
+            raise Echec("pas de réseau : GitHub est injoignable. Branchez le disque externe (choix « Tout "
+                        "remettre depuis le disque externe ») ou connectez le PC à Internet, puis relancez.")
+        ui.etape("Liste des versions publiées sur GitHub")
+        publiees = versions_github(journal)
+        options = [(t, lib + ("   (dernière version validée)" if i == 0 else ""))
+                   for i, (t, lib) in enumerate(publiees)]
+        options.append(("main", "Le code le plus récent (branche main, pas encore publié en version)"))
+        ref = ui.choisir("version", "Quelle version installer ? Par défaut la dernière version validée ; une "
+                         "version plus ancienne sert à revenir en arrière.", options, options[0][0])
+        if ref is None:
+            raise Echec("annulé : rien n'a été changé.")
+        return Choix("github", dict(options)[ref].split("   (")[0] + " depuis GitHub", ref=ref)
+    if source == "disque":
+        racine = branchees[0]
+        if len(branchees) > 1:
+            cle = ui.choisir("disque", "Plusieurs disques de sauvegarde sont branchés. Lequel utiliser ?",
+                             [(str(b), str(b)) for b in branchees], str(branchees[0]))
+            if cle is None:
+                raise Echec("annulé : rien n'a été changé.")
+            racine = Path(cle)
+        liste = archives(racine / "Jeu")
+        if not liste:
+            raise Echec(f"le disque {racine} n'a pas de copie du jeu (dossier Jeu/ vide). Faites d'abord une grosse "
+                        "sauvegarde, ou choisissez « Jeu de base depuis GitHub ».")
+        return _choisir_archive(ui, liste, "disque", racine)
+    return _choisir_archive(ui, locales, "archive", None)
+
+
+def _choisir_archive(ui: Fenetres, liste: list[tuple[Path, dict[str, Any]]], source: str,
+                     sauvegarde: Path | None) -> Choix:
+    def libelle(m: dict[str, Any]) -> str:
+        d = str(m.get("faite", ""))[:10]
+        return f"Version {m.get('version', '?')} du {d[8:10]}/{d[5:7]}/{d[:4]}"
+    options = [(str(d), libelle(m) + ("   (la plus récente)" if i == 0 else ""))
+               for i, (d, m) in enumerate(liste)]
+    cle = ui.choisir("version", "Quelle version installer ? La plus récente par défaut ; une plus ancienne sert "
+                     "à revenir en arrière.", options, options[0][0])
+    if cle is None:
+        raise Echec("annulé : rien n'a été changé.")
+    meta = dict(liste)[Path(cle)]
+    lieu = "le disque externe" if source == "disque" else "l'archive du PC"
+    return Choix(source, f"{libelle(meta)} depuis {lieu}", archive=Path(cle), sauvegarde=sauvegarde)
+
+
+def recuperer(choix: Choix, journal: Journal, ui: Fenetres, stamp: str) -> tuple[Path, Path | None]:
+    """Met la version choisie en place dans le dossier du jeu. L'ancien dossier est mis de côté (jamais
+    effacé). Renvoie (dossier du projet, ancien dossier mis de côté ou None)."""
+    jeu = dossier_jeu()
+    if choix.source == "sur-place":
+        if journal.lancer(["git", "-C", jeu, "rev-parse", "HEAD"]).returncode != 0:
+            raise Echec(f"le dossier du jeu {jeu} est abîmé (dépôt git illisible) : choisissez une autre source.")
+        return projet(jeu), None
+    jeu.parent.mkdir(parents=True, exist_ok=True)
+    neuf = jeu.with_name(f"{jeu.name}.nouveau-{stamp}")
+    shutil.rmtree(neuf, ignore_errors=True)
+    url = depot_url()
+    if choix.source == "github":
+        ui.etape("Récupération du jeu depuis GitHub")
+        neuf.mkdir(parents=True)
+        ref = "refs/heads/main" if choix.ref == "main" else f"refs/tags/{choix.ref}"
+        if not recuperer_superficiel(neuf, url, ref, journal):
+            shutil.rmtree(neuf, ignore_errors=True)
+            raise Echec("le téléchargement du jeu depuis GitHub a échoué (réseau coupé ?). Rien n'a été changé. "
+                        "Relancez, ou choisissez le disque externe.")
+        branche, cible = "main", "refs/remotes/archive/version"
+    else:
+        assert choix.archive is not None
+        ui.etape(f"Récupération du jeu depuis {'le disque externe' if choix.source == 'disque' else 'l’archive'}")
+        neuf.mkdir(parents=True)
+        try:
+            with tarfile.open(choix.archive / "depot.git.tar") as tar:
+                if hasattr(tarfile, "data_filter"):
+                    tar.extractall(neuf, filter="data")
+                else:
+                    tar.extractall(neuf)
+        except (OSError, tarfile.TarError) as exc:
+            shutil.rmtree(neuf, ignore_errors=True)
+            raise Echec(f"la copie du jeu de {choix.archive} est illisible ({exc}) : choisissez une autre version "
+                        "ou GitHub. Rien n'a été changé.") from None
+        journal.lancer(["git", "-C", neuf, "remote", "set-url", "origin", url])
+        branche, cible = "main", "refs/remotes/archive/version"
+    if journal.lancer(["git", "-C", neuf, "checkout", "--quiet", "-B", branche, cible]).returncode != 0:
+        shutil.rmtree(neuf, ignore_errors=True)
+        raise Echec(f"la version « {choix.ref or choix.archive} » est introuvable. Rien n'a été changé.")
+    journal.lancer(["git", "-C", neuf, "config", f"branch.{branche}.remote", "origin"])
+    journal.lancer(["git", "-C", neuf, "config", f"branch.{branche}.merge", f"refs/heads/{branche}"])
+    if not (projet(neuf) / "VERSION").is_file():
+        shutil.rmtree(neuf, ignore_errors=True)
+        raise Echec("la version récupérée n'a pas de dossier Open_ride_linux : rien n'a été changé.")
+    # paquet/ (hors git) : de l'archive, sinon de l'ancien dossier du jeu
+    if choix.archive is not None and (choix.archive / "paquet.tar").is_file():
+        with tarfile.open(choix.archive / "paquet.tar") as t:
+            t.extractall(projet(neuf), filter="data") if hasattr(tarfile, "data_filter") else t.extractall(projet(neuf))
+    ancien = None
+    if jeu.exists():
+        ancien = jeu.with_name(f"{jeu.name}.avant-reinstallation-{stamp}")
+        os.replace(jeu, ancien)
+        if not (projet(neuf) / "paquet").exists() and (projet(ancien) / "paquet").is_dir():
+            shutil.copytree(projet(ancien) / "paquet", projet(neuf) / "paquet", copy_function=_lien_ou_copie)
+    os.replace(neuf, jeu)
+    return projet(jeu), ancien
+
+
+def _lien_ou_copie(src: str, dst: str) -> None:
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def trouver_python(figees: dict[str, dict[str, str]], journal: Journal) -> Path:
+    voulu = figees["python"]["version"]
+    if os.environ.get("OPENRIDE_PYTHON_FIGE"):
+        candidats = [os.environ["OPENRIDE_PYTHON_FIGE"]]
+    else:
+        candidats = [p for p in (shutil.which(f"python{voulu}"), shutil.which("python3")) if p]
+    for c in candidats:
+        r = journal.lancer([c, "-c", "import sys, venv; print('%d.%d' % sys.version_info[:2])"])
+        if r.returncode == 0 and r.stdout.strip() == voulu:
+            return Path(c)
+    raise Echec(f"Python {voulu} n'est pas installé sur ce PC (ou son module venv manque). Installez les "
+                f"paquets « python{voulu} » et « python{voulu}-venv », puis relancez « Réinstaller OpenRide ».")
+
+
+def installer_dependances(proj: Path, choix: Choix, figees: dict[str, dict[str, str]], journal: Journal,
+                          ui: Fenetres) -> tuple[Path, Path]:
+    """Python et bibliothèques (versions verrouillées), Godot, commandes et icônes (`scripts/install.sh`).
+    Renvoie (python du venv, Godot)."""
+    py = trouver_python(figees, journal)
+    venv = proj / "core" / ".venv"
+    if choix.source != "sur-place" or not (venv / "bin" / "python").exists():
+        ui.etape(f"Environnement Python {figees['python']['version']}")
+        shutil.rmtree(venv, ignore_errors=True)
+        if journal.lancer([py, "-m", "venv", venv], timeout=300).returncode != 0:
+            raise Echec(f"création de l'environnement Python impossible : installez « python"
+                        f"{figees['python']['version']}-venv », puis relancez.")
+    vpy = venv / "bin" / "python"
+    verrou = proj / figees["python"].get("verrouillees", "requirements-figees.txt")
+    roues = choix.archive / "roues" if choix.archive is not None else None
+    hors_ligne = roues is not None and roues.is_dir() and (choix.source != "github")
+    ui.etape("Bibliothèques Python (versions verrouillées)" + (" depuis la copie, sans réseau" if hors_ligne else ""))
+    args = [vpy, "-m", "pip", "install", "--quiet"]
+    if hors_ligne:
+        args += ["--no-index", "--find-links", roues]
+    elif not reseau_ok():
+        raise Echec("les bibliothèques Python demandent le réseau (cette copie n'en contient pas). Connectez le "
+                    "PC à Internet, puis relancez.")
+    for c in (verrou, proj / "constraints.txt"):
+        if c.is_file():
+            args += ["-c", c]
+    args += ["-e", proj / "core", "-e", proj / "compiler"]
+    if journal.lancer(args, timeout=3600).returncode != 0:
+        raise Echec("l'installation des bibliothèques Python a échoué (réseau ?). Relancez ; le détail est dans "
+                    "le journal.")
+    ui.etape(f"Godot {figees['godot']['version']}")
+    godot = installer_godot(figees, choix.archive, journal, ui)
+    ui.etape("Commandes, icônes du bureau et réglages (scripts/install.sh)")
+    env = dict(os.environ, OPENRIDE_NO_PIP="1", OPENRIDE_PYTHON=str(vpy), OPENRIDE_BIN_SRC=str(venv / "bin"),
+               GODOT=str(godot))
+    r = journal.lancer(["bash", proj / "scripts" / "install.sh"], timeout=600, env=env)
+    if r.returncode != 0:
+        raise Echec("l'installation des commandes et des icônes (scripts/install.sh) a échoué : voir le journal.")
+    installer_programme(proj, journal)
+    return vpy, godot
+
+
+def installer_programme(proj: Path, journal: Journal) -> Path:
+    """Copie ce programme dans ~/OpenRide/Outils/ (la version la plus récente des deux) et ses icônes s'il
+    en manque (versions anciennes du jeu sans ces entrées)."""
+    dest = openride_dir() / "Outils" / NOM_FICHIER
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    src = Path(__file__).resolve()
+    du_jeu = proj / "scripts" / NOM_FICHIER
+    if du_jeu.is_file() and _version_programme(du_jeu) > _version_programme(src):
+        src = du_jeu
+    if src != dest.resolve():
+        shutil.copy2(src, dest)
+    dest.chmod(0o755)
+    apps = maison() / ".local" / "share" / "applications"
+    entrees = {"openride-reinstaller": ("OpenRide – Réinstaller", "Réinstaller OpenRide après un crash", ""),
+               "openride-sauvegarde": ("OpenRide – Sauvegarder tout sur le disque externe",
+                                       "Grosse sauvegarde de tout OpenRide sur le disque externe", " --sauvegarder")}
+    for nom, (titre, aide, opt) in entrees.items():
+        f = apps / f"{nom}.desktop"
+        if not f.exists():
+            apps.mkdir(parents=True, exist_ok=True)
+            f.write_text(f"[Desktop Entry]\nType=Application\nName={titre}\nComment={aide}\nExec={dest}{opt}\n"
+                         "Icon=openride\nTerminal=false\nCategories=Game;Sports;\n", encoding="utf-8")
+            journal.ecrire(f"icône ajoutée : {f}")
+    return dest
+
+
+def _version_programme(chemin: Path) -> int:
+    try:
+        m = re.search(r"^REVISION = (\d+)", chemin.read_text(encoding="utf-8"), re.M)
+        return int(m[1]) if m else 0
+    except OSError:
+        return 0
+
+
+REVISION = 1   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+
+
+def remettre_profils_rapides(journal: Journal) -> str:
+    """Sans données du disque : profils gardés s'ils sont là ; sinon remis depuis la dernière sauvegarde
+    rapide du PC (Sauvegardes/rapides/), sinon depuis les copies de profils (Sauvegardes/profils/, lot SV1) ;
+    sinon un profil neuf sera créé au premier lancement. Rien n'est écrasé."""
+    profils = openride_dir() / "Profils"
+    if profils.is_dir() and any(p.is_dir() and not p.name.startswith((".", "_")) for p in profils.iterdir()):
+        return "profils du PC gardés tels quels"
+    avec_profils = [r for r in rapides() if (r / "Profils").is_dir()
+                    and any(p.is_dir() and not p.name.startswith((".", "_")) for p in (r / "Profils").iterdir())]
+    if avec_profils:
+        r = avec_profils[0]
+        n = _fusionner(r, openride_dir(), set())
+        journal.ecrire(f"{n} fichiers remis depuis {r}")
+        return f"profils et données du joueur remis depuis la sauvegarde rapide du PC du {r.name[6:8]}/{r.name[4:6]}/{r.name[:4]} ({n} fichiers)"
+    copies = openride_dir() / "Sauvegardes" / "profils"
+    remis = []
+    if copies.is_dir():
+        for d in sorted(copies.iterdir()):
+            liste = sorted([c for c in d.iterdir() if c.is_dir() and re.match(r"\d{8}-\d{6}_", c.name)],
+                           key=lambda c: c.name[:15], reverse=True) if d.is_dir() else []
+            if not liste or (profils / d.name).exists():
+                continue
+            shutil.copytree(liste[0], profils / d.name, ignore=shutil.ignore_patterns("copie.toml"))
+            remis.append(f"{d.name} ({liste[0].name[:8]})")
+            journal.ecrire(f"profil {d.name} remis depuis {liste[0]}")
+    if remis:
+        return "profils remis depuis les copies du PC : " + ", ".join(remis)
+    return "aucun profil sauvegardé : un profil neuf sera créé au premier lancement"
+
+
+def lire_emplacements(copie: Path) -> list[tuple[str, str]]:
+    try:
+        data = json.loads((copie / FICHIER_EMPLACEMENTS).read_text(encoding="utf-8"))
+        return [(str(a), str(b)) for a, b in data["emplacements"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return emplacements()
+
+
+def remettre_donnees(copie: Path, proj: Path, stamp: str, journal: Journal, ui: Fenetres) -> tuple[int, Path]:
+    """Remet une copie `Donnees/<date>/` du disque. Ce qui est déjà sur le PC est mis de côté dans
+    ~/OpenRide/Sauvegardes/avant-reinstallation-<date>/ (jamais effacé). `Cache/` n'est jamais déplacé ni
+    écrasé : seuls les fichiers absents y sont remis (Cache/monde gardé tel quel). Renvoie (fichiers remis,
+    dossier de côté)."""
+    de_cote = openride_dir() / "Sauvegardes" / f"avant-reinstallation-{stamp}"
+    lieux = lire_emplacements(copie)
+    noms = [n for n, _ in lieux if n]
+    n = 0
+    for nom, chemin in lieux:
+        src = copie / nom if nom else copie
+        if not src.is_dir():
+            continue
+        dest = resoudre(chemin, proj)
+        ui.etape(f"Remise des données : {nom or '~/OpenRide'}")
+        if nom:
+            entrees = [(src, dest, nom)]
+        else:
+            entrees = [(e, dest / e.name, e.name) for e in sorted(src.iterdir())
+                       if e.name not in (FICHIER_EMPLACEMENTS, "copie.json") and e.name not in EXCLUS
+                       and not any(x == e.name or x.startswith(e.name + "/") for x in noms if x != e.name)]
+            # « Cache » contient aussi Cache/compilateur : traité comme le reste du Cache (fusion)
+            if (src / CACHE_PROTEGE).is_dir() and all(e[2] != CACHE_PROTEGE for e in entrees):
+                entrees.append((src / CACHE_PROTEGE, dest / CACHE_PROTEGE, CACHE_PROTEGE))
+        for s, d, rel in entrees:
+            if rel == CACHE_PROTEGE or rel.startswith(CACHE_PROTEGE + "/"):
+                n += _fusionner(s, d, sauter={"compilateur"} if rel == CACHE_PROTEGE else set())
+                continue
+            if d.exists() or d.is_symlink():
+                (de_cote / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(d), str(de_cote / rel))
+                journal.ecrire(f"mis de côté : {d} → {de_cote / rel}")
+            d.parent.mkdir(parents=True, exist_ok=True)
+            if s.is_dir():
+                shutil.copytree(s, d, symlinks=True)
+                n += sum(1 for p in d.rglob("*") if p.is_file())
+            else:
+                shutil.copy2(s, d, follow_symlinks=False)
+                n += 1
+    return n, de_cote
+
+
+def _fusionner(src: Path, dest: Path, sauter: set[str]) -> int:
+    """Copie seulement les fichiers absents de `dest` (jamais d'écrasement, jamais de déplacement)."""
+    n = 0
+    for racine, dossiers, fichiers in os.walk(src):
+        r = Path(racine).relative_to(src)
+        if r == Path("."):
+            dossiers[:] = [d for d in dossiers if d not in sauter]
+        (dest / r).mkdir(parents=True, exist_ok=True)
+        for f in fichiers:
+            if not (dest / r / f).exists() and not (dest / r / f).is_symlink():
+                shutil.copy2(Path(racine) / f, dest / r / f, follow_symlinks=False)
+                n += 1
+    return n
+
+
+def comparer_copie(copie: Path, proj: Path) -> list[str]:
+    """Fichiers de la copie absents ou différents (taille) sur le PC après la remise ; `Cache/` exclu (gardé
+    tel quel s'il existait)."""
+    ecarts = []
+    for nom, chemin in lire_emplacements(copie):
+        if nom.startswith(CACHE_PROTEGE):
+            continue
+        src = copie / nom if nom else copie
+        dest = resoudre(chemin, proj)
+        sauter = {CACHE_PROTEGE, FICHIER_EMPLACEMENTS, "copie.json"} | {n for n, _ in lire_emplacements(copie) if n}
+        for el in _parcourir(src, "", sauter if not nom else set()):
+            if el.genre != "fichier":
+                continue
+            try:
+                if (dest / el.rel).stat().st_size != el.taille:
+                    ecarts.append(f"{nom or '~/OpenRide'}/{el.rel}")
+            except OSError:
+                ecarts.append(f"{nom or '~/OpenRide'}/{el.rel}")
+    return ecarts
+
+
+def empreinte_cache_monde() -> str:
+    """Empreinte de ~/OpenRide/Cache/monde (noms, tailles, dates) : doit être la même avant et après."""
+    racine = openride_dir() / "Cache" / "monde"
+    if not racine.is_dir():
+        return "absent"
+    h = hashlib.sha256()
+    for el in _parcourir(racine, "", set()):
+        h.update(f"{el.rel}|{el.genre}|{el.taille}|{el.mtime_ns}\n".encode())
+    return h.hexdigest()
+
+
+def ecrire_version_json(proj: Path, choix: Choix, figees: dict[str, dict[str, str]], godot: Path,
+                        journal: Journal) -> dict[str, Any]:
+    commit = journal.lancer(["git", "-C", proj.parent, "rev-parse", "HEAD"]).stdout.strip()
+    tag = journal.lancer(["git", "-C", proj.parent, "describe", "--tags", "--exact-match", "HEAD"]).stdout.strip()
+    data = {"jeu": version_du_jeu(proj), "commit": commit, "etiquette": tag or None,
+            "godot": figees["godot"].get("version"), "godot_chemin": str(godot),
+            "godot_sha512": figees["godot"].get("sha512"), "python": figees["python"].get("version"),
+            "source": choix.source, "installe_le": maintenant().isoformat(timespec="seconds")}
+    (openride_dir() / ".version.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                                                   encoding="utf-8")
+    return data
+
+
+def verification_courte(proj: Path, godot: Path | None, journal: Journal, ui: Fenetres,
+                        profils_attendus: int = 0) -> list[tuple[str, bool, str]]:
+    """Vérification courte (moins de 2 minutes) : le core démarre (trainer simulé, dossier personnel
+    temporaire), le compilateur lit la route de démo, l'engine s'ouvre, un profil se charge."""
+    venv = proj / "core" / ".venv" / "bin"
+    out: list[tuple[str, bool, str]] = []
+    with tempfile.TemporaryDirectory(prefix="openride-verif-") as tmp:
+        env = dict(os.environ, HOME=tmp)
+        env.pop("OPENRIDE_PROFIL", None)
+        ui.etape("Vérification : le core démarre")
+        try:
+            p = subprocess.Popen([str(venv / "openride-core"), "run", "--trainer", "sim", "--input", "sim", "--hr",
+                                  "sim", "--autostart"], env=env, cwd=tmp, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, errors="replace", stdin=subprocess.DEVNULL)
+            time.sleep(float(os.environ.get("OPENRIDE_VERIF_CORE_S", "8")))
+            p.send_signal(signal.SIGINT)
+            try:
+                sortie, _ = p.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                sortie, _ = p.communicate()
+        except OSError as exc:
+            sortie = str(exc)
+        journal.ecrire(sortie[-8000:])
+        ok = "Core démarré" in sortie and "Traceback" not in sortie
+        out.append(("Le core démarre", ok, "" if ok else "le core ne démarre pas (voir le journal)"))
+        ui.etape("Vérification : le compilateur lit la route de démo")
+        demo = Path(tmp) / ".local" / "share" / "openride" / "routes" / "demo.world"
+        r = journal.lancer([venv / "openride-compiler", "verify", demo], timeout=60, env=env)
+        ok = r.returncode == 0
+        out.append(("Le compilateur lit une route de démo", ok, "" if ok else "route de démo illisible"))
+        ui.etape("Vérification : l'engine s'ouvre")
+        if godot is None or not godot.is_file():
+            out.append(("L'engine s'ouvre", False, "Godot introuvable"))
+        else:
+            journal.lancer([godot, "--headless", "--path", proj / "engine", "--import"], timeout=180, env=env)
+            r = journal.lancer([godot, "--headless", "--path", proj / "engine", "--quit-after", "120"],
+                               timeout=60, env=env)
+            texte = r.stdout + r.stderr
+            ok = bool(VERIF_RE_ENGINE.search(texte)) and "SCRIPT ERROR" not in texte and "Parse Error" not in texte
+            out.append(("L'engine s'ouvre", ok, "" if ok else "l'engine ne s'ouvre pas (voir le journal)"))
+    ui.etape("Vérification : un profil se charge")
+    r = journal.lancer([venv / "openride-core", "profil", "list", "--json"], timeout=60)
+    try:
+        items = json.loads(r.stdout).get("items", [])
+        ok = r.returncode == 0 and len(items) >= profils_attendus
+        detail = f"{len(items)} profil(s)" if ok else f"{len(items)} profil(s) lu(s), {profils_attendus} attendu(s)"
+    except (ValueError, AttributeError):
+        ok, detail = False, "liste des profils illisible"
+    out.append(("Un profil se charge", ok, detail if not ok else ""))
+    return out
+
+
+def compter_profils() -> int:
+    d = openride_dir() / "Profils"
+    if not d.is_dir():
+        return 0
+    return sum(1 for p in d.iterdir() if p.is_dir() and not p.name.startswith((".", "_")) and (p / "profil.toml").exists())
+
+
+def reinstaller(ui: Fenetres) -> int:
+    journal = Journal("reinstallation")
+    stamp = f"{maintenant():%Y%m%d-%H%M%S}"
+    faites: list[str] = []
+    ancien: Path | None = None
+    etape = "choix de la source"
+    cache_avant = empreinte_cache_monde()
+    try:
+        choix = choisir_source(ui, journal)
+        journal.ecrire(f"choix : {choix}")
+        etape = "fermeture du jeu"
+        attendre_jeu_ferme(ui, projet())
+        if choix.source == "disque":
+            copies = _copies_disque(choix.sauvegarde)
+            remettre = bool(copies) and ui.question(
+                "donnees", f"Remettre aussi toutes les données de la sauvegarde du {_date_copie(copies[0])} "
+                "(profils, parcours, thèmes, paquet, caches) ? Ce qui est sur le PC est mis de côté, rien n'est "
+                "effacé. ~/OpenRide/Cache/monde n'est jamais remplacé.", True,
+                oui="Oui, tout remettre", non="Non, garder les données du PC")
+        else:
+            copies, remettre = [], False
+        etape = "sauvegarde rapide des données du joueur"
+        if sauvegarde_rapide("reinstallation", journal):
+            faites.append("Sauvegarde rapide des profils faite avant de rien changer (Sauvegardes/rapides/)")
+        etape = "récupération de la version choisie"
+        proj, ancien = recuperer(choix, journal, ui, stamp)
+        faites.append(f"Version récupérée : {choix.libelle} ({version_du_jeu(proj)})")
+        if ancien:
+            faites.append(f"Ancien dossier du jeu gardé (rien n'est effacé) : {ancien}")
+        figees, connues = versions_figees(proj)
+        if not connues:
+            faites.append("Cette version n'a pas de fichier de versions figées : versions par défaut "
+                          f"(Godot {figees['godot']['version']}, Python {figees['python']['version']})")
+        etape = "installation des dépendances"
+        _, godot = installer_dependances(proj, choix, figees, journal, ui)
+        faites.append(f"Dépendances installées : Python {figees['python']['version']}, bibliothèques verrouillées, "
+                      f"Godot {figees['godot']['version']} (empreinte vérifiée), commandes et icônes")
+        etape = "remise en place des profils et des données"
+        if remettre:
+            ui.etape("Remise des données depuis le disque externe")
+            n, de_cote = remettre_donnees(copies[0], proj, stamp, journal, ui)
+            ecarts = comparer_copie(copies[0], proj)
+            if ecarts:
+                raise Echec(f"{len(ecarts)} fichier(s) de la sauvegarde n'ont pas été remis à l'identique "
+                            f"(premier : {ecarts[0]}). Les données d'avant sont dans {de_cote}.")
+            faites.append(f"Données remises depuis la sauvegarde du {_date_copie(copies[0])} : {n} fichiers, "
+                          "identiques à la sauvegarde" + (f" ; anciennes données mises de côté dans {de_cote}"
+                                                           if de_cote.exists() else ""))
+        else:
+            faites.append(remettre_profils_rapides(journal).capitalize())
+        ecrire_version_json(proj, choix, figees, godot, journal)
+        etape = "archive datée de la version"
+        try:
+            if choix.source == "disque" and choix.archive is not None:
+                if not any(m.get("commit") == lire_archive(choix.archive).get("commit")   # type: ignore[union-attr]
+                           for _, m in archives(archives_pc())):
+                    archives_pc().mkdir(parents=True, exist_ok=True)
+                    shutil.copytree(choix.archive, archives_pc() / choix.archive.name, copy_function=_lien_ou_copie)
+            elif choix.source == "github":
+                creer_archive(proj, journal, ui)
+            faites.append("Archive datée de cette version gardée sur le PC (pour réinstaller sans réseau)")
+        except (Echec, OSError) as exc:
+            faites.append(f"Archive datée non faite ({exc}) : la réinstallation reste bonne")
+        if empreinte_cache_monde() != cache_avant:
+            raise Echec("~/OpenRide/Cache/monde a changé pendant la réinstallation : ne touchez à rien et "
+                        "signalez-le (journal joint).")
+        etape = "vérification courte"
+        ui.etape("Vérification courte (moins de 2 minutes)")
+        verifs = verification_courte(proj, godot, journal, ui, compter_profils())
+    except Echec as exc:
+        ui.fin_etape()
+        journal.ecrire(f"ÉCHEC à l'étape « {etape} » : {exc}")
+        texte = (f"La réinstallation n'est pas finie : l'étape « {etape} » a échoué.\n\n{exc}\n\n"
+                 + ("Déjà fait :\n" + "\n".join(f"– {f}" for f in faites) + "\n\n" if faites else "")
+                 + (f"Rien n'a été effacé : l'ancien dossier du jeu est dans {ancien}.\n" if ancien else "")
+                 + f"Journal détaillé : {journal.chemin}")
+        ui.erreur(texte)
+        return 1
+    ui.fin_etape()
+    mauvais = [v for v in verifs if not v[1]]
+    lignes = "\n".join(f"– {f}" for f in faites)
+    lignes += "\n" + "\n".join(f"– {nom} : {'oui' if ok else 'NON, ' + detail}" for nom, ok, detail in verifs)
+    if not mauvais:
+        texte = (f"Tout est bon, vous pouvez rouler.\n\n{lignes}\n\nLancez OpenRide depuis son icône.\n"
+                 f"Journal : {journal.chemin}")
+        journal.ecrire("RÉSULTAT : tout est bon")
+        ui.info(texte)
+        return 0
+    texte = (f"La réinstallation est faite, mais la vérification courte a trouvé un problème : "
+             f"{', '.join(n for n, _, _ in mauvais)}.\n\n{lignes}\n\nQue faire : relancez « Réinstaller OpenRide » "
+             "et choisissez « Réparer sur place » ; si le problème reste, revenez à la version précédente "
+             f"(chapitre 5 du LISEZMOI).\nJournal détaillé : {journal.chemin}")
+    journal.ecrire("RÉSULTAT : vérification courte en échec")
+    ui.erreur(texte)
+    return 1
+
+
+# --- grosse sauvegarde sur disque externe (lot J9-R2, cahier §5.7) ---------------------------------------
+
+def _copies_disque(racine: Path | None) -> list[Path]:
+    """Copies datées complètes de `Donnees/`, la plus récente d'abord."""
+    d = racine / "Donnees" if racine else None
+    if d is None or not d.is_dir():
+        return []
+    return sorted([c for c in d.iterdir() if c.is_dir() and not c.is_symlink()
+                   and re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{2}h\d{2}(_\d+)?", c.name)], key=lambda c: c.name,
+                  reverse=True)
+
+
+def _date_copie(copie: Path) -> str:
+    n = copie.name
+    return f"{n[8:10]}/{n[5:7]}/{n[:4]} à {n[11:16]}"
+
+
+def choisir_disque(ui: Fenetres, journal: Journal, proposer: bool = True) -> Path | None:
+    """Dossier OpenRide-Sauvegarde/ à utiliser : déjà présent sur un disque branché, sinon le disque choisi
+    (une fois) parmi ceux branchés. Vérifie le format ext4 et les droits d'écriture."""
+    trouves = sauvegardes_branchees()
+    if len(trouves) == 1:
+        return trouves[0]
+    if len(trouves) > 1:
+        cle = ui.choisir("disque", "Plusieurs disques de sauvegarde OpenRide sont branchés. Lequel utiliser ? "
+                         "(Conseil : deux disques en alternance, dont un rangé hors de la pièce du PC.)",
+                         [(str(t), str(t)) for t in trouves], str(trouves[0]))
+        return Path(cle) if cle else None
+    if not proposer:
+        return None
+    disques = disques_externes()
+    if not disques:
+        ui.erreur("Aucun disque externe n'est branché. Branchez le disque de sauvegarde (il apparaît dans le "
+                  "gestionnaire de fichiers), puis relancez « Sauvegarder tout sur le disque externe ».")
+        return None
+    options = []
+    for d in disques:
+        try:
+            libre = taille_lisible(shutil.disk_usage(d).free)
+        except OSError:
+            libre = "?"
+        options.append((str(d), f"{d.name}   ({type_fs(d)}, {libre} libres)"))
+    cle = ui.choisir("disque", "Sur quel disque externe faire la grosse sauvegarde ? Il sera reconnu tout seul "
+                     f"les fois suivantes (dossier {DOSSIER_DISQUE}/).", options, options[0][0])
+    if cle is None:
+        return None
+    disque = Path(cle)
+    fs = type_fs(disque)
+    if fs not in FS_ACCEPTES:
+        ui.erreur(explication_format(fs))
+        return None
+    racine = disque / DOSSIER_DISQUE
+    try:
+        racine.mkdir(exist_ok=True)
+    except PermissionError:
+        if shutil.which("pkexec") and ui.question(
+                "droits", "Ce disque appartient à l'administrateur. Autoriser OpenRide à y créer son dossier "
+                f"{DOSSIER_DISQUE} ? (Votre mot de passe sera demandé une fois.)", True):
+            journal.lancer(["pkexec", "install", "-d", "-o", str(os.getuid()), "-g", str(os.getgid()), racine],
+                           timeout=300)
+        if not racine.is_dir():
+            ui.erreur(f"Impossible d'écrire sur {disque}. Ouvrez un terminal et tapez :  sudo install -d -o "
+                      f"$USER {racine}   puis relancez la sauvegarde.")
+            return None
+    return racine
+
+
+def sauvegarder(ui: Fenetres, avant_maj: bool = False) -> int:
+    """Grosse sauvegarde complète sur le disque externe. Code 0 : faite (ou rien à faire avant une mise à
+    jour) ; 1 : échec ou annulée."""
+    if avant_maj:
+        trouves = sauvegardes_branchees()
+        if not trouves:
+            return 0
+        if not ui.question("avant_mise_a_jour", "Le disque de sauvegarde est branché. Faire la grosse sauvegarde "
+                           "de tout OpenRide avant la mise à jour ? (Conseillé.)", True,
+                           oui="Sauvegarder d'abord", non="Mettre à jour sans"):
+            return 0
+    journal = Journal("sauvegarde")
+    racine = choisir_disque(ui, journal)
+    if racine is None:
+        return 1
+    fs = type_fs(racine)
+    if fs not in FS_ACCEPTES:
+        ui.erreur(explication_format(fs))
+        return 1
+    verrou = openride_dir() / ".sauvegarde.lock"
+    fd = None
+    try:
+        import fcntl
+        openride_dir().mkdir(parents=True, exist_ok=True)
+        fd = os.open(verrou, os.O_CREAT | os.O_RDWR)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        ui.erreur("Une sauvegarde est déjà en cours. Attendez sa fin.")
+        os.close(fd)
+        return 1
+    except (OSError, ImportError):
+        pass
+    try:
+        if not avant_maj:
+            attendre_jeu_ferme(ui, projet())
+        return _sauvegarder(ui, journal, racine)
+    except Echec as exc:
+        ui.fin_etape()
+        journal.ecrire(f"ÉCHEC : {exc}")
+        ui.erreur(f"La sauvegarde n'a pas été faite : {exc}\nJournal : {journal.chemin}")
+        return 1
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
+    proj = projet()
+    debut = time.monotonic()
+    if (dossier_jeu() / ".git").exists():
+        try:
+            creer_archive(proj, journal, ui)
+        except (Echec, OSError) as exc:
+            journal.ecrire(f"archive datée de la version installée impossible : {exc}")
+    ui.etape("Calcul de la taille de la sauvegarde")
+    copies = _copies_disque(racine)
+    precedente = copies[0] if copies else None
+    plan = planifier(precedente, proj)
+    jeu_a_copier = [(d, m) for d, m in archives(archives_pc())
+                    if not (racine / "Jeu" / d.name / FICHIER_ARCHIVE).is_file()]
+    taille_jeu = sum(f.stat().st_size for d, _ in jeu_a_copier for f in d.rglob("*") if f.is_file())
+    besoin = plan.a_copier + taille_jeu + MARGE_OCTETS
+    libre = shutil.disk_usage(racine).free
+    texte = (f"Grosse sauvegarde de tout OpenRide sur {racine.parent}.\n\n"
+             f"Taille : {taille_lisible(plan.total)} en tout ({plan.fichiers} fichiers), dont "
+             f"{taille_lisible(plan.a_copier)} à recopier ({plan.fichiers_a_copier} fichiers)"
+             + (f" ; le reste n'a pas changé depuis la sauvegarde du {_date_copie(precedente)} et ne prend pas "
+                "de place en plus" if precedente else "")
+             + f".\nJeu : {len(jeu_a_copier)} version(s) à recopier ({taille_lisible(taille_jeu)}).\n"
+             f"Place libre sur le disque : {taille_lisible(libre)}.\n\n"
+             "Ne débranchez pas le disque pendant la sauvegarde.")
+    if besoin > libre:
+        vieilles = copies[1:]
+        a_effacer: list[Path] = []
+        gagne = 0
+        for c in reversed(vieilles):   # les plus anciennes d'abord, jamais la dernière
+            if besoin <= libre + gagne:
+                break
+            a_effacer.append(c)
+            gagne += _place_propre(c)
+        if besoin > libre + gagne or not a_effacer:
+            raise Echec(f"pas assez de place sur le disque ({taille_lisible(libre)} libres, "
+                        f"{taille_lisible(besoin)} nécessaires). Libérez de la place ou prenez un disque plus "
+                        "grand. Rien n'a été effacé.")
+        noms = ", ".join(_date_copie(c) for c in a_effacer)
+        if not ui.question("effacer_anciennes", texte + f"\n\nIl manque de la place : effacer les plus anciennes "
+                           f"copies du disque ({noms}) ? La dernière copie est toujours gardée.", False,
+                           oui="Effacer ces copies", non="Annuler"):
+            raise Echec("pas assez de place sur le disque, et les anciennes copies sont gardées (votre choix). "
+                        "Rien n'a été effacé.")
+        for c in a_effacer:
+            shutil.rmtree(c)
+            journal.ecrire(f"ancienne copie effacée (accord donné) : {c}")
+    elif not ui.question("lancer", texte, True, oui="Lancer la sauvegarde", non="Annuler"):
+        raise Echec("annulée : rien n'a été changé.")
+    date = maintenant()
+    nom = f"{date:%Y-%m-%d_%Hh%M}"
+    dest = racine / "Donnees" / nom
+    n = 2
+    while dest.exists():
+        dest = racine / "Donnees" / f"{nom}_{n}"
+        n += 1
+    tmp = dest.with_name(dest.name + ".sauvegarde-tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    total = max(plan.a_copier, 1)
+    ui.etape("Sauvegarde des données : début")
+    try:
+        rates = copier_plan(plan, tmp, precedente, lambda fait: ui.etape(
+            f"Sauvegarde des données : {taille_lisible(fait)} sur {taille_lisible(total)} recopiés "
+            f"({100 * fait // total} %)"))
+        (tmp / FICHIER_EMPLACEMENTS).write_text(json.dumps({"emplacements": plan.emplacements}, ensure_ascii=False,
+                                                           indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, dest)
+        lien = racine / "Donnees" / "derniere"
+        lien_tmp = lien.with_name("derniere.sauvegarde-tmp")
+        if lien_tmp.is_symlink() or lien_tmp.exists():
+            lien_tmp.unlink()
+        os.symlink(dest.name, lien_tmp)
+        os.replace(lien_tmp, lien)
+        for d, m in jeu_a_copier:
+            ui.etape(f"Copie du jeu, version {m.get('version')}")
+            cible = racine / "Jeu" / d.name
+            t = cible.with_name(cible.name + ".sauvegarde-tmp")
+            shutil.rmtree(t, ignore_errors=True)
+            t.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(d, t)
+            os.replace(t, cible)
+        ui.etape("Copie du programme « Réinstaller OpenRide » et du LISEZMOI")
+        moi = Path(__file__).resolve()
+        if moi != (racine / NOM_FICHIER).resolve():
+            shutil.copy2(moi, racine / NOM_FICHIER)
+        (racine / NOM_FICHIER).chmod(0o755)
+        lisezmoi = proj / "docs" / "INSTALLATION.md"
+        if not lisezmoi.is_file():   # programme lancé depuis scripts/ d'un autre dossier du jeu
+            lisezmoi = Path(__file__).resolve().parent.parent / "docs" / "INSTALLATION.md"
+        if lisezmoi.is_file():
+            shutil.copy2(lisezmoi, racine / "LISEZMOI.txt")
+    except DisqueEnErreur as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        _ecrire_derniere(racine, date, plan, f"ÉCHEC : disque en erreur ({exc})")
+        raise Echec(f"le disque externe a refusé l'écriture ({exc}) : plein, débranché ou abîmé. Rien n'a été "
+                    "perdu sur le PC. Rebranchez-le et relancez la sauvegarde.") from None
+    except OSError as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise Echec(f"erreur pendant la copie ({exc}). Rien n'a été perdu sur le PC.") from None
+    # rotation : au-delà de 10 copies, proposée, jamais sans accord, jamais la dernière
+    copies = _copies_disque(racine)
+    trop = copies[COPIES_GARDEES_DISQUE:]
+    if trop and ui.question("effacer_anciennes", f"Le disque garde {len(copies)} copies datées. Effacer les "
+                            f"{len(trop)} plus anciennes pour n'en garder que {COPIES_GARDEES_DISQUE} ? "
+                            "(Elles ne prennent de la place que pour les fichiers qui ont changé.)", False,
+                            oui="Effacer", non="Tout garder"):
+        for c in trop:
+            shutil.rmtree(c)
+            journal.ecrire(f"ancienne copie effacée (accord donné) : {c}")
+    duree = int(time.monotonic() - debut)
+    if rates:
+        resultat = f"Sauvegarde faite, mais {len(rates)} fichier(s) n'ont pas pu être lus"
+        _ecrire_derniere(racine, date, plan, resultat + " : " + ", ".join(r for r, _ in rates[:10]))
+        for r, raison in rates:
+            journal.ecrire(f"illisible : {r} ({raison})")
+        ui.fin_etape()
+        ui.erreur(f"{resultat} (premier : {rates[0][0]}, {rates[0][1]}). Tout le reste est sauvegardé dans "
+                  f"{dest}.\nJournal : {journal.chemin}")
+        return 1
+    _ecrire_derniere(racine, date, plan, "Tout est sauvegardé")
+    journal.ecrire(f"RÉSULTAT : tout est sauvegardé dans {dest} ({duree} s)")
+    ui.fin_etape()
+    ui.info(f"Tout est sauvegardé.\n\n{plan.fichiers} fichiers ({taille_lisible(plan.total)}) dans {dest}, "
+            f"dont {taille_lisible(plan.a_copier)} recopiés, en {duree // 60} min {duree % 60} s.\n"
+            f"Jeu : {len(jeu_a_copier)} version(s) ajoutée(s) dans {racine / 'Jeu'}.\n"
+            f"Copies datées sur le disque : {len(_copies_disque(racine))}.\n"
+            "Vous pouvez débrancher le disque (bouton « Éjecter » du gestionnaire de fichiers).")
+    return 0
+
+
+def _place_propre(copie: Path) -> int:
+    """Place rendue en effaçant `copie` : ses fichiers qui n'ont qu'un seul lien (pas partagés)."""
+    n = 0
+    for p in copie.rglob("*"):
+        try:
+            st = p.lstat()
+            if p.is_file() and not p.is_symlink() and st.st_nlink == 1:
+                n += st.st_size
+        except OSError:
+            pass
+    return n
+
+
+def _ecrire_derniere(racine: Path, date: datetime, plan: Plan, resultat: str) -> None:
+    proj = projet()
+    texte = (f"Dernière sauvegarde : {date:%d/%m/%Y à %Hh%M}\n"
+             f"Version du jeu : {version_du_jeu(proj)}\n"
+             f"Taille : {taille_lisible(plan.total)} ({plan.fichiers} fichiers)\n"
+             f"Résultat : {resultat}\n")
+    try:
+        (racine / "derniere-sauvegarde.txt").write_text(texte, encoding="utf-8")
+    except OSError:
+        pass
+
+
+# --- entrée -------------------------------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog=NOM_FICHIER, description=PROGRAMME)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--sauvegarder", action="store_true", help="grosse sauvegarde sur le disque externe")
+    g.add_argument("--avant-mise-a-jour", action="store_true",
+                   help="propose la grosse sauvegarde si le disque est branché (scripts/update.sh)")
+    g.add_argument("--archiver", action="store_true", help="archive datée de la version installée")
+    g.add_argument("--verifier", action="store_true", help="vérification courte seule")
+    g.add_argument("--sauvegarde-rapide", choices=["lancement", "mise-a-jour"],
+                   help="sauvegarde rapide des données du joueur sur le PC (sans fenêtre)")
+    args = p.parse_args(argv)
+    if args.sauvegarde_rapide:   # sans fenêtre : appelée avant chaque lancement du jeu et chaque mise à jour
+        try:
+            d = sauvegarde_rapide(args.sauvegarde_rapide)
+        except Echec as exc:
+            print(f"Sauvegarde rapide : {exc}", file=sys.stderr)
+            return 1
+        print(f"Sauvegarde rapide : {d}" if d else "Sauvegarde rapide : rien à copier.")
+        return 0
+    ui = Fenetres()
+    try:
+        if args.sauvegarder or args.avant_mise_a_jour:
+            return sauvegarder(ui, avant_maj=args.avant_mise_a_jour)
+        if args.archiver:
+            journal = Journal("archive")
+            try:
+                d = creer_archive(projet(), journal)
+            except Echec as exc:
+                print(f"Archive impossible : {exc}", file=sys.stderr)
+                return 1
+            print(f"Archive datée : {d}" if d else "Cette version est déjà archivée.")
+            return 0
+        if args.verifier:
+            journal = Journal("verification")
+            proj = projet()
+            figees, _ = versions_figees(proj)
+            godot = godot_configure() or chemin_godot(figees)
+            verifs = verification_courte(proj, godot, journal, ui, compter_profils())
+            ui.fin_etape()
+            lignes = "\n".join(f"– {n} : {'oui' if ok else 'NON, ' + d}" for n, ok, d in verifs)
+            if all(ok for _, ok, _ in verifs):
+                ui.info(f"Tout est bon, vous pouvez rouler.\n\n{lignes}")
+                return 0
+            ui.erreur(f"La vérification a trouvé un problème.\n\n{lignes}\n\nJournal : {journal.chemin}")
+            return 1
+        return reinstaller(ui)
+    except KeyboardInterrupt:
+        ui.fin_etape()
+        print("Arrêté : rien n'a été effacé.", file=sys.stderr)
+        return 130
+    finally:
+        ui.fin_etape()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
