@@ -407,3 +407,16 @@ def test_lisezmoi_has_the_eleven_chapters_and_the_game_version():
     assert f"Version du jeu décrite : {version}" in texte   # contrôle de la CI (cahier §5.8)
     for mot in ("Cache/monde", "OpenRide-Sauvegarde", "Réinstaller OpenRide", "ext4", "Copernicus"):
         assert mot in texte
+
+
+def test_archives_made_in_the_same_second_put_the_highest_version_first(ri, tmp_path, monkeypatch):
+    """Deux archives faites dans la même seconde (répétition, CI) : la plus haute version d'abord, quel que soit
+    l'ordre du disque."""
+    for nom, version in (("a", "9.0.1"), ("b", "9.0.0"), ("c", "9.0.10")):
+        d = tmp_path / "Jeu" / nom
+        ecrire(d / ri.FICHIER_ARCHIVE, json.dumps({"version": version, "faite": "2026-12-03T22:00:00"}))
+        ecrire(d / "depot.git.tar", "")
+    for ordre in (sorted, lambda x: sorted(x, reverse=True)):
+        vrai = ri.Path.iterdir
+        monkeypatch.setattr(ri.Path, "iterdir", lambda self, v=vrai, o=ordre: iter(o(list(v(self)))))
+        assert [m["version"] for _, m in ri.archives(tmp_path / "Jeu")] == ["9.0.10", "9.0.1", "9.0.0"]
