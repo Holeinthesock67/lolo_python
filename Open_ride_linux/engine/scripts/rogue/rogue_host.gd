@@ -31,6 +31,14 @@ func is_active() -> bool:
 	return scene != null
 
 
+## Environnement du monde classique : celui gardé pendant la run (la scène a le sien), sinon celui en place.
+## Le style graphique s'y pose sans toucher l'environnement de Cyber-Rogue (lot CS5).
+func classic_environment(world_env: WorldEnvironment) -> Environment:
+	if scene != null and _classic_env != null:
+		return _classic_env
+	return world_env.environment if world_env != null else null
+
+
 ## Parcours du monde classique à charger pour la trame (lot R-gel). `route_id` : celui de la trame ; sans
 ## parcours, la démo tourne en fond des menus (lot N6). Pendant une run (`run_active`, scène du mode
 ## présente), pause comprise, aucun : le décor vidé au départ (#897) reste vide jusqu'à la sortie de la scène,
