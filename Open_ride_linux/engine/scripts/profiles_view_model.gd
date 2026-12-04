@@ -39,7 +39,8 @@ const RESET_ID := "reset_stats"     # lot RZ1
 const UNDO_RESET_ID := "undo_reset"
 const BACKUPS_ID := "backups"       # lot SV1
 const REASON_WORDS := {"semaine": "Copie de la semaine", "mise-a-jour": "Avant la mise à jour",
-	"remise-a-zero": "Avant la remise à zéro", "restauration": "Avant une restauration"}
+	"remise-a-zero": "Avant la remise à zéro", "restauration": "Avant une restauration",
+	"rapide": "Sauvegarde rapide"}
 const WEEKDAYS := ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."]
 const MAX_PROFILES := 8
 const NAME_MAX := 16

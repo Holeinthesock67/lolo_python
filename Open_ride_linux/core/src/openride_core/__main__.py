@@ -384,7 +384,8 @@ def _profil_reset(args: argparse.Namespace) -> int:
 
 
 BACKUP_REASON_WORDS = {"semaine": "copie de la semaine", "mise-a-jour": "avant la mise à jour",
-                       "remise-a-zero": "avant la remise à zéro", "restauration": "avant une restauration"}
+                       "remise-a-zero": "avant la remise à zéro", "restauration": "avant une restauration",
+                       "rapide": "sauvegarde rapide"}
 
 
 def _profil_backup(args: argparse.Namespace) -> int:

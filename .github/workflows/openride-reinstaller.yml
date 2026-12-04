@@ -1,0 +1,38 @@
+name: Réinstaller OpenRide joint aux versions
+
+# Lot J9-R1 (cahier J9 §5.1) : le programme « Réinstaller OpenRide » (un seul fichier) est joint à chaque
+# version publiée sur GitHub, pour réinstaller même quand le PC a tout perdu. Le LISEZMOI (docs/INSTALLATION.md)
+# est joint aussi. Lancement à la main (workflow_dispatch) pour une version déjà publiée.
+# Fichier à part de openride.yml : ne touche pas la CI de main ni les PR qui la modifient.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Étiquette de la version (par exemple v6.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  joindre:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Joindre le programme et le LISEZMOI à la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          prog=Open_ride_linux/scripts/Reinstaller-OpenRide
+          if [ ! -f "$prog" ]; then
+            echo "Version $TAG sans programme Réinstaller OpenRide (antérieure au lot J9-R1) : rien à joindre."
+            exit 0
+          fi
+          python3 "$prog" --help > /dev/null
+          cp Open_ride_linux/docs/INSTALLATION.md LISEZMOI.txt
+          gh release upload "$TAG" "$prog" LISEZMOI.txt --clobber --repo "$GITHUB_REPOSITORY"

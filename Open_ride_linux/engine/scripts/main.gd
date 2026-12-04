@@ -495,6 +495,9 @@ func _ready() -> void:
 	ipc.diagnostic_received.connect(func(msg: Dictionary) -> void:
 		menu_flow.on_diagnostic(msg)
 		_refresh_menu())
+	ipc.external_backup_received.connect(func(msg: Dictionary) -> void:   # lot J9-R6
+		menu_flow.on_external_backup(msg)
+		_refresh_menu())
 	ipc.error_received.connect(_on_core_error)
 	ipc.shutdown_received.connect(_on_core_shutdown)
 	ipc.core_lost.connect(_on_core_lost)
@@ -1075,6 +1078,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.send_command("create_diagnostic", {"dest": str(act["dest"]),
 				"engine_version": str(act.get("engine_version", "")),
 				"gpu": RenderingServer.get_video_adapter_name()})
+		"start_external_backup":   # grosse sauvegarde sur le disque externe (lot J9-R6)
+			ipc.send_command("start_external_backup", {})
 		"list_profiles":   # profils de joueurs (lot MJ8, contrat 1.5)
 			ipc.send_command("list_profiles", {})
 		"list_profile_backups":   # copies du profil en cours (lot SV1)

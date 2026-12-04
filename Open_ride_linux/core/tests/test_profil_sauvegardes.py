@@ -69,13 +69,13 @@ def test_rotation_keeps_a_season_of_weekly_copies_per_reason(home):
     ctx = player_b(home)
     for week in range(10):
         pb.create(ctx, "semaine", base(home), now=T1 + timedelta(days=7 * week))
-    for i in range(5):
+    for i in range(12):
         pb.create(ctx, "mise-a-jour", base(home), now=T1 + timedelta(days=70, minutes=i))
     rows = pb.entries(ctx, base(home))
     weekly = [r for r in rows if r["reason"] == "semaine"]
     assert len(weekly) == pb.REASONS["semaine"] == 8   # une saison de 8 semaines
     assert weekly[-1]["date"] == "2026-11-22"   # les deux plus anciennes sont effacées
-    assert len([r for r in rows if r["reason"] == "mise-a-jour"]) == 3
+    assert len([r for r in rows if r["reason"] == "mise-a-jour"]) == pb.REASONS["mise-a-jour"] == 10   # lot J9-R2
     assert rows == sorted(rows, key=lambda r: r["id"][:15], reverse=True)
     for p in (home / "Sauvegardes" / "profils" / "cycliste-b").iterdir():   # copies restantes entières
         assert (p / "Activities" / ".journal" / "b.jsonl").is_file()
@@ -257,3 +257,4 @@ def test_update_refuses_when_profiles_cannot_be_copied(tmp_path, core):
         assert r.returncode == 1 and readme == "v1\n"
         assert "Rien n'a été changé" in r.stdout and "copie de tes profils" in r.stdout
         assert ("install.sh" if core == "absent" else "Libère de la place") in r.stdout
+
