@@ -4,7 +4,7 @@ extends Node3D
 ## jusqu'à 40 km de la route, pour voir les grands sommets au-delà du brouillard (le mont Fuji depuis Hakone).
 ## - Toutes les tuiles sont construites une fois par parcours dans une tâche de fond (bg_tasks.gd, TerrainTiles.build_arrays),
 ##   puis posées d'un coup sur le fil principal ; aucune ombre portée.
-## - Relief exagéré (lot Q2, `relief_k`, 2,5 par défaut) : plein jusqu'à RELIEF_FULL_M de la route, comme le terrain
+## - Relief exagéré (lot Q2, `relief_k`, 1,5 par défaut depuis le lot RP1) : plein jusqu'à RELIEF_FULL_M de la route, comme le terrain
 ##   lointain qu'il prolonge, puis ramené au relief réel à RELIEF_REAL_M : le Fuji garde sa vraie silhouette au lieu
 ##   de monter à 8 000 m.
 ## - Le shader (horizon.gdshader) ne dessine qu'au-delà de `inner_radius_m` (le terrain lointain couvre au moins
