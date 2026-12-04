@@ -96,14 +96,14 @@ Le Pi remplit le dossier Drive **« Coach - Garmin export »** avec `coach_snaps
 
 Lieu de la météo : lu chaque matin par le Pi dans l'onglet Réglages (« Lieu météo ») via `settings_source.py` : la feuille est téléchargée en .xlsx par le remote rclone `coachro:` (lecture seule, limité au dossier « Coach - Garmin export »), le nom est converti en coordonnées par le géocodage d'Open-Meteo, et le dernier lieu connu est gardé dans `data/location.json`. Si la feuille ou le géocodage échouent, le dernier lieu connu sert ; l'instantané affiche le lieu dans « Météo à venir (lieu) ». Aucun lieu n'est écrit dans le code ni dans GitHub.
 
-Sortie longue du dimanche (`report.py`, section « Sortie longue du dimanche » de l'instantané, le samedi et le dimanche) : le Pi relève aussi, heure par heure, le code de temps (brouillard, bruine…) et la couverture nuageuse. Il teste chaque créneau de 2 h qui part entre 9 h et 14 h et retient le meilleur. Règle de Laurent (08/11/2026) : home trainer si brouillard, bruine, pluie > 1 mm, neige/orage ou moins de 9 °C sur le créneau ; entre 9 et 13 °C, dehors seulement par grand soleil (nuages ≤ 25 % en moyenne) ; à 13 °C et plus, dehors. Repli : home trainer 60–75 min en Zone 2. Les seuils sont en tête de `report.py`.
+Sortie longue du dimanche (`report.py`, section « Sortie longue du dimanche » de l'instantané, le samedi et le dimanche) : le Pi relève aussi, heure par heure, le code de temps (brouillard, bruine…) et la couverture nuageuse. Il teste chaque créneau de 2 h qui part entre 9 h et 14 h et retient le meilleur. Règle du propriétaire (08/11/2026) : home trainer si brouillard, bruine, pluie > 1 mm, neige/orage ou moins de 9 °C sur le créneau ; entre 9 et 13 °C, dehors seulement par grand soleil (nuages ≤ 25 % en moyenne) ; à 13 °C et plus, dehors. Repli : home trainer 60–75 min en Zone 2. Les seuils sont en tête de `report.py`.
 
 Données Garmin importées : FC repos, VFC, sommeil, Body Battery, stress, pas, Training Readiness, VO2max, poids, minutes d'intensité OMS, statut d'entraînement (charge aiguë/chronique, rapport, répartition sur 4 semaines et cibles), FTP estimé, activités (durée, FC, puissance, charge, effet d'entraînement aérobie/anaérobie et étiquette, temps en zones cardiaques) et séries de musculation. Calculs dans `training.py` : minutes OMS, FTP en W/kg. L'intensité se pilote uniquement par la répartition Garmin sur 4 semaines (aérobie intense et anaérobie) : ni détection des 4×4, ni décompte des séances intenses. Le coach lit ce dossier, ton carnet (feuille « Coach – Carnet ») et la Synthèse Intégrale.
 
 ## Le Raspberry Pi
 
 - Modèle : Raspberry Pi 3, Raspberry Pi OS Lite 64 bits (Debian Trixie), Python 3.13
-- Nom réseau : `coachpi` ; adresse IP : `192.168.1.44` (elle peut changer, voir l'interface de la box)
+- Nom réseau : `coachpi` ; adresse IP : celle donnée par la box (elle peut changer, voir l'interface de la box)
 - Utilisateur : `utilisateur` (le mot de passe est celui choisi dans Raspberry Pi Imager)
 - Pas d'écran : l'accès se fait par SSH depuis le PC
 
@@ -115,7 +115,7 @@ Depuis PowerShell sur le PC :
 ssh utilisateur@coachpi
 ```
 
-- Si le nom ne répond pas : `ssh utilisateur@192.168.1.44`
+- Si le nom ne répond pas : `ssh utilisateur@<adresse IP du Pi>`
 - Rien ne s'affiche quand tu tapes le mot de passe : c'est normal.
 - « Connection refused » juste après un redémarrage : attends 1 minute.
 - Tu es sur le Pi quand l'invite affiche `utilisateur@coachpi:~ $`.
