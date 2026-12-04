@@ -66,10 +66,15 @@ func _init() -> void:
 	_check(not GraphicStyle.is_toon(back) and back.code.contains("#define TUNNEL_CUT") and GraphicStyle.original(foreign) == back,
 		"variante d'ailleurs : même code sans la définition, gardé en mémoire")
 	_check(not GraphicStyle.has_toon_light(load("res://shaders/sky_clouds.gdshader")), "ciel : pas de paliers (dégradé gardé)")
-	var lit := ["beach", "building", "crowd", "fauna", "flag", "night_lamp", "props", "road_markings", "terrain",
+	var lit := ["beach", "building", "crowd", "fauna", "flag", "lava", "night_lamp", "props", "road_markings", "terrain",
 		"terrain_biomes", "track_wood", "tree_impostor", "tree_sway", "vehicle", "vehicle_far", "velodrome_crowd"]
 	for name in lit:
 		_check(GraphicStyle.has_toon_light(load("res://shaders/%s.gdshader" % name)), "%s : variante à paliers" % name)
+	# Lot CS5 (modes spéciaux) : chaussée en aplat, grain coupé derrière STYLE_TOON seulement
+	var road_code: String = load("res://shaders/road_markings.gdshader").code
+	_check(road_code.contains("#ifdef STYLE_TOON\n\t// Dessin animé (lot CS5)") and road_code.contains("vis_fine = 0.0;"),
+		"route : grain de l'enrobé coupé en dessin animé")
+	_check(not GraphicStyle.has_toon_light(load("res://shaders/sea.gdshader")), "mer : reflets réalistes gardés")
 	var inc := FileAccess.get_file_as_string(GraphicStyle.TOON_INCLUDE)
 	_check(inc.contains("#ifdef STYLE_TOON") and inc.contains("void light()"), "light() seulement derrière STYLE_TOON")
 

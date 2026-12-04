@@ -918,6 +918,35 @@ func _test_route_import(f) -> void:
 	f.handle("Y_SHORT")
 
 
+## Records ouverts avant la fin du chargement du parcours (train #1266) : la liste se remplit quand les segments
+## arrivent, sans quitter l'écran.
+func _test_records_before_segments() -> void:
+	var f = MenuFlow.new()
+	f.connect_done = true
+	var rec_path := ProjectSettings.globalize_path("user://test_menu_flow_records.json")
+	var fa := FileAccess.open(rec_path, FileAccess.WRITE)
+	var t := {"time_s": 300.0, "date": "2026-10-27 18:05", "avg_power_w": 250.0, "avg_wkg": 3.4}
+	fa.store_string(JSON.stringify({"version": 1, "routes": {"vosges": {"climb1": {"no_bonus": [t], "bonus": []},
+		"sprint1": {"no_bonus": [t], "bonus": []}}}}))
+	fa.close()
+	f.records_path = rec_path
+	f.on_state({"session_state": "IDLE", "route_id": "vosges"})
+	f.set_routes(ROUTES)
+	f.handle("PLUS_SHORT")   # Session libre
+	f.handle("A_LONG")
+	f.menu.focus_item("records")
+	f.handle("A_LONG")
+	_check(f.state()["screen"] == "records", "écran des records ouvert (%s)" % f.state()["screen"])
+	_check(not _ids(f).has("seg:climb1"), "segments pas encore chargés : aucune montée listée (%s)" % str(_ids(f)))
+	f.set_record_segments([{"id": "climb1", "name": "Montée 1", "kind": "climb"}, {"id": "sprint1", "name": "Sprint 1", "kind": "sprint"}])
+	_check(f.state()["screen"] == "records" and _ids(f).has("seg:climb1") and _ids(f).has("seg:sprint1"),
+		"segments arrivés : liste reconstruite sur l'écran ouvert (%s)" % str(_ids(f)))
+	f.menu.focus_item("seg:sprint1")
+	f.set_record_segments([{"id": "climb1", "name": "Montée 1", "kind": "climb"}, {"id": "sprint1", "name": "Sprint 1", "kind": "sprint"}])
+	_check(_focus_id(f) == "seg:sprint1", "focus gardé (%s)" % _focus_id(f))
+	DirAccess.remove_absolute(rec_path)
+
+
 ## Bots de l'écran Prêt (lots O7 et PL1 ; lot NI3 : plus de lignes « Bot n ») : `start` avec l'argument `bots`.
 func _test_bots_menu() -> void:
 	var f = MenuFlow.new()
@@ -1067,6 +1096,7 @@ func _test_globe_picker() -> void:
 
 
 func _init() -> void:
+	_test_records_before_segments()
 	_test_who_rides_focus_before_list()
 	_test_summary_replay_and_main_menu()
 	_test_summary_same_for_all_modes()

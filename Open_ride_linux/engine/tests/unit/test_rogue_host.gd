@@ -88,6 +88,10 @@ func _run() -> void:
 	_check(host.scene == warm_scene and warm_scene.warm_count() == 0, "RUNNING : même scène, préchauffage retiré")
 	_check(not warm_scene.hud_view.banner.visible, "RUNNING : bandeau du préchauffage caché")
 	_check(not terrain.visible and not sun.visible, "monde classique masqué")
+	# Lot CS5 : le style graphique se pose sur l'environnement du monde classique, pas sur celui de la run
+	_check(we.environment != classic_env and host.classic_environment(we) == classic_env,
+		"pendant la run : environnement classique gardé pour le style")
+	_check(host.classic_environment(null) == classic_env, "sans WorldEnvironment : environnement gardé")
 	_check(we.environment != classic_env and we.environment.glow_enabled, "environnement néon en place")
 	_check(not cam.current and host.scene.camera.current, "la caméra de la scène est la caméra courante")
 	_check(not host.scene.ribbon.visible, "pas de ruban tant que la salle est inconnue")
