@@ -69,6 +69,7 @@ func _init() -> void:
 	_test_card()
 	_test_summary()
 	_test_palmares()
+	_test_podium()
 	print("test_league_menu : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -274,7 +275,7 @@ func _test_palmares() -> void:
 			"winner": "Fabien Lacroix", "winner_points": 188.5, "winner_me": false, "trophy": "Trophée de bronze"}]
 	m.on_league(msg)
 	var ids: Array = m.items().map(func(it): return str(it["id"]))
-	_check(ids == [League.NEW_ID, League.PALMARES_ID] and m.items()[1]["detail"] == "2 saisons closes",
+	_check(ids == [League.NEW_ID, League.TABLE_ID, League.PALMARES_ID] and m.items()[2]["detail"] == "2 saisons closes",
 		"saison close : « Commencer la saison » puis « Palmarès » (%s)" % str(ids))
 	var sh: Dictionary = m.sheet(250.0, League.PALMARES_ID)
 	_check(sh["title"] == "Palmarès" and sh["lines"].size() == 2
@@ -283,6 +284,7 @@ func _test_palmares() -> void:
 	_check("tu as gagné la saison" in sh["lines"][0] and sh["lines"][0].begins_with("Saison 2 (18 janv. 2027"),
 		"fiche : victoire écrite en mots")
 	_check(m.sheet(250.0, League.NEW_ID).get("title", "") != "Palmarès", "autre ligne : fiche de la ligue")
+	_check(m.sheet(250.0, League.NEW_ID).has("podium"), "saison close : le podium sur « Commencer la saison »")
 	var f = MenuFlow.new()
 	f.connect_done = true
 	f.on_state({"session_state": "IDLE"})
@@ -292,3 +294,77 @@ func _test_palmares() -> void:
 	f.menu.focus_item(League.PALMARES_ID)
 	_check(str(f.card(f.state()).get("title", "")) == "Palmarès", "écran de la ligue : fiche du palmarès au focus")
 
+
+
+## Lot CH4b (maquette CH0 04) : fin de saison, podium des trois premiers, trophée écrit, classement complet à côté.
+static func _final(me_place: int, ran: int, wins := 0, trophy = null, closed := "fin") -> Dictionary:
+	var msg := _msg(false, true, closed)
+	var rows: Array = []
+	var others: Array = []
+	for r in _standings():
+		if not bool(r["me"]):
+			others.append(r)
+	for i in range(12):
+		var r: Dictionary = (others[i if i < me_place - 1 else i - 1] if i != me_place - 1 else
+			_standings()[8]).duplicate()
+		r["place"] = i + 1
+		r["points"] = 150.0 - 8.0 * i
+		r["ran"] = ran if r["me"] else 8
+		r["wins"] = wins if r["me"] else 0
+		rows.append(r)
+	msg["season"]["standings"] = rows
+	msg["season"]["week"] = 8
+	msg["season"]["trophy"] = trophy
+	msg["season"]["home_line"] = "Saison finie · %de" % me_place
+	return msg
+
+
+func _test_podium() -> void:
+	var m = League.new()
+	m.on_league(_final(3, 7, 1, {"id": "bronze", "label": "Trophée de bronze"}))
+	_check(m.title() == "Ligue d'hiver · saison 1 terminée", "titre : saison terminée (%s)" % m.title())
+	_check(m.items().map(func(it): return str(it["id"])) == [League.NEW_ID, League.TABLE_ID]
+		and m.items()[1]["label"] == "Classement complet", "fin de saison : nouvelle saison, classement complet")
+	var sh: Dictionary = m.sheet(250.0)
+	_check(sh["title"] == "Trophée de bronze : 3e de la saison 1" and bool(sh["trophy"]),
+		"podium : trophée écrit en titre (%s)" % sh["title"])
+	_check(sh["name"] == "7 manches courues sur 8 · tes 6 meilleures comptent · le trophée rejoint ta Collection",
+		"podium : manches courues et Collection (%s)" % sh["name"])
+	var steps: Array = sh["podium"]
+	_check(steps.size() == 3 and steps[0]["place"] == 1 and steps[0]["medal"] == "Or" and steps[0]["name"] == "Fabien Lacroix"
+		and steps[0]["sub"] == "grimpeur · 150 pts" and steps[1]["medal"] == "Argent",
+		"podium : 1er en or, nom et caractère écrits (%s)" % str(steps[0]))
+	_check(steps[2]["name"] == "Toi" and steps[2]["me"] and steps[2]["medal"] == "Bronze" and steps[2]["sub"] == "134 pts · 1 victoire",
+		"podium : « Toi » écrit sur ta marche, points et victoire (%s)" % str(steps[2]))
+	var table: Dictionary = m.sheet(250.0, League.TABLE_ID)
+	_check(table["table"].size() == 12 and str(table["title"]).begins_with("Classement final · 7 manches"),
+		"classement complet : les 12 (%s)" % table["title"])
+	# Hors podium, sans 6 manches : pas de trophée, raison écrite.
+	m.on_league(_final(7, 4))
+	sh = m.sheet(250.0)
+	_check(sh["title"] == "Saison 1 terminée : 7e sur 12" and not bool(sh["trophy"])
+		and "6 manches courues" in sh["lines"][0] and not "Toi" in sh["podium"].map(func(s): return s["name"]),
+		"sans trophée : place écrite, raison (%s)" % sh["title"])
+	# Hors podium, 8 manches : trophée de régularité.
+	m.on_league(_final(5, 8, 0, {"id": "regularite", "label": "Trophée de régularité"}))
+	_check(m.sheet(250.0)["title"] == "Trophée de régularité : 8 manches courues dans la saison 1",
+		"régularité (%s)" % m.sheet(250.0)["title"])
+	# Saison close après une longue pause.
+	m.on_league(_final(4, 3, 0, null, "pause"))
+	_check(m.title() == "Ligue d'hiver · saison 1 close" and m.sheet(250.0)["title"].begins_with("Saison 1 close après une longue pause")
+		and "pause" in m.sheet(250.0)["lines"][0], "pause longue : close, sans trophée")
+	# Carte de détail : marches 2, 1, 3 dans l'ordre, mots écrits, titre en or.
+	var card = DetailCard.new()
+	root.add_child(card)
+	m.on_league(_final(1, 8, 3, {"id": "or", "label": "Trophée d'or"}))
+	card.update_display(m.sheet(250.0))
+	var txt: String = card.text()
+	_check(txt.begins_with("Trophée d'or : 1er de la saison 1") and "1 Or Toi 150 pts · 3 victoires (toi)" in txt
+		and "2 Argent Fabien Lacroix" in txt and "3 Bronze" in txt, "carte : podium écrit (%s)" % txt)
+	_check(card.podium_box.visible and card.podium_box.get_child_count() == 2, "carte : coupe et marches")
+	var row = card.podium_box.get_child(1)
+	_check(row.get_child(0).get_child(0).text == "Fabien Lacroix" and row.get_child(1).get_child(0).text == "Toi",
+		"carte : 2e à gauche, 1er au centre")
+	card.update_display(m.sheet(250.0, League.TABLE_ID))
+	_check(not card.podium_box.visible and card.table_box.visible, "carte : classement complet sans podium")
+	card.queue_free()

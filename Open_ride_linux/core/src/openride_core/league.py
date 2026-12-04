@@ -576,23 +576,49 @@ def history_row(season: Season) -> dict[str, Any]:
     top = rows[0]
     t = season.trophy()
     return {"number": season.number, "start": season.start.isoformat(),
-            "end": (season.start + timedelta(weeks=WEEKS, days=-1)).isoformat(),
+            "end": last_day(season).isoformat(),
             "closed": season.closed, "place": me["place"], "of": len(rows), "points": me["points"],
             "winner": top["name"], "winner_points": top["points"], "winner_me": top["id"] == ME,
             "trophy": t[1] if t else None}
 
 
-def history(path: Path, current: Season | None = None) -> list[dict[str, Any]]:
-    """Palmarès : saisons closes (fichiers `ligue_saison_<n>.json`, plus la saison de `ligue.json` si elle est
-    close), la plus récente d'abord, `HISTORY_MAX` au plus."""
+def closed_seasons(path: Path, current: Season | None = None) -> dict[int, Season]:
+    """Saisons closes du profil par numéro : fichiers `ligue_saison_<n>.json`, plus la saison de `ligue.json` si
+    elle est close (`current`, sinon relue sans jamais déplacer le fichier)."""
     seasons: dict[int, Season] = {}
     for f in path.parent.glob(ARCHIVE_NAME.format(n="*")):
         s = _read_only(f)
         if s is not None and s.closed:
             seasons[s.number] = s
+    if current is None and path.exists():
+        current = _read_only(path)
     if current is not None and current.closed:
         seasons[current.number] = current
+    return seasons
+
+
+def history(path: Path, current: Season | None = None) -> list[dict[str, Any]]:
+    """Palmarès : saisons closes (fichiers `ligue_saison_<n>.json`, plus la saison de `ligue.json` si elle est
+    close), la plus récente d'abord, `HISTORY_MAX` au plus."""
+    seasons = closed_seasons(path, current)
     return [history_row(seasons[n]) for n in sorted(seasons, reverse=True)[:HISTORY_MAX]]
+
+
+def last_day(season: Season) -> date:
+    """Dernier jour de la saison (dimanche de la semaine 8), pauses non comptées."""
+    return season.start + timedelta(weeks=WEEKS, days=-1)
+
+
+def trophies(path: Path, current: Season | None = None) -> list[tuple[int, date, str]]:
+    """Trophées gagnés par le cycliste (lot CH4b), pour la Collection : (numéro de saison, dernier jour de la
+    saison, identifiant du trophée parmi « or », « argent », « bronze », « regularite »), saisons dans l'ordre.
+    Lecture seule : un fichier illisible est sauté."""
+    out = []
+    for n, s in sorted(closed_seasons(path, current).items()):
+        t = s.trophy()
+        if t is not None:
+            out.append((n, last_day(s), t[0]))
+    return out
 
 
 def write_atomic(path: Path, text: str) -> None:

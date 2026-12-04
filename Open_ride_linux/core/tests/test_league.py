@@ -468,3 +468,27 @@ def test_save_failure_keeps_previous_file_and_leaves_no_temp(tmp_path, monkeypat
         league.save(path, _season(seed=8))
     assert path.read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == [league.FILE_NAME]
+
+
+# --- trophées pour la Collection (lot CH4b) -----------------------------------------------------------
+
+
+def test_trophies_of_closed_seasons_for_the_collection(tmp_path):
+    path = tmp_path / league.FILE_NAME
+    assert league.trophies(path) == []
+    league.save(league.archive_path(path, 1), _closed(1, 2))
+    league.save(league.archive_path(path, 2), _closed(2, 12))   # 8 manches courues hors podium : régularité
+    (league.archive_path(path, 3)).write_text("{abîmé", encoding="utf-8")
+    league.save(path, _closed(4, 1))   # saison de ligue.json close, relue sans être déplacée
+    got = league.trophies(path)
+    assert [(n, t) for n, _, t in got] == [(1, "argent"), (2, "regularite"), (4, "or")]
+    assert got[0][1] == league.last_day(_closed(1, 2)) == date(2027, 1, 17)
+    assert path.is_file() and league.archive_path(path, 3).is_file()
+    # Saison en cours : pas de trophée ; saison close après une longue pause : pas de trophée non plus.
+    league.save(path, league.new_season(MON, seed=5))
+    assert [n for n, _, _ in league.trophies(path)] == [1, 2]
+    paused = league.new_season(MON, seed=6)
+    paused.number = 9
+    paused.closed = "pause"
+    league.save(league.archive_path(path, 9), paused)
+    assert [n for n, _, _ in league.trophies(path)] == [1, 2]
