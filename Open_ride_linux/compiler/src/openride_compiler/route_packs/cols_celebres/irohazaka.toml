@@ -1,8 +1,12 @@
+# Plan C (suite, 3/12) : arrivée au plateau d'Akechidaira, au sommet de la 2e Irohazaka, avant le tunnel vers le
+# lac Chūzenji. Dans le tunnel, l'altitude du GPX (route au fond du tunnel) s'écartait de plus de 50 m du MNT (le
+# relief au-dessus) sur 8 % des points : le compilateur prenait alors le MNT pour toute la route (715 m de
+# dénivelé, marches de 63 % dans le tunnel et bruit des 48 lacets). Sans le tunnel, l'altitude reste celle du GPX.
 name = "Irohazaka (route montante)"
 region = "Tochigi, Nikkō"
 country = "Japon"
-side = "depuis Umagaeshi par Akechidaira jusqu'au lac Chūzenji"
-waypoints = [[36.7388, 139.5273], [36.7389, 139.4987]]
-ref_length_m = 9500
+side = "depuis Umagaeshi par les 48 lacets jusqu'au plateau d'Akechidaira"
+waypoints = [[36.7388, 139.5273], [36.7355, 139.5144]]
+ref_length_m = 7600
 ref_gain_m = 440
 tags = ["col", "classique", "japon", "lacets"]
