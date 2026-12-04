@@ -110,3 +110,18 @@ def test_recettes_hors_de_la_liste_par_defaut():
     defaut = [n for n, p in known.items() if not mb.load_scenario(p).get("reseau") and not mb.load_scenario(p).get("recette")]
     assert "rogue_tunnels" in known and "rogue_tunnels" not in defaut
     assert "essai_dimanche" not in defaut
+
+
+def test_run_du_jeu_lit_la_surcharge_de_l_equilibrage(tmp_path, monkeypatch):
+    """La run du jeu lit `~/OpenRide/rogue_balance.toml` (lot R7), comme rogue_sim : sinon la recette rogue_tunnels
+    tombe sur une salle Diesel une fois sur trois seulement (banc du 4/12 : échauffement de 6 min malgré la surcharge)."""
+    from openride_core import session
+    from openride_core.rogue import balance
+
+    f = tmp_path / "rogue_balance.toml"
+    monkeypatch.setattr(balance, "OVERRIDE_PATH", f)
+    assert session.rogue_balance() is balance.DEFAULT_BALANCE        # sans fichier : run à l'identique
+    f.write_text(_doc("rogue_tunnels")["fichiers"]["OpenRide/rogue_balance.toml"], encoding="utf-8")
+    assert session.rogue_balance().reservoirs["endurance"] == ("diesel", "diesel", "diesel")
+    f.write_text("cle_inconnue = 1\n", encoding="utf-8")
+    assert session.rogue_balance() == balance.DEFAULT_BALANCE      # illisible : table embarquée, la run part
