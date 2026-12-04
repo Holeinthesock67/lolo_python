@@ -654,13 +654,13 @@ def build_parser() -> argparse.ArgumentParser:
                      help="dossier des journaux (défaut : ~/OpenRide/Activities/.journal)")
     dmb = sub.add_parser("demo-biomes", help="parcours de démonstration des biomes et circuit dans le dossier des "
                                              "parcours (lots U19 et O38, compilateur requis)")
-    dmb.add_argument("--out", type=Path, help="dossier de sortie (défaut : ~/.local/share/openride/routes)")
+    dmb.add_argument("--out", type=Path, help="dossier de sortie (défaut : ~/OpenRide/Parcours)")
     dmb.add_argument("--json", action="store_true", help="sortie JSON (parts des biomes et des surfaces)")
     dmb.add_argument("--recette", action="store_true",
                      help="variante des bancs et des recettes : noms techniques (lot O37), jamais dans le jeu de base")
     vel = sub.add_parser("velodromes", help="piste du vélodrome écrite par le core dans le dossier des parcours "
                                             "(série VD, lot VD2)")
-    vel.add_argument("--out", type=Path, help="dossier de sortie (défaut : ~/.local/share/openride/routes)")
+    vel.add_argument("--out", type=Path, help="dossier de sortie (défaut : ~/OpenRide/Parcours)")
     vel.add_argument("--json", action="store_true", help="sortie JSON (pistes écrites)")
     prf = sub.add_parser("profil", help="profils de joueurs : liste, création, renommage, corbeille ; "
                                         "profil d'essai (série MJ)")

@@ -36,6 +36,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from . import install_paths
+
 ENV_VAR = "OPENRIDE_PAQUET"
 PACK_ID = "cols_celebres"
 MANIFEST = "manifest.json"
@@ -53,10 +55,16 @@ class BundleError(Exception):
 
 
 def default_root() -> Path:
-    """Dossier du paquet : `OPENRIDE_PAQUET`, sinon `Open_ride_linux/paquet/` à côté du core."""
+    """Dossier du paquet : `OPENRIDE_PAQUET`, sinon `~/OpenRide/Paquet` (lot J9-R4), sinon l'ancien
+    `Open_ride_linux/paquet/` à côté du core tant que le déménagement n'est pas fait."""
     env = os.environ.get(ENV_VAR, "").strip()
     if env:
         return Path(env).expanduser()
+    return install_paths.paquet_dir(repo_paquet_dir())
+
+
+def repo_paquet_dir() -> Path:
+    """Ancien emplacement du paquet : `Open_ride_linux/paquet/` dans le dépôt (hors git)."""
     return Path(__file__).resolve().parents[3] / "paquet"
 
 

@@ -22,6 +22,8 @@ from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any
 
+from . import install_paths
+
 log = logging.getLogger("config")
 
 OPENRIDE_HOME = Path.home() / "OpenRide"
@@ -29,8 +31,8 @@ DEFAULT_CONFIG_PATH = OPENRIDE_HOME / "config.toml"
 GPX_DIR = OPENRIDE_HOME / "GPX"             # traces GPX à compiler (SRS §7, §11)
 WORKOUTS_DIR = OPENRIDE_HOME / "Workouts"   # entraînements .zwo (SRS §6, §11)
 PLANS_DIR = OPENRIDE_HOME / "Plans"         # plans d'entraînement .toml (lot O11)
-ROUTES_DIR = Path.home() / ".local" / "share" / "openride" / "routes"
-CACHE_DIR = Path.home() / ".cache" / "openride"
+ROUTES_DIR = install_paths.routes_dir()    # ~/OpenRide/Parcours (lot J9-R4), ancien emplacement tant que non déménagé
+CACHE_DIR = install_paths.cache_dir()      # ~/OpenRide/Cache/compilateur (lot J9-R4)
 
 
 @dataclass

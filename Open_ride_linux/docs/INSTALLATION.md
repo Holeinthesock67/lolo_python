@@ -15,15 +15,17 @@ Ce mode d'emploi suffit seul pour installer OpenRide, le sauvegarder et le réin
 | `Profils/` | un dossier par cycliste : réglages, FTP, séances, records, ligue, Garage | oui |
 | `GPX/`, `Workouts/`, `Plans/` | traces des parcours et des packs, entraînements, plans | oui |
 | `Themes/` | thèmes et biomes installés | oui |
+| `Parcours/` | parcours compilés, démos comprises | oui |
+| `Paquet/` | packs livrés construits sur le PC (Cols célèbres, Tours célèbres…) | oui |
 | `config.toml` | réglages du PC (graphisme, son, trainer, Click) | oui |
-| `Cache/` | cartes et monde généré (`Cache/monde`), caches du compilateur | oui, en lecture seule |
-| `Outils/` | le programme « Réinstaller OpenRide » | oui |
+| `Cache/` | cartes et monde généré (`Cache/monde`), caches du compilateur (`Cache/compilateur` : relief, couverture du sol, OpenStreetMap) | oui, en lecture seule |
+| `Outils/` | le programme « Réinstaller OpenRide », ce LISEZMOI, la fiche pour une IA (`PROCEDURE_IA.md`) et les skills de création de parcours (`skills/`) | oui |
 | `Sauvegardes/` | les sauvegardes elles-mêmes (rapides, copies des profils, archives des versions du jeu) | c'est la destination |
 | `Logs/`, `Journaux/` | journaux du jeu, des mises à jour et des réinstallations | non |
 
-Trois autres dossiers servent encore aujourd'hui, en attendant leur regroupement dans `~/OpenRide` : les parcours compilés dans `~/.local/share/openride/routes/`, les caches du compilateur (relief, couverture du sol) dans `~/.cache/openride/`, et les packs livrés dans `~/Games/lolo_python/Open_ride_linux/paquet/`. Ils sont sauvegardés eux aussi.
+**Tout est dans `~/OpenRide`.** Avant, trois dossiers vivaient ailleurs : les parcours compilés dans `~/.local/share/openride/routes/`, les caches du compilateur dans `~/.cache/openride/` et les packs livrés dans `~/Games/lolo_python/Open_ride_linux/paquet/`. Au premier lancement de la version qui les regroupe, le jeu les déplace seul dans `~/OpenRide/Parcours`, `~/OpenRide/Cache/compilateur` et `~/OpenRide/Paquet`, une seule fois : il sauvegarde d'abord les profils et vérifie la copie, compte les fichiers et leur taille avant et après, puis le dit dans une fenêtre. `Cache/monde` ne bouge jamais. Si quelque chose échoue, rien n'est effacé et le jeu marche comme avant ; il réessaie au lancement suivant. Aux anciens emplacements reste un simple lien vers le nouveau dossier, pour qu'une version plus ancienne du jeu retrouve ses fichiers : ne le supprimez pas.
 
-**La règle de sauvegarde est unique :** tout `~/OpenRide` est copié, sauf `Sauvegardes/`, `Logs/` et `Journaux/`, plus les trois dossiers ci-dessus.
+**La règle de sauvegarde est unique :** tout `~/OpenRide` est copié, sauf `Sauvegardes/`, `Logs/` et `Journaux/`.
 
 **Sur le disque externe**, un seul dossier lisible à l'œil, `OpenRide-Sauvegarde/` :
 
@@ -31,11 +33,13 @@ Trois autres dossiers servent encore aujourd'hui, en attendant leur regroupement
 | --- | --- |
 | `Reinstaller-OpenRide` | le programme de réinstallation, à lancer d'un double-clic |
 | `LISEZMOI.txt` | ce mode d'emploi |
+| `PROCEDURE_IA.md` | la même chose écrite pour une IA (Claude ou un autre agent), qui peut faire la sauvegarde ou la réinstallation à votre place |
+| `Outils/skills/` | copie des skills `nouvelle-route` et `revue-captures` |
 | `derniere-sauvegarde.txt` | date, version du jeu, taille et résultat de la dernière sauvegarde |
 | `Jeu/` | le jeu de chaque version (un dossier `<version>_<date>`), avec Godot et les bibliothèques Python, pour réinstaller sans réseau |
 | `Donnees/` | une copie complète datée de vos données par sauvegarde (`2026-12-14_21h00/`…) et `derniere`, qui montre la plus récente |
 
-Dans chaque copie de `Donnees/`, on retrouve les dossiers de `~/OpenRide` (`Profils/`, `GPX/`, `Themes/`, `Cache/`…), plus `Parcours/` (parcours compilés), `Paquet/` (packs livrés) et `Cache/compilateur/`. Ce sont des fichiers ordinaires, ouvrables sans le jeu.
+Dans chaque copie de `Donnees/`, on retrouve exactement les dossiers de `~/OpenRide` (`Profils/`, `GPX/`, `Themes/`, `Parcours/`, `Paquet/`, `Cache/`…). Ce sont des fichiers ordinaires, ouvrables sans le jeu. Une copie faite avant le regroupement se remet aussi : ses parcours, caches et packs vont directement dans `~/OpenRide`.
 
 **Sur GitHub** (<https://github.com/Holeinthesock67/lolo_python>) : le code du jeu de chaque version, la liste des versions publiées (onglet « Releases ») et, joint à chaque version, le fichier « Réinstaller OpenRide ».
 
@@ -119,7 +123,9 @@ Le programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester
 
 Les outils de création de parcours (compilateur, recettes, bancs, et plus tard l'icône « Construire les routes ») vivent dans le dossier du jeu, qui est une copie du dépôt GitHub : une réinstallation les remet avec le jeu, à la même version. Le pack local « Mes routes » est dans `~/OpenRide`, donc dans les sauvegardes.
 
-Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude, pas dans le dépôt. Si le compte les a perdus, réimportez-les dans Claude (**Réglages**, **Capacités**, **Skills**, puis importer le dossier de la skill). Une copie de leurs fichiers dans le dépôt et sur le disque externe est prévue dans une prochaine étape.
+Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude. Une copie de leurs fichiers est gardée à trois endroits : dans le dépôt GitHub (`Open_ride_linux/docs/skills/`), sur le PC (`~/OpenRide/Outils/skills/`) et sur le disque externe (`OpenRide-Sauvegarde/Outils/skills/`, refaite à chaque grosse sauvegarde). Si le compte les a perdus, réimportez-les dans Claude (**Réglages**, **Capacités**, **Skills**, puis importer le dossier de la skill).
+
+**Faire faire le travail par une IA.** La fiche `docs/PROCEDURE_IA_REINSTALLATION.md` (copiée en `PROCEDURE_IA.md` sur le disque externe et dans `~/OpenRide/Outils/`) décrit pour un agent comme Claude Code chaque tâche de ce LISEZMOI, avec les commandes exactes, les vérifications et les interdits. Il suffit de lui dire : « Suis la fiche PROCEDURE_IA pour réinstaller OpenRide depuis le disque externe ».
 
 ## 8. Dépannage
 

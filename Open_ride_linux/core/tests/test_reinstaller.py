@@ -362,6 +362,29 @@ def test_reinstall_everything_from_the_disk_without_network(ri, sans_lourd, tmp_
     assert ri.empreinte_cache_monde() == monde_avant
 
 
+def test_full_backup_after_single_folder_move(ri):
+    """Lot J9-R4 : après le déménagement, tout est sous ~/OpenRide (anciens emplacements = liens, sautés) ; fiche IA
+    et skills copiées sur le disque."""
+    home = ri.HOME_TEST
+    donnees_joueur(home)
+    o = home / "OpenRide"
+    for ancien, nom in ((home / ".local/share/openride/routes", "Parcours"), (home / ".cache/openride", "Cache/compilateur")):
+        (o / nom).parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(ancien), str(o / nom))
+        ancien.symlink_to(o / nom, target_is_directory=True)
+    assert ri.emplacements() == [("", "~/OpenRide")]
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    [copie] = _copies(ri)
+    racine = copie.parent.parent
+    assert (copie / "Parcours" / "demo.world" / "route.json").is_file()
+    assert (copie / "Cache" / "compilateur" / "dem" / "carre.tif").is_file()
+    lieux = json.loads((copie / ri.FICHIER_EMPLACEMENTS).read_text(encoding="utf-8"))["emplacements"]
+    assert lieux == [["", "~/OpenRide"]]
+    assert (racine / "PROCEDURE_IA.md").read_bytes() == (ROOT / "docs" / "PROCEDURE_IA_REINSTALLATION.md").read_bytes()
+    for skill in ri.SKILLS:
+        assert (racine / "Outils" / "skills" / skill / "SKILL.md").is_file()
+
+
 def test_restore_never_overwrites_cache_and_puts_current_data_aside(ri, tmp_path):
     home = ri.HOME_TEST
     copie = tmp_path / "copie"
@@ -377,7 +400,9 @@ def test_restore_never_overwrites_cache_and_puts_current_data_aside(ri, tmp_path
     assert (de_cote / "Profils" / "a" / "profil.toml").read_text(encoding="utf-8") == "PC"
     assert (o / "Cache" / "monde" / "tuile_1.bin").read_text(encoding="utf-8") == "PC"   # jamais écrasé
     assert (o / "Cache" / "monde" / "tuile_2.bin").read_text(encoding="utf-8") == "copie"   # absent : remis
-    assert not (o / "Cache" / "compilateur").exists()
+    # dossier unique (lot J9-R4) : caches du compilateur remis dans ~/OpenRide, lien à l'ancien emplacement
+    assert (o / "Cache" / "compilateur" / "dem" / "x.tif").read_text(encoding="utf-8") == "copie"
+    assert (home / ".cache" / "openride").is_symlink()
     assert (home / ".cache" / "openride" / "dem" / "x.tif").is_file()
     assert ri.comparer_copie(copie, ri.projet()) == []
 

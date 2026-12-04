@@ -35,6 +35,7 @@ import time
 from dataclasses import dataclass, replace as _dc_replace
 from pathlib import Path
 
+from . import install_paths
 from . import __version__
 from . import constants as C
 from .cache import Log, stderr_log
@@ -834,7 +835,7 @@ def cmd_theme_pack(args: argparse.Namespace) -> int:
     return cmd_theme_check(argparse.Namespace(theme_dir=args.theme_dir))
 
 
-DEFAULT_PACK_WORK_DIR = Path.home() / ".cache" / "openride" / "route_packs"
+DEFAULT_PACK_WORK_DIR = install_paths.cache_dir() / "route_packs"
 
 
 # Parcours de démonstration du core (`openride_core.demo_world`), repris ici pour que le repli

@@ -165,6 +165,20 @@ def main() -> int:
     r = lancer([args.python, prog, "--archiver"])
     check(r.returncode == 0, "archive datée de v9.0.1", r.stdout.strip()[-120:])
 
+    etape("3b. Premier lancement : regroupement des données dans ~/OpenRide (lot J9-R4)")
+    vpy = proj / "core" / ".venv" / "bin" / "python"
+    r = lancer([str(vpy), "-c", "from openride_core import launcher; "
+                "print(launcher.move_to_single_folder(lambda t, e: None))"])
+    check(r.returncode == 0 and "toutes dans le dossier ~/OpenRide" in r.stdout, "bilan du regroupement en mots",
+          (r.stdout.strip() or r.stderr.strip())[-160:])
+    check((home / "OpenRide/Parcours/essai.world/route.json").is_file()
+          and (home / "OpenRide/Paquet/packs/essai/pack.toml").is_file(), "parcours et paquet dans ~/OpenRide")
+    check((home / ".local/share/openride/routes").is_symlink() and (proj / "paquet").is_symlink(),
+          "liens laissés aux anciens emplacements")
+    check(bool(list((home / "OpenRide/Sauvegardes/profils").glob("*/*_dossier-unique"))),
+          "profils sauvegardés avant le regroupement")
+    check(empreinte(monde) == monde_avant, "Cache/monde inchangé par le regroupement")
+
     etape("4. Grosse sauvegarde sur le disque externe (simulé)")
     profils_avant = empreinte(home / "OpenRide" / "Profils")
     r = lancer([str(home / "OpenRide" / "Outils" / "Reinstaller-OpenRide"), "--sauvegarder"], {})
@@ -215,9 +229,12 @@ def main() -> int:
           f"{len(verrou & set(gele))}/{len(verrou)}")
     check(empreinte(monde) == monde_avant, "Cache/monde inchangé (critère 5)")
     check((proj / "docs" / "REPETITION_TEMOIN.md").is_file(), "dernière version remise (v9.0.1, critère 7)")
-    check((home / ".local/share/openride/routes/essai.world/route.json").is_file(), "parcours compilés remis (critère 7)")
+    check((home / "OpenRide/Parcours/essai.world/route.json").is_file(), "parcours compilés remis (critère 7)")
+    check((home / ".local/share/openride/routes").is_symlink(), "lien de l'ancien emplacement des parcours remis")
     check((home / "OpenRide/Themes/essai/theme.json").is_file(), "thèmes remis (critère 7)")
-    check((proj / "paquet/packs/essai/pack.toml").is_file(), "paquet remis (critère 7)")
+    check((home / "OpenRide/Paquet/packs/essai/pack.toml").is_file(), "paquet remis (critère 7)")
+    check((racine / "PROCEDURE_IA.md").is_file() and (racine / "Outils/skills/nouvelle-route/SKILL.md").is_file(),
+          "fiche IA et skills sur le disque externe")
 
     etape("7. Retour à la version précédente depuis le disque, sans réseau (critère 8)")
     vieille = sorted((racine / "Jeu").iterdir())[0]
