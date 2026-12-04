@@ -41,6 +41,7 @@ START_GEAR = 12
 INPUT_CMD_ID = 10_000          # au-dessus des cmd_id de l'engine : le core l'accepte
 TOTAL_BUDGET_S = 60.0
 START_WAIT_S = 20.0            # départ au pédalage (lot O36) : décor prêt puis 3 s de pédalage du trainer simulé
+FIT_WAIT_S = 30.0              # export FIT hors de la boucle (revue S1-02) : attendu par sa ligne du core, pas au temps
 # Mêmes tolérances que run_engine_tests.sh (avertissements connus du mode sans écran).
 # Même tolérance que run_engine_tests.sh : le rendu factice des tests sans écran signale `Parameter "m" is null`
 # pour les maillages générés par le code (avatar du lot V6), sans conséquence.
@@ -310,6 +311,13 @@ def run(godot: Path, engine_routes_dir: Path | None, keep: bool, exported: bool 
             errors = schema_errors(state)
             summary = state.get("summary") or {}
             fit = Path(summary.get("fit_path") or "")
+            # Le FIT s'écrit dans un fil à part après FINISHED (revue S1-02) : on attend la ligne du core
+            # qui annonce sa fin (écrit ou impossible), pas un délai fixe (lot TI2).
+            fit_done = core.wait_for(r"FIT écrit en [0-9.]+ s hors de la boucle|Export FIT impossible",
+                                     FIT_WAIT_S, after=t_end)
+            r.check(fit_done is not None, "fin de l'export FIT",
+                    f"annoncée {(fit_done[0] - t_end) * 1000:.0f} ms après end_session" if fit_done
+                    else f"aucune ligne « FIT écrit » ni « Export FIT impossible » en {FIT_WAIT_S:.0f} s")
             fit_ok = fit.is_file() and fit.is_relative_to(tmp) and fit.stat().st_size > 0
             r.check(not errors and bool(summary), "end_session",
                     f"FINISHED en {(fin[0] - t_end) * 1000:.0f} ms, résumé {json.dumps(summary, ensure_ascii=False)}"

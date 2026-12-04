@@ -2,8 +2,8 @@
 
 Chaque matin, le Pi télécharge la feuille en .xlsx (rclone, accès Google en lecture seule limité au dossier
 « Coach - Garmin export »), lit la ligne « Lieu météo » et la convertit en coordonnées avec le géocodage
-gratuit d'Open-Meteo. Valeurs acceptées : un nom de ville (« Sarre-Union »), une ville et un pays
-(« Biarritz, France ») ou des coordonnées (« 43.48 ; -1.56 »).
+gratuit d'Open-Meteo. Valeurs acceptées : un nom de ville (« Annecy »), une ville et un pays
+(« Lyon, France ») ou des coordonnées (« 45.90 ; 6.13 »).
 
 Aucun lieu n'est écrit dans le code : si la lecture échoue, le dernier lieu connu (data/location.json) est
 conservé ; à défaut, la section [location] de config.toml sert de secours.

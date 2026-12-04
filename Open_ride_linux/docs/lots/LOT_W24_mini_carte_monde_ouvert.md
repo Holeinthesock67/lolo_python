@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Engine : mini-carte du monde ouvert (cap en haut, route devant et roulée, carrefour, but écrit) | GDScript | W10, W12 | Petite | En revue |
+| Engine : mini-carte du monde ouvert (cap en haut, route devant et roulée, carrefour, but écrit) | GDScript | W10, W12 | Petite | Livré le 28 novembre 2026 (PR #1055, train #1185) ; retiré le 2 décembre avec le monde ouvert (lot MO2b, #1231) |
 
 ## 1. Objectif
 

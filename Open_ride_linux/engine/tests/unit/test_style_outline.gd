@@ -74,7 +74,26 @@ func _init() -> void:
 	_check(StyleOutline.apply(toon, "low", cam, null, true) == StyleOutline.DEPTH and cam.get_child_count() == 1, "low : le même quad")
 	_check(not mat.shader.code.contains("\n#define OUTLINE_NORMALS\n") and mat.shader.resource_path == StyleOutline.SCREEN_SHADER_PATH,
 		"low : shader du fichier")
+	# Lot CS5 : fondu du trait calé sur le brouillard (sous l'eau), Cyber-Rogue en réaliste
+	var fog_env := Environment.new()
+	_check(StyleOutline.fog_fade_m(null) == StyleOutline.FADE_M and StyleOutline.fog_fade_m(fog_env) == StyleOutline.FADE_M,
+		"sans brouillard : fondu à FADE_M")
+	fog_env.fog_enabled = true
+	fog_env.fog_mode = Environment.FOG_MODE_DEPTH
+	fog_env.fog_depth_end = 2400.0
+	_check(StyleOutline.fog_fade_m(fog_env) == StyleOutline.FADE_M, "brouillard lointain : fondu à FADE_M")
+	fog_env.fog_depth_end = 60.0
+	_check(is_equal_approx(StyleOutline.fog_fade_m(fog_env), 60.0 * StyleOutline.FOG_FADE_PART), "sous l'eau : trait effacé avant le brouillard")
+	_check(is_equal_approx(StyleOutline.follow_fog(cam, fog_env), 60.0 * StyleOutline.FOG_FADE_PART)
+		and is_equal_approx(float(mat.get_shader_parameter("fade_m")), 60.0 * StyleOutline.FOG_FADE_PART), "quad recalé sur le brouillard")
+	fog_env.fog_enabled = false
+	_check(StyleOutline.follow_fog(cam, fog_env) == StyleOutline.FADE_M and float(mat.get_shader_parameter("fade_m")) == StyleOutline.FADE_M,
+		"brouillard coupé (vélodrome) : fondu rendu")
+	_check(StyleOutline.view_style(toon, true) == real and StyleOutline.view_style(toon, false) == toon
+		and StyleOutline.view_style(real, false) == real, "Cyber-Rogue : vue réaliste pendant la run")
+	_check(StyleOutline.follow_fog(null, fog_env) == -1.0, "sans caméra : rien")
 	_check(StyleOutline.apply(real, "low", cam, null, true) == StyleOutline.NONE and cam.get_child_count() == 0, "retour en réaliste : quad retiré")
+	_check(StyleOutline.follow_fog(cam, fog_env) == -1.0, "réaliste : pas de quad, rien à caler")
 	_check(StyleOutline.apply(toon, "medium", null, null, true) == StyleOutline.NONE, "sans caméra : rien")
 
 	# Coques

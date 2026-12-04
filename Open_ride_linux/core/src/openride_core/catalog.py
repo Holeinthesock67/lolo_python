@@ -26,6 +26,7 @@ import hashlib
 import json
 import logging
 import re
+import tomllib
 import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -33,6 +34,7 @@ from pathlib import Path
 from .config import GPX_DIR, ROUTES_DIR
 from .demo_world import DEMO_LENGTH_M, DEMO_NAME
 from .route import WorldError, load_world
+from .route_pins import pin_of
 from .route_stats import LibraryError, compute_stats, load_library, sidecar_path, stats_usable
 from .route_stats import query  # noqa: F401  (catalog.query, tri et filtres du lot O15)
 
@@ -99,21 +101,49 @@ class RouteEntry:
     error: str | None = None
     stats: dict | None = None    # fiche calculée (lot O15)
     library: dict | None = None  # fiche saisie (lot O15)
+    pin: dict | None = None      # épingle du globe {lat, lon, place} (lot SP1, route_pins.py)
+
+
+# Plan C « Routes du monde », lot PC3 (décision du 3/12 : regrouper sans déplacer) : tout parcours à topographie
+# réelle d'un pack livré porte l'étiquette `monde`, calculée ici depuis le pack.toml de son dossier. Les dossiers
+# installés, les fiches et les identifiants (records, ligue) ne changent pas ; aucune migration.
+WORLD_TAG = "monde"
+WORLD_PACK_NAMES = frozenset({"Cols célèbres", "Tours célèbres", "Routes du monde"})
+
+
+def _pack_name(folder: Path) -> str | None:
+    meta = folder / "pack.toml"
+    try:
+        data = tomllib.loads(meta.read_text(encoding="utf-8")) if meta.is_file() else {}
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    name = data.get("name")
+    return name.strip() if isinstance(name, str) else None
+
+
+def _with_world_tag(lib: dict | None, track: Path | None) -> dict | None:
+    """Ajoute l'étiquette `monde` à la fiche d'une trace rangée dans un pack « Routes du monde » (lot PC3)."""
+    if track is None or _pack_name(track.parent) not in WORLD_PACK_NAMES:
+        return lib
+    out = dict(lib or {})
+    out["tags"] = sorted(set(out.get("tags") or []) | {WORLD_TAG})
+    return out
 
 
 def _library_for(track: Path | None, manifest: dict | None) -> dict | None:
-    """Fiche saisie : `<trace>.toml` à côté de la trace, sinon celle copiée dans le manifeste."""
+    """Fiche saisie : `<trace>.toml` à côté de la trace, sinon celle copiée dans le manifeste ; étiquette `monde`
+    ajoutée aux parcours des packs à topographie réelle (lot PC3)."""
     if track is not None:
         stem = track_stem(track.name)
         side = sidecar_path(track, stem[0] if stem else track.stem)
         if side.is_file():
             try:
-                return load_library(side)
+                return _with_world_tag(load_library(side), track)
             except LibraryError as exc:
                 log.warning("fiche de parcours ignorée : %s", exc)
-                return None
+                return _with_world_tag(None, track)
     lib = (manifest or {}).get("library")
-    return lib if isinstance(lib, dict) else None
+    return _with_world_tag(lib if isinstance(lib, dict) else None, track)
 
 
 def _normalize_name(text: str) -> str:
@@ -237,6 +267,7 @@ def list_routes(routes_root: Path = ROUTES_DIR, gpx_dir: Path = GPX_DIR) -> list
                 if not stats_usable(stats):   # .world compilé avant le lot O15
                     r = world.route
                     stats = compute_stats({"n": r.n, "ds_m": r.ds_m, "length_m": r.length_m, "alt_m": r.alt_m})
+                library = _library_for(matched_path, world.manifest)
                 entry = RouteEntry(
                     id=route_id,
                     name=world.name,
@@ -247,7 +278,8 @@ def list_routes(routes_root: Path = ROUTES_DIR, gpx_dir: Path = GPX_DIR) -> list
                     gpx_path=matched_path,
                     error=None,
                     stats=stats,
-                    library=_library_for(matched_path, world.manifest),
+                    library=library,
+                    pin=pin_of(route_id, world.manifest, library),
                 )
 
             if route_id == DEMO_NAME:
@@ -266,6 +298,7 @@ def list_routes(routes_root: Path = ROUTES_DIR, gpx_dir: Path = GPX_DIR) -> list
             has_terrain=False,
             gpx_path=None,
             error=None,
+            pin=pin_of(DEMO_NAME, None),
         )
 
     # GPX non encore compilés

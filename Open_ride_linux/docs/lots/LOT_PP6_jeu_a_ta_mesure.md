@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Bots calés sur ta courbe selon la durée de la course, durée tenable annoncée, temps prévu sur un parcours, seuils d'attaque du Grand Prix et rythme de l'élimination | Python (+ GDScript pour les textes du menu) | PP1, BT1, Elo #941, mode Course #939, stratégie R1 #966 | Moyenne | PR ouverte le 23 novembre (série PP, 6.0) pour le branchement des bots et `hold_s` ; fiche de la course, temps prévu, Grand Prix et élimination en PP6b (cahier) |
+| Bots calés sur ta courbe selon la durée de la course, durée tenable annoncée, temps prévu sur un parcours, seuils d'attaque du Grand Prix et rythme de l'élimination | Python (+ GDScript pour les textes du menu) | PP1, BT1, Elo #941, mode Course #939, stratégie R1 #966 | Moyenne | Livré le 27 novembre 2026 (PP6 #1021 ; PP6b #1100, train #1157, révision IPC 1.42) |
 
 ## 1. Objectif
 

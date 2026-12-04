@@ -270,23 +270,23 @@ Depuis le 24 octobre, chaque lot ouvert a une issue GitHub, rattachée à l'issu
 
 Un nouveau lot reçoit son issue au moment où son cahier est ajouté à `docs/lots/`.
 
-## 6. Séries en cours (22 novembre)
+## 6. Séries en cours (3 décembre)
 
-État au 22 novembre 2026 (`main` 4386eef5). Ce tableau ne liste que les séries encore ouvertes ; le statut de chaque lot reste dans son cahier (§1). Révisions IPC : une PR prend la révision qui suit celle de `main` **au moment de sa fusion** (règle du 22 novembre, §6.1 de la [spécification générale](../SPECIFICATION_GENERALE.md#61-révisions-du-contrat-ipc) et §8 d'`ipc_v1.md`) ; le numéro noté ci-dessous est celui écrit dans la branche. Règle du propriétaire du 21 novembre : un lot n'est lancé qu'une fois fusionnées les PR dont il dépend, et l'installeur J9 vient en tout dernier.
+État au 3 décembre 2026 (`main` 5939704d, passe de doc du 3 décembre). Ce tableau ne liste que les séries encore ouvertes ; le statut de chaque lot reste dans son cahier (§1). Révisions IPC : une PR qui change le contrat ajoute un fichier dans `core/src/openride_core/revisions_ipc/a_numeroter/` et le fil de fusion numérote (lot CF2, §6.1 de la [spécification générale](../SPECIFICATION_GENERALE.md#61-révisions-du-contrat-ipc)). Règle du propriétaire du 21 novembre : un lot n'est lancé qu'une fois fusionnées les PR dont il dépend, et l'installeur J9 vient en tout dernier (le 3 décembre : après la fusion du plan C et la validation des routes). Une PR citée « en PR » n'est dans `main` qu'après sa fusion, sur un go du propriétaire.
 
-| Série | Sujet | En PR | Pas encore codés | Livrés depuis le 21 novembre | Abandonnés |
+| Série | Sujet | En PR | Pas encore codés | Livrés depuis le 27 novembre | Abandonnés |
 | --- | --- | --- | --- | --- | --- |
-| RT | Retours et consignes communs à tous les modes | RT1 (#959), RT4 refus expliqués (#990, sur #959) | RT2 (fin de course commune, après #958 et #959) | — | RT3 (bots lisibles, 21 novembre) |
-| NI | Éléments inutiles retirés des menus, réglages et HUD | NI1 (#963), NI3 un seul réglage de difficulté (#988), NI4 menus (#974) | — | NI2 (#962) | — |
-| R (bots) | Effort, intensité, réserve et gestes des bots | RW réserve des bots (#967), R5 gestes de base (#969), R4 rivaux reconnaissables (#986) | — | Effort en watts et cote Elo (#941, IPC 1.22), R1 intensité du jour (#982) | R2 (plafond des jours faciles), R3 (fondu dans RT3) |
-| R (Cyber-Rogue) | Suite du mode Cyber-Rogue | R27 sans voile en high (#965) | — | R24 (#933), R25 (#956), R26 (#960, IPC 1.28) | — |
-| Modes | Course classique, Grand Prix, élimination | GPL1 (#942, écrit 1.24), GPO1 (#957, écrit 1.25), EL1 (#958, écrit 1.26), GPH1 (#952), fin de séance commune (#944) | — | Mode « Course » CR1 (#939, IPC 1.23) | — |
-| PP | Courbe de puissance par profil | Pile PP1 (#971) → PP2 (#973) → PP3 (#975, IPC 1.35) → PP4 (#976) → PP5 (#977) → PP7 (#978) → PP8 (#979) → PP7b (#980) | PP6 | — | — |
-| CH | Ligue d'hiver (mode championnat), plan [PLAN_SERIE_CH.md](../6.0/PLAN_SERIE_CH.md) | Pile CH1 (#972) → CH2 (#987) → CH3a (#989, IPC 1.30) | CH4 (écrans), CH5 | CH0, cahier (#968) | — |
-| RZ | Remise à zéro des statistiques d'un profil | RZ1 (#991, IPC 1.31) | — | — | — |
-| AC | À-coups de l'image | AC1 et AC2 (#953), AC3b (#964), AC4 (#981), AC5 (#985) | — | — | — |
-| EA | Eau du monde ouvert, plan [PLAN_SERIE_EA.md](../6.0/PLAN_SERIE_EA.md) | EA5 tunnels (#940) | — | — (EA1 à EA4 livrés) | — |
-| Monde ouvert et sol | Sol, relief et décor | Garde-fou d'altitude (#961), ponts au relief ×2,5 (#984), décor du monde ouvert (#947), démonstrations longues DL1 (#945), Tour du lac d'Annecy AN1 (#943) | — | Règle unique sol / route (#946) | — |
-| J9 | Installeur AppImage, notice et bilan final | — | J9a, J9b, J9c ([LOT_J9_installeur_fichier_unique.md](LOT_J9_installeur_fichier_unique.md)), puis le bilan | — | — |
+| Routes du monde | Pack de routes réelles de la 6.0 (plan C), relief au sol | Plan C (#1248), PC2d Irohazaka, Corniche basque, Madère (#1267, clé `hors_paquet`) | RL3 (essais du relief), RL4 (revérification des parcours générés) | Relief FABDEM et IGN (RL1, RL2, #1073), talus jusqu'au sol (TS1, #1249), ponts au relief × 2,5 (#984), maisons en pente (MP1 #1183, MP1c #1244), couches OSM (RC27 #1120) | Monde ouvert libre (27 novembre) |
+| NR, MR | Construire une route sans le jeu | Pré-contrôle et tenue au réseau (NR1, NR2, #1273 ; NR3, retour des échecs), icône « Construire les routes », pack local « Mes routes », fiche de procédure (MR1, #1271, posée sur #1267) | — | — | — |
+| CS | Style graphique « dessin animé » | CS5 modes spéciaux (#1255), CS6 guide et références (#1253), CS7 feuillage (#1261) | — | CS0 et CS1 (#1023), CS2 (#1242), CS3 (#1245), CS4 (#1247) | — |
+| RP | Relief perçu | RP1 à RP4 : 150 % pour tous, caméra, réglage retiré (#1250) | — | — | — |
+| SP | Sélecteur de parcours du globe | SP1b épingle de l'Avenue de la Lagune (#1270) | — | SP1 (#1251) | — |
+| Décor des parcours | Sol, chaussée et foule | Spectateurs des sommets SPS1 (#1269) | — | Chaussée dessinée unique CD1 (#1179) | — |
+| PM | À-coups à l'apparition du parcours | — | Correctif de l'image du départ (PM3) | PM1 (#1233), PM2 (#1234), sonde PM3 (#1240) | — |
+| PE | Parcours enchaînés en session libre | — | PE2 (bouton et hyperespace), PE3 (banc PC) | PE1b (#1220) | — |
+| IM | Interface commune des modes | — | Suite de la série (jusqu'à IM7, Cyber-Rogue) | IM2 (#1142) | — |
+| CH | Ligue d'hiver | — | CH4b (podium, trophée, saison suivante) | — | — |
+| Bancs et CI | Outils de test | Sonde du clignotement de la bande BG1 (#1237), tests instables TI1 (#1212), scanner de confidentialité RC18 (#1040), essais physiques (#955) | — | GF1 à GF8, BM2 à BM4, ES29, CF2, SHA1, `ruff` | — |
+| J9 | Installeur AppImage, réinstallation, notice et bilan final | Cahier complété : réinstallation en un geste, sauvegarde des profils, versions figées, répétition vierge (#1272) | J9a, J9b (avec le passage à `6.0.0`), J9c ([LOT_J9_installeur_fichier_unique.md](LOT_J9_installeur_fichier_unique.md)), puis le bilan | — | — |
 
-Autres PR ouvertes hors séries : essais physiques (#955), paysages U25-p2 (#931). Livrées hors séries depuis le 21 novembre : éoliennes EO1 (#951), toits des bâtiments (#954).
+Séries closes depuis le 22 novembre : RT, NI, R (bots et Cyber-Rogue), PP, RZ, AC, EA, ville néon (NV), démonstrations (DL, DPB). Monde ouvert : retiré du jeu par MO1 (#1226), MO2a (#1229) et MO2b (#1231) ; globe, liste des lieux et format « monde vivant » gardés.

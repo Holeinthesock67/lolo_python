@@ -32,10 +32,10 @@ const TOPICS := [
 		"Clés : name (nom), description, region, tags (étiquettes).",
 		"Les étiquettes servent au filtre « Étiquette » de la liste.",
 	]],
-	["open_world", "Sans trace : le monde ouvert", [
-		"« Monde ouvert », à l'accueil, crée la route en roulant à partir des cartes OpenStreetMap, sans trace.",
-		"Tu choisis le départ sur un globe puis sur une carte ; il faut Internet la première fois dans une région.",
-		"« Terminer et enregistrer » garde la balade (au-delà de 500 m) : elle devient un parcours de cette liste au démarrage suivant.",
+	["globe", "Choisir sur le globe", [
+		"« Choisir sur le globe », dans cette liste, montre une épingle par parcours, son nom écrit à côté.",
+		"− et + passent d'un parcours à l'autre, les flèches tournent le globe, Z (ou les lettres) cherche un parcours, une région ou un lieu.",
+		"A lance le parcours choisi : l'écran Prêt s'ouvre, comme depuis la liste. Les parcours inventés sont posés dans la région que leur paysage évoque.",
 	]],
 ]
 

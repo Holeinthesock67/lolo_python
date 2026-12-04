@@ -24,6 +24,8 @@ mb = _load("menu_bench")
 
 class FakeRun:
     choose = mb.Run.choose
+    garde_bilan = mb.Run.garde_bilan
+    _mouse_click = mb.Run._mouse_click
 
     def __init__(self, slow):
         self.slow = slow
@@ -31,6 +33,7 @@ class FakeRun:
         self.engine = object()
         self.waits = []
         self.sent = []
+        self.last = {}   # hors du bilan : pas de garde (fil du 3 décembre)
 
     def slowdown(self):
         return self.slow
@@ -40,6 +43,9 @@ class FakeRun:
 
     def _send(self, msg):
         self.sent.append(msg)
+
+    def send_gesture(self, msg):   # accusé et renvoi (lot TI2) : testés dans test_tests_instables.py
+        self._send(msg)
 
     def wait_engine(self, pattern, delay, after):
         self.waits.append(delay)

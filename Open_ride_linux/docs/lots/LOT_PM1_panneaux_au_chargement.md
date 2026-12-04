@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Panneaux et portiques posés sans à-coup au chargement | GDScript | AC6, PG1 | Petite | **En revue** (PR #1233) |
+| Panneaux et portiques posés sans à-coup au chargement | GDScript | AC6, PG1 | Petite | Livré le 2 décembre 2026 (PR #1233, train #1239) |
 
 Statut : feu vert du propriétaire le 2/12 ; code livré (points 1 et 2), banc PC de la sonde Alpe à passer.
 
@@ -43,3 +43,7 @@ sous 50 ms).
 - Sans `paced` (outils, tests anciens), le comportement d'avant est gardé.
 - Test : `test_segment_markers_model.gd` (`_paced`) vérifie l'attente, une marque par image, la doublure d'une sorte
   nouvelle et le filet.
+
+## Livraison
+
+Livré le 2 décembre 2026 (PR #1233, train #1239). Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

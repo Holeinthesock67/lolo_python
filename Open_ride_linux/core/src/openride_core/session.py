@@ -898,6 +898,8 @@ class CoreSession:
             self._on_league_command(name, cmd_id)
         elif name == "create_diagnostic":
             self._on_create_diagnostic(args if isinstance(args, dict) else {}, cmd_id)
+        elif name == "start_external_backup":   # lot J9-R6 : grosse sauvegarde depuis le menu
+            self._on_start_external_backup(cmd_id)
 
     # --- fichier de diagnostic (lot DG1, contrat IPC révision 1.37) ----------------------------
 
@@ -953,6 +955,48 @@ class CoreSession:
                 done(res)
 
         self._spawn(bg())
+
+    # --- grosse sauvegarde sur disque externe depuis le menu (lot J9-R6) ------------------------
+
+    def _on_start_external_backup(self, cmd_id: int) -> None:
+        """`start_external_backup` : lance « Réinstaller OpenRide --sauvegarder » à part, puis relaie son état
+        en mots par le message `external_backup` jusqu'au bilan. Refusée pendant une séance (données en
+        cours d'écriture) et quand une sauvegarde tourne déjà ; la réponse dit pourquoi."""
+        from . import external_backup
+
+        def send(state: str, text: str) -> None:
+            self.server.send_raw({"type": "external_backup", "v": 1, "request_cmd_id": cmd_id, "state": state,
+                                  "text": text[:external_backup.TEXT_MAX]})
+
+        if self.state.session_state in ("RUNNING", "PAUSED"):
+            send("failed", "Pas pendant une séance : terminez-la, puis lancez la sauvegarde depuis le menu.")
+            return
+        job = getattr(self, "_external_backup", None)
+        if job is not None and not job.finished:
+            send("failed", "Une sauvegarde est déjà en cours : attendez son bilan.")
+            return
+        try:
+            job = external_backup.start()
+        except external_backup.ExternalBackupError as exc:
+            send("failed", f"Sauvegarde impossible : {exc}")
+            return
+        self._external_backup = job
+        log.info("Grosse sauvegarde sur disque externe lancée depuis le menu (pid %d).", job.process.pid)
+        send(*job.last)
+
+        async def follow() -> None:
+            while not job.finished:
+                await asyncio.sleep(1.0)
+                now = job.poll()
+                if now is not None:
+                    send(*now)
+            log.info("Grosse sauvegarde depuis le menu : %s (%s).", job.last[0], job.last[1][:120])
+
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:   # hors boucle (essais) : pas de suivi
+            return
+        self._spawn(follow())
 
     # --- contenus installables depuis le menu (lot O25, contrat IPC révision 1.5) ---------------
 

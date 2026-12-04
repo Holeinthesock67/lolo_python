@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| À-coups (fil du 24 novembre) : au premier lancement à shaders froids, la première tuile proche et ses arbres ne sont plus dessinés d'un coup ; une doublure minuscule de chaque shader nouveau est dessinée une image à la fois avant le départ | GDScript | PI1, PI2, AC2 | Petite | **En revue** |
+| À-coups (fil du 24 novembre) : au premier lancement à shaders froids, la première tuile proche et ses arbres ne sont plus dessinés d'un coup ; une doublure minuscule de chaque shader nouveau est dessinée une image à la fois avant le départ | GDScript | PI1, PI2, AC2 | Petite | Livré le 29 novembre 2026 (PR #1066, train #1201) |
 
 ## 1. Objectif
 

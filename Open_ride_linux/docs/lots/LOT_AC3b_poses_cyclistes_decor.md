@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| À-coups de main : étape « decor » de DB1, cyclistes du décor moins chers à poser sans changer leur apparence | GDScript | AC3 | Petite | En cours (banc PC DB1 low, medium, high à faire) |
+| À-coups de main : étape « decor » de DB1, cyclistes du décor moins chers à poser sans changer leur apparence | GDScript | AC3 | Petite | Livré le 29 novembre 2026 (PR #964, train #1201) ; banc PC DB1 low, medium, high à faire |
 
 Fil « Supprimer les à-coups des arbres (AC3) » (21/11), sur la mesure du lot AC3 (`LOT_AC3_sous_etapes_decor.md`).
 
@@ -51,3 +51,7 @@ Catégorie : rendu. DB1 `demo-biomes-paysages` (nominal, 50 km/h, 1150 s) en low
 sonde ouverte. Attendu : dans `saccades.csv`, sous-étape `decor cyclistes` nettement plus courte qu'avant (lire la
 tête 7b8a4b81 de #953 pour l'avant) ; moins d'images lentes « decor » ; budgets GPU 8 / 13 / 16 ms inchangés.
 Si une autre sous-étape porte les images de 50 à 64 ms en high, elle sera le lot suivant.
+
+## Livraison
+
+Livré le 29 novembre 2026 (PR #964, train #1201) ; banc PC DB1 low, medium, high à faire. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

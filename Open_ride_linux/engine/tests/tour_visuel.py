@@ -66,7 +66,18 @@ BIOME_STEP_M = 50.0
 MAX_BIOME_POINTS = 3
 SETTLE_S = 2.5
 PENDING_RETRIES = 12
+# Tuiles toutes en construction (tâches de fond lancées, rien d'oublié) : attente prolongée jusqu'à
+# PENDING_BUSY_MAX_S depuis la mise en place, le temps d'écrire la durée réelle (`attente_s`). Après un saut de 2 km,
+# les tâches du nouveau tronçon passent l'une après l'autre (Corniche basque au km 10, rPLANC3 du 3/12 : 1 tuile en
+# construction après 18 s). Une tuile jamais lancée ou une file figée reste un échec.
+PENDING_BUSY_MAX_S = 45.0
 NO_REPLY_RETRIES = 8        # capture sans réponse redemandée (premier rendu figé par la compilation des shaders)
+
+
+def _busy_only(info: dict[str, Any] | None) -> bool:
+    """Vrai si toutes les tuiles en attente sont en construction (tâche de fond lancée, `pending_keys`)."""
+    keys = [str(k) for k in (info or {}).get("streaming_pending_keys", [])]
+    return bool(keys) and all(k.endswith("(en construction)") for k in keys)
 
 
 class TourError(ValueError):
@@ -325,7 +336,7 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
     cmd += ["--", f"--ipc-state-port={state_port}", f"--ipc-cmd-port={cmd_port}", f"--routes-dir={routes}",
             "--test-mode", f"--quality={args.quality}", "--camera=subjective"]
     if args.visual_grade is not None:
-        cmd.append(f"--visual-grade={args.visual_grade}")   # relief affiché ; défaut de l'engine sinon (2,5)
+        cmd.append(f"--visual-grade={args.visual_grade}")   # relief affiché ; défaut de l'engine sinon (1,5)
     cmd += list(getattr(args, "engine_arg", []) or [])   # lot PG1 : catalogue des graphismes de départ
     import bancs_processus
     home_godot, home_env = bancs_processus.home_temporaire()   # revue vague 5, O3-09 : pas le vrai profil
@@ -373,7 +384,8 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
             png = out / f"{k + 1:02d}_{p['id']}.png"
             silent = 0
             pending = 0
-            while pending < PENDING_RETRIES:
+            t_wait = time.monotonic()
+            while pending < PENDING_RETRIES or _busy_only(info) and time.monotonic() - t_wait < PENDING_BUSY_MAX_S:
                 mark = core.log.mark()
                 core.send_raw({"type": "_test", "v": CONTRACT_VERSION, "action": "screenshot", "path": str(png),
                                "tag": p["id"]})
@@ -399,6 +411,10 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
                                          "camera": info.get("camera_view"),
                                          "particles": int(info.get("decor", {}).get("particles", 0)),
                                          "wetness": round(float(info.get("decor", {}).get("wetness", 0.0)), 2)}
+            if info is not None:   # attente des tuiles après la mise en place (s), longue après un grand saut
+                m["attente_s"] = round(time.monotonic() - t_wait, 1)
+            if info is not None and m["pending"] > 0:   # tuiles restées en attente, par clé (rPLANC du 3/12)
+                m["pending_keys"] = [str(k) for k in info.get("streaming_pending_keys", [])][:8]
             print(f"[{'OK' if ok else 'ÉCHEC'}] {p['id']} à {p['s']:.0f} m ({p['camera']}) : "
                   + (f"{m['triangles']} triangles, {m['draw_calls']} appels, {m['pending']} tuile(s) en attente"
                      if ok else "pas de capture"), flush=True)
@@ -426,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tour", type=Path, help="liste de points (engine/tests/tours/*.json, ou un nom de ce dossier)")
     ap.add_argument("--quality", default="low", help="low, medium ou high (défaut low)")
     ap.add_argument("--visual-grade", type=float, default=None,
-                    help="exagération du relief de 1.0 à 3.0 (défaut : celle de l'engine, 2.5 comme en séance)")
+                    help="exagération du relief de 1.0 à 3.0 (défaut : celle de l'engine, 1.5 comme en séance)")
     ap.add_argument("--size", default="1280x720")
     ap.add_argument("--native", action="store_true", help="fenêtre sur l'écran réel, sans Xvfb")
     ap.add_argument("--out", type=Path, default=Path.home() / "OpenRide" / "tour_visuel" / time.strftime("%Y-%m-%d_%H%M%S"))
