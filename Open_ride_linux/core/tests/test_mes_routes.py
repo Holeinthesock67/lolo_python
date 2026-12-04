@@ -26,6 +26,7 @@ PARIS = dt.timezone(dt.timedelta(hours=1))
 @pytest.fixture(autouse=True)
 def _silence(monkeypatch):
     monkeypatch.setenv("MES_ROUTES_SILENCE", "1")
+    monkeypatch.setattr(mr, "MIN_FREE_GB", 0.0)   # l'espace libre du disque de la CI ne compte pas
 
 
 def _pack(tmp_path: Path, ids=("crete_a", "crete_b")) -> "mr.Pack":
@@ -252,6 +253,7 @@ def test_builder_runs_every_step_and_stores_route(tmp_path):
     cap = next(c for c in calls if any("sim_bench" in x for x in c))
     assert cap[cap.index("--at-m") + 1] == "3000,6000,9000"
     assert all("Cache/monde" not in " ".join(c) for c in calls)
+    assert not (tmp_path / "passage" / "crete" / "travail").exists()   # rangée dans paquet/, travail effacé
 
 
 def test_builder_network_failure_is_network_state(tmp_path):
@@ -320,3 +322,121 @@ def test_capture_formula_matches_plan_c():
     # plan_c_final.sh : 90 + 1,3 × (dernier point + 200) / (60 / 3,6)
     assert mr.capture_points(29200) == [7300, 14600, 21900]
     assert mr.capture_duration_s(29200) == round(90 + 1.3 * (21900 + 200) / (60 / 3.6))
+
+
+# -------------------------------------------------------------------------------------------- nettoyage
+
+
+def _img(path: Path, size: int = 1000) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * size)
+    return path
+
+
+def _passage(pack, name, routes, pushed=True):
+    p = pack.passages / name
+    for rid in routes:
+        _img(p / rid / "captures" / "c25.jpg")
+        _img(p / rid / "presence" / "km2.png")
+        _img(p / rid / "controle" / "rapport.md", 10)
+    _img(p / "bilan.md", 0).write_text("Résultats : poussé (x).\n" if pushed else "Résultats : archive prête\n",
+                                       encoding="utf-8")
+    _img(p / f"mes-routes-{name}.tar.gz")
+    return p
+
+
+def test_clean_keeps_what_review_needs(tmp_path):
+    pack = _pack(tmp_path, ())
+    old = _passage(pack, "2026-11-01_1000", ["vieille", "a_relire_vieux"])
+    _passage(pack, "2026-12-01_1000", ["installee", "refusee"])
+    _passage(pack, "2026-12-02_1000", ["a_relire", "doute"], pushed=False)
+    _passage(pack, "2026-12-03_1000", ["recente"])
+    _passage(pack, "2026-12-04_1000", ["echec"])
+    _img(old / "vieille" / "travail" / "build" / "x.bin")
+    w = _img(pack.paquet / "routes" / "refusee.world" / "terrain.bin")
+    g = _img(pack.paquet / "gpx" / "Mes routes" / "refusee.gpx")
+    keep_w = _img(pack.paquet / "routes" / "installee.world" / "terrain.bin")
+    mr.save_status(pack, {
+        "vieille": {"etat": "PRÊTE", "passage": "2026-11-01_1000"},
+        "a_relire_vieux": {"etat": "À RELIRE", "passage": "2026-11-01_1000"},
+        "installee": {"etat": "INSTALLÉE", "passage": "2026-12-01_1000"},
+        "refusee": {"etat": "REFUSÉE", "passage": "2026-12-01_1000"},
+        "a_relire": {"etat": "À RELIRE", "passage": "2026-12-02_1000"},
+        "doute": {"etat": "DOUTE", "passage": "2026-12-02_1000"},
+        "recente": {"etat": "PRÊTE", "passage": "2026-12-03_1000"},
+        "echec": {"etat": "ÉCHEC", "passage": "2026-12-04_1000"},
+    })
+    before = sorted(str(f) for f in pack.root.rglob("*") if f.is_file())
+    freed, lines = mr.clean(pack, essai=True)
+    assert freed > 0 and lines
+    assert sorted(str(f) for f in pack.root.rglob("*") if f.is_file()) == before   # essai : rien d'effacé
+
+    mr.clean(pack)
+    P = pack.passages
+    # vieux passage : images effacées sauf celles d'une route encore à relire ; travail effacé ; rapports gardés
+    assert not (P / "2026-11-01_1000" / "vieille" / "captures" / "c25.jpg").exists()
+    assert not (P / "2026-11-01_1000" / "vieille" / "travail").exists()
+    assert (P / "2026-11-01_1000" / "a_relire_vieux" / "captures" / "c25.jpg").exists()
+    assert (P / "2026-11-01_1000" / "vieille" / "controle" / "rapport.md").exists()
+    assert (P / "2026-11-01_1000" / "bilan.md").exists()
+    # routes finies : images effacées, même dans un passage récent
+    assert not (P / "2026-12-01_1000" / "installee" / "captures" / "c25.jpg").exists()
+    assert not (P / "2026-12-01_1000" / "refusee" / "presence" / "km2.png").exists()
+    # à relire, doute, échec, passage récent : tout gardé
+    for rid, name in (("a_relire", "2026-12-02_1000"), ("doute", "2026-12-02_1000"),
+                      ("recente", "2026-12-03_1000"), ("echec", "2026-12-04_1000")):
+        assert (P / name / rid / "captures" / "c25.jpg").exists(), rid
+    # archives : effacées une fois poussées, gardées sinon
+    assert not (P / "2026-12-01_1000" / "mes-routes-2026-12-01_1000.tar.gz").exists()
+    assert (P / "2026-12-02_1000" / "mes-routes-2026-12-02_1000.tar.gz").exists()
+    # monde d'une route refusée retiré du paquet, celui d'une route installée gardé
+    assert not w.exists() and not g.exists() and keep_w.exists()
+    assert mr.clean(pack)[0] == 0
+
+
+def test_clean_never_leaves_the_pack(tmp_path):
+    pack = _pack(tmp_path, ())
+    outside = _img(tmp_path / "OpenRide" / "Cache" / "monde" / "tuile.bin")
+    _passage(pack, "2026-12-01_1000", ["r"])
+    (pack.passages / "2026-12-01_1000" / "r" / "captures" / "lien.jpg").symlink_to(outside)
+    mr.save_status(pack, {"r": {"etat": "INSTALLÉE"}})
+    mr.clean(pack)
+    assert outside.exists()
+
+
+def test_free_space_reason_in_words(tmp_path):
+    full = lambda p: type("U", (), {"free": int(5e9)})()
+    assert mr.free_space_reason(tmp_path, 20, usage=full).startswith("il reste 5.0 Go libres")
+    assert mr.free_space_reason(tmp_path, 4, usage=full) is None
+
+
+def test_construire_refuses_when_disk_full(tmp_path, monkeypatch):
+    monkeypatch.setattr(mr, "MIN_FREE_GB", 20.0)
+    pack = _pack(tmp_path)
+    b = FakeBuilder({})
+    full = lambda p: type("U", (), {"free": int(1e9)})()
+    rc = mr.cmd_construire(pack, now=_clock(dt.datetime(2026, 12, 4, 14, 0, tzinfo=PARIS)), builder_factory=b,
+                           pgrep=_no_proc, do_push=False, usage=full)
+    assert rc == 1 and b.seen == []
+    assert mr.read_list(pack.a_construire) == ["crete_a", "crete_b"]
+
+
+def test_construire_cleans_at_the_end(tmp_path):
+    pack = _pack(tmp_path, ("crete_a",))
+    _passage(pack, "2026-12-01_1000", ["installee"])
+    mr.save_status(pack, {"installee": {"etat": "INSTALLÉE", "passage": "2026-12-01_1000"}})
+    rc = mr.cmd_construire(pack, now=_clock(dt.datetime(2026, 12, 4, 14, 0, tzinfo=PARIS)),
+                           builder_factory=FakeBuilder({}), pgrep=_no_proc, do_push=False)
+    assert rc == 0
+    assert not (pack.passages / "2026-12-01_1000" / "installee" / "captures" / "c25.jpg").exists()
+
+
+def test_nettoyer_command(tmp_path, capsys):
+    pack = _pack(tmp_path, ())
+    _passage(pack, "2026-12-01_1000", ["r"])
+    mr.save_status(pack, {"r": {"etat": "REFUSÉE"}})
+    assert mr.main(["--dossier", str(pack.root), "nettoyer", "--essai"]) == 0
+    assert "à libérer" in capsys.readouterr().out
+    assert (pack.passages / "2026-12-01_1000" / "r" / "captures" / "c25.jpg").exists()
+    assert mr.main(["--dossier", str(pack.root), "nettoyer"]) == 0
+    assert not (pack.passages / "2026-12-01_1000" / "r" / "captures" / "c25.jpg").exists()

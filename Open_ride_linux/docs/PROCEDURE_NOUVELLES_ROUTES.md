@@ -47,6 +47,9 @@ Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/
   chaque route : pré-contrôle si disponible, construction, `pack-check`, sol sous la chaussée, route à l'image
   tous les 2 km et aux ponts, captures medium à 25, 50 et 75 %).
 - `python3 scripts/mes_routes.py installer` : installe seulement les routes de `a_installer.txt`.
+- `python3 scripts/mes_routes.py nettoyer --essai` : dit ce que le nettoyage effacerait et la place libérée, sans
+  rien effacer ; `python3 scripts/mes_routes.py nettoyer` l'efface (voir « Nettoyage du disque » ; `--garder N` :
+  nombre de passages gardés en entier, 3 par défaut).
 - `python3 -m openride_compiler route-precheck RECETTES --only ID --out DOSSIER --reprises-differees 0` :
   pré-contrôle géographique sans le jeu (chantier A1, #1273, cloud ou PC). Codes : 0 accepté (alertes possibles),
   1 refusé, 2 erreur interne, 3 réseau. `--reprises-differees 0` évite d'attendre 10, 30 puis 90 min en cas de panne
@@ -102,7 +105,7 @@ tags = ["côte", "montée"]
 
 À FAIRE, EN COURS, RÉSEAU, REFUSÉE (pré-contrôle), ÉCHEC (un contrôle chiffré du passage), À RELIRE (passage complet,
 images à relire), DOUTE (planche humaine), BLOQUÉE (deux tours atteints), PRÊTE (acceptée, dans « à installer »),
-INSTALLÉE.
+INSTALLÉE, RETIRÉE (retirée par le propriétaire, effacée au nettoyage).
 
 ## Quand ne rien lancer
 
@@ -122,6 +125,29 @@ INSTALLÉE.
   `sol/resume.txt`, `presence/` (tour visuel), `captures/`.
 - Les rapports et images sont archivés (`mes-routes-<date>.tar.gz`, sans recettes ni traces) et poussés dans les
   fichiers du projet par la commande `MES_ROUTES_POUSSE` ou `~/mesures-2026-11-01-auto/pousse_auto.sh`.
+
+## Nettoyage du disque
+
+Demandé le 4 décembre 2026 : les images et les constructions ne doivent pas saturer le disque. Le programme nettoie
+seul, sans rien demander, à trois moments : après chaque route (dossier `travail/` effacé, la route utile est déjà
+rangée dans `paquet/`), au début d'un clic et à la fin d'un clic. La revue des captures lance
+`python3 scripts/mes_routes.py nettoyer` après ses verdicts.
+
+| Effacé | Gardé |
+| --- | --- |
+| dossiers `travail/` des passages | `bilan.md`, `bilan.json`, journaux, rapports (`controle/`, `sol/`, verdicts) |
+| images (captures, tour visuel) d'une route INSTALLÉE, REFUSÉE, BLOQUÉE ou RETIRÉE | images d'une route À RELIRE, DOUTE ou ÉCHEC dans son passage |
+| images des passages plus anciens que les 3 derniers | images des 3 derniers passages |
+| archive `.tar.gz` déjà poussée (« Résultats : poussé » au bilan) | archive pas encore poussée |
+| monde et trace d'une route REFUSÉE, BLOQUÉE ou RETIRÉE dans `paquet/` | monde des routes prêtes ou installées |
+
+- **Espace libre :** un clic ne démarre pas s'il reste moins de 20 Go libres après le nettoyage (réglable par la
+  variable `MES_ROUTES_ESPACE_MIN_GO`), et le passage s'arrête entre deux routes si la place vient à manquer ; la
+  raison est écrite dans la notification et le bilan.
+- Le nettoyage ne sort jamais de `~/OpenRide/MesRoutes/` : ni `~/OpenRide/Cache/monde`, ni le jeu installé, ni les
+  caches du relief, de WorldCover et d'Overpass. Il attend la fin d'un passage en cours.
+- Une route retirée par le propriétaire passe à l'état RETIRÉE dans `statut.json` ; son monde est effacé au
+  nettoyage suivant.
 
 ## Vie privée
 

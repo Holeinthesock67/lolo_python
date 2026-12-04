@@ -58,7 +58,15 @@ BUSY_PATTERN = r"(openride\.x86_64|Godot_v|Xvfb|openride-core|/openride( |$)|fil
 SATURDAY_START_H, SATURDAY_END_H = 9, 12      # manche du championnat, samedi 10 h : PC libre de 9 h à 12 h
 DEFAULT_ROUTE_MIN = 60                        # estimation d'une route (construction, contrôles, captures)
 SPEED_KMH = 60.0
-ETATS = ("À FAIRE", "EN COURS", "RÉSEAU", "REFUSÉE", "ÉCHEC", "À RELIRE", "BLOQUÉE", "DOUTE", "PRÊTE", "INSTALLÉE")
+ETATS = ("À FAIRE", "EN COURS", "RÉSEAU", "REFUSÉE", "ÉCHEC", "À RELIRE", "BLOQUÉE", "DOUTE", "PRÊTE", "INSTALLÉE",
+         "RETIRÉE")
+# Nettoyage (demande du 4/12 : ne pas saturer le disque).
+FINISHED = {"INSTALLÉE", "REFUSÉE", "BLOQUÉE", "RETIRÉE"}     # images d'une route finie : plus utiles
+IN_REVIEW = {"À RELIRE", "DOUTE", "ÉCHEC"}                  # images encore utiles à la revue
+DROPPED = {"REFUSÉE", "BLOQUÉE", "RETIRÉE"}                   # monde construit d'une route abandonnée : effacé
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".ppm", ".exr", ".mp4", ".webm", ".pdf"}
+KEEP_PASSAGES = 3
+MIN_FREE_GB = float(os.environ.get("MES_ROUTES_ESPACE_MIN_GO", "20"))
 
 
 # ---------------------------------------------------------------------------------------------------- pack local
@@ -313,6 +321,14 @@ class Builder:
         return code, late
 
     def build_route(self, rid: str) -> RouteResult:
+        """Une route, puis son dossier de travail effacé quoi qu'il arrive : la route utile est déjà rangée dans
+        paquet/ par _store, le reste (build complet, copie du .world) ne sert plus (demande du 4/12 : disque)."""
+        try:
+            return self._build_route(rid)
+        finally:
+            shutil.rmtree(self.out / rid / "travail", ignore_errors=True)
+
+    def _build_route(self, rid: str) -> RouteResult:
         res = RouteResult(rid)
         d = self.out / rid
         d.mkdir(parents=True, exist_ok=True)
@@ -581,9 +597,102 @@ class Lock:
             self.fd.close()
 
 
+def _size(path: Path) -> int:
+    if path.is_file():
+        return path.stat().st_size
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.is_dir() else 0
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def clean(pack: Pack, essai: bool = False, keep: int = KEEP_PASSAGES) -> tuple[int, list[str]]:
+    """Libère la place prise par le pack local ; renvoie (octets libérés, lignes du compte rendu).
+
+    - dossiers `travail/` restés dans les passages, archives `.tar.gz` déjà poussées (« Résultats : poussé » au bilan) ;
+    - images (captures, tour visuel) d'une route finie : installée, refusée, bloquée ou retirée ;
+    - images des passages plus anciens que les `keep` derniers, sauf celles d'une route encore en revue dans ce
+      passage (À RELIRE, DOUTE, ÉCHEC) ;
+    - monde construit et trace d'une route refusée, bloquée ou retirée, dans paquet/.
+    Garde toujours bilan.md, bilan.json, journaux et rapports. Ne sort jamais du pack : ni ~/OpenRide/Cache/monde, ni
+    le jeu installé, ni les caches OSM et MNT."""
+    status = load_status(pack)
+    passages = sorted(p for p in pack.passages.iterdir() if p.is_dir()) if pack.passages.is_dir() else []
+    recent = {p.name for p in passages[-keep:]} if keep > 0 else set()
+    doomed: list[tuple[Path, str]] = []
+    for p in passages:
+        bilan = p / "bilan.md"
+        if bilan.is_file() and "Résultats : poussé" in bilan.read_text(encoding="utf-8"):
+            for arch in p.glob("*.tar.gz"):   # archive gardée tant qu'elle n'est pas poussée
+                doomed.append((arch, f"{p.name} : archive déjà poussée"))
+        for rdir in sorted(x for x in p.iterdir() if x.is_dir()):
+            rid = rdir.name
+            st = status.get(rid, {})
+            etat = st.get("etat", "")
+            if (rdir / "travail").exists():
+                doomed.append((rdir / "travail", f"{p.name}/{rid} : dossier de travail"))
+            awaiting = st.get("passage") == p.name and etat in IN_REVIEW
+            if etat in FINISHED:
+                why = f"route {etat.lower()}"
+            elif p.name not in recent and not awaiting:
+                why = f"passage plus ancien que les {keep} derniers"
+            else:
+                continue
+            imgs = [f for f in rdir.rglob("*") if f.is_file() and f.suffix.lower() in IMAGE_SUFFIXES
+                    and "travail" not in f.relative_to(rdir).parts]
+            if imgs:
+                doomed += [(f, "") for f in imgs]
+                doomed.append((Path(), f"{p.name}/{rid} : {len(imgs)} image(s), {why}"))
+    for rid, st in sorted(status.items()):
+        if st.get("etat") in DROPPED:
+            for name in dict.fromkeys((rid, rid.replace("_", "-"))):   # monde même incomplet, et sa trace
+                world = pack.paquet / "routes" / f"{name}.world"
+                if world.exists():
+                    doomed.append((world, f"paquet : monde de {rid} ({st['etat'].lower()})"))
+                doomed += [(g, "") for g in pack.paquet.glob(f"gpx/*/{name}.gpx")]
+    freed, lines = 0, []
+    for path, line in doomed:
+        if line:
+            lines.append(line)
+        if path == Path() or not path.exists() or not _inside(path, pack.root):
+            continue
+        freed += _size(path)
+        if not essai:
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
+    return freed, lines
+
+
+def fmt_size(n: int) -> str:
+    return f"{n / 1e9:.1f} Go" if n >= 1e8 else f"{n / 1e6:.0f} Mo"
+
+
+def free_space_reason(path: Path, min_gb: float | None = None,
+                      usage: Callable[[Path], "shutil._ntuple_diskusage"] | None = None) -> str | None:
+    """Raison écrite de ne pas lancer de construction faute de place, ou None (seuil : MES_ROUTES_ESPACE_MIN_GO,
+    20 Go par défaut ; une route prend quelques Go pendant sa construction)."""
+    min_gb = MIN_FREE_GB if min_gb is None else min_gb
+    p = path
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    free = (usage or shutil.disk_usage)(p).free
+    if free < min_gb * 1e9:
+        return (f"il reste {free / 1e9:.1f} Go libres sur le disque (il en faut au moins {min_gb:g}) : "
+                "faire de la place, par exemple « mes_routes.py nettoyer »")
+    return None
+
+
 def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetime] | None = None,
                    builder_factory: Callable[[Pack, Path], Builder] | None = None,
-                   pgrep: Callable[[], str] | None = None, do_push: bool = True) -> int:
+                   pgrep: Callable[[], str] | None = None, do_push: bool = True,
+                   usage: Callable[[Path], "shutil._ntuple_diskusage"] | None = None) -> int:
     now = now or (lambda: dt.datetime.now().astimezone())
     title = "Construire les routes"
     if not pack.recettes.is_dir():
@@ -610,6 +719,13 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
             print(f"{title} : un passage est déjà en cours")
             notify(title, "Un passage est déjà en cours.", warning=True)
             return 1
+        if todo:
+            clean(pack)   # d'abord la place des passages finis, puis le contrôle de l'espace libre
+            reason = free_space_reason(pack.root, usage=usage)
+            if reason:
+                print(f"{title} : pas de démarrage, {reason}")
+                notify(title, f"Pas de démarrage : {reason}.", warning=True)
+                return 1
         started = now()
         out = pack.passages / started.strftime("%Y-%m-%d_%H%M")
         out.mkdir(parents=True, exist_ok=True)
@@ -631,7 +747,7 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
         left = list(todo)
         for i, rid in enumerate(todo):
             if i:
-                reason = guard(now(), estimate_minutes(pack, rid), pgrep)
+                reason = guard(now(), estimate_minutes(pack, rid), pgrep) or free_space_reason(pack.root, usage=usage)
                 if reason:
                     stopped = reason
                     break
@@ -663,6 +779,10 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
         pushed = push(out, f"mes-routes-{out.name}") if do_push else "non poussé"
         with bilan.open("a", encoding="utf-8") as fd:
             fd.write(f"Résultats : {pushed}.\n")
+        freed, _ = clean(pack)
+        with bilan.open("a", encoding="utf-8") as fd:
+            if freed:
+                fd.write(f"Nettoyage : {fmt_size(freed)} libérés (images des routes finies, dossiers de travail).\n")
         n_ok = sum(1 for r in results if r.etat == "À RELIRE")
         notify(title, f"Fini : {n_ok} route(s) à relire, {len(results) - n_ok} en échec, "
                       f"durée {fmt_duration((ended - started).total_seconds())}.", bilan=bilan)
@@ -711,6 +831,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--essai", action="store_true", help="garde-fous et liste seulement, rien n'est lancé")
     c.add_argument("--sans-poussage", action="store_true", help="ne pousse pas les résultats")
     sub.add_parser("installer", help="installe dans le jeu les routes de a_installer.txt")
+    n = sub.add_parser("nettoyer", help="libère la place : images des routes finies, vieux passages, mondes refusés")
+    n.add_argument("--essai", action="store_true", help="dit ce qui serait effacé, sans rien effacer")
+    n.add_argument("--garder", type=int, default=KEEP_PASSAGES, help="passages gardés en entier (défaut 3)")
     return ap
 
 
@@ -730,6 +853,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if reason else 0
     if a.cmd == "installer":
         return cmd_installer(pack)
+    if a.cmd == "nettoyer":
+        with Lock(pack.root / ".verrou") as locked:
+            if not locked:
+                print("un passage est en cours : nettoyage remis à plus tard")
+                return 1
+            freed, lines = clean(pack, essai=a.essai, keep=a.garder)
+        print("\n".join(lines) if lines else "rien à nettoyer")
+        print(f"{'à libérer' if a.essai else 'libéré'} : {fmt_size(freed)}")
+        return 0
     return cmd_construire(pack, essai=a.essai, do_push=not a.sans_poussage)
 
 
