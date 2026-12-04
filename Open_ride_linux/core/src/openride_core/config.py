@@ -80,7 +80,7 @@ class GearingConfig:
 class RenderConfig:
     quality: str = "low"
     theme: str = "default"
-    visual_grade_scale: float = 2.5   # relief affiché ×2,5 (lot Y15) ; 1,0 : relief réel ; physique et HUD inchangés
+    visual_grade_scale: float = 1.5   # relief affiché ×1,5 (lot RP1, essai du 2/12 ; ×2,5 du lot Y15 avant) ; 1,0 : relief réel ; physique et HUD inchangés
     living: bool = True    # décor vivant de la série P (vent, nuages, sons) ; faux : rendu de la 1.0 (lot P16)
     load_guard: bool = True   # garde-fou de charge (lot Y6) : coupe SSIL, SSAO, glow, MSAA quand le GPU sature ; faux pour les mesures
     chart: str = "reduced"  # courbes de la séance (lot O14) : hidden, reduced (cible et puissance) ou full
@@ -552,6 +552,8 @@ EXPERT_KEYS: dict[tuple[str, str], str] = {
     ("gearing", "long_press_gears"): "boîte de vitesses virtuelle",
     ("render", "load_guard"): "garde-fou de charge, coupé pour les mesures",
     ("render", "living"): "décor vivant coupé pour les bancs, retiré du menu au lot NI4 (coût réglé par la qualité)",
+    ("render", "visual_grade_scale"): "relief affiché imposé pour les bancs et les vitrines, retiré du menu au lot RP4 "
+                                      "(150 % pour tous, choix du propriétaire du 3/12)",
     ("render", "texture_level"): "niveau des textures imposé pour les bancs, retiré du menu au lot NI2 (auto suit la qualité)",
     ("bots", "level_pct"): "niveau des bots imposé pour les bancs et la séance conseillée, retiré du menu au lot NI3 "
                            "(la ligne « Intensité » règle seule la force des bots)",

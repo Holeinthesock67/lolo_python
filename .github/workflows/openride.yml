@@ -8,7 +8,10 @@ on:
     paths:
       - "Open_ride_linux/**"
       - ".github/workflows/openride.yml"
+  # Lot CI1 (décision du 4 décembre, CI dosée selon le risque) : l'étiquette « suite-complete » posée par le fil de
+  # fusion relance la CI d'une PR au niveau complet ; les autres étiquettes ne font rien (jobs sautés).
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - "Open_ride_linux/**"
       - ".github/workflows/openride.yml"
@@ -20,8 +23,9 @@ on:
 
 # Sur une demande de fusion, un nouvel envoi annule l'exécution en cours. Sur main, chaque
 # envoi est testé jusqu'au bout (audit J : des fusions rapprochées avaient annulé les runs de main).
+# Une étiquette autre que « suite-complete » a son propre groupe : elle n'annule pas le run en cours.
 concurrency:
-  group: openride-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: openride-${{ github.workflow }}-${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'suite-complete') && github.ref || github.event_name == 'pull_request' && github.run_id || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Jeton GitHub en lecture seule : les tests n'écrivent rien dans le dépôt.
@@ -33,10 +37,70 @@ defaults:
     working-directory: Open_ride_linux
 
 jobs:
+  # Lot CI1 (décision du 4 décembre) : niveau de la CI et règle du banc PC, calculés par scripts/niveau_ci.py.
+  #   rapide  : PR ordinaire. ruff, tests Python courts + tests liés aux fichiers changés (2 machines), job engine
+  #             seulement si l'engine, le contrat IPC ou le monde affiché sont touchés ; pas de banc des menus.
+  #   complet : train (train/…), main, lundi, run à la main, étiquette « suite-complete », outillage des tests changé.
+  #             Seul ce niveau rend VERT le job « suite complète (avant fusion) », exigé avant toute fusion.
+  #   banc PC : engine (hors tests et docs), pilote du trainer ou physique touchés : étiquette « banc-pc-requis » et
+  #             entrée de scripts/file_bancs.py dans le résumé du run ; pas de fusion sans banc PC OK sur la tête.
+  portee:
+    name: niveau de la CI et banc PC
+    if: github.event.action != 'labeled' || github.event.label.name == 'suite-complete'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      niveau: ${{ steps.niveau.outputs.niveau }}
+      engine: ${{ steps.niveau.outputs.engine }}
+      banc_pc: ${{ steps.niveau.outputs.banc_pc }}
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Niveau et règle du banc PC
+        id: niveau
+        env:
+          EVENEMENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BRANCHE: ${{ github.head_ref }}
+          ETIQUETTES: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          NUMERO: ${{ github.event.pull_request.number }}
+          TETE: ${{ github.event.pull_request.head.sha }}
+          CORPS: ${{ github.event.pull_request.body }}
+        run: |
+          if [ "$EVENEMENT" != pull_request ]; then
+            python3 scripts/niveau_ci.py --fichiers --evenement "$EVENEMENT" \
+              --sortie-gh "$GITHUB_OUTPUT" --resume "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git fetch -q --depth=1 origin "$BASE"
+          printf '%s\n' "$CORPS" > "$RUNNER_TEMP/corps.md"
+          python3 scripts/niveau_ci.py --base FETCH_HEAD --evenement "$EVENEMENT" --branche "$BRANCHE" \
+            --etiquettes "$ETIQUETTES" --entree-banc --pr "$NUMERO" --tete "$TETE" --corps "$RUNNER_TEMP/corps.md" \
+            --sortie-gh "$GITHUB_OUTPUT" --resume "$GITHUB_STEP_SUMMARY"
+
+      # Étiquette tenue à jour à chaque envoi (posée ou retirée) ; sans effet sur une PR venue d'un fork (jeton en lecture).
+      - name: Étiquette banc-pc-requis
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ github.event.pull_request.number }}
+          BANC: ${{ steps.niveau.outputs.banc_pc }}
+        run: |
+          if [ "$BANC" = true ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$NUMERO/labels" -f "labels[]=banc-pc-requis" >/dev/null \
+              || echo "::warning::étiquette banc-pc-requis non posée"
+          else
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMERO/labels/banc-pc-requis" >/dev/null 2>&1 || true
+          fi
+
   # Audit du 22 novembre (R1) : analyse statique des erreurs de Python (imports et variables inutiles,
   # noms inconnus, clés en double), règles dans Open_ride_linux/ruff.toml. Quelques secondes, en parallèle.
   analyse:
     name: analyse statique (ruff)
+    if: github.event.action != 'labeled' || github.event.label.name == 'suite-complete'
     runs-on: ubuntu-latest
     steps:
       - name: Récupération du dépôt
@@ -62,6 +126,8 @@ jobs:
   # les 3 parties jouent ensemble tous les tests. Le job « python (3.14) » réunit leurs résultats.
   python-partie:
     name: python ${{ matrix.python-version }} (partie ${{ matrix.partie }}/3)
+    needs: portee
+    if: needs.portee.outputs.niveau == 'complet'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -139,10 +205,82 @@ jobs:
           if-no-files-found: ignore
 
   # Résultat unique des parties, sous le nom de l'ancien job (les règles de fusion qui l'attendent restent valables).
+  # Lot CI1 : niveau rapide. Tests courts (moins de 20 s par fichier dans scripts/durees_tests.json, ou jamais
+  # mesurés) et tous les tests liés aux fichiers changés (test changé, test_<module>*.py, test qui nomme le module),
+  # répartis sur 2 machines ; même garde-fou d'écriture et mêmes contraintes que la suite complète.
+  python-rapide:
+    name: python 3.14 rapide (partie ${{ matrix.partie }}/2)
+    needs: portee
+    if: needs.portee.outputs.niveau == 'rapide'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        partie: [1, 2]
+    env:
+      OPENRIDE_TESTS_PARTIE: ${{ matrix.partie }}/2
+      OPENRIDE_TESTS_SELECTION: ${{ github.workspace }}/selection_tests.txt
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python 3.11 pour la compilation
+        if: matrix.partie == 1
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Code compilable par Python 3.11
+        if: matrix.partie == 1
+        run: python3.11 -m compileall -q core/src compiler/src scripts engine/tests
+
+      - name: Installation de Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            Open_ride_linux/core/pyproject.toml
+            Open_ride_linux/compiler/pyproject.toml
+
+      - name: Installation des paquets (avec constraints.txt)
+        run: |
+          pip install -c constraints.txt -e "core[dev]"
+          pip install -c constraints.txt -e "compiler[dev,worldgen]"
+
+      - name: Cohérence des paquets installés
+        run: pip check
+
+      - name: Sélection des tests (courts et liés aux changements)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch -q --depth=1 origin "$BASE"
+          python3 scripts/niveau_ci.py --base FETCH_HEAD --selection "$OPENRIDE_TESTS_SELECTION" > /dev/null
+          echo "$(wc -l < "$OPENRIDE_TESTS_SELECTION") fichiers de test retenus"
+
+      - name: Tests du core (partie ${{ matrix.partie }}/2 de la sélection)
+        run: cd core && pytest -q --junitxml=../junit/core.xml
+
+      - name: Tests du compilateur (partie ${{ matrix.partie }}/2 de la sélection)
+        run: cd compiler && pytest -q --junitxml=../junit/compiler.xml
+
+      - name: Contrôle des vecteurs de route
+        if: matrix.partie == 1
+        run: python -m openride_core.tools.route_vectors --check
+
+      - name: Rapports JUnit
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-python-rapide-partie-${{ matrix.partie }}
+          path: Open_ride_linux/junit/
+          if-no-files-found: ignore
+
   python:
     name: python (3.14)
-    needs: python-partie
-    if: ${{ always() }}
+    needs: [portee, python-partie, python-rapide]
+    if: ${{ !cancelled() && needs.portee.result == 'success' }}
     runs-on: ubuntu-latest
     # Pas de copie du dépôt dans ce job : le dossier par défaut Open_ride_linux/ n'existe pas.
     defaults:
@@ -151,11 +289,17 @@ jobs:
     steps:
       - name: Toutes les parties réussies
         run: |
-          echo "Parties : ${{ needs.python-partie.result }}"
-          test "${{ needs.python-partie.result }}" = success
+          echo "Niveau ${{ needs.portee.outputs.niveau }} ; suite complète : ${{ needs.python-partie.result }} ; rapide : ${{ needs.python-rapide.result }}"
+          if [ "${{ needs.portee.outputs.niveau }}" = complet ]; then
+            test "${{ needs.python-partie.result }}" = success
+          else
+            test "${{ needs.python-rapide.result }}" = success
+          fi
 
   engine:
     name: engine (Godot 4.7)
+    needs: portee
+    if: needs.portee.outputs.engine == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Récupération du dépôt
@@ -258,6 +402,8 @@ jobs:
   # à côté du job engine (--partie : scénarios K, K+3…, même rotation des voies qu'en un seul passage).
   menus:
     name: banc des menus (partie ${{ matrix.partie }}/3)
+    needs: portee
+    if: needs.portee.outputs.niveau == 'complet'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -321,6 +467,25 @@ jobs:
           name: menu_bench-partie-${{ matrix.partie }}
           path: ${{ runner.temp }}/menu_bench
           retention-days: 7
+
+  # Lot CI1 : verdict unique exigé avant toute fusion (train ou PR seule avec l'étiquette « suite-complete »).
+  # Sauté au niveau rapide : une CI rapide verte ne vaut pas pour une fusion.
+  suite-complete:
+    name: suite complète (avant fusion)
+    needs: [portee, analyse, python, engine, menus]
+    if: ${{ !cancelled() && needs.portee.outputs.niveau == 'complet' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: /
+    steps:
+      - name: Tous les jobs de la suite complète réussis
+        run: |
+          echo "ruff ${{ needs.analyse.result }} ; python ${{ needs.python.result }} ; engine ${{ needs.engine.result }} ; menus ${{ needs.menus.result }}"
+          test "${{ needs.analyse.result }}" = success
+          test "${{ needs.python.result }}" = success
+          test "${{ needs.engine.result }}" = success
+          test "${{ needs.menus.result }}" = success
 
   # Audit du 22 novembre (R13) : couverture du code mesurée une fois par semaine (run du lundi et sur demande),
   # sans seuil bloquant : le résumé du run donne le pourcentage du core et du compilateur, le rapport HTML est joint.

@@ -125,6 +125,8 @@ const CoachViewModel := preload("res://scripts/coach_view_model.gd")
 const LeagueViewModel := preload("res://scripts/league_view_model.gd")
 const ContentsViewModel := preload("res://scripts/contents_view_model.gd")
 const DiagnosticViewModel := preload("res://scripts/diagnostic_view_model.gd")   # lot DG1
+const SauvegardeViewModel := preload("res://scripts/sauvegarde_view_model.gd")   # lot J9-R6
+const LisezmoiHelp := preload("res://scripts/lisezmoi_help.gd")   # lot J9-R6
 
 const OW_PREFIX := "ow:"   # balade du monde ouvert : pas un parcours du catalogue
 const SUMMARY := "summary"
@@ -341,6 +343,8 @@ var _preview_objective := ""   # objectif de la dernière réponse `bots_preview
 ## Contenus installables (lot O25) : écran « Réglages › Contenus ».
 var contents = ContentsViewModel.new()
 var diagnostic = DiagnosticViewModel.new()   # « Réglages › Diagnostic » (lot DG1)
+var sauvegarde = SauvegardeViewModel.new()   # « Réglages › Sauvegarde et réinstallation » (lot J9-R6)
+var lisezmoi = LisezmoiHelp.new()   # aide : le LISEZMOI dans le jeu (lot J9-R6)
 
 
 func _init() -> void:
@@ -352,6 +356,10 @@ func _init() -> void:
 	menu.add_screen({"id": ContentsViewModel.SCREEN, "title": "Contenus", "on_back": MenuModel.SETTINGS, "items": []})
 	menu.add_screen({"id": DiagnosticViewModel.SCREEN, "title": "Diagnostic", "on_back": MenuModel.SETTINGS,
 		"items": diagnostic.menu_items()})
+	menu.add_screen({"id": SauvegardeViewModel.SCREEN, "title": SauvegardeViewModel.TITLE,
+		"on_back": MenuModel.SETTINGS, "items": sauvegarde.menu_items()})
+	menu.add_screen({"id": LisezmoiHelp.SCREEN, "title": LisezmoiHelp.TITLE, "on_back": SauvegardeViewModel.SCREEN,
+		"items": []})
 	menu.add_screen({"id": WORKOUT_CREATE, "title": "Créer un entraînement", "on_back": MenuModel.WORKOUTS,
 		"items": []})
 	menu.add_screen({"id": ROUTE_IMPORT, "title": "Importer une trace", "on_back": MenuModel.ROUTES, "items": []})
@@ -627,6 +635,7 @@ func _refresh_settings() -> void:
 	var items: Array = [{"id": "devices", "label": "Appareils : rechercher et appairer"},
 		{"id": "contents", "label": "Contenus : entraînements, plans, parcours"}]
 	items.append_array(settings.group_items())
+	items.append({"id": "sauvegarde", "label": "Sauvegarde et réinstallation : disque externe, aide"})
 	items.append({"id": "diagnostic", "label": "Diagnostic : créer un fichier pour signaler un problème"})
 	if settings.items.is_empty():
 		items.append({"id": "none", "label": "Réglages : en attente du core", "enabled": false})
@@ -794,6 +803,9 @@ func set_routes(raw: Array) -> void:
 	elif items.is_empty() and menu.routes_mode != "":
 		items.append({"id": "empty", "label": "Aucun parcours pour ce mode", "enabled": false,
 			"detail": "Réglages › Contenus › contenus de départ"})
+	if raw.any(func(r): return r is Dictionary and r.get("pin") is Dictionary):
+		items.append({"id": MenuModel.GLOBE_ROUTES_ID, "label": "Choisir sur le globe",
+			"detail": "une épingle par parcours, son nom écrit"})
 	if not raw.is_empty():
 		items.append({"id": MenuModel.SORT_ROUTES_ID, "label": "Trier par : " + CatalogModel.ROUTE_SORTS[route_sort][1]})
 		if not tags.is_empty():
@@ -829,6 +841,26 @@ func _refresh_workouts() -> void:
 func _ftp_w() -> float:
 	var ftp = settings.item("rider.ftp_w").get("value", null)
 	return float(ftp) if ftp is int or ftp is float else 0.0
+
+
+## Parcours du sélecteur du globe (lot SP1) : ceux de la liste affichée (mode de l'écran Prêt, ou liste générale),
+## éléments de `routes` tels que reçus ; le sélecteur garde ceux qui ont une épingle.
+func globe_routes() -> Array:
+	var by_mode: Dictionary = CatalogModel.mode_route_ids(routes_raw, menu.mode_routes)
+	return CatalogModel.routes_of_mode(routes_raw, by_mode, menu.routes_mode, menu.free_route_tag)
+
+
+## Parcours choisi sur le globe (« Lancer ce parcours », lot SP1) : même suite que son choix dans la liste des
+## parcours (écran Prêt ou retour à l'écran d'où la liste a été ouverte, `select_route` envoyé au core).
+func pick_route(route_id: String) -> Dictionary:
+	if menu.current_screen() != MenuModel.ROUTES or not route_names.has(route_id):
+		return {}
+	if not menu.focus_item(route_id) and route_tag != "":
+		route_tag = ""   # parcours caché par le filtre d'étiquette de la liste : filtre levé
+		set_routes(routes_raw)
+	if not menu.focus_item(route_id):
+		return {}
+	return handle("A_LONG")
 
 
 ## Tri ou étiquette suivants de la liste des parcours (cycle au Click) ; le focus reste sur l'élément.
@@ -901,6 +933,10 @@ func card(st: Dictionary) -> Dictionary:
 		return contents.sheet(focused)
 	if screen == DiagnosticViewModel.SCREEN:
 		return diagnostic.sheet(focused)
+	if screen == SauvegardeViewModel.SCREEN:
+		return sauvegarde.sheet(focused)
+	if screen == LisezmoiHelp.SCREEN:
+		return lisezmoi.sheet(focused)
 	if screen == SETTINGS_GROUP:
 		return settings.sheet(focused.substr(4)) if focused.begins_with("set:") else {}
 	if screen == WORKOUT_CREATE:
@@ -1355,7 +1391,10 @@ var _end_sent_ms := -1
 func handle(event: String) -> Dictionary:
 	if menu.current_screen() == SUMMARY and event in SUMMARY_GUARD_EVENTS and _end_sent_ms >= 0 \
 			and int(now_ms.call()) - _end_sent_ms < int(SUMMARY_GUARD_S * 1000.0):
-		return {}   # appui de la fin de séance qui déborde sur le bilan
+		# appui de la fin de séance qui déborde sur le bilan ; la ligne dit au banc des menus que son geste,
+		# arrivé trop tôt (clic de souris direct), est à rejouer après la garde (fil du 3 décembre)
+		print("Bilan : appui %s ignoré (garde de %.1f s après la fin de séance)" % [event, SUMMARY_GUARD_S])
+		return {}
 	var act := _handle_event(event)
 	if act.get("action", "") == "end_session":   # enregistrée : le bilan suit ; abandon : l'accueil, sans garde
 		_end_sent_ms = int(now_ms.call()) if bool(act.get("save", true)) else -1
@@ -1594,6 +1633,8 @@ func _handle_event(event: String) -> Dictionary:
 	if act.get("action", "") == "item" and act.get("screen", "") == MenuModel.ROUTES:
 		if str(act["id"]) == MenuModel.ADD_ROUTE_ID:
 			return _open_route_import()
+		if str(act["id"]) == MenuModel.GLOBE_ROUTES_ID:
+			return {"action": "open_globe"}
 		if str(act["id"]) in ROUTE_HELP_TOPICS:
 			menu.push_screen(ROUTE_HELP)
 			menu.focus_item("help:" + str(ROUTE_HELP_TOPICS[act["id"]]))
@@ -1625,11 +1666,24 @@ func _handle_event(event: String) -> Dictionary:
 			_refresh_diagnostic()
 			menu.push_screen(DiagnosticViewModel.SCREEN)
 			return {}
+		if item_id == "sauvegarde":
+			_refresh_sauvegarde()
+			menu.push_screen(SauvegardeViewModel.SCREEN)
+			return {}
 		if item_id.begins_with("group:"):
 			settings_group = item_id.substr(6)
 			_refresh_settings()
 			menu.push_screen(SETTINGS_GROUP)
 		return {}
+	if act.get("action", "") == "item" and act.get("screen", "") == SauvegardeViewModel.SCREEN:
+		var choice: Dictionary = sauvegarde.handle(str(act["id"]))
+		_refresh_sauvegarde()
+		if choice.get("open", "") == SauvegardeViewModel.HELP:
+			lisezmoi.reload()
+			menu.set_screen_items(LisezmoiHelp.SCREEN, lisezmoi.items())
+			menu.push_screen(LisezmoiHelp.SCREEN)
+			return {}
+		return choice
 	if act.get("action", "") == "item" and act.get("screen", "") == DiagnosticViewModel.SCREEN:
 		var choice: Dictionary = diagnostic.handle(str(act["id"]))
 		_refresh_diagnostic()
@@ -2277,6 +2331,18 @@ func on_diagnostic(msg: Dictionary) -> void:
 	_refresh_diagnostic()
 
 
+# --- sauvegarde sur le disque externe et aide (lot J9-R6) --------------------------------------
+
+func _refresh_sauvegarde() -> void:
+	menu.set_screen_items(SauvegardeViewModel.SCREEN, sauvegarde.menu_items())
+
+
+## Message `external_backup` du core (lot J9-R6) : étape en cours ou bilan sur la ligne d'état.
+func on_external_backup(msg: Dictionary) -> void:
+	sauvegarde.on_external_backup(msg)
+	_refresh_sauvegarde()
+
+
 # --- contenus installables (lot O25) -----------------------------------------------------------
 
 func _refresh_contents() -> void:
@@ -2479,6 +2545,13 @@ func on_hello_profile(block) -> void:
 func on_garage(list: Array) -> void:
 	garage.on_garage(list)
 	_refresh_garage()
+
+
+## Catalogue du Garage demandable au core (lot GB1) : le core le refuse en séance (`busy`, chargement compris) ;
+## après la séance (`FINISHED`, `ERROR`), il l'accepte. Sert au catalogue redemandé sans geste du joueur à la
+## poignée de main : un refus y affichait « Erreur du core [busy] garage ».
+func garage_listable() -> bool:
+	return not session_state in ["LOADING", "RUNNING", "PAUSED"]
 
 
 func on_progression(msg: Dictionary) -> void:
@@ -2696,6 +2769,17 @@ func records_file() -> String:
 	return RecordsViewModel.default_path(profiles.current_id())
 
 
+## Segments du parcours chargé (main.gd, étape « segments » du chargement). Si l'écran des records est déjà
+## ouvert, il est reconstruit : ouvert juste après « Prêt », avant la fin du chargement, il restait vide (banc
+## des menus du train #1266, passage records_profil à la souris, 3 décembre). Le focus est gardé.
+func set_record_segments(segments: Array, seg_profiles: Dictionary = {}) -> void:
+	records.set_segments(segments, seg_profiles)
+	if menu.current_screen() == RECORDS:
+		menu.set_screen_items(RECORDS, records.segment_items(menu.world_id))
+	elif menu.current_screen() == RECORD_TABLE:
+		_refresh_record_table()
+
+
 ## Écrans des records (lot T10) : « Records du parcours » (écran Prêt) relit le fichier et liste les
 ## segments ; un segment ouvre sa table « sans bonus » ; « A : voir les temps avec bonus » bascule.
 func _handle_records(screen: String, item_id: String) -> void:
@@ -2903,6 +2987,9 @@ func state() -> Dictionary:
 	elif st["screen"] == DiagnosticViewModel.SCREEN:
 		st["status"] = diagnostic.message
 		st["status_error"] = diagnostic.message.begins_with("Échec")
+	elif st["screen"] == SauvegardeViewModel.SCREEN:
+		st["status"] = sauvegarde.message
+		st["status_error"] = sauvegarde.message.begins_with("Échec")
 	elif st["screen"] == ContentsViewModel.SCREEN:
 		st["status"] = contents.message
 		st["status_error"] = contents.message.begins_with("Échec")

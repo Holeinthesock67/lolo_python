@@ -23,7 +23,7 @@ global uniform float anim_time;
 uniform int mode = 0;
 uniform vec3 albedo : source_color = vec3(0.3, 0.3, 0.3);
 uniform vec3 accent : source_color = vec3(0.3, 0.3, 0.3);
-uniform vec3 light : source_color = vec3(0.9, 0.9, 0.9);
+uniform vec3 light_tone : source_color = vec3(0.9, 0.9, 0.9);
 uniform float patches = 0.0;
 uniform float stripes = 0.0;
 uniform float graze_m = 0.45;
@@ -62,15 +62,18 @@ void fragment() {
 	} else if (region == 3) {
 		c = lineaire(HORN);
 	} else if (region == 4) {
-		c = light;
+		c = light_tone;
 	} else if (stripes > 0.0) {
 		// Bandes en travers du corps (le long de z), inclinées vers l'avant ; en travers des pattes (le long de y)
 		float q = v_local.z + 0.35 * v_local.y + 0.15 * sin(v_local.y * 7.0 + v_local.x * 3.0);
-		c = sin(q * stripes * 6.2831853) > 0.1 ? albedo : light;
+		c = sin(q * stripes * 6.2831853) > 0.1 ? albedo : light_tone;
 	} else if (patches > 0.0) {
 		vec2 q = v_local.zy * 2.2 + vec2(v_seed * 37.0, v_seed * 11.0);
 		float n = sd_noise(q) * 0.7 + sd_noise(q * 2.3 + v_local.x) * 0.3;
-		c = n > 1.0 - patches ? light : albedo;
+		c = n > 1.0 - patches ? light_tone : albedo;
 	}
 	ALBEDO = c;
 }
+
+// Style dessin animé (lot CS2) : éclairage à paliers, seulement dans la variante dessin animé de GraphicStyle.
+#include "res://shaders/style_toon.gdshaderinc"

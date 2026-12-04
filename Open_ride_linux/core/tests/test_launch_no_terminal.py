@@ -360,7 +360,8 @@ def test_install_script_twice_gives_same_result(tmp_path: Path):
     assert cfg["engine"]["godot"] == str(godot)
     apps = home / ".local" / "share" / "applications"
     assert sorted(p.name for p in apps.glob("*.desktop")) == [
-        "openride-release.desktop", "openride-update.desktop", "openride.desktop"]
+        "openride-reinstaller.desktop", "openride-release.desktop", "openride-sauvegarde.desktop",
+        "openride-update.desktop", "openride.desktop"]
     assert (home / ".local" / "bin" / "openride").is_symlink()
     assert (home / "OpenRide" / "GPX").is_dir()
     assert install() == first

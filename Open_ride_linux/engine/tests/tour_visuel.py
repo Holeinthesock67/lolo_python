@@ -325,7 +325,7 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
     cmd += ["--", f"--ipc-state-port={state_port}", f"--ipc-cmd-port={cmd_port}", f"--routes-dir={routes}",
             "--test-mode", f"--quality={args.quality}", "--camera=subjective"]
     if args.visual_grade is not None:
-        cmd.append(f"--visual-grade={args.visual_grade}")   # relief affiché ; défaut de l'engine sinon (2,5)
+        cmd.append(f"--visual-grade={args.visual_grade}")   # relief affiché ; défaut de l'engine sinon (1,5)
     cmd += list(getattr(args, "engine_arg", []) or [])   # lot PG1 : catalogue des graphismes de départ
     import bancs_processus
     home_godot, home_env = bancs_processus.home_temporaire()   # revue vague 5, O3-09 : pas le vrai profil
@@ -399,6 +399,8 @@ def run_tour(args: argparse.Namespace, world_dir: Path, route_id: str, routes: P
                                          "camera": info.get("camera_view"),
                                          "particles": int(info.get("decor", {}).get("particles", 0)),
                                          "wetness": round(float(info.get("decor", {}).get("wetness", 0.0)), 2)}
+            if info is not None and m["pending"] > 0:   # tuiles restées en attente, par clé (rPLANC du 3/12)
+                m["pending_keys"] = [str(k) for k in info.get("streaming_pending_keys", [])][:8]
             print(f"[{'OK' if ok else 'ÉCHEC'}] {p['id']} à {p['s']:.0f} m ({p['camera']}) : "
                   + (f"{m['triangles']} triangles, {m['draw_calls']} appels, {m['pending']} tuile(s) en attente"
                      if ok else "pas de capture"), flush=True)
@@ -426,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tour", type=Path, help="liste de points (engine/tests/tours/*.json, ou un nom de ce dossier)")
     ap.add_argument("--quality", default="low", help="low, medium ou high (défaut low)")
     ap.add_argument("--visual-grade", type=float, default=None,
-                    help="exagération du relief de 1.0 à 3.0 (défaut : celle de l'engine, 2.5 comme en séance)")
+                    help="exagération du relief de 1.0 à 3.0 (défaut : celle de l'engine, 1.5 comme en séance)")
     ap.add_argument("--size", default="1280x720")
     ap.add_argument("--native", action="store_true", help="fenêtre sur l'écran réel, sans Xvfb")
     ap.add_argument("--out", type=Path, default=Path.home() / "OpenRide" / "tour_visuel" / time.strftime("%Y-%m-%d_%H%M%S"))

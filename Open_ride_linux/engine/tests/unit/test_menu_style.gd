@@ -325,7 +325,7 @@ func _test_theme_data() -> void:
 		distinct[z.to_html()] = true
 	_check(distinct.size() == 7 and ErgView.ZONE_COLORS == zones and ErgView.NEUTRAL_COLOR == UiTheme.DATA["neutral_block"],
 		"zones de Coggan : sept couleurs distinctes, celles de l'ERG et des blocs")
-	_check(HudView.COLOR_STEEP == UiTheme.DATA["grade_steep"] and WorldMenuView.ROAD_COLORS["p"] == UiTheme.DATA["road_p"]
+	_check(HudView.COLOR_STEEP == UiTheme.DATA["grade_steep"] and WorldMenuView.PIN_COLOR == UiTheme.REGION
 		and WorkoutChartView.HR_COLOR == UiTheme.DATA["heart_rate"], "les vues lisent la table (pente, routes du globe, courbes)")
 
 

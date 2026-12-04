@@ -1,6 +1,6 @@
 # OpenRide Linux – Spécification générale, versions 1.0 à 5.0
 
-26 octobre 2026, complétée le 8 novembre 2026 (versions 4.0 et 5.0, modes de jeu, réglages, vent, jour et nuit, saisons, contrat IPC jusqu'à la révision 1.8 et révisions réservées), puis le 19 novembre 2026 (révisions IPC 1.9 à 1.19 livrées, 1.20 prévue ; statuts de la 1.x à la 6.0 relevés sur `main`) et le 22 novembre 2026 (révisions 1.22, 1.23 et 1.28 livrées, règle « numéro pris à la fusion », mode « Course » dans les modes et les boutons, `main` 4386eef5). Ce document rassemble en une seule spécification la SRS de la 1.0 et les plans des versions 2.0 à 5.0. Il ne remplace aucun document détaillé : il dit **ce que chaque version doit faire**, **où en est chaque exigence** et **quel document fait foi** pour le détail.
+26 octobre 2026, complétée le 8 novembre 2026 (versions 4.0 et 5.0, modes de jeu, réglages, vent, jour et nuit, saisons, contrat IPC jusqu'à la révision 1.8 et révisions réservées), puis le 19 novembre 2026 (révisions IPC 1.9 à 1.19 livrées, 1.20 prévue ; statuts de la 1.x à la 6.0 relevés sur `main`) et le 22 novembre 2026 (révisions 1.22, 1.23 et 1.28 livrées, règle « numéro pris à la fusion », mode « Course » dans les modes et les boutons, `main` 4386eef5), puis le 3 décembre 2026 (révisions IPC 1.24 et 1.30 à 1.43 livrées, quatre en attente de numéro, monde ouvert retiré, exigences de la 6.0 au §5.6, `main` 5939704d). Ce document rassemble en une seule spécification la SRS de la 1.0 et les plans des versions 2.0 à 5.0. Il ne remplace aucun document détaillé : il dit **ce que chaque version doit faire**, **où en est chaque exigence** et **quel document fait foi** pour le détail.
 
 ## 1. Comment lire ce document
 
@@ -256,7 +256,7 @@ Les cahiers V2 à V11 sont sur `main` et les questions V-Q1 à V-Q13 sont tranch
 
 **Monde ouvert (série W)** — détail : [PLAN_SERIE_W.md](2.0/PLAN_SERIE_W.md)
 
-> **Abandonné le 27 novembre 2026** (confirmé le 30 novembre) : exigences gardées pour l'historique ; plus de développement, de recette ni de banc. La 6.0.0 vise le pack « Routes du monde ». Son code est encore dans `main` au 30 novembre (core `open_world.py`, `open_world_segments.py`, `open_world_save.py`, `live_route.py`, `worldgen_client.py`, `world_menu.py` ; générateur `openride-worldgen` ; engine `live_world.gd` et menu du globe) avec l'entrée « Monde ouvert » de l'accueil ; son retrait est un lot à part, pas encore décidé (le compilateur partage des modules de `worldgen/`, à trier).
+> **Abandonné le 27 novembre 2026** (confirmé le 30 novembre) : exigences gardées pour l'historique ; plus de développement, de recette ni de banc. La 6.0.0 vise le pack « Routes du monde ». Retrait fait du 30 novembre au 2 décembre : entrée « Monde ouvert » de l'accueil masquée et outils de banc retirés (MO1, #1226), séance en monde ouvert retirée du core (MO2a, #1229), carrefours et mini-carte retirés de l'engine (MO2b, #1231). Gardés pour de futurs parcours : globe et liste des lieux (`world_menu.py`, le globe devient le sélecteur de parcours du lot SP1, #1251), lecture du format « monde vivant » (`live_route.py`, `live_world.gd`), compilateur, relief, biomes, eau, ponts et décor vivant ; le générateur `openride-worldgen` reste (pas de troisième PR).
 
 | Id | Exigence | Lots | Statut |
 | --- | --- | --- | --- |
@@ -330,6 +330,21 @@ Détail : [5.0/README.md](5.0/README.md).
 | 5.0-DEM-1 | Mondes demo gardés dans le jeu de base, nettoyés des artefacts de test et renommés en parcours explicites (demande du 5 novembre), **avant** l'installeur | O37 | Livré (O37 #811, 11 novembre) ; liste finale du jeu de base verrouillée par NT1 (PR #922, 19 novembre) : Col du lacet, Tour des nouveaux paysages, Route des Érables, Récif des tortues, Volcan en flammes, Route du Sud, Route du Grand Nord, Circuit des Prés, Boucle de la Corniche et Route des Vignes (Grand Prix, lot GP13b), Vélodrome 250 m, pack Cols célèbres (PK1 #867) |
 | 5.0-INS-1 | Installation simple sur Linux, idéalement un seul fichier exécutable, avec une notice si ce n'est pas un fichier unique ; en tout dernier (demandes du 31 octobre et du 5 novembre) | J4, J9 | J4 livré (PR #799, 8 novembre) ; J9 décidé le 13 novembre : AppImage seule (plan `PLAN_LOT_J9_APPIMAGE.md` hors dépôt, sous-lots J9a, J9b, J9c), en tout dernier, après les lots gelés du 19 novembre ; notice pas encore écrite |
 
+### 5.6 Version 6.0
+
+Détail : [6.0/README.md](6.0/README.md) et les cahiers de `docs/lots/`. État au 3 décembre 2026 (`main` 5939704d) ; le numéro `6.0.0` sera écrit dans `VERSION` par la PR J9b, pas avant (choix du propriétaire du 22 novembre). Ce qui est noté « en PR » n'est vrai qu'après la fusion de la PR citée.
+
+| Id | Exigence | Lots | Statut |
+| --- | --- | --- | --- |
+| 6.0-RTE-1 | Pack « Routes du monde » : routes réelles compilées remplaçant le monde ouvert abandonné, contrôlées route par route (captures validées par le propriétaire) | Plan C (PC1 à PC5, PC2d), RL4 | En PR (#1248, #1267) ; à jour après leur fusion |
+| 6.0-RTE-2 | Créer une route nouvelle sans le jeu : pré-contrôle, tenue au réseau, icône « Construire les routes », pack local « Mes routes » | NR1, NR2, MR1 | En PR (#1273, #1271) |
+| 6.0-STY-1 | Style graphique « réaliste » ou « dessin animé » au choix dans Réglages › Graphisme, sous les budgets GPU du §8 : couleurs (CS1), ombrage à paliers (CS2), contours (CS3), aplats (CS4), modes spéciaux (CS5), guide (CS6), feuillage allégé (CS7) | CS0 à CS7 | CS0 à CS4 livrés (#1023, #1242, #1245, #1247) ; CS5 (#1255), CS6 (#1253), CS7 (#1261) en PR ; captures et coût PC à valider |
+| 6.0-REL-1 | Relief perçu à 150 % pour tous, caméra adaptée, réglage « Relief exagéré » retiré | RP1 à RP4 | En PR (#1250) |
+| 6.0-SEL-1 | Globe du menu en sélecteur de parcours : une épingle nommée par parcours installé, recherche, sans réseau | SP1, SP1b | SP1 livré (#1251, 3 décembre) ; épingle de l'Avenue de la Lagune en PR (#1270) |
+| 6.0-DEM-1 | Démonstrations : parcours en ligne d'au moins 40 km, boucles d'au moins 15 km, une démonstration de 42 km par biome, ville néon « Avenue de la Lagune », Tour du lac d'Annecy | DL1, DL2, DPB1, DPB1c, NV1 à NV6, AN1 | Livré (30 novembre au 3 décembre) ; bancs PC de la Lagune à faire |
+| 6.0-SOL-1 | Route posée sur le sol (talus prolongé, ponts, route qui repasse) et chaussée dessinée unique pour tout le décor | TS1, CD1, SR1, #984 | Livré ; spectateurs des sommets en PR (SPS1, #1269) |
+| 6.0-INS-1 | Installeur J9 : réinstallation en un geste après un crash, sauvegarde des profils, versions figées, répétition sur une machine vierge | J9 | Cahier complété en PR (#1272) ; code à faire après les routes |
+
 ## 6. Contrats
 
 ### 6.1 Révisions du contrat IPC
@@ -362,13 +377,32 @@ Le champ `v` reste 1 : tous les ajouts sont compatibles. Chaque révision est no
 | 1.21 | Sorte `team_car` des éléments de `vehicles` (voiture d'équipe en un seul modèle) | GP15 | 4.0 | Livré (PR #930, 21 novembre) |
 | 1.22 | Effort des bots en watts avant le départ (`bots_preview`) et cote Elo (`summary.elo`, réglage `bots.elo`) | GP-niv, BOT-elo | 4.0 | Livré (PR #941, 21 novembre) |
 | 1.23 | Mode « Course » : valeur `race` de `start.mode` et de `hello_ack.config.modes`, objet `gp` sans objets | CR1 | 4.0 | Livré (PR #939, 22 novembre) |
-| 1.24 à 1.27 | Non utilisées : la 1.28 a fusionné avant elles (règle « numéro pris à la fusion », ci-dessous) | — | — | Sautées |
+| 1.24 | Parcours de mode resté libre : `hello_ack.config.free_route_tag` | GPL1 | 4.0 | Livré (PR #942, fusionnée après la 1.31) |
+| 1.25 à 1.27 | Non utilisées : la 1.28 a fusionné avant elles (règle « numéro pris à la fusion », ci-dessous) | — | — | Sautées |
 | 1.28 | Début de run du Cyber-Rogue : `rogue.power_judged_w`, `rogue.in_target`, événements `target_in` et `target_out`, adrénaline chargée à l'échauffement | R26 | 2.0 | Livré (PR #960, 22 novembre) ; le core annonce `rev` « 1.28 » |
+| 1.29 | Non utilisée | — | — | Sautée |
+| 1.30 | Ligue d'hiver : `league_status`, `league_new`, `start.league`, `summary.league` | CH3 | 6.0 | Livré (PR #989) |
+| 1.31 | Remise à zéro des statistiques du profil : `reset_profile_stats`, `undo_profile_reset`, `profiles.resets` | RZ1 | — | Livré (PR #991) |
+| 1.32 | `gp_event`, boîtes de famille par voie, effets d'objets tous à durée | GPO1 | 4.0 | Livré (PR #957) |
+| 1.33 | Échauffement avant une course, écarts aux voisins, fin des épreuves de piste | EL1 | — | Livré (PR #958) |
+| 1.34 | Fin de séance commune : `arrival` de `state` et du bilan | RT2 | — | Livré (PR #1000) |
+| 1.35 | « Ma puissance » : `list_power_curve`, `power_curve` (fusionnée après la 1.36) | PP3 | 6.0 | Livré (PR #975) |
+| 1.36 | Copies automatiques du profil : `list_profile_backups`, `restore_profile_backup`, `profile_backups` | SV1 | — | Livré (PR #1018) |
+| 1.37 | Fichier de diagnostic : `create_diagnostic`, `diagnostic` | DG1 | — | Livré (PR #1004) |
+| 1.38 | Geste des bots `move` | BA1 | — | Livré (PR #1008) |
+| 1.39 | `rogue.target_pct` = plage jugée, `in_target` entre à la consigne | R28 | 2.0 | Livré (PR #1010) |
+| 1.40 | Palmarès de la ligue d'hiver, `league.history` | CH6 | 6.0 | Livré (PR #1047) |
+| 1.41 | Temps gagné par un bonus fini, `powerup.gain` ; Plume, Casque aéro et Puissance à 30 s | TT-BONUS | 4.0 | Livré (PR #1093, 27 novembre) |
+| 1.42 | `bots_preview.hold_s` et `my_time_s` (durée tenable, temps à fond du cycliste) | PP6b | 6.0 | Livré (PR #1100, 27 novembre) |
+| 1.43 | `create_workout.on_ref`, `workout_saved.target_w`, `plans.active.curve` | PP8b | 6.0 | Livré (PR #1101, 27 novembre) |
+| (en attente) | Fusionnées sans numéro (registre du lot CF2, `core/src/openride_core/revisions_ipc/a_numeroter/`) : commandes du Garage acceptées après la séance (GB1, #1235) ; retrait de `start_open_world` et `choose_branch` (MO2a, #1229) ; objet `chain` de `state` et commandes de l'enchaînement (PE1b, #1220) ; champ `pin` des éléments de `routes` (SP1, #1251). Le core annonce `rev` « 1.47 » (1.43 plus une par révision en attente) ; `scripts/numeroter_revisions.py --ecrire` leur donnera 1.44 à 1.47 au prochain train de protocole | GB1, MO2a, PE1b, SP1 | 6.0 | Livré, numéro à écrire |
 | (1.5) | Série U : clés facultatives `biome` et `gravel` de `hello_ack.config`, aucun nouveau message (le menu passe par `set_setting`) | U1, U16 | 3.0 | Livré : prévu pour la 1.6, avancé dans la 1.5 avec le lot U16 (PR #639, journal d'ipc_v1.md du 31 octobre) |
 
 **Ajouts fusionnés le 29 octobre** (notés au journal de [ipc_v1.md](contracts/ipc_v1.md)) : champ facultatif `busy` de `devices.trainer` (PR #540, Control Point occupé par un autre appareil, liaison gardée) ; `set_setting` accepté pendant la séance pour les réglages `applies` = `now` (PR #552, matrice X42) ; réglage `render.draft_gauge` (jauge d'abri). Sans changement IPC : champ facultatif `reason` des lignes `event` du journal de séance (PR #542) et plus aucun bloc `freeride` en ERG (lot O19, consigne jamais sous 50 W). Aucun ajout du contrat n'est en revue au 29 octobre au soir.
 
 **Numéro pris à la fusion (22 novembre, audit de cohérence C1).** Plus aucune réservation : une PR qui change le contrat prend, au moment de sa fusion, la révision qui suit le `CONTRACT_REV` de `main` (règle détaillée au §8 d'[ipc_v1.md](contracts/ipc_v1.md)). Un numéro inférieur à celui de `main` n'est jamais repris, si bien que `rev` « 1.28 » garantit que tout ce qui est noté jusqu'à la 1.28 est là ; d'où les révisions 1.24 à 1.27 sautées. PR ouvertes qui changent le contrat au 22 novembre (numéro écrit dans la branche, à reprendre à la fusion) : GPL1 (#942, écrit 1.24), GPO1 (#957, 1.25), EL1 (#958, 1.26), PP3 (#975, 1.29), CH3a (#989, 1.30), RZ1 (#991, 1.31). La révision annoncée par l'engine n'est qu'indicative (§8 d'ipc_v1.md, audit C2).
+
+**Registre des révisions (27 novembre, lot CF2, #1108).** Une PR qui change le contrat ajoute un fichier `LOT.txt` dans `core/src/openride_core/revisions_ipc/a_numeroter/` et ne touche ni `CONTRACT_REV`, ni `historique.txt` ; `CONTRACT_REV` vaut la dernière révision de `historique.txt` plus une par fichier en attente, et le fil de fusion numérote avec `scripts/numeroter_revisions.py --ecrire` sur la branche du train. Les PR de protocole ouvertes au 22 novembre citées ci-dessus sont toutes fusionnées.
 
 Règles de numérotation (décision du propriétaire du 27 octobre, « au plus propre », audit de cohérence) : les révisions se suivent dans l'ordre des fusions, si bien qu'un programme qui annonce `rev` « 1.3 » connaît tout ce qui est noté 1.2 et 1.3. Une révision fermée ne reçoit plus d'ajout : la 1.2 est fermée depuis la fusion de la 1.3 ; la 1.3 reste ouverte jusqu'à l'étiquette `v1.0.0` et reçoit tous les ajouts de la 1.0 qui fusionnent avant elle ; la 1.4 est celle des séries R, T et V, en un seul lot de contrat, T1 (décisions D2 de l'audit IPC et D4 de l'audit de cohérence) ; les événements de tous les boutons sont déjà dans la 1.3, une seule fois ; W1 prend la 1.5. Un ajout fait après la 1.0 hors de ces séries prend la révision qui suit celle de `main` à sa fusion (règle du 22 novembre ci-dessus). Numérotation 1.4 et 1.5 confirmée par le propriétaire le 26 octobre (décision D2 de l'audit IPC). L'ancienne proposition N13 = 1.3, P1 = 1.4, R/T = 1.5 est périmée.
 
@@ -527,3 +561,4 @@ Demande du propriétaire du 26 octobre (point C6) : la caméra unique de la SRS 
 | 8 novembre 2026 | Y maintenu en roulant : demi-tour sans arrêt (§7.1, ligne « Y long », clavier Maj+Y), révision 1.11 de l'IPC (§6.1), exigence 1.x-UI-1 complétée |
 | 19 novembre 2026 | Mise à jour de la documentation : §6.1 remis à l'état de `main` (révisions 1.9 à 1.19 livrées, 1.20 prévue pour AS11, réservations du 8 novembre réglées), statuts des exigences dont les lots sont fusionnés |
 | 21 novembre 2026 | Mise au propre de la documentation : révisions 1.20 et 1.21 livrées, révisions prévues des PR ouvertes (1.22 à 1.28), 1.29 et 1.30 réservées (PP3, CH3), 1.27 libérée (§6.1) |
+| 3 décembre 2026 | Passe de doc : révisions IPC 1.24 et 1.30 à 1.43 livrées, quatre révisions fusionnées en attente de numéro (GB1, MO2a, PE1b, SP1), registre CF2 (§6.1) ; retrait du monde ouvert (§5.2, série W) ; exigences de la 6.0 (§5.6) avec les PR encore ouvertes |

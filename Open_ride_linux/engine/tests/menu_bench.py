@@ -5,11 +5,13 @@ Usage :
     menu_bench.py [--godot CHEMIN] [--scenario NOM|FICHIER.json]... [--voies click,clavier,souris] [--rotation]
                   [--native] [--out DOSSIER] [--captures echecs|ecrans] [--keep] [--list]
                   [--repeter N] [--fermeture-stricte] [--gdb] [--engine-arg ARG]... [--qualite Q]
+    menu_bench.py --couverture [--rotation]   # table écran × voie des scénarios, sans rien lancer
 
 Chaque scénario (`engine/tests/menu_scenarios/*.json`) est joué une fois par voie d'entrée, avec un vrai core
 sur Bluetooth simulé (`--trainer sim --input sim --hr sim`, sans `--autostart` : le core démarre en IDLE,
 comme depuis l'icône du bureau) et la vraie scène Godot (`--test-mode`), sous Xvfb ou dans une fenêtre
-(`--native`). `--rotation` ne joue chaque scénario que sur une voie, à tour de rôle (intégration continue). Le core et l'engine ont un HOME temporaire et des ports UDP libres : rien n'est écrit dans le
+(`--native`). `--rotation` ne joue chaque scénario que sur une voie, tirée de son nom (intégration continue ; ajouter un
+scénario ne change pas la voie des autres, 3 décembre). Le core et l'engine ont un HOME temporaire et des ports UDP libres : rien n'est écrit dans le
 vrai dossier personnel.
 
 Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécification générale §7.1,
@@ -108,6 +110,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -207,6 +210,13 @@ SILENCE_GAP_S = 1.0
 # Attente de la ligne de l'engine qui accuse un geste de souris, multipliée par `slowdown()` comme les autres attentes
 # (lot PB7, 28 novembre : « choisir demo » à la souris en échec sur un runner lent alors que l'écran Prêt arrivait).
 CLICK_WAIT_S = 10.0
+STATE_RETRY_MIN_S = 5.0   # Run.state : pas de seconde demande pour les attentes courtes (prêt de l'engine)
+# Garde du bilan (menu_flow.SUMMARY_GUARD_S, 1,5 s) : sur « Fin de séance », le jeu ignore les validations arrivées
+# juste après la fin de séance (second appui du Click qui déborde). Un clic de souris direct, sans déplacement du focus,
+# y tombait : « choisir new_session » réussi au banc, écran resté sur le bilan (sessions, souris, 3 décembre). L'engine
+# écrit GARDE_BILAN quand il ignore un appui ; le banc le note (INFO), attend la fin de la garde et rejoue le geste.
+GARDE_BILAN = r"Bilan : appui \S+ ignoré"
+GARDE_BILAN_S = 1.6
 WAIT_SLICE_S = 0.5
 SESSION_START_S = 120.0   # `end_session` : attente de la séance partie (départ du dernier `start`, décor compris)
 COURT_S, LONG_S, FLOU_S = 0.15, 1.1, 0.7
@@ -588,13 +598,20 @@ class Run:
         return got
 
     def state(self, timeout: float = 10.0) -> dict[str, Any]:
-        """État des menus (message de test `menu_state`) ; {} si l'engine ne répond pas."""
+        """État des menus (message de test `menu_state`) ; {} si l'engine ne répond pas. Une demande restée sans
+        réponse alors que l'engine écrit encore est redemandée une fois (fil du 3 décembre : ligue_palmares à la
+        souris, fil principal gelé 6 s après la molette, demande envoyée pendant le gel jamais servie, écran
+        pourtant juste ; même forme que les « engine muet » des Records, de l'Historique et de la Collection en CI)."""
         assert self.engine is not None
-        self._req += 1
-        req = f"{self.voie}-{self._req}"
-        t = now()
-        self._send({"type": "_test", "action": "menu_state", "req": req})
-        got = self.wait_engine(r"\[test\] menu_state (\{.*\"req\":\"" + re.escape(req) + r"\".*\})$", timeout, t)
+        for essai in (1, 2):
+            self._req += 1
+            req = f"{self.voie}-{self._req}"
+            t = now()
+            self._send({"type": "_test", "action": "menu_state", "req": req})
+            got = self.wait_engine(r"\[test\] menu_state (\{.*\"req\":\"" + re.escape(req) + r"\".*\})$", timeout, t)
+            if got is not None or essai == 2 or self.engine.p.poll() is not None or timeout < STATE_RETRY_MIN_S:
+                break
+            self.report.check(None, "état du menu sans réponse", f"demande {req} perdue, redemandée")
         self.last = json.loads(got[1].group(1)) if got else {}
         return self.last
 
@@ -672,7 +689,26 @@ class Run:
         return " ; touche accusée par l'engine, perdue après" if done else \
             " ; touche jamais accusée par l'engine : perdue par le banc (outil), pas par le jeu"
 
+    def garde_bilan(self, label: str, play: Callable[[], bool]) -> bool:
+        """Joue `play` ; sur « Fin de séance », si l'engine a ignoré l'appui (GARDE_BILAN), le rejoue une fois après la
+        garde. Hors du bilan, aucune attente de plus."""
+        assert self.engine is not None
+        if self.last.get("screen") != "summary":
+            return play()
+        t = now()
+        ok = play()
+        if self.engine.wait_for(GARDE_BILAN, 0.3, after=t) is None:
+            return ok
+        self.report.check(None, f"{label} : appui ignoré par la garde du bilan",
+                          f"rejoué après {GARDE_BILAN_S:.1f} s ({self.voie})")
+        time.sleep(GARDE_BILAN_S)
+        self.state()
+        return play()
+
     def gesture(self, ev: str) -> bool:
+        return self.garde_bilan(ev, lambda: self._gesture(ev))
+
+    def _gesture(self, ev: str) -> bool:
         """Joue l'événement `ev` par la voie du passage (repli au clavier sans geste de souris)."""
         assert self.engine is not None
         g = GESTES[ev]
@@ -758,6 +794,13 @@ class Run:
                 return False
         return False
 
+    def _mouse_click(self, item: str) -> bool:
+        t = now()
+        self._send({"type": "_test", "action": "mouse", "kind": "click", "item": item})
+        got = self.wait_engine(r"Souris : clic sur " + re.escape(item) + r"$", CLICK_WAIT_S * self.slowdown(), t)
+        self.state()
+        return got is not None
+
     def choose(self, item: str) -> bool:
         assert self.engine is not None
         st = self.state()
@@ -767,11 +810,7 @@ class Run:
                 return False
             item = found[0]
         if self.voie == "souris" and any(r["id"] == item for r in st.get("rows", [])):
-            t = now()
-            self._send({"type": "_test", "action": "mouse", "kind": "click", "item": item})
-            got = self.wait_engine(r"Souris : clic sur " + re.escape(item) + r"$", CLICK_WAIT_S * self.slowdown(), t)
-            self.state()
-            return got is not None
+            return self.garde_bilan(f"clic sur « {item} »", lambda: self._mouse_click(item))
         return self.move_focus(item) and self.gesture("A_LONG")
 
     # --- vérifications ---------------------------------------------------------------------
@@ -1290,6 +1329,41 @@ def write_reports(out: Path, runs: list[Run]) -> Path:
     return path
 
 
+def voie_tournante(name: str, voies: list[str]) -> str:
+    """Voie d'un scénario sous `--rotation` : tirée de son nom (CRC-32), et non plus de sa place dans la liste.
+    Ajouter ou retirer un scénario ne change donc plus la voie des autres (reste de l'audit du 30 novembre)."""
+    return voies[zlib.crc32(name.encode("utf-8")) % len(voies)]
+
+
+def ecrans_par_voie(chosen: list[tuple[str, dict[str, Any]]], voies: list[str], rotation: bool) -> dict[str, set[str]]:
+    """Écrans vérifiés (étapes `ecran`) par voie pour ces scénarios : table de couverture de `--couverture`."""
+    table: dict[str, set[str]] = {}
+    for name, doc in chosen:
+        mine = [v for v in voies if v in doc.get("voies", VOIES)]
+        if rotation and mine:
+            mine = [voie_tournante(name, mine)]
+        for step in doc.get("etapes", []):
+            if "ecran" not in step:
+                continue
+            ecrans = [step["ecran"]] if isinstance(step["ecran"], str) else step["ecran"]
+            for v in mine:
+                if v in step.get("voies", VOIES):
+                    for e in ecrans:
+                        table.setdefault(e, set()).add(v)
+    return table
+
+
+def texte_couverture(table: dict[str, set[str]], voies: list[str]) -> str:
+    """Table écran × voie en texte, puis les écrans auxquels il manque une voie."""
+    lines = [f"{'écran':24s} " + " ".join(f"{v:8s}" for v in voies)]
+    for ecran in sorted(table):
+        lines.append(f"{ecran:24s} " + " ".join(f"{'oui' if v in table[ecran] else '-':8s}" for v in voies))
+    manque = [e for e in sorted(table) if not set(voies) <= table[e]]
+    lines.append(f"{len(table)} écrans ; {len(table) - len(manque)} sur toutes les voies"
+                 + (f" ; incomplets : {', '.join(manque)}" if manque else ""))
+    return "\n".join(lines) + "\n"
+
+
 def parse_partie(text: str | None) -> tuple[int, int] | None:
     """« K/N » de --partie, avec 1 ≤ K ≤ N ; None sans découpage."""
     if not text:
@@ -1378,6 +1452,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="captures aux échecs seulement (défaut) ou aussi à chaque écran vérifié")
     ap.add_argument("--keep", action="store_true", help="garde le HOME temporaire")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--couverture", action="store_true",
+                    help="table écran × voie des scénarios choisis (avec --rotation : celle d'une PR), sans rien lancer")
     ap.add_argument("--repeter", type=int, default=1, metavar="N", help="chaque passage joué N fois (fermetures de suite)")
     ap.add_argument("--fermeture-stricte", action="store_true",
                     help="arrêt de Godot bloqué après sa ligne de fin compté en échec (INFO sinon)")
@@ -1416,13 +1492,13 @@ def main(argv: list[str] | None = None) -> int:
     if any(v not in VOIES for v in voies):
         print(f"voies inconnues : {args.voies} (permises : {', '.join(VOIES)})")
         return 2
-    if not os.access(args.godot, os.X_OK):
+    if not args.couverture and not os.access(args.godot, os.X_OK):
         print(f"Godot introuvable : {args.godot}")
         return 2
     if args.gdb and shutil.which("gdb") is None:
         print("gdb introuvable : sudo apt install gdb")
         return 2
-    if not args.native and shutil.which("xvfb-run") is None:
+    if not args.couverture and not args.native and shutil.which("xvfb-run") is None:
         print("xvfb-run introuvable : sudo apt install xvfb xauth, ou --native (fenêtre sur l'écran)")
         return 2
     chosen: list[tuple[str, Path]] = []
@@ -1434,6 +1510,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"scénario inconnu : {name} (--list pour la liste)")
             return 2
         chosen.append((path.stem, path))
+    if args.couverture:
+        print(texte_couverture(ecrans_par_voie([(n, load_scenario(p)) for n, p in chosen], voies, args.rotation), voies),
+              end="")
+        return 0
     out = args.out or Path(tempfile.mkdtemp(prefix="openride-banc-menus-"))
     runs: list[Run] = []
     for i, (name, path) in enumerate(chosen):
@@ -1442,7 +1522,7 @@ def main(argv: list[str] | None = None) -> int:
         doc = load_scenario(path)
         mine = [v for v in voies if v in doc.get("voies", VOIES)]
         if args.rotation and mine:
-            mine = [mine[i % len(mine)]]
+            mine = [voie_tournante(name, mine)]
         for voie in mine:
             for k in range(1, args.repeter + 1):
                 label = f"{name}_{k}" if args.repeter > 1 else name

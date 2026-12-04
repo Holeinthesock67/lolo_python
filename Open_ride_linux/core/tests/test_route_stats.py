@@ -202,3 +202,26 @@ def test_library_name_is_shown_for_a_compiled_pack_route(tmp_path: Path) -> None
     write_world(tmp_path / "routes", "abra-malaga", col_then_flat(), {})
     e = next(e for e in catalog.list_routes(tmp_path / "routes", tmp_path / "GPX") if e.id == "abra-malaga")
     assert e.name == "Abra Málaga"
+
+
+@pytest.mark.parametrize("pack_name,tagged", [("Cols célèbres", True), ("Tours célèbres", True),
+                                               ("Routes du monde", True), ("Mes traces", False), (None, False)])
+def test_world_tag_groups_real_topography_packs(tmp_path: Path, pack_name: str | None, tagged: bool) -> None:
+    """Lot PC3 (« regrouper sans déplacer », 3/12) : étiquette `monde` sur les parcours des packs à topographie
+    réelle, calculée au catalogue ; dossier, fiche et identifiant inchangés, aucune migration."""
+    gpx = tmp_path / "GPX" / "cols-celebres"
+    gpx.mkdir(parents=True)
+    if pack_name:
+        (gpx / "pack.toml").write_text(f'name = "{pack_name}"\n', encoding="utf-8")
+    (gpx / "abra-malaga.gpx").write_text("<gpx/>", encoding="utf-8")
+    (gpx / "abra-malaga.toml").write_text('name = "Abra Málaga"\ntags = ["col"]\n', encoding="utf-8")
+    (gpx / "sans-fiche.gpx").write_text("<gpx/>", encoding="utf-8")
+    write_world(tmp_path / "routes", "abra-malaga", col_then_flat(), {})
+    entries = {e.id: e for e in catalog.list_routes(tmp_path / "routes", tmp_path / "GPX")}
+    col = entries["abra-malaga"]
+    assert col.name == "Abra Málaga"
+    assert col.library["tags"] == (["col", "monde"] if tagged else ["col"])
+    other = entries["sans-fiche"]
+    assert (other.library or {}).get("tags", []) == (["monde"] if tagged else [])
+    shown = rs.query(list(entries.values()), filters={"tag": "monde"})
+    assert {e.id for e in shown} == ({"abra-malaga", "sans-fiche"} if tagged else set())

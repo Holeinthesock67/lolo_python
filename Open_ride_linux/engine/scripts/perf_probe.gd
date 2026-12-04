@@ -46,6 +46,9 @@ const SACCADE_COLUMNS := ["t_s", "unix_s", "frame_ms", "distance_m", "cause", "s
 const PIPELINE_MONITORS := [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH,
 	Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW,
 	Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]
+## Lot PM3 : nom de chaque compteur de PIPELINE_MONITORS, pour l'étape « pipelines <sorte> <n> » d'une image qui en
+## compile (2D du HUD et des menus, ou 3D : maillage, surface, dessin, spécialisation).
+const PIPELINE_KINDS := ["canevas", "maillage", "surface", "dessin", "spécialisation"]
 const TASK_COLUMNS := ["t_s", "kind", "id", "ms"]
 
 ## Sonde ouverte : seule condition pour que `mark` et `task` retiennent quelque chose.
@@ -53,8 +56,23 @@ static var active := false
 static var _mutex := Mutex.new()
 static var _steps: Array = []    # [type, id, ms] du fil principal depuis la dernière image
 static var _tasks: Array = []    # [type, id, ms] des tâches de fond depuis la dernière seconde
+## Lot PM3 : objets visibles (VisualInstance3D, CanvasItem) entrés dans la scène depuis la dernière image. Les
+## ADDED_PER_FRAME premiers sont nommés en étapes « ajout » (0 ms), le reste compté en une étape « ajouts +n » :
+## une image lente de cause « shaders » nomme alors ce qui vient d'apparaître (pipeline compilé au premier dessin).
+const ADDED_PER_FRAME := 3
+static var _added := 0
+## Lot PM3 : 2D devenu visible. Un évènement fait comparer, sur VISIBLE_DIFF_FRAMES images, les CanvasItem visibles à
+## la photo prise avant (toutes les VISIBLE_SNAPSHOT_FRAMES images) : les VISIBLE_NAMED premiers nouveaux sont notés
+## en étapes « visible <objet> 0.0 » (un pipeline « canevas » sans objet ajouté vient d'un 2D qui se montre).
+const VISIBLE_DIFF_FRAMES := 2
+const VISIBLE_SNAPSHOT_FRAMES := 30
+const VISIBLE_NAMED := 8
+static var _diff_left := 0
+var _visible_before: Dictionary = {}
+var _snapshot_left := 0
 
 var path := ""
+var _tree: SceneTree = null
 var preset := ""
 ## Vent du décor de l'image (`living_world.last_wind`, posé par main.gd avant `frame`) : colonnes wind_phase,
 ## wind_strength et wind_gust (lot EC10, revue E12-51 : vitesse de la phase vérifiée sur une longue séance,
@@ -85,6 +103,7 @@ var _good_run_start_ms := 0
 var _prev_frame_us := 0        # heure de l'image précédente (temps réel de l'image)
 var _pipelines_total := -1     # total des pipelines compilés à l'image précédente (-1 : pas encore lu)
 var _pipelines_sec := 0        # pipelines compilés depuis la dernière ligne
+var _pipelines_by: Array = []  # dernier total de chaque compteur de PIPELINE_MONITORS (lot PM3)
 
 
 ## Ouvre le fichier et active la mesure du temps de rendu de la vue. Renvoie false si le fichier ne
@@ -110,8 +129,10 @@ func open(csv_path: String, viewport: Viewport, preset_name: String) -> bool:
 	_tasks.clear()
 	_mutex.unlock()
 	active = true
+	_added = 0
 	if viewport != null:
 		_viewport_rid = viewport.get_viewport_rid()
+		watch_tree(viewport.get_tree())
 		RenderingServer.viewport_set_measure_render_time(_viewport_rid, true)
 	_start_us = Time.get_ticks_usec()
 	_last_us = _start_us
@@ -150,6 +171,104 @@ static func mark_since(kind: String, id: String, t0_us: int) -> void:
 	if not active:
 		return
 	mark(kind, id, (Time.get_ticks_usec() - t0_us) / 1000.0)
+
+
+## Évènement sans durée (lot PM3) : changement d'état de la séance, feux verts du départ… noté en étape
+## « évènement <nom> 0.0 » de l'image, pour qu'une image lente qui le suit le nomme.
+static func event(name: String) -> void:
+	mark("évènement", name, 0.0)
+	if active:
+		_diff_left = VISIBLE_DIFF_FRAMES
+
+
+## Nom court d'un objet entré dans la scène (lot PM3) : classe, nom et parent, sans les numéros que Godot donne
+## aux nœuds sans nom (« @MeshInstance3D@123 »).
+static func describe(n: Node) -> String:
+	var own := str(n.name)
+	if own.begins_with("@"):
+		own = ""
+	var parent := ""
+	if n.get_parent() != null:
+		parent = str(n.get_parent().name)
+		if parent.begins_with("@"):
+			parent = n.get_parent().get_class()
+	var text := n.get_class()
+	if own != "" and own != text:
+		text += " " + own
+	if parent != "":
+		text += " <" + parent
+	return text.replace(";", ",").replace("|", "/")
+
+
+## Objet entré dans la scène (signal node_added de l'arbre, lot PM3) : seuls les objets dessinés comptent.
+static func note_added(n: Node) -> void:
+	if not active or not (n is VisualInstance3D or n is CanvasItem):
+		return
+	_added += 1
+	if _added <= ADDED_PER_FRAME:
+		mark("ajout", describe(n), 0.0)
+
+
+## Branche le signal node_added de `tree` (lot PM3) ; débranché par close().
+func watch_tree(tree: SceneTree) -> void:
+	if tree == null:
+		return
+	_tree = tree
+	if not _tree.node_added.is_connected(_on_node_added):
+		_tree.node_added.connect(_on_node_added)
+
+
+## CanvasItem visibles sous `root` : identifiant -> nom court (describe).
+static func visible_canvas(root: Node) -> Dictionary:
+	var out := {}
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is CanvasItem and not (n as CanvasItem).visible:
+			continue   # caché : ses enfants aussi
+		if n is CanvasLayer and not (n as CanvasLayer).visible:
+			continue
+		if n is CanvasItem:
+			out[n.get_instance_id()] = describe(n)
+		stack.append_array(n.get_children())
+	return out
+
+
+## Nouveaux visibles depuis `before` (au plus `limit` noms, puis « +n »).
+static func newly_visible(before: Dictionary, now: Dictionary, limit: int) -> Array:
+	var out: Array = []
+	var extra := 0
+	for id in now:
+		if before.has(id):
+			continue
+		if out.size() < limit:
+			out.append(now[id])
+		else:
+			extra += 1
+	if extra > 0:
+		out.append("+%d" % extra)
+	return out
+
+
+func _watch_visible() -> void:
+	if _tree == null or _tree.root == null:
+		return
+	if _diff_left > 0:
+		_diff_left -= 1
+		var now := visible_canvas(_tree.root)
+		for d in newly_visible(_visible_before, now, VISIBLE_NAMED):
+			mark("visible", d, 0.0)
+		_visible_before = now
+		_snapshot_left = VISIBLE_SNAPSHOT_FRAMES
+	elif _snapshot_left <= 0:
+		_visible_before = visible_canvas(_tree.root)
+		_snapshot_left = VISIBLE_SNAPSHOT_FRAMES
+	else:
+		_snapshot_left -= 1
+
+
+func _on_node_added(n: Node) -> void:
+	note_added(n)
 
 
 ## Tâche de fond terminée (lot X15), depuis n'importe quel fil : type, identifiant du tronçon, durée en ms.
@@ -218,6 +337,9 @@ func _write_pending(process_now_ms: float) -> void:
 
 
 func _frame_x15(frame_ms: float, delta_ms: float = NAN, pipelines: int = 0, process_ms: float = 0.0) -> void:
+	if _added > ADDED_PER_FRAME:
+		mark("ajouts", "+%d" % (_added - ADDED_PER_FRAME), 0.0)
+	_added = 0
 	_mutex.lock()
 	var steps := _steps.duplicate()
 	_steps.clear()
@@ -281,6 +403,24 @@ static func pipeline_total() -> int:
 	return n
 
 
+## Totaux de chaque compteur de PIPELINE_MONITORS (lot PM3).
+static func pipeline_counts() -> Array:
+	var out: Array = []
+	for m in PIPELINE_MONITORS:
+		out.append(int(Performance.get_monitor(m)))
+	return out
+
+
+## Sortes de pipelines compilés entre deux relevés de pipeline_counts : [« canevas 1 », …], sortes à zéro omises.
+static func pipeline_kinds(before: Array, after: Array) -> Array:
+	var out: Array = []
+	for i in mini(mini(before.size(), after.size()), PIPELINE_KINDS.size()):
+		var d := int(after[i]) - int(before[i])
+		if d > 0:
+			out.append("%s %d" % [PIPELINE_KINDS[i], d])
+	return out
+
+
 ## À appeler à chaque image. `streamer` : world_streamer.gd (ou null).
 func frame(delta: float, streamer = null) -> void:
 	if _file == null:
@@ -290,6 +430,11 @@ func frame(delta: float, streamer = null) -> void:
 	_prev_frame_us = t_us
 	var total := pipeline_total()
 	var pipelines := maxi(total - _pipelines_total, 0) if _pipelines_total >= 0 else 0
+	var by := pipeline_counts()
+	if pipelines > 0 and _pipelines_by.size() == by.size():
+		for kind in pipeline_kinds(_pipelines_by, by):
+			mark("pipelines", kind, 0.0)
+	_pipelines_by = by
 	_pipelines_total = total
 	_pipelines_sec += pipelines
 	# Image d'une capture : son coût mesuré en est retiré, le reste compte comme toute image.
@@ -303,6 +448,7 @@ func frame(delta: float, streamer = null) -> void:
 	_frames.append(own)
 	# Temps des `_process` publié par Godot (voir `_write_pending`).
 	var process_ms := float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0
+	_watch_visible()   # lot PM3 : avant _frame_x15, pour que ses étapes « visible » tombent dans cette image
 	_frame_x15(frame_ms, delta * 1000.0, pipelines, process_ms)
 	if _viewport_rid.is_valid():
 		_cpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(_viewport_rid) \
@@ -342,6 +488,9 @@ func frame(delta: float, streamer = null) -> void:
 func close() -> void:
 	_write_pending(0.0)
 	active = false
+	if _tree != null and _tree.node_added.is_connected(_on_node_added):
+		_tree.node_added.disconnect(_on_node_added)
+	_tree = null
 	for f in [_saccades, _task_file]:
 		if f != null:
 			f.close()

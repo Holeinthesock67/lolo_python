@@ -99,3 +99,12 @@ def test_bots_elo_waits_running_before_end() -> None:
     end = next(i for i, s in enumerate(steps) if s.get("commande") == "end_session")
     assert any(s.get("motif") == "-> RUNNING" for s in steps[:end])
     assert mb.SESSION_START_S >= 120
+
+
+def test_attente_du_decor_aussi_longue_que_end_session() -> None:
+    """Étape « Départ : étape decor -> » : le décor du départ tient plus de 10 s à froid sur le PC (passage
+    --native du 3 décembre, `sessions`) ; son délai est celui de `end_session` (SESSION_START_S)."""
+    for path in sorted((TESTS / "menu_scenarios").glob("*.json")):
+        for step in json.loads(path.read_text(encoding="utf-8")).get("etapes", []):
+            if "étape decor" in str(step.get("motif", "")):
+                assert float(step.get("delai", 5.0)) >= mb.SESSION_START_S, path.name

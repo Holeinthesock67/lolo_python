@@ -1,8 +1,6 @@
 {
   "description": "Palmarès de la ligue d'hiver (série CH, lot CH6) : profil avec deux saisons closes (saison 1 gagnée, archivée dans ligue_saison_1.json ; saison 2 close dans ligue.json, 3e), écran de la ligue avec « Commencer la saison 3 » et « Palmarès », fiche du palmarès au focus (lignes écrites, trophée en mots). Rivaux fictifs, FTP fictive 250 W. Capture ch6_palmares pour la validation du propriétaire (lancer avec --qualite medium).",
-  "voies": [
-    "click"
-  ],
+  "voies": ["click", "clavier", "souris"],
   "config": {
     "rider.ftp_w": 250
   },

@@ -30,6 +30,8 @@ RETIRED: tuple[tuple[str, str, str], ...] = (
     ("bots", "level_pct", "réglage retiré du menu (lot NI3), la dose se choisit avec l'Intensité du jour"),
     # H7 : « Jauge d'abri des bots » ; la jauge est retirée du jeu (doublon de la pastille « Abri » du HUD) : la clé
     # n'est plus dans `config.py`, seulement dans `config.RETIRED_KEYS` (lue sans avertissement)
+    # Lot RP4 : « Relief exagéré » ; relief affiché à 150 % pour tous (relief perçu, choix du propriétaire du 3/12)
+    ("render", "visual_grade_scale", "réglage retiré du menu (lot RP4), relief affiché à 150 % pour tous"),
     ("render", "draft_gauge", "jauge d'abri retirée (lot NI1), la pastille « Abri » du HUD la remplace"),
 )
 

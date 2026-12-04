@@ -147,6 +147,15 @@ vec3 shade_layers(vec3 grass_c, vec3 rock_c, vec3 snow_c, vec3 w, vec3 n, vec3 t
 	float vis_strata = sd_visible(vec2(p3.y, p3.x + p3.z), 1.2);
 	float vis_drift = sd_visible(q, SNOW_DRIFT_M);
 	float vis_crust = sd_visible(q, 0.15);
+#ifdef STYLE_TOON
+	// Dessin animé (lot CS4) : sol en aplats. Brins, mottes, gerbes de 0,6 m, grain de la roche et croûte de la neige
+	// coupés (mouchetures et faux relief) ; les plaques de 2 m, plus sèches ou plus vertes, et les prés mûrs restent.
+	vis_blade_0 = 0.0;
+	vis_clump_0 = 0.0;
+	vis_tuft_0 = 0.0;
+	vis_grit_0 = 0.0;
+	vis_crust = 0.0;
+#endif
 	float grass_h = 0.0;
 	if (w_grass > MIN_LAYER_WEIGHT) {
 		vec3 c = grass_c;
@@ -184,7 +193,9 @@ vec3 shade_layers(vec3 grass_c, vec3 rock_c, vec3 snow_c, vec3 w, vec3 n, vec3 t
 		vec2 wd = length(wind_dir.xz) > 1e-4 ? normalize(wind_dir.xz) : vec2(1.0, 0.0);
 		// Défilement : multiplicateur constant, le vent fort accélère déjà wind_phase (revue E12-51).
 		vec2 wq = vec2(dot(q, wd) - wind_phase * 3.0, dot(q, vec2(-wd.y, wd.x)) * 0.25);
+#ifndef STYLE_TOON
 		g *= 1.0 + (sd_noise(wq / 6.0) - 0.5) * 0.18 * wind_strength * relief;
+#endif
 		final_color += g * grass_mod * w_grass;
 	}
 	float rock_h = 0.0;

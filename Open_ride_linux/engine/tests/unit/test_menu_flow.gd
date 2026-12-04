@@ -517,7 +517,7 @@ func _test_settings_screen() -> void:
 	f.handle("A_LONG")   # Réglages
 	var labels: Array = f.state()["items"].map(func(it): return it["label"])
 	_check(labels == ["Appareils : rechercher et appairer", "Contenus : entraînements, plans, parcours", "Cycliste", "Séance", "Graphisme", "Vent",
-			"Autres réglages", "Diagnostic : créer un fichier pour signaler un problème", "OpenRide " + f.engine_version], "réglages rangés en sous-écrans : %s" % str(labels))
+			"Autres réglages", "Sauvegarde et réinstallation : disque externe, aide", "Diagnostic : créer un fichier pour signaler un problème", "OpenRide " + f.engine_version], "réglages rangés en sous-écrans : %s" % str(labels))
 	_check(f.state()["items"][2]["detail"] == "FTP", "détail d'un sous-écran : ses réglages")
 	_check(f.state()["items"][-1]["enabled"] == false, "ligne de version non sélectionnable")
 	# Version du core différente : alerte discrète dans le détail de la ligne (lots O2 et O4).
@@ -838,7 +838,7 @@ func _test_library() -> void:
 	_check(f.state()["screen"] == "routes", "Y : retour à la liste")
 	f.menu.focus_item("_route_help")
 	_check(f.state()["card"].get("name") == "Choisir un parcours" and f.handle("A_LONG") == {}
-		and _ids(f) == ["help:choose", "help:add", "help:sheet", "help:open_world"], "« Comment ça marche ? » : écran Aide parcours")
+		and _ids(f) == ["help:choose", "help:add", "help:sheet", "help:globe"], "« Comment ça marche ? » : écran Aide parcours")
 	f.handle("Y_SHORT")
 	f.menu.focus_item("_route_help")
 	f.handle("PLUS_SHORT")    # boucle : premier parcours
@@ -916,6 +916,35 @@ func _test_route_import(f) -> void:
 	f.handle("A_LONG")
 	_check(f.state()["status"] == "", "nouvel import : ligne d'état remise à zéro")
 	f.handle("Y_SHORT")
+
+
+## Records ouverts avant la fin du chargement du parcours (train #1266) : la liste se remplit quand les segments
+## arrivent, sans quitter l'écran.
+func _test_records_before_segments() -> void:
+	var f = MenuFlow.new()
+	f.connect_done = true
+	var rec_path := ProjectSettings.globalize_path("user://test_menu_flow_records.json")
+	var fa := FileAccess.open(rec_path, FileAccess.WRITE)
+	var t := {"time_s": 300.0, "date": "2026-10-27 18:05", "avg_power_w": 250.0, "avg_wkg": 3.4}
+	fa.store_string(JSON.stringify({"version": 1, "routes": {"vosges": {"climb1": {"no_bonus": [t], "bonus": []},
+		"sprint1": {"no_bonus": [t], "bonus": []}}}}))
+	fa.close()
+	f.records_path = rec_path
+	f.on_state({"session_state": "IDLE", "route_id": "vosges"})
+	f.set_routes(ROUTES)
+	f.handle("PLUS_SHORT")   # Session libre
+	f.handle("A_LONG")
+	f.menu.focus_item("records")
+	f.handle("A_LONG")
+	_check(f.state()["screen"] == "records", "écran des records ouvert (%s)" % f.state()["screen"])
+	_check(not _ids(f).has("seg:climb1"), "segments pas encore chargés : aucune montée listée (%s)" % str(_ids(f)))
+	f.set_record_segments([{"id": "climb1", "name": "Montée 1", "kind": "climb"}, {"id": "sprint1", "name": "Sprint 1", "kind": "sprint"}])
+	_check(f.state()["screen"] == "records" and _ids(f).has("seg:climb1") and _ids(f).has("seg:sprint1"),
+		"segments arrivés : liste reconstruite sur l'écran ouvert (%s)" % str(_ids(f)))
+	f.menu.focus_item("seg:sprint1")
+	f.set_record_segments([{"id": "climb1", "name": "Montée 1", "kind": "climb"}, {"id": "sprint1", "name": "Sprint 1", "kind": "sprint"}])
+	_check(_focus_id(f) == "seg:sprint1", "focus gardé (%s)" % _focus_id(f))
+	DirAccess.remove_absolute(rec_path)
 
 
 ## Bots de l'écran Prêt (lots O7 et PL1 ; lot NI3 : plus de lignes « Bot n ») : `start` avec l'argument `bots`.
@@ -1029,7 +1058,45 @@ func _test_who_rides_focus_before_list() -> void:
 	_check(st["items"][st["focus"]]["id"] == "power", "liste renvoyée ensuite : focus du joueur gardé (« Ma puissance », lot PP3)")
 
 
+## Sélecteur de parcours du globe (lot SP1) : « Choisir sur le globe » seulement avec des épingles, parcours de la
+## liste affichée, « Lancer ce parcours » comme le choix dans la liste (filtre d'étiquette levé s'il le cachait).
+func _test_globe_picker() -> void:
+	var f = MenuFlow.new()
+	f.connect_done = true
+	f.on_state({"session_state": "IDLE"})
+	f.set_routes(ROUTES)
+	f.handle("A_LONG")   # Parcours
+	_check(not _ids(f).has(MenuModel.GLOBE_ROUTES_ID), "sans épingle : pas de « Choisir sur le globe »")
+	var pinned := [
+		{"id": "demo", "name": "Col du lacet", "length_m": 40000.0, "status": "ready", "pin": {"lat": 42.8, "lon": 0.5, "place": "Pyrénées"}},
+		{"id": "alpe", "name": "Alpe d'Huez", "length_m": 13800.0, "status": "ready", "pin": {"lat": 45.1, "lon": 6.0, "place": "Oisans"},
+			"library": {"description": "", "region": "Oisans", "tags": ["col"]}},
+		{"id": "circuit", "name": "Circuit des Prés", "length_m": 7000.0, "status": "ready", "route_type": "loop",
+			"pin": {"lat": 46.0, "lon": 3.0, "place": "Bocage"}, "library": {"description": "", "region": null, "tags": ["grandprix"]}},
+	]
+	f.menu.set_mode_routes({"grandprix": "grandprix"})
+	f.set_routes(pinned)
+	_check(_ids(f).has(MenuModel.GLOBE_ROUTES_ID), "épingles : « Choisir sur le globe » dans la liste (%s)" % str(_ids(f)))
+	var globe_ids: Array = f.globe_routes().map(func(r): return r["id"])
+	_check(globe_ids == ["demo", "alpe"], "globe : parcours de la liste générale, pas ceux d'un mode (%s)" % str(globe_ids))
+	f.menu.focus_item(MenuModel.GLOBE_ROUTES_ID)
+	_check(f.handle("A_LONG") == {"action": "open_globe"}, "« Choisir sur le globe » : ouvre le globe")
+	_check(f.state()["screen"] == "routes", "la liste reste derrière le globe")
+	# Filtre « col » : le Col du lacet est caché dans la liste ; le choisir sur le globe lève le filtre.
+	f.menu.focus_item(MenuModel.FILTER_ROUTES_ID)
+	f.handle("A_LONG")
+	_check(not _ids(f).has("demo"), "filtre « col » : Col du lacet caché de la liste")
+	var act: Dictionary = f.pick_route("demo")
+	_check(act.get("action") == "select_route" and act.get("route_id") == "demo", "Lancer ce parcours : select_route (%s)" % str(act))
+	_check(f.state()["screen"] == "home" and f.state()["items"][0]["label"] == "Parcours : Col du lacet",
+		"retour à l'accueil, parcours choisi (%s)" % f.state()["items"][0]["label"])
+	_check(f.pick_route("alpe").is_empty(), "hors de la liste des parcours : rien")
+	f.handle("A_LONG")   # Parcours
+	_check(f.pick_route("inconnu").is_empty(), "parcours inconnu : rien")
+
+
 func _init() -> void:
+	_test_records_before_segments()
 	_test_who_rides_focus_before_list()
 	_test_summary_replay_and_main_menu()
 	_test_summary_same_for_all_modes()
@@ -1049,5 +1116,6 @@ func _init() -> void:
 	_test_pause_after_workout_done()
 	_test_u_turn_entry()
 	_test_view()
+	_test_globe_picker()
 	print("test_menu_flow : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)

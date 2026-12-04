@@ -33,8 +33,13 @@ const AvatarMesh := preload("res://scripts/avatar_mesh.gd")
 const EquipmentMeshes := preload("res://scripts/equipment_meshes.gd")
 const BgTasks := preload("res://scripts/bg_tasks.gd")
 const NightLights := preload("res://scripts/night_lights.gd")
+const StyleOutline := preload("res://scripts/style_outline.gd")
 
 const SWAY_RAD := 0.07
+## Dernier niveau de détail cerné d'une coque en dessin animé (lot CS3) : au-delà, le bot est trop petit.
+const HULL_MAX_LOD := 1
+## Pièces fines et sombres qui tournent : une coque les épaissirait en pâté noir.
+const HULL_SKIP_PARTS := ["wheel", "crank"]
 const STREAK_COUNT := 6
 const STREAK_LENGTH_M := 1.6
 const STREAK_PERIOD_S := 0.5
@@ -190,6 +195,8 @@ func _add(part: String, mesh: Mesh, material: Material, parent: Node3D) -> MeshI
 	mi.material_override = material
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if part in SHADOW_PARTS and lod <= shadow_max_lod \
 		and ghost_alpha >= 1.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if ghost_alpha >= 1.0 and not breakaway and lod <= HULL_MAX_LOD and not part in HULL_SKIP_PARTS:
+		mi.set_meta(StyleOutline.HULL_META, true)   # cerné d'une coque en dessin animé (lot CS3), sans effet sinon
 	parent.add_child(mi)
 	if _nodes.has(part):
 		if not (_nodes[part] is Array):

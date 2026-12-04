@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OpenRide – Sauvegarder tout sur le disque externe
+Comment=Grosse sauvegarde de tout OpenRide (profils, jeu, parcours, thèmes, paquet, caches) sur le disque externe
+Exec=@REINSTALLER@ --sauvegarder
+Icon=openride
+Terminal=false
+Categories=Game;Sports;

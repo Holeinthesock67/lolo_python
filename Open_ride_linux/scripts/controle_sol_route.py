@@ -99,7 +99,9 @@ def main(argv: list[str] | None = None) -> int:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=a.delai_s)
         out, rc = r.stdout + r.stderr, r.returncode
     except subprocess.TimeoutExpired as e:
-        out, rc = f"{e.stdout or ''}{e.stderr or ''}\nDÉLAI DÉPASSÉ ({a.delai_s} s)\n", 1
+        # Sortie partielle en octets même avec text=True (rPLANC du 3/12 : journal écrit sous la forme b"…").
+        part = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "") for x in (e.stdout, e.stderr))
+        out, rc = f"{part}\nDÉLAI DÉPASSÉ ({a.delai_s} s)\n", 1
     (a.out / "controle.log").write_text(out, encoding="utf-8")
     m = COUNT_RE.search(out)
     failures = [line for line in out.splitlines() if line.startswith("[ÉCHEC]")]

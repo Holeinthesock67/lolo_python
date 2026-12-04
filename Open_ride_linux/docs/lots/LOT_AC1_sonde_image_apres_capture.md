@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| À-coups de main : l'image lente qui suit une capture du banc est comptée avec la capture, process_ms non hérité | GDScript | PI1 | Petite | En cours (PR #953, banc PC à faire) |
+| À-coups de main : l'image lente qui suit une capture du banc est comptée avec la capture, process_ms non hérité | GDScript | PI1 | Petite | Livré le 29 novembre 2026 (PR #953, train #1201) ; banc PC à faire |
 
 Fil global « Supprimer les à-coups récurrents de main » (21/11). Analyse complète :
 `/mnt/project-files/statut/ACOUPS_MAIN_2026-11-21.md` (bancs de la nuit rNUIT20).
@@ -31,3 +31,7 @@ de l'étape `capture`, suite capture → image suivante → image lente plus loi
 Catégorie : logique. Fumée + medium : un banc avec captures (ex. `nominal` sur `demo-biomes-sud`, captures toutes
 les 15 s) ; attendu : plus d'images « scripts » juste après les captures, images lentes par minute en baisse,
 pire image et budgets GPU inchangés.
+
+## Livraison
+
+Livré le 29 novembre 2026 (PR #953, train #1201) ; banc PC à faire. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.
