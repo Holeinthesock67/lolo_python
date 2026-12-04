@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Ambiance du paysage `ville_neon` : ciel à trois couleurs, grand soleil bas, lumière rasante, brume rose, puis nuit violette étoilée (`neon_fx.gd`, `atmosphere_view.gd`, `sky_clouds.gdshader`) | GDScript | NV1, DB2, P19 | Moyenne | **En revue** (26 novembre) |
+| Ambiance du paysage `ville_neon` : ciel à trois couleurs, grand soleil bas, lumière rasante, brume rose, puis nuit violette étoilée (`neon_fx.gd`, `atmosphere_view.gd`, `sky_clouds.gdshader`) | GDScript | NV1, DB2, P19 | Moyenne | Livré le 3 décembre 2026 (PR #1089, train #1252) ; banc PC de la Lagune à faire |
 
 Deuxième lot du parcours « Avenue de la Lagune » (cadrage hors dépôt : `/mnt/project-files/plans/CADRAGE_AVENUE_LAGUNE_2026-11-26.md`). La route mouillée et ses reflets, prévus d'abord ici, attendent la mesure sur le PC (lot NV0) et passent dans un lot à part.
 

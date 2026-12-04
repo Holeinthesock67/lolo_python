@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Les boucles du jeu de base font au moins 15 km (Circuit des Prés, Boucle de la Corniche, Route des Vignes 15 km, Récif des tortues et Volcan en flammes 16 km, Route du Grand Nord 20 km) ; boucles d'avant gardées pour les bancs (variante de recette) | Python, GDScript | DL1, O38, SM1, DB2, DB3, GP13b | Petite | En PR |
+| Les boucles du jeu de base font au moins 15 km (Circuit des Prés, Boucle de la Corniche, Route des Vignes 15 km, Récif des tortues et Volcan en flammes 16 km, Route du Grand Nord 20 km) ; boucles d'avant gardées pour les bancs (variante de recette) | Python, GDScript | DL1, O38, SM1, DB2, DB3, GP13b | Petite | Livré le 30 novembre 2026 (PR #1144, train #1202) |
 
 Demande du propriétaire du 27 novembre 2026 (3 h 45) : « Toutes les boucles à au moins 15 km et on peut laisser 5 km pour bancs de test ».
 

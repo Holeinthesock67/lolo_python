@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Parcours de démonstration « Avenue de la Lagune » : boucle plate de 15 km (5 km en variante de recette, pour les bancs) dans une ville de bord de mer inventée, toutes les tuiles dans le paysage `ville_neon`, ajoutée au jeu de base | Python, GDScript | NV1, NV2, NV3, GP13b | Moyenne | **En revue** (26 novembre) |
+| Parcours de démonstration « Avenue de la Lagune » : boucle plate de 15 km (5 km en variante de recette, pour les bancs) dans une ville de bord de mer inventée, toutes les tuiles dans le paysage `ville_neon`, ajoutée au jeu de base | Python, GDScript | NV1, NV2, NV3, GP13b | Moyenne | Livré le 3 décembre 2026 (PR #1089, train #1252) ; épingle du globe à jour après fusion de #1270 ; banc PC `nv6_lagune.toml` à faire |
 
 Quatrième lot du parcours vitrine de la ville néon (cadrage hors dépôt : `/mnt/project-files/plans/CADRAGE_AVENUE_LAGUNE_2026-11-26.md`). Premier parcours roulable : le ciel et la lumière viennent du lot NV2, les néons des façades du lot NV3 ; les enseignes, le mobilier de rue, les voitures garées et les passants des lots NV4 et NV5.
 
@@ -48,3 +48,7 @@ Variante de recette (`--recette`, bancs) : la boucle de 5 km d'avant (avenue jus
 - Pas de vrai pont : la « bosse » du port est une butte du terrain.
 - Pas encore d'enseignes, de mobilier, de voitures garées ni de passants en nombre (lots NV4 et NV5) ; pas de route mouillée (après la mesure NV0).
 - Les joueurs déjà installés reçoivent le parcours par « Réglages › Contenus › Contenus de départ ».
+
+## Livraison
+
+Livré le 3 décembre 2026 (PR #1089, train #1252) ; épingle du globe à jour après fusion de #1270 ; banc PC `nv6_lagune.toml` à faire. Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

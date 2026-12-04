@@ -187,7 +187,8 @@ SETTINGS: tuple[Setting, ...] = (
             help="Date du PC, ou un mois au choix (le 15) : saisons « selon la date » et longueur du jour."),
     # « Décor vivant » (lot O26) retiré du menu au lot NI4 (R10) : toujours actif, son coût réglé par la Qualité
     # graphique ; « Son » (groupe Son) coupe tous les sons d'un seul choix.
-    Setting("render.visual_grade_scale", "Relief exagéré", "graphics", 25, "%", "relaunch", 100),
+    # « Relief exagéré » retiré du menu au lot RP4 (relief perçu, version courte, choix du propriétaire du 3/12) :
+    # 150 % pour tous ; la clé reste pour les bancs et les vitrines.
     # Son : volumes par catégorie (docs/AUDIO.md, bus audio de l'engine), curseur de 0 à 100 %
     # Lot NI4 : « Son » coupe tout d'un seul choix (les volumes gardent leur valeur et se cachent, règle WHEN)
     Setting("audio.enabled", "Son", "sound", applies="now"),
