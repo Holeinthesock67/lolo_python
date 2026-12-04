@@ -268,6 +268,15 @@ void fragment() {
 	}
 	ALBEDO = lineaire(col);
 	ROUGHNESS = rough;
+#ifdef STYLE_TOON
+	// Dessin animé (lot CS7) : feuillage et herbe marqués pour les contours d'écran (style_outline.gdshader), qui y
+	// tracent moins de traits. Marque = rugosité nulle dans le tampon des normales ; sans reflet (SPECULAR nul), la
+	// rugosité ne change rien à l'image : la lumière à paliers n'en tient pas compte.
+	if (through > 0.0 || grass) {
+		ROUGHNESS = 0.0;
+		SPECULAR = 0.0;
+	}
+#endif
 }
 
 // Style dessin animé (lot CS2) : éclairage à paliers, seulement dans la variante dessin animé de GraphicStyle.

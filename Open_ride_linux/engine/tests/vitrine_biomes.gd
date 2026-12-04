@@ -453,3 +453,7 @@ class StraightRoute:
 
 	func sample(s: float) -> Dictionary:
 		return {"x": 0.0, "y": GROUND_Y, "z": -s, "heading_deg": 0.0}
+	## Axe dessiné (route_data.gd `sample_xyzh`, x, y, z, cap), lu par drawn_road.gd pour tenir la chaussée libre :
+	## sans lui, la chaussée de la vitrine n'était pas dégagée (arbre planté au milieu de la route, 3 décembre).
+	func sample_xyzh(s: float) -> Vector4:
+		return Vector4(0.0, GROUND_Y, -s, 0.0)

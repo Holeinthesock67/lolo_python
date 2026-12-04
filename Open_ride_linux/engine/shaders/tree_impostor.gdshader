@@ -145,6 +145,11 @@ void fragment() {
 		EMISSION = lineaire(col) * through * 0.15;
 	}
 	ROUGHNESS = 1.0;
+#ifdef STYLE_TOON
+	// Dessin animé (lot CS7) : forêts lointaines marquées comme le feuillage proche (tree_sway.gdshader).
+	ROUGHNESS = 0.0;
+	SPECULAR = 0.0;
+#endif
 }
 
 // Style dessin animé (lot CS2) : éclairage à paliers, seulement dans la variante dessin animé de GraphicStyle.
