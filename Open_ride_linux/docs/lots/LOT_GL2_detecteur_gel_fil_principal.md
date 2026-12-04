@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Gels du monde ouvert : un fil de l'engine signale tout blocage du fil principal de plus d'une seconde, avec l'étape en cours (tâche de fond attendue comprise) et sa durée ; `[perf-rendu]` au temps réel | GDScript | X15, PI1, GL1 | Petite | En cours (codé le 24 novembre, banc PC à faire) |
+| Gels du monde ouvert : un fil de l'engine signale tout blocage du fil principal de plus d'une seconde, avec l'étape en cours (tâche de fond attendue comprise) et sa durée ; `[perf-rendu]` au temps réel | GDScript | X15, PI1, GL1 | Petite | Livré le 27 novembre 2026 (PR #1054, train #1169) ; banc PC `gl2_biarritz` retiré avec le monde ouvert (lot MO1) |
 
 Suite du lot GL1 (#1006, mesure des trames `state` perdues), après relecture du journal de l'essai du 22/11.
 
@@ -47,10 +47,14 @@ Suite du lot GL1 (#1006, mesure des trames `state` perdues), après relecture du
 
 ## Recette PC
 Catégorie : logique
-- File `scripts/file_bancs/gl2_biarritz.toml` (cache séparé) : scénario `gel_ow_biarritz` (Biarritz trouvé par son
+- File gl2_biarritz (retirée avec le monde ouvert au lot MO1, cache séparé) : scénario `gel_ow_biarritz` (Biarritz trouvé par son
   nom, 12 min, un choix à droite puis à gauche toutes les 80 s comme à 16:01, captures toutes les 4 min), en high,
   medium et low, sonde active. Résultat : `gels.txt` de chaque étape (lignes `[gel]`, `[gigue] state`, révisions et
   carrefours) et `saccades.csv` de la sonde.
 - Attendu : chaque écart de plus de 1 s de `[gigue] state` a sa ligne `[gel] fin du blocage` de même durée, avec
   l'étape qui l'explique. La correction viendra dans un lot suivant, selon l'étape nommée.
 - Sur le vélo, sans banc : après une balade du monde ouvert, `grep "\[gel\]" ~/run_trainer.log`.
+
+## Livraison
+
+Livré le 27 novembre 2026 (PR #1054, train #1169) ; banc PC `gl2_biarritz` retiré avec le monde ouvert (lot MO1). Note de changement recopiée dans `CHANGELOG.md` et `docs/SUIVI_AVANCEMENT.md` par la passe de doc du 3 décembre 2026.

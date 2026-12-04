@@ -6,6 +6,60 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 
 ## Non publié
 
+> Passe de doc du 3 décembre (lots fusionnés du 27 novembre au 3 décembre, `main` 5939704d) : notes recopiées de `docs/changements/` (fichiers retirés, sauf `CS4.md`, gardé tant que la PR #1261 le porte aussi) et lots fusionnés sans note, relevés d'après leurs PR. **Pas encore dans `main` au 3 décembre, à recopier après leur fusion :** relief perçu à 150 % pour tous et caméra (RP1 à RP4, #1250), style dessin animé CS5 (#1255), CS6 (#1253) et CS7 (#1261), plan C des « Routes du monde » (#1248, #1267, clé `hors_paquet`), épingle de l'Avenue de la Lagune (SP1b, #1270), spectateurs des sommets (SPS1, #1269), pré-contrôle des routes et tenue au réseau (NR1, NR2, #1273), icône « Construire les routes » et pack local « Mes routes » (MR1, #1271), cahier de l'installateur J9 (#1272).
+
+### Style graphique « dessin animé » (série CS, lots CS0 à CS4)
+- Nouveau réglage **Style graphique** dans Réglages › Graphisme : « réaliste » (par défaut, l'image ne change pas) ou « dessin animé », appliqué sans relancer ; Cyber-Rogue garde son propre style (lot CS1, #1023 ; outillage de mesure CS0).
+- Dessin animé : éclairage à paliers du décor, des arbres, des bêtes, des véhicules, de la foule et des cyclistes, ombres portées nettes (lot CS2, #1242).
+- Dessin animé : contours sombres autour du décor, des véhicules et des cyclistes, fondus au loin (350 m) ; trait franc des cyclistes et bots proches dans les trois qualités ; arêtes des toits et des murs en « moyenne » et « haute », anticrénelage SMAA (lot CS3, #1245).
+- Dessin animé : sol et feuillages en aplats (plaques des prés gardées), sans occlusion ambiante, ombres du soleil à bord net ; le style coûte moins au processeur graphique en « moyenne » et « haute » (lot CS4, #1247).
+
+### Parcours et démonstrations (lots NV2 à NV6, DL1, DL2, DPB1, DPB1c, AN1, SP1)
+- Nouveau parcours de démonstration **« Avenue de la Lagune »** : boucle plate de 15 km dans une ville de bord de mer au coucher du soleil puis de nuit (ciel rose et orange, nuit violette étoilée après une dizaine de minutes, brume rose, néons des façades, palmiers, lampadaires, enseignes à noms inventés, guirlandes, voitures garées, trottoirs animés) ; le paysage impose sa lumière quelle que soit l'heure choisie (lots NV2 à NV6, #1089).
+- Vingt nouvelles démonstrations de 42 km, chacune dans un seul biome (Route des Alpages, du Littoral, de la Jungle, de la Savane, des Landes, des Canyons, des Dunes, du Delta, de la Taïga, du Bush, des Grands Cèdres, des Nuages, des Chênes, de la Banquise, de l'Altiplano, des Steppes, de la Toundra, puis des Prairies, des Oliviers et des Moissons) (lots DPB1, #1143 ; DPB1c, #1236).
+- Les parcours en ligne du jeu de base font au moins 40 km (Col du lacet 40 km) et les boucles au moins 15 km ; les bancs gardent les versions courtes (`--recette`) (lots DL1, #945 ; DL2, #1144). Un groupe de cyclistes du décor qui en rattrape un autre ne rentre plus dans sa queue.
+- Pack « Tours célèbres » livré avec le jeu : **Tour du lac d'Annecy** (38 km), un pack de base par ligne dans Réglages › Contenus, couches choisies par le `layers` du `pack.toml` (lot AN1, #943).
+- **Choisir sur le globe** : dans la liste des parcours, le globe montre une épingle nommée par parcours installé ; − et + passent de l'un à l'autre, A lance le parcours, Z cherche un parcours, une région ou un lieu ; aucun réseau (lot SP1, #1251).
+
+### Courses, bots et HUD (lots AG1, PB1 à PB6, TT-BONUS, PP6b, PP8b)
+- Course et manches « Course » de la ligue : un bot distancé par le premier le chasse en puisant dans sa réserve (le bandeau écrit « suit ») ; dans le final (5 derniers km), les bots jouent le tout pour le tout (lot AG1, #1174).
+- Bonus Plume, Casque aéro et Puissance : 30 s et plus forts (masse × 0,8, traînée × 0,6, puissance × 1,20), 4 à 5 s gagnées sur leur terrain ; à la fin d'un bonus, le HUD dit le temps gagné pendant 6 s (lot TT-BONUS, #1093, révision 1.41).
+- Le grand chiffre de la puissance est lissé sur environ 8 s, comme en Cyber-Rogue (PB3) ; l'échauffement en ERG précède aussi la Course (PB4) ; pendant 1,5 s après « Terminer et enregistrer », A, Y et Z sont ignorés sur le bilan, qui ne saute plus (PB6) ; conseil « Passe dans une boîte » seulement au Grand Prix et quand une boîte est en vue (PB1) ; écart entre les deux premiers écrit une seule fois (PB2) (lots PB1 à PB6, #1176 à #1182).
+- Cyber-Rogue : tunnels de cadence du Diesel à 90 ± 8 rpm, boss avec 5 cibles Z en phase 1 et une cible entre deux ondes de choc en phase 2 (PB5) ; route moins éblouissante (lot R30, #1133).
+- Écran Prêt d'une course : « Course ≈ 13 min : allure tenue jusqu'au bout, toi à fond ≈ 11 min », lus sur ta courbe (PP6b, #1100, révision 1.42) ; « Créer un entraînement » calé sur ta FTP, ton 1 min ou ton 5 min, et courbe avant et pendant un plan (PP8b, #1101, révision 1.43).
+
+### Image fluide et premier lancement (lots AC1 à AC6, PG1, PM1 à PM3, MC1, MEM1, FM1, S1-02, HL1)
+- Premier lancement, ou après une mise à jour du jeu ou du pilote : « Préparation des graphismes : première fois seulement » sous le menu, avec une barre ; le départ attend la fin de la préparation (jusqu'à 5 min) (lot PG1, #1097).
+- Premier départ à froid : plus d'écran figé 5 à 6 s ; tronçons OSM, foule et décor du départ préchauffés une sorte à la fois ; cyclistes du décor moins chers à poser (lots AC1 à AC6, #953, #964, #985, #1066) ; panneaux et portiques posés un par image (PM1, #1233) ; relevé et sonde de l'image du départ (PM2, #1234 ; PM3, #1240, correctif non trouvé).
+- Fin de séance : le FIT s'écrit dans un fil à part et par blocs (environ 3,6 Mo au lieu de 260 Mo pour 2 h, mêmes octets), le core ne relit plus le FIT de la séance précédente et ne garde qu'un instantané de course (lots S1-02, #1139 ; FM1, #1214 ; MC1, #1213 ; MEM1, #1206).
+- L'écran Historique ne reste plus sur « Chargement… » après un changement de FTP (lot HL1, #1207).
+
+### Décor, sol et parcours compilés (lots CD1, TS1, MP1, MP1c, SR1, AM1, RC25 à RC27, EC10, EC12, RL1, RL2, #984, #1026)
+- Une seule chaussée dessinée pour tout le décor : plus de maison sur la route ni sur une amorce, plus de rivière en travers, plus de candélabre ni de spectateur sur la portion d'en face d'une épingle (lot CD1, #1179).
+- Sur relief réel, le talus descend jusqu'au sol : la route ne flotte plus (Alpe d'Huez, Ballon d'Alsace, Annecy) (lot TS1, #1249) ; pas de talus sous le tablier d'un pont au relief × 2,5 (#984) ; bornes posées sur la coupe de route de chaque appui (#1026).
+- Maisons des villages en pente retirées ou simplifiées à la compilation, rapport par village (lot MP1, #1183) ; maison simplifiée rangée dans le bon tronçon, `verify` accepte de nouveau Annecy et Stelvio (lot MP1c, #1244).
+- Couches OSM : grand lac découpé par carré de 1 km (Annecy), lacs, rivières et forêts longés gardés, contrôle des contours bien plus rapide (lot RC27, #1120) ; niveau des rivières borné, carré sur une île sans eau (lot RC26, #1119, `WORLDGEN_VERSION` 12) ; compilations coupées sans temporaires oubliés ni route vide (lot RC25, #1116).
+- Vent du décor stable sur toute la durée de la séance (EC10, #1127) ; même décor à chaque tour d'une boucle, forêts qui reviennent, plus d'arbres sur l'eau (EC12, #1134).
+- Route qui repasse au même endroit posée sur le sol, pas d'herbe ni de rochers sur les amorces du départ et de l'arrivée (lots SR1, #1106 ; AM1, #1104).
+- Relief au sol nu FABDEM, IGN RGE ALTI (pas de 5 m) en France, Copernicus en dernier repli ; écrit pour le monde ouvert, à reprendre pour les parcours générés (lots RL1, RL2, #1073 ; RL4 à faire).
+
+### Menus, son et retours au menu (lots EC1, EC3 à EC9, EC11, CN1, GB1, ME1, ME2, PA1, RC28, LS1, PE1b)
+- Retour au menu après une séance sans bandeau d'erreur, Cyber-Rogue sur les vraies trames du core, piste, Grand Prix et WTF corrigés, prochaine montée gardée d'une trame à l'autre, décor vivant (voitures retenues, bots en pause, cyclistes proches), records du parcours lus dans le profil, plus de photo d'arrivée prise depuis la pause (lots EC1, #1123 ; EC3, #1126 ; EC4, #1125 ; EC5, #1124 ; EC6, #1128 ; EC7, #1130 ; EC8, #1132 ; EC9, #1131).
+- Son coupé en fondu hors séance, décor muet en pause, jingles qui ne se coupent plus (EC11, #1129).
+- Plus de « Core non joignable » après une action du menu Profil (CN1, #1173) ; plus de « Erreur du core [busy] garage » au bilan (GB1, #1235) ; liste des parcours redemandée seule après un échec (ME1, #1195) ; plus de faux « Départ impossible » (ME2, #1196).
+- Profils abîmés repris de leur copie, profil illisible jamais remplacé, réparation proposée (PA1, #1141) ; « Relancer OpenRide maintenant » applique les réglages du menu, fenêtre après des plantages répétés (RC28, #1136) ; sauvegarde de la ligue d'hiver jamais perdue (LS1, #1217).
+- Core : enchaîner un autre parcours en session libre à l'arrivée (une séance, un FIT, un tour par parcours) ; bouton et animation à venir avec l'engine (PE1b, #1220).
+
+### Monde ouvert retiré (lots MO0, MO1, MO2a, MO2b, W24, W12b, GL2)
+- Le monde ouvert (route créée en roulant) est abandonné depuis le 27 novembre : entrée de l'accueil masquée et outils de banc retirés (MO1, #1226), séance en monde ouvert retirée du core (MO2a, #1229), carrefours et mini-carte retirés de l'engine (MO2b, #1231), documentation alignée (MO0, #1225). Gardés pour de futurs parcours : globe, liste des lieux, compilateur, relief, biomes, eau, ponts, décor vivant. La mini-carte (W24, #1055) et les crédits au départ seulement (W12b, #1152), fusionnés juste avant, sont partis avec lui ; le détecteur de gel du fil principal (`[gel]` au journal de l'engine, GL2, #1054) reste.
+
+### Outils de test, CI et bancs (lots GF1 à GF8, BM2 à BM4, PB7, BF2, ES29, ES29b, CF2, SHA1, IM2, #995, #1224)
+- Bancs fiabilisés : monde vide refusé, vitesse imposée sur la pente du parcours, témoin sur main et auto-contrôle de l'outil avant la file, rapport « Joué sur », sonde bornée au roulage, `hello_ack` manquant diagnostiqué, touche perdue par le banc dite comme telle, test de la circulation coupé en trois (GF1 à GF8, #1156 à #1166).
+- Banc des menus : gestes sur un menu posé (BM2, #1110), écrans « Tests de FTP » et « Autre séance », souris tenue (BM3, #1227), garde du bilan rejouée, les 58 écrans sur les trois voies le lundi, `--rotation` stable et `--couverture` (BM4, #1258) ; clic attendu selon la vitesse du rendu (PB7, #1192) ; passage sans cache noté « froid » (BF2, #1109) ; répétition sur une copie du vrai profil (`--profils-source`, `--parcours`, scénario `essai_dimanche`) (ES29, #1184 ; ES29b, #1194) ; trois voies en CI le lundi et sur run manuel (#1224).
+- Révision IPC calculée depuis un registre (`revisions_ipc/`, `scripts/numeroter_revisions.py`) : deux PR de protocole ne se gênent plus (CF2, #1108) ; actions GitHub épinglées par SHA (SHA1, #1138) ; analyse statique `ruff` en CI (#995) ; fin de séance des modes par leurs adaptateurs, comportement identique (IM2, #1142).
+- Contrôle du sol à jour des tunnels (SOL-TUNNELS, avec #984).
+
+
 > Passe de doc du 27 novembre (lots fusionnés du 22 au 27 novembre) : notes recopiées de `docs/changements/` (fichiers retirés) et lots fusionnés sans note détaillée, relevés d'après les PR fusionnées et leurs cahiers.
 
 ### Ligue d'hiver (série CH, lots CH1 à CH7, BR4)

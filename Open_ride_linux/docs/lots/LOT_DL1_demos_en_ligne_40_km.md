@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Les parcours en ligne du jeu de base font au moins 40 km (Col du lacet 40 km, Tour des nouveaux paysages, Route des Érables et Route des Trois Forêts 42,5 km, Route du Sud 48,5 km) ; variante de recette courte gardée pour les bancs | Python, JSON | NT1, DB1, DB3, DJ1, O37 | Petite | En PR |
+| Les parcours en ligne du jeu de base font au moins 40 km (Col du lacet 40 km, Tour des nouveaux paysages, Route des Érables et Route des Trois Forêts 42,5 km, Route du Sud 48,5 km) ; variante de recette courte gardée pour les bancs | Python, JSON | NT1, DB1, DB3, DJ1, O37 | Petite | Livré le 30 novembre 2026 (PR #945, train #1202) |
 
 Demande du propriétaire du 20 novembre 2026 (18 h 28) : « Reprends les circuits en ligne pour qu'ils fassent au minimum 40 km », puis « fais au plus simple ». Choix (carte, 18 h 32) : rallonger en ligne ; 18 h 33 : « rallonger le Col du lacet aussi » ; 18 h 34 : « faire une version finale de 40 km et garder la version de 5 km pour les bancs le temps de finir le jeu ».
 
