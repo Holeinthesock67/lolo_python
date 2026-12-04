@@ -17,14 +17,16 @@ extends Control
 
 const Model := preload("res://scripts/grandprix/gp_hud_model.gd")
 const Items := preload("res://scripts/grandprix/gp_items.gd")
+const UiTheme := preload("res://scripts/ui_theme.gd")
 const BotReserve := preload("res://scripts/bot_reserve.gd")
 
 const INK := Items.INK
 const PAPER := Items.PAPER
-## Fond du classement (place + bande de course) : gris blanc doux, sans le bord à l'encre ni l'ombre du papier
-## cartoon, dans l'esprit des panneaux arrondis du HUD au-dessus ; le crème #FFF6E0 était trop blanc (user, 4/12).
-const BOARD := Color(0.84, 0.855, 0.875, 0.88)   # #D6DADF à 88 %
-const BOARD_EDGE := Color(0.082, 0.071, 0.110, 0.35)
+## Classement (place + bande de course) dans le thème des panneaux du HUD au-dessus (choix « B sombre » du user,
+## 4/12 : le crème #FFF6E0 était trop blanc) : fond sombre translucide, texte clair, « Toi » sur fond or écrit.
+const BOARD := UiTheme.PANEL_BG
+const BOARD_TEXT := UiTheme.TEXT
+const ME_FILL := UiTheme.GOLD
 const BOARD_RADIUS := 8
 const BORDER := 4
 const RADIUS := 16
@@ -127,18 +129,18 @@ func _build() -> void:
 	_place.add_child(pcol)
 	var prow := HBoxContainer.new()
 	prow.add_theme_constant_override("separation", 10)
-	_place_big = _label(PLACE_SIZE, INK)
+	_place_big = _label(PLACE_SIZE, BOARD_TEXT)
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 0)
 	side.alignment = BoxContainer.ALIGNMENT_CENTER
-	_place_of = _label(OF_SIZE, INK)
-	_place_lap = _label(GAP_SIZE, INK)
+	_place_of = _label(OF_SIZE, BOARD_TEXT)
+	_place_lap = _label(GAP_SIZE, BOARD_TEXT)
 	side.add_child(_place_of)
 	side.add_child(_place_lap)
 	prow.add_child(_place_big)
 	prow.add_child(side)
 	pcol.add_child(prow)
-	_place_gap = _label(GAP_SIZE, INK)
+	_place_gap = _label(GAP_SIZE, BOARD_TEXT)
 	_place_gap.clip_text = true
 	pcol.add_child(_place_gap)
 	add_child(_place)
@@ -162,12 +164,12 @@ func _build() -> void:
 		row.add_theme_stylebox_override("panel", bg)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 6)
-		var p := _label(ROW_SIZE, INK)
+		var p := _label(ROW_SIZE, BOARD_TEXT)
 		p.custom_minimum_size = Vector2(18, ROW_H)
-		var n := _label(ROW_SIZE, INK)
+		var n := _label(ROW_SIZE, BOARD_TEXT)
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		n.clip_text = true
-		var g := _label(ROW_SIZE - 3, INK)
+		var g := _label(ROW_SIZE - 3, BOARD_TEXT)
 		g.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var badge := Control.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -179,14 +181,14 @@ func _build() -> void:
 		var rcol := VBoxContainer.new()   # place, nom et écart, puis jauge de réserve du bot (lot RW)
 		rcol.add_theme_constant_override("separation", -int(BotReserve.HEIGHT))   # sous le texte, sans grandir la ligne
 		rcol.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var bar := BotReserve.make_bar(BotReserve.BG_LIGHT)
+		var bar := BotReserve.make_bar(BotReserve.BG_DARK)
 		rcol.add_child(h)
 		rcol.add_child(bar)
 		row.add_child(rcol)
 		row.visible = false
 		scol.add_child(row)
 		_rows.append([row, p, n, g, badge, bg, {}, bar])
-	_reserve_legend = _label(ROW_SIZE - 4, INK)
+	_reserve_legend = _label(ROW_SIZE - 4, BOARD_TEXT)
 	_reserve_legend.text = BotReserve.LEGEND
 	_reserve_legend.visible = false
 	scol.add_child(_reserve_legend)
@@ -317,10 +319,10 @@ func _apply_row(r: Array, it: Dictionary) -> void:
 	if (r[3] as Label).text != g:
 		(r[3] as Label).text = g
 	if done.get("me") != me:
-		var fg := PAPER if me else INK
+		var fg := INK if me else BOARD_TEXT
 		for k in [1, 2, 3]:
 			(r[k] as Label).add_theme_color_override("font_color", fg)
-		(r[5] as StyleBoxFlat).bg_color = INK if me else Color(0, 0, 0, 0)
+		(r[5] as StyleBoxFlat).bg_color = ME_FILL if me else Color(0, 0, 0, 0)
 		done["me"] = me
 	var badge := r[4] as Control
 	var key := {"item": str(it.get("item", "")), "hit": bool(it.get("hit", false)), "boost": bool(it.get("boost", false))}
@@ -490,12 +492,11 @@ func _panel(fill: Color) -> PanelContainer:
 	return p
 
 
-## Panneau du classement : fond BOARD, bord fin, coins du HUD (hud_view.gd), pas d'ombre portée.
+## Panneau du classement : fond BOARD, sans bord ni ombre portée, coins du HUD (hud_view.gd).
 func _board() -> PanelContainer:
 	var p := _panel(BOARD)
 	var s := p.get_theme_stylebox("panel") as StyleBoxFlat
-	s.border_color = BOARD_EDGE
-	s.set_border_width_all(1)
+	s.set_border_width_all(0)
 	s.set_corner_radius_all(BOARD_RADIUS)
 	s.shadow_size = 0
 	s.shadow_offset = Vector2.ZERO
