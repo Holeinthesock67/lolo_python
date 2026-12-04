@@ -341,3 +341,75 @@ def test_cli_route_prefetch_fills_cache_for_offline_build(tmp_path: Path, monkey
     # La nuit : pré-contrôle hors ligne sur le cache rempli, sans réseau.
     assert cli.main(["route-precheck", str(src), "--reprises-differees", "0"]) == 0
     assert len(fake.calls) == 1
+
+
+# --- bilan des échecs du 4/12 : repassage, relief lu, densité du décor, couches du banc --------------------------
+
+def test_repass_at_another_altitude_is_an_alert(tmp_path: Path) -> None:
+    """Aller vers le nord, demi-tour par une boucle à l'est, retour à 10 m de l'aller : le relief (pente vers
+    l'est) met les deux passages à des altitudes différentes (cas de Sevrier, Lyon et Grenoble le 28/11)."""
+    coords = {1: at(0), 2: at(1000), 3: at(1000, 10), 4: at(200, 10)}
+    ways = [way(10, [1, 2, 3, 4], coords, oneway="yes")]
+    tilted = SyntheticProvider(*ORIGIN, lambda x, z: 1000.0 + 0.2 * np.asarray(x, dtype=float)
+                               - 0.05 * np.asarray(z, dtype=float))
+    r = rr.load_recipe(recipe(tmp_path, length=1810.0, gain=55.0, end_north=200.0))
+    r.waypoints = [r.waypoints[0], (at(1000, 5)[0], at(1000, 5)[1]), at(200, 10)]
+    res = PC.precheck_recipe(r, fetcher({"elements": ways}), tilted, zones=[])
+    assert states(res)["repassage"] == PC.ALERT, res.summary()
+    assert res.mesures["repassages"] >= 1
+
+
+def test_repass_on_flat_ground_and_bridge_crossing_are_fine() -> None:
+    pts = [at(i * 10.0) for i in range(101)] + [at(1000 - i * 10.0, 8) for i in range(1, 80)]
+    s = np.concatenate(([0.0], np.cumsum([rr.haversine_m(*a, *b) for a, b in zip(pts, pts[1:])])))
+    flat = np.full(len(pts), 500.0)
+    off = np.zeros(len(pts), dtype=bool)
+    assert PC.repass_places(pts, s, flat, off) == []
+    stepped = flat + np.where(np.arange(len(pts)) > 100, 3.0, 0.0)
+    assert len(PC.repass_places(pts, s, stepped, off)) == 1
+    assert PC.repass_places(pts, s, stepped, np.arange(len(pts)) > 100) == []   # 2e passage sur un pont
+
+
+def test_relief_fallback_is_reported(tmp_path: Path) -> None:
+    class Ign:
+        name, failures, disabled = "ign_rge_alti", 3, True
+        fallback = PROVIDER
+
+        def elevations(self, lat, lon):
+            return PROVIDER.elevations(lat, lon)
+    res = check(tmp_path, provider=Ign())
+    assert res.mesures["relief"] == "ign_rge_alti" and res.mesures["relief_repli"] == "synthetic"
+    assert states(res)["relief"] == PC.ALERT
+    assert check(tmp_path).mesures["relief"] == "synthetic" and "relief" not in states(check(tmp_path))
+
+
+def test_world_density_and_alert(tmp_path: Path) -> None:
+    world = tmp_path / "r.world"
+    (world / "buildings").mkdir(parents=True)
+    (world / "vegetation").mkdir()
+    (world / "buildings" / "chunk_0.json").write_text(json.dumps({"buildings": [{}] * 10}))
+    (world / "buildings" / "chunk_3.json").write_text(json.dumps({"buildings": [{}] * 900}))
+    (world / "vegetation" / "chunk_3.json").write_text(json.dumps({"areas": [{}] * 4}))
+    d = PC.world_density(world)
+    assert d["maisons_km_max"] == 900 and d["maisons_km_max_au_km"] == 3 and d["vegetation_km_max"] == 4
+    res = PC.PrecheckResult("r", "r", mesures={"length_m": 5000})
+    PC.density_controls(res, d)
+    assert states(res)["densite"] == PC.ALERT and "900 maisons au km 3" in res.controles[-1].raison
+    assert res.mesures["taille_world_octets_par_km"] > 0
+
+
+def test_cli_route_prefetch_uses_the_night_layers(tmp_path: Path, monkeypatch, capsys) -> None:
+    src = recipe(tmp_path).parent
+    seen: list = []
+    monkeypatch.setattr(cli, "make_osm_client", lambda offline, log=None: FakeClient())
+    real = cli.cmd_build
+
+    def spy(args):
+        seen.append(args.layers)
+        return real(args)
+    monkeypatch.setattr(cli, "cmd_build", spy)
+    out = tmp_path / "rapports"
+    assert cli.main(["route-prefetch", str(src), "--layers", "route,terrain", "--out", str(out)]) == 0
+    assert seen == [("route", "terrain")]
+    rep = json.loads((out / "col-test" / "precheck.json").read_text(encoding="utf-8"))
+    assert "taille_world_octets" in rep["mesures"] and any(c["code"] == "densite" for c in rep["controles"])

@@ -7,6 +7,7 @@ extends SceneTree
 const WaterMesh := preload("res://scripts/water_mesh.gd")
 const OsmStreamer := preload("res://scripts/osm_streamer.gd")
 const OsmLayers := preload("res://scripts/osm_layers.gd")
+const PerfBudget := preload("res://tests/perf_budget.gd")
 
 var _failures := 0
 var _checked := 0
@@ -247,10 +248,39 @@ func _test_river_surface_follows_vertex_levels() -> void:
 	_check(all_flat, "outer_y de mauvaise taille : surface plane à level_y")
 
 
+
+## Mer côtière à îles (rPLANC3 du 3/12, Madère au km 30 : 532 sommets, 12 îles, 16 s par tronçon, tuiles du terrain
+## bloquées derrière) : même aire qu'attendu, et assez vite pour ne pas bloquer la file des tâches de fond.
+func _test_sea_with_many_islands() -> void:
+	var outer := []
+	for k in range(480):
+		var a := TAU * k / 480.0
+		outer.append([1000.0 * cos(a), 1000.0 * sin(a)])
+	var holes := []
+	var hole_area := 0.0
+	for h in range(12):
+		var c := Vector2(-600.0 + 110.0 * h, 40.0 * (h % 3) - 40.0)
+		var ring := []
+		for k in range(30):
+			var a := -TAU * k / 30.0
+			ring.append([c.x + 25.0 * cos(a), c.y + 25.0 * sin(a)])
+		holes.append(ring)
+		hole_area += 0.5 * 30.0 * 25.0 * 25.0 * sin(TAU / 30.0)
+	var sea := {"id": "w_sea", "kind": "sea", "level_y": 0.0, "outer": outer, "holes": holes}
+	var t0 := Time.get_ticks_msec()
+	var res: Dictionary = WaterMesh.build_areas([sea])
+	var ms := Time.get_ticks_msec() - t0
+	var expected := 0.5 * 480.0 * 1000.0 * 1000.0 * sin(TAU / 480.0) - hole_area
+	var stats := _mesh_area_and_up(res)
+	_check(res["built"] == 1 and absf(stats["area"] - expected) <= 1.0 and stats["all_up"],
+		"mer de 480 sommets et 12 îles : aire %.0f m² (attendu %.0f)" % [stats["area"], expected])
+	_check(PerfBudget.check("sea_islands_12", ms), "mer à 12 îles triangulée en %d ms (plus de 15 s avant le correctif)" % ms)
+
 func _init() -> void:
 	_test_straight_river()
 	_test_right_angle_river()
 	_test_lake_with_island()
+	_test_sea_with_many_islands()
 	_test_default_width_and_unknown_kind()
 	_test_invalid_cases()
 	_test_determinism()

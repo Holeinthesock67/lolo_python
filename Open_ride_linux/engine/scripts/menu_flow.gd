@@ -1360,6 +1360,10 @@ func list_failed(list_name: String) -> void:
 		coach.message = "Échec : conseil sans réponse du core"
 		_refresh_coach()
 		return
+	if list_name == "league":   # lot TI2 : league_status renvoyé 3 fois sans réponse
+		league.message = "Échec : ligue d'hiver sans réponse du core"
+		_refresh_league()
+		return
 	if list_name == "route_imports":
 		menu.set_screen_items(ROUTE_IMPORT, [{"id": "none", "label": "Traces à importer indisponibles",
 			"enabled": false, "detail": "core sans réponse"}])
