@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from .errors import CompileError
+from .errors import CacheMissError, CompileError, NetworkError
 
 CACHE_ENV = "OPENRIDE_DEM_CACHE"
 TIMEOUT_S = 60.0
@@ -92,7 +92,7 @@ class Downloader:
                 self.log(f"{label} illisible dans le cache ({exc}) : supprimé, nouveau téléchargement")
                 dest.unlink(missing_ok=True)
         if self.offline:
-            raise CompileError(f"{label} absent du cache ({dest}) et réseau interdit (--offline)")
+            raise CacheMissError(f"{label} absent du cache ({dest}) et réseau interdit (--offline)")
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(f".{dest.name}.tmp-{os.getpid()}")
         last_error: Exception | None = None
@@ -126,4 +126,4 @@ class Downloader:
             except (urllib.error.URLError, OSError, TimeoutError, http.client.HTTPException, ValueError) as exc:
                 tmp.unlink(missing_ok=True)
                 last_error = exc
-        raise CompileError(f"échec du téléchargement de {label} après {RETRIES} reprises : {last_error}")
+        raise NetworkError(f"échec du téléchargement de {label} après {RETRIES} reprises : {last_error}")
