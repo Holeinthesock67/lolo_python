@@ -618,7 +618,14 @@ def archives(parent: Path) -> list[tuple[Path, dict[str, Any]]]:
     if not parent.is_dir():
         return []
     out = [(d, m) for d in parent.iterdir() if d.is_dir() and (m := lire_archive(d))]
-    return sorted(out, key=lambda x: str(x[1].get("faite", "")), reverse=True)
+    return sorted(out, key=lambda x: (str(x[1].get("faite", "")), _cle_version(str(x[1].get("version", "")))),
+                  reverse=True)
+
+
+def _cle_version(version: str) -> tuple[int, ...]:
+    """« 9.0.1 » → (9, 0, 1) : à date égale (deux archives faites dans la même seconde), la plus haute version
+    d'abord, au lieu de l'ordre du disque."""
+    return tuple(int(n) for n in re.findall(r"\d+", version))
 
 
 def creer_archive(proj: Path, journal: Journal, ui: Fenetres | None = None,
