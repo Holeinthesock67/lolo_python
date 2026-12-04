@@ -58,6 +58,7 @@ from .recorder import FitExporter, SessionRecorder
 from . import __version__, race_resume
 from .resume import ResumeError, ResumeState, close_interrupted, interrupted_sessions, load_resume_state
 from .rogue import mode as rogue_mode
+from .rogue.balance import DEFAULT_BALANCE as ROGUE_DEFAULT_BALANCE, BalanceError, RogueBalance, load_balance
 from .game_modes import registry as game_modes
 from .game_modes.base import ModeContext
 
@@ -186,6 +187,24 @@ class LoopStats:
         self.lag_ms.clear()
         self._wall0, self._cpu0 = time.monotonic(), time.process_time()
         return out
+
+
+def rogue_balance() -> RogueBalance:
+    """Équilibrage du Cyber-Rogue d'une run : table embarquée, ou surcharge facultative `~/OpenRide/rogue_balance.toml`
+    posée dessus (lot R7 ; seul rogue_sim la lisait jusqu'au 4/12, recette `rogue_tunnels` du banc des menus). Sans
+    fichier, la table embarquée elle-même (run et instantanés à l'identique). Surcharge illisible : table embarquée et
+    avertissement, la run part quand même."""
+    from .rogue import balance as rogue_balance_mod
+    path = rogue_balance_mod.OVERRIDE_PATH
+    if not path.is_file():
+        return ROGUE_DEFAULT_BALANCE
+    try:
+        bal = load_balance(path, required=True)
+    except (BalanceError, OSError) as exc:
+        log.warning("Cyber-Rogue : surcharge de l'équilibrage ignorée : %s", exc)
+        return ROGUE_DEFAULT_BALANCE
+    log.info("Cyber-Rogue : surcharge de l'équilibrage lue (%s)", path)
+    return bal
 
 
 def build_sim_world(cfg: Config) -> Any:
@@ -1587,7 +1606,7 @@ class CoreSession:
         self._set_state("LOADING")
         # L'équipement de la série V ne s'applique pas dans ce mode : les châssis en tiennent lieu (lot V5).
         plain = PhysicsParams.from_config(self.cfg)
-        self.rogue = rogue_mode.RogueMode(self.cfg, request, chassis=chassis, lives=lives, params=plain)
+        self.rogue = rogue_mode.RogueMode(self.cfg, request, rogue_balance(), chassis=chassis, lives=lives, params=plain)
         self.route, self._segments, self.race = None, (), None
         self.erg, self._workout, self._workout_id, self._ramp_watch = None, None, None, None
         self.physics = RiderPhysics(plain)
@@ -5476,7 +5495,7 @@ class CoreSession:
             req = snap["req"]
             request = rogue_mode.RunRequest(req["objective"], int(req["duration_min"]), int(req["seed"]),
                                             float(req["w_prime_j"]), str(snap.get("chassis", "standard")))
-            self.rogue = rogue_mode.RogueMode(self.cfg, request, params=PhysicsParams.from_config(self.cfg))
+            self.rogue = rogue_mode.RogueMode(self.cfg, request, rogue_balance(), params=PhysicsParams.from_config(self.cfg))
             self.rogue.restore(snap)
         except (KeyError, TypeError, ValueError, EOFError, zlib.error) as exc:
             self.rogue = None
