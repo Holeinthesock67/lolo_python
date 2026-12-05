@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable
 from . import ftms, latency_log
 from .ble_util import backoff_delays, ble_lock, default_client_factory, find_device, note_trainer_write
 from .config import BikeConfig, TrainerConfig
-from .brake_watch import BrakeWatch
+from .brake_watch import BrakeWatch, SlackWatch
 from .mock_driver import TrainerMetrics
 from .physics import G, RHO0
 
@@ -370,6 +370,7 @@ class FtmsDriver:
         self.event_sink: Callable[[dict], None] | None = None   # lignes `ftms` du journal (posé par la session)
         self.brake_losses = 0   # pertes de frein détectées (reprise de contrôle tentée à chacune)
         self._brake_watch = BrakeWatch()   # frein lâché (lot FR1)
+        self._slack_watch = SlackWatch()   # frein absent sous une consigne ferme (manche du 5/12)
         self._hr_ibd: int | None = None
         self._hr_service: int | None = None
         self._hr_relay_val: int | None = None
@@ -730,9 +731,11 @@ class FtmsDriver:
         """Détecte un frein lâché par le trainer et tente une reprise du contrôle (règle de brake_watch.py)."""
         want = self._want
         loaded = want.mode != "erg" or want.value >= 100.0   # ERG à 0 W (repos d'un bloc) : pas de frein attendu
+        firm = (want.mode == "erg" and want.value >= 100.0) or (want.mode == "sim" and want.value >= 2.0)
         for ev in self._brake_watch.step(now, power_w, self._cadence, self._trainer_speed_kmh, loaded):
             if ev.kind == "brake_loss":
                 self.brake_losses += 1
+                self._slack_watch.reset(now)
                 speed = "—" if ev.speed_kmh is None else f"{ev.speed_kmh:.0f} km/h"
                 log.warning("Trainer : le frein a lâché (%.0f W puis %.0f W à %.0f tr/min, volant %s) ; "
                             "contrôle repris et consigne renvoyée", ev.from_w, ev.to_w, ev.cadence_rpm, speed)
@@ -750,6 +753,13 @@ class FtmsDriver:
             elif ev.kind == "rider_stopped":
                 log.info("Trainer : le cycliste a cessé de pédaler %.1f s après la reprise du contrôle "
                          "(retour du frein non jugé)", ev.after_s)
+        # Une chute déjà en cours de jugement (BrakeWatch) garde la main : une seule reprise à la fois.
+        if not self._brake_watch.judging and self._slack_watch.step(now, power_w, self._cadence, firm):
+            log.warning("Trainer : aucun frein sous la consigne %s %g (%.0f W à %.0f tr/min) ; contrôle repris "
+                        "et consigne renvoyée", want.mode.upper(), want.value, power_w, self._cadence)
+            self._emit("brake_absent", mode=want.mode, value=want.value, power_w=round(power_w),
+                       cadence_rpm=round(self._cadence))
+            self._forget_sent()   # nouvelle prise de contrôle et renvoi de la consigne au prochain tour
 
     def _trace_ibd(self, now: float) -> None:
         """Avec trace_ftms : ce que le trainer annonce lui-même (vitesse du volant, niveau de

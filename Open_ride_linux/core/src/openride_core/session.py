@@ -756,8 +756,17 @@ class CoreSession:
         gate = self._start_gate
         if gate is not None and gate.warmup is not None and gate.warmup.elapsed_s > 0.0:
             self.driver.set_sim_grade(0.0)   # fin de l'ERG de l'échauffement : la séance repart en SIM
+            self._retake_trainer_control()
         self._start_gate = self._start_mode = None
         self.state.start_wait = None
+
+    def _retake_trainer_control(self) -> None:
+        """Fin de l'ERG de l'échauffement : nouvelle prise de contrôle (Request Control puis Start) avant la
+        première pente. Manche du 5/12 : le trainer, passé de l'ERG à la pente sans elle, a accusé
+        réception des pentes sans freiner pendant 31 s."""
+        reset = getattr(self.driver, "reset_control", None)
+        if callable(reset):
+            reset()
 
     def _cancel_start(self) -> None:
         log.info("Départ annulé pendant l'attente (%s).", self._start_gate.phase if self._start_gate else "?")
@@ -787,6 +796,7 @@ class CoreSession:
         if was == "echauffement" and gate.phase != "echauffement":
             log.info("Échauffement %s (%.0f s).", "passé" if gate.warmup.skipped else "fini", gate.warmup.elapsed_s)
             self.driver.set_sim_grade(0.0)
+            self._retake_trainer_control()
         if opened:
             mode = self._start_mode
             self._clear_start_gate()
