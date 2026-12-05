@@ -230,6 +230,35 @@ func _test_biome_seasons() -> void:
 		AmbienceModel.BIOME_BEDS.size(), declared.size()])
 
 
+# Essai du 5/12 : pas de grillons ni de cigales en hiver, en haute montagne ou dans un biome froid
+func _test_insects_winter_altitude() -> void:
+	var m = _biome_model()
+	var S := AmbienceModel.SILENCE_DB
+	var plain := _neigh(0.0, 0.0, 12.0, {"biomes": {"temperate_grassland": 1.0}, "season": "summer"})
+	var med := _neigh(0.0, 0.0, 12.0, {"biomes": {"mediterranean": 1.0}, "season": "summer"})
+	_check(m.targets(plain)["field_insects"] > S and m.targets(med)["cicadas"] > S, "été en plaine : grillons et cigales audibles")
+	var mid := _neigh(0.0, 0.0, 12.0, {"biomes": {"temperate_grassland": 1.0}, "season": "summer", "alt_m": 1350.0})
+	_check(m.targets(mid)["field_insects"] < m.targets(plain)["field_insects"] and m.targets(mid)["field_insects"] > S,
+		"1 350 m : grillons atténués, encore audibles")
+	for alt in [1500.0, 2000.0, 2600.0]:
+		var hi: Dictionary = m.targets(_neigh(0.0, 0.0, 12.0, {"biomes": {"temperate_grassland": 0.5, "mediterranean": 0.5},
+			"season": "summer", "alt_m": alt}))
+		_check(hi["field_insects"] == S and hi["cicadas"] == S, "%d m : grillons et cigales muets" % int(alt))
+	for id in AmbienceModel.COLD_BIOMES:
+		var cold: Dictionary = m.targets(_neigh(0.0, 0.0, 12.0, {"biomes": {id: 1.0}, "season": "summer", "alt_m": 300.0}))
+		_check(cold["field_insects"] == S and cold["cicadas"] == S, "biome %s : grillons et cigales muets" % id)
+	# Hiver du jeu de saisons (season_model, facteur `insects` 0) même si le thème dit « summer »
+	var w = _biome_model()
+	w.set_season({"insects": 0.0, "birds": 0.4})
+	var tw: Dictionary = w.targets(med)
+	var tp: Dictionary = w.targets(plain)
+	_check(tw["cicadas"] == S and tp["field_insects"] == S, "hiver du jeu de saisons : grillons et cigales muets")
+	_check(tw["waves"] == m.targets(med)["waves"] and tw["conifer_wind"] == m.targets(med)["conifer_wind"],
+		"hiver : les autres fonds de biome ne changent pas")
+	w.set_season({})
+	_check(w.targets(med)["cicadas"] == m.targets(med)["cicadas"], "saisons coupées : cigales comme avant")
+
+
 # Critère 3 : prairie tempérée, volumes identiques à P9
 func _test_grassland_like_p9() -> void:
 	var with_biome = _biome_model()
@@ -347,6 +376,7 @@ func _test_biome_mix() -> void:
 
 func _init() -> void:
 	_test_biome_seasons()
+	_test_insects_winter_altitude()
 	_test_grassland_like_p9()
 	_test_biome_crossfade()
 	_test_biome_voices()
