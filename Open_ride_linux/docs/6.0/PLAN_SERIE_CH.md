@@ -142,3 +142,4 @@ des fichiers du projet).
 - 21/11/2026, soir : CH1 codé (`league.py`, `docs/lots/LOT_CH1_saison_ligue.md`) ; la classique se court de la date choisie à la fin de la semaine 8 ; les pauses s'additionnent pour la limite de 4 semaines.
 - 21/11/2026, soir : CH2 codé (dureté à 10 % par manche, étalement de 150 points, banc `ligue_campagne`, `docs/lots/LOT_CH2_calibrage_ligue.md`).
 - 22/11/2026 : objectif du propriétaire, démarrer un championnat le week-end du 28-29 novembre ; CH3a codé (manche 1 en Course, révision IPC 1.30, `docs/lots/LOT_CH3_manche_ligue.md`).
+- 04/12/2026 : CH4b codé (podium et trophée de fin de saison, trophée dans la Collection, `docs/lots/LOT_CH4_ecrans_ligue.md` §3).

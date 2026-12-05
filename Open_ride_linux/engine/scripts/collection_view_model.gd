@@ -25,7 +25,7 @@ const LOADING := "Chargement…"
 ## Familles du catalogue (core/src/openride_core/collection.py, FAMILIES), dans l'ordre de l'album.
 const FAMILY_NAMES := {"distance": "Distance", "seance": "Séances", "denivele": "Dénivelé",
 	"regularite": "Régularité", "heure": "Heure", "entrainement": "Entraînement", "modes": "Modes de jeu",
-	"saison": "Saisons", "anniversaire": "Anniversaires", "puissance": "Puissance"}
+	"saison": "Saisons", "anniversaire": "Anniversaires", "puissance": "Puissance", "ligue": "Ligue d'hiver"}
 const RARITY_NAMES := {"commune": "Commune", "rare": "Rare", "epique": "Épique", "legendaire": "Légendaire"}
 ## Rangées de l'album visibles à la fois (maquette BC3 : trois familles).
 const FAMILIES_SHOWN := 3
@@ -255,6 +255,7 @@ func card_view() -> Dictionary:
 	var eds := editions(card_id)
 	var fam := str(c.get("family", ""))
 	var seasonal := fam == "saison"
+	var league := fam == "ligue"   # lot CH4b : trophée de fin de saison de la ligue, une édition par saison
 	var title := str(c.get("title", card_id))
 	var v := {"kind": "card", "visual": str(c.get("visual", "")), "rarity": str(c.get("rarity", "")),
 		"rarity_name": str(RARITY_NAMES.get(str(c.get("rarity", "")), "")), "earned": not eds.is_empty(),
@@ -268,6 +269,10 @@ func card_view() -> Dictionary:
 		if seasonal:
 			var years: Array = eds.map(func(e): return str(int(e.get("edition", 0))) if e.get("edition") != null else "")
 			v["lines"].append(["Éditions", ", ".join(years.filter(func(y): return y != ""))])
+		if league:
+			var nums: Array = eds.map(func(e): return str(int(e.get("edition", 0))) if e.get("edition") != null else "")
+			nums = nums.filter(func(y): return y != "")
+			v["lines"].append(["Saison" + ("s" if nums.size() > 1 else ""), ", ".join(nums)])
 	else:
 		var r: Dictionary = remaining.get(card_id, {})
 		if not r.is_empty() and float(r.get("target", 0.0)) > 0.0:
@@ -279,6 +284,8 @@ func card_view() -> Dictionary:
 			v["lines"].append(["", "Pas encore gagnée"])
 	if seasonal:
 		v["note"] = "Exclusive à sa période : une édition par année, elle ne se rattrape pas après."
+	if league:
+		v["note"] = "Se gagne à la fin d'une saison de la ligue d'hiver, une fois par saison."
 	return v
 
 
@@ -297,6 +304,8 @@ func card_title() -> String:
 func card_items() -> Array:
 	if card_journal() != "":
 		return [{"id": "session", "label": "Voir la séance"}]
+	if is_earned(card_id) and str(_card(card_id).get("family", "")) == "ligue":   # lot CH4b : pas de séance
+		return [{"id": "none", "label": "Gagnée sur toute une saison", "enabled": false}]
 	return [{"id": "none", "label": "Pas encore gagnée" if not is_earned(card_id) else "Séance introuvable",
 		"enabled": false}]
 
@@ -310,7 +319,7 @@ static func announce_view(summary: Dictionary) -> Dictionary:
 	var c: Dictionary = col["card"]
 	var title := str(c.get("title", ""))
 	if c.get("edition") != null:
-		title += " %d" % int(c["edition"])
+		title += (" · saison %d" if str(c.get("family", "")) == "ligue" else " %d") % int(c["edition"])
 	var others := int(col.get("others", 0))
 	var rarity := str(c.get("rarity", ""))
 	var kind_text := str(RARITY_NAMES.get(rarity, ""))

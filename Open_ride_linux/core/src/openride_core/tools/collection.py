@@ -45,8 +45,9 @@ def snapshot(directory: Path | None = None, ctx: "profiles.ProfileContext | None
     cards = load_catalogue(table=table)
     progress = recompute(directory, table, workout_duration_finder(WORKOUTS_DIR),
                          counted=ctx.counted_sources, owns=ctx.owns, since=ctx.stats_since)
-    from ..ipc_lists import collection_powers
-    col = evaluate(progress, cards, table, now=now, powers=collection_powers(ctx, directory))
+    from ..ipc_lists import collection_league, collection_powers
+    col = evaluate(progress, cards, table, now=now, powers=collection_powers(ctx, directory),
+                   league=collection_league(ctx))
     seen = load_seen(seen_path(ctx.root))
     ann = announcement(col, seen)
     by_id = {c.id: c for c in cards}
