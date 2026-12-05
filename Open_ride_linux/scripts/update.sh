@@ -19,6 +19,9 @@
 # externe est proposée s'il est branché (`Reinstaller-OpenRide --avant-mise-a-jour`), puis une sauvegarde rapide
 # des données du joueur est faite (`--sauvegarde-rapide mise-a-jour`) ; après la mise à jour, l'archive datée
 # de la nouvelle version est faite en arrière-plan (`--archiver`, pour réinstaller sans réseau).
+# Dépôt GitHub privé (fin de projet, docs/PASSAGE_EN_PRIVE.md) : `git fetch` et `git pull` passent par un jeton
+# en lecture seule (OPENRIDE_GITHUB_JETON, sinon ~/.config/openride/github-jeton, sinon `gh auth token`), donné à
+# git par l'environnement de ces deux commandes seulement, jamais écrit dans le journal ni dans .git/config.
 
 set -uo pipefail
 
@@ -222,6 +225,43 @@ archive_after_update() {   # en arrière-plan : la mise à jour est finie, l'arc
     fi
 }
 
+# --- dépôt GitHub privé ------------------------------------------------------------------
+
+JETON=""   # jeton GitHub en lecture seule (non exporté : seules les commandes git_net le voient)
+
+read_token() {   # dépôt sur GitHub en https : jeton de l'environnement, du fichier, sinon de gh ; "" sinon
+    local url f
+    url="$(git remote get-url origin 2>/dev/null || true)"
+    [[ "${url}" == https://github.com/* ]] || return 0
+    JETON="${OPENRIDE_GITHUB_JETON:-}"
+    f="${XDG_CONFIG_HOME:-${HOME}/.config}/openride/github-jeton"
+    if [[ -z "${JETON}" && -r "${f}" ]]; then
+        JETON="$(awk 'NF { print $1; exit }' "${f}")"
+    fi
+    if [[ -z "${JETON}" ]] && command -v gh >/dev/null 2>&1; then
+        JETON="$(gh auth token --hostname github.com 2>/dev/null </dev/null || true)"
+    fi
+    return 0
+}
+
+git_net() {   # git vers le dépôt distant : jamais de question dans un terminal, jeton s'il y en a un
+    (
+        export GIT_TERMINAL_PROMPT=0
+        if [[ -n "${JETON}" ]]; then
+            local n="${GIT_CONFIG_COUNT:-0}"
+            export "GIT_CONFIG_KEY_${n}=http.https://github.com/.extraheader"
+            export "GIT_CONFIG_VALUE_${n}=Authorization: Basic $(printf 'x-access-token:%s' "${JETON}" | base64 -w0)"
+            export GIT_CONFIG_COUNT=$((n + 1))
+        fi
+        git "$@"
+    )
+}
+
+private_hint() {   # phrase ajoutée à un échec réseau quand aucun jeton n'est posé
+    [[ -z "${JETON}" && "$(git remote get-url origin 2>/dev/null)" == https://github.com/* ]] || return 0
+    printf ' Si le dépôt GitHub est devenu privé, posez le jeton en lecture seule (LISEZMOI, chapitre 3, « Dépôt GitHub privé »).'
+}
+
 # --- mise à jour -------------------------------------------------------------------------
 
 # Tout le travail est dans une fonction : bash la lit en entier avant que `git pull` ne
@@ -241,7 +281,8 @@ main() {
         fail "le dépôt a des modifications locales (voir « git status » dans ${PROJECT_DIR}). Rien n'a été changé."
     fi
     local err
-    err="$(git fetch --quiet 2>&1)" || { log "${err}"; fail "impossible de joindre le dépôt distant (réseau ?). Rien n'a été changé."; }
+    read_token
+    err="$(git_net fetch --quiet 2>&1)" || { log "${err}"; fail "impossible de joindre le dépôt distant (réseau ?). Rien n'a été changé.$(private_hint)"; }
     upstream="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)" \
         || fail "la branche courante ($(git branch --show-current 2>/dev/null || echo 'aucune')) ne suit aucune branche distante. Revenez sur main : « git switch main » dans ${PROJECT_DIR}."
     git merge-base --is-ancestor HEAD "${upstream}"
@@ -263,7 +304,7 @@ main() {
         backup_profiles
     fi
     before="$(git rev-parse --short HEAD)"
-    err="$(git pull --ff-only --quiet 2>&1)" || { log "${err}"; fail "git pull --ff-only a échoué (voir le journal)."; }
+    err="$(git_net pull --ff-only --quiet 2>&1)" || { log "${err}"; fail "git pull --ff-only a échoué (voir le journal)."; }
     after="$(git rev-parse --short HEAD)"
     log "git : ${before} → ${after}"
 
