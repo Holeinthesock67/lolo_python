@@ -212,8 +212,9 @@ class HeartRateProvider:
             return None
         if not self._advised:
             self._advised = True
-            log.info("Ceinture cardio retenue : %s (%s) ; pour la garder, mettre hr_address = "
-                     "\"%s\" dans config.toml", choice.name or "?", choice.address, choice.address)
+            # Lot A1 : ni nom ni adresse complète dans le journal ; `openride-core devices --save` écrit l'adresse.
+            log.info("Ceinture cardio retenue (%s) ; pour la garder : openride-core devices --save",
+                     short_address(choice.address))
         return choice.device if choice.device is not None else choice.address
 
     async def _read_battery(self, client: Any) -> None:

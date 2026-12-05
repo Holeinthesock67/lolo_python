@@ -168,7 +168,9 @@ def test_strap_preferred_over_a_stronger_watch(caplog):
     msgs = [r.getMessage() for r in caplog.records]
     found = next(m for m in msgs if m.startswith("Appareils cardio trouvés"))
     assert "HRM (sim)" in found and "Forerunner 265 (sim)" in found and "montre" in found
-    assert any('hr_address = "C0:FF:EE:00:18:0D"' in m for m in msgs)
+    # Lot A1 : adresse courte et commande à lancer, plus d'adresse complète dans le journal.
+    assert any("Ceinture cardio retenue (…:00:18:0D)" in m and "devices --save" in m for m in msgs)
+    assert not any("C0:FF:EE:00:18:0D" in m for m in msgs)
 
 
 def test_watch_alone_is_chosen():
