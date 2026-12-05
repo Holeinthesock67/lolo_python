@@ -201,3 +201,24 @@ def test_held_route_not_built_is_skipped_not_refused(tmp_path: Path) -> None:
     report = pc.check_pack(src, pack, zones=[])
     assert report["hors_paquet"] == ["refusee"] and report["refusees"] == 0
     assert "Hors du paquet (refusées, à corriger) : refusee" in pc.report_markdown(report)
+
+
+def test_river_surface_is_read_at_the_road_not_at_its_median(tmp_path: Path) -> None:
+    """Rivière en surface (format 1.10) qui descend le long du cours : la route qui la traverse est jugée sur la
+    surface locale (`outer_y`), pas sur la médiane `level_y` (Cabo de Gata, rPLANC6 du 4/12)."""
+    _, pack = built_pack(tmp_path)
+    world, route = _world_route(pack)
+    zs, alt = route["z"], route["alt_m"]
+    z0, z1 = min(zs[40], zs[42]), max(zs[40], zs[42])
+    road = float(alt[41])
+    outer = [[-50, z0], [50, z0], [50, z1], [-50, z1], [-400, z1], [-400, z0]]
+    # Surface à 2 m sous la route près d'elle, 20 m au-dessus loin en amont : médiane au-dessus de la route.
+    near, far = road - 2.0, road + 20.0
+    river = {"id": "w2_c0_0", "kind": "river", "level_y": road + 9.0, "outer": outer, "holes": [],
+             "outer_y": [near, near, near, near, far, far], "holes_y": []}
+    _write(world, "water", "areas", [river])
+    assert _verdicts(world, route)["eau"][0]
+    river["outer_y"] = [road + 1.0] * 4 + [far, far]                  # surface locale au-dessus de la route
+    _write(world, "water", "areas", [river])
+    ok, detail = _verdicts(world, route)["eau"]
+    assert not ok and "river w2_c0_0" in detail
