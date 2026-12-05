@@ -584,6 +584,33 @@ def nearest_chunk_and_y(
     return k, float(y_route[0])
 
 
+def road_pieces(dense: list[tuple[float, float]], route: dict[str, Any], axis: "RouteAxis",
+                ) -> list[tuple[int, list[tuple[float, float, float, float]]]]:
+    """Morceaux d'une route voisine par tronçon du parcours (lot P22) : (k, [(x, z, y_route, distance)]), k = -1
+    pour une coupure (sur la route du parcours ou hors du couloir).
+
+    Les points sont arrondis au centimètre AVANT le choix du tronçon, comme ils sont écrits : un bout de ligne à
+    égale distance de deux échantillons de la route (à 0,2 mm près, Tromsø, rPLANC6 du 4/12) ne change plus de
+    tronçon entre la découpe et la vérification (`verify.py`)."""
+    pts = [(round(float(x), 2), round(float(z), 2)) for x, z in dense]
+    rx = np.array([p[0] for p in pts], dtype=float)
+    rz = np.array([p[1] for p in pts], dtype=float)
+    gap, _ = axis.nearest(rx, rz, C.OSM_BAND_M)
+    pieces: list[tuple[int, list[tuple[float, float, float, float]]]] = []
+    for i, (vx, vz) in enumerate(pts):
+        d_axis = float(gap[i])
+        vk, vy_route = (None, float("nan")) if (np.isfinite(d_axis) and d_axis < C.ROAD_ROUTE_GAP_M) \
+            else nearest_chunk_and_y(vx, vz, route, axis, C.OSM_BAND_M)
+        if vk is None:
+            pieces.append((-1, []))
+            continue
+        if not pieces or pieces[-1][0] != vk:
+            pieces.append((vk, [(vx, vz, vy_route, d_axis)]))
+        else:
+            pieces[-1][1].append((vx, vz, vy_route, d_axis))
+    return pieces
+
+
 def _vegetation_kind_and_density(tags: dict[str, Any]) -> tuple[str, float] | None:
     if tags.get("natural") == "wood" or tags.get("landuse") == "forest":
         return "wood", C.DENSITY_WOOD
@@ -921,21 +948,7 @@ def build_osm_layers(
                     lons = np.array([p[1] for p in latlons], dtype=float)
                     xs_r, zs_r = frame.to_xz(lats, lons)
                     dense_r = _densify_polyline_xz([(float(x), float(z)) for x, z in zip(xs_r, zs_r)], max_step_m=25.0)
-                    rx = np.array([p[0] for p in dense_r], dtype=float)
-                    rz = np.array([p[1] for p in dense_r], dtype=float)
-                    gap, _ = axis.nearest(rx, rz, C.OSM_BAND_M)
-                    pieces: list[tuple[int, list[tuple[float, float, float, float]]]] = []
-                    for i, (vx, vz) in enumerate(dense_r):
-                        d_axis = float(gap[i])
-                        vk, vy_route = (None, float("nan")) if (np.isfinite(d_axis) and d_axis < C.ROAD_ROUTE_GAP_M) \
-                            else nearest_chunk_and_y(vx, vz, route, axis, C.OSM_BAND_M)
-                        if vk is None:
-                            pieces.append((-1, []))   # coupure : sur la route du parcours ou hors du couloir
-                            continue
-                        if not pieces or pieces[-1][0] != vk:
-                            pieces.append((vk, [(vx, vz, vy_route, d_axis)]))
-                        else:
-                            pieces[-1][1].append((vx, vz, vy_route, d_axis))
+                    pieces = road_pieces(dense_r, route, axis)
                     kept = [(ck, pts) for ck, pts in pieces
                             if ck >= 0 and len(pts) >= 2 and max(p[3] for p in pts) >= C.ROAD_PARALLEL_M]
                     for piece_idx, (ck, pts) in enumerate(kept):

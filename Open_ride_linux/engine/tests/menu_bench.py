@@ -27,8 +27,8 @@ Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécif
 
 Étapes d'un scénario (liste `etapes`, jouées dans l'ordre ; `voies` sur une étape la réserve à ces voies) :
 - gestes : `appui` (événement ou liste : PLUS_SHORT, A_LONG, Y_SHORT…), `choisir` (identifiant d'un élément
-  de l'écran, ou motif avec `*` : le premier élément actif qui y répond ; focus dessus puis A maintenu ; à la souris,
-  clic sur sa rangée), `aller` (focus seulement),
+  de l'écran, ou motif avec `*` : le premier élément actif qui y répond, le dernier avec `"dernier": true` ; focus
+  dessus puis A maintenu ; à la souris, clic sur sa rangée), `aller` (focus seulement),
   `touche` (+ `maj`, `duree_ms`), `souris` (+ `element` ou `point`, `duree_ms` : bouton tenu ce temps), `click`
   (+ `duree_s`) : gestes bruts ;
 - vérifications, attendues jusqu'à `delai` secondes (5 par défaut) : `ecran` (identifiant, ou liste des
@@ -288,11 +288,20 @@ def config_matches(got: Any, want: Any, start: Any) -> bool:
         return got is not None and got != start
     return got == want
 
+def pick_item(st: dict[str, Any], pattern: str, last: bool = False) -> str | None:
+    """Élément actif de l'écran dont l'identifiant répond au motif `pattern` : le premier, ou le dernier si `last`
+    (ex. la date la plus lointaine de la classique, qui ne s'ouvre jamais le jour du banc ; fil du 5 décembre)."""
+    found = [it["id"] for it in st.get("items", []) if it["enabled"] and fnmatch.fnmatchcase(it["id"], pattern)]
+    if not found:
+        return None
+    return found[-1] if last else found[0]
+
+
 STEP_KEYS = {"appui", "choisir", "aller", "touche", "maj", "duree_ms", "souris", "element", "point", "click",
              "duree_s", "ecran", "monde", "titre", "groupe", "contient", "absent", "focus", "elements", "statut", "edition",
              "menu_cache", "config", "journal", "motif", "fichier", "existe", "sortie", "commande", "args",
              "attendre", "distance_km", "capture", "relancer", "delai", "voies", "note", "nombre",
-             "transitoire", "si_ecran"}
+             "transitoire", "si_ecran", "dernier"}
 HEAD_KEYS = {"description", "voies", "appareils", "config", "entrainement", "telechargements", "plans", "fichiers", "archives",
              "compilateur", "velodrome", "grand_prix_parcours", "parcours_copies", "reseau", "caches_reels", "etapes",
              "course_interrompue", "seances_courbe", "demo_jeu", "recette"}
@@ -800,15 +809,15 @@ class Run:
         self.state()
         return got is not None
 
-    def choose(self, item: str) -> bool:
+    def choose(self, item: str, last: bool = False) -> bool:
         assert self.engine is not None
         self._chose_t = now()
         st = self.state()
         if "*" in item:   # motif (ex. « b:*_semaine ») : premier élément actif dont l'identifiant y répond
-            found = [it["id"] for it in st.get("items", []) if it["enabled"] and fnmatch.fnmatchcase(it["id"], item)]
-            if not found:
+            found = pick_item(st, item, last)
+            if found is None:
                 return False
-            item = found[0]
+            item = found
         if self.voie == "souris" and any(r["id"] == item for r in st.get("rows", [])):
             return self.garde_bilan(f"clic sur « {item} »", lambda: self._mouse_click(item))
         return self.move_focus(item) and self.gesture("A_LONG")
@@ -1180,7 +1189,7 @@ class Run:
                 if not self.gesture(ev):
                     break
         elif "choisir" in step:
-            self.check(self.choose(step["choisir"]), f"choisir « {step['choisir']} »",
+            self.check(self.choose(step["choisir"], bool(step.get("dernier"))), f"choisir « {step['choisir']} »",
                        f"écran « {self.last.get('screen')} », focus « {self.last.get('focus_id')} »")
         elif "aller" in step:
             self.check(self.move_focus(step["aller"]), f"focus sur « {step['aller']} »",
