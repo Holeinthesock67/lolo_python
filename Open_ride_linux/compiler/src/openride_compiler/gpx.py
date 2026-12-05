@@ -9,7 +9,6 @@ from __future__ import annotations
 import math
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from pathlib import Path
 
 from .errors import CompileError
 
@@ -68,11 +67,3 @@ def parse_gpx(data: bytes) -> list[GpxPoint]:
     if not points:
         raise CompileError("GPX sans point de trace (trkpt) ni de route (rtept)")
     return points
-
-
-def read_gpx(path: Path) -> list[GpxPoint]:
-    try:
-        data = Path(path).read_bytes()
-    except OSError as exc:
-        raise CompileError(f"GPX illisible : {exc}") from exc
-    return parse_gpx(data)

@@ -109,7 +109,7 @@ func _test_button_help() -> void:
 func _test_icons() -> void:
 	_check(UiIcons.ITEM_ICONS.values().all(func(s): return s in UiIcons.SHAPES), "pictogrammes connus")
 	var m = MenuModel.new()
-	m.set_modes(["ride", "erg", "open_world"])
+	m.set_modes(["ride", "erg", "rogue"])
 	var missing: Array = []
 	for screen in [MenuModel.HOME, MenuModel.READY, MenuModel.PAUSE, MenuModel.CONFIRM]:
 		for it in m._screens[screen]["items"]:

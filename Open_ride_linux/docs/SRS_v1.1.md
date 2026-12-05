@@ -421,17 +421,10 @@ port_commands = 5006
 [engine]
 godot = ""           # chemin de Godot 4.3, gardé par scripts/install.sh (vide : ~/Applications/godot)
 
-[open_world]         # monde ouvert de la 2.0 (série W, docs/contracts/worldgen_v1.md §6)
+[open_world]         # cache des lieux du globe (clés du générateur retirées, lot MO3)
 cache_dir = "~/OpenRide/Cache/monde"
 cache_max_gb = 5.0   # menu : Avancé, « Cache du monde » (lot O27)
-horizon_m = 3000.0   # route engagée devant le cycliste
-offer_m = 300.0      # carrefour proposé à cette distance
-lock_m = 30.0        # choix verrouillé à cette distance du carrefour
-preview_m = 500.0    # amorce calculée pour chaque branche
-recenter_m = 10000.0
 network = true       # false : cache seulement (menu : Avancé, lot O27)
-prefetch_history = true
-prefetch_radius_km = 10.0
 [wind]
 mode = "off"                 # "off" (défaut), "fixed", "gusty", "theme" (vent du thème 1.2) ou "local" (météo du jour, Open-Meteo, lot P33)
 speed_kmh = 0                # 0 à 60

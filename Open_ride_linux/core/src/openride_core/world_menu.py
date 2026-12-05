@@ -1,9 +1,9 @@
-"""Menu du monde ouvert côté core (lot W11, contrat IPC 1.5) : recherche de lieu, carte régionale, régions.
+"""Recherche de lieux du globe côté core (lot W11, contrat IPC 1.5 ; sélecteur de parcours, lot SP1).
 
 - `world_search` : liste embarquée (`data/places.json`), puis bases locales (`menu_query` du compilateur,
   lancé comme sous-processus : le core ne dépend pas de numpy), puis Nominatim si `network` est vrai,
   à la demande seulement et une requête par seconde au plus.
-- `world_map`, `world_regions`, `world_pin` : réponses de `menu_query`.
+- `world_map`, `world_regions` et `world_pin` sont retirés avec le monde ouvert (lot MO3, 4/12).
 Chaque méthode renvoie les messages à envoyer (déjà découpés en parties de 60 000 octets).
 """
 
@@ -32,10 +32,8 @@ NAME_MAX = 80          # longueur maximale d'un nom, schéma `places` (revue vag
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_PERIOD_S = 1.0
 QUERY_TIMEOUT_S = 20.0
-MAP_TIMEOUT_S = 45.0     # carte : tuiles vectorielles absentes téléchargées d'abord (menu_query, 25 novembre)
 # Nom de client générique, sans lien vers le dépôt ni le compte (audit du 22/11, V4).
 USER_AGENT = f"OpenRide/{__version__}"
-MAX_RADIUS_M = 20_000.0
 
 
 def fold(text: str) -> str:
@@ -170,27 +168,3 @@ class WorldMenu:
                 seen.add(k)
                 unique.append(it)
         return build_world_messages("places", request_cmd_id, "items", unique[:MAX_PLACES], truncated=len(unique) > MAX_PLACES)
-
-    def world_map(self, request_cmd_id: int, args: dict[str, Any]) -> list[dict[str, Any]]:
-        try:
-            lat, lon = float(args["lat"]), float(args["lon"])
-            radius = min(float(args["radius_m"]), MAX_RADIUS_M)
-            if not (-90 <= lat <= 90 and -180 <= lon <= 180 and radius > 0):
-                raise ValueError
-        except (KeyError, TypeError, ValueError):
-            lat = lon = radius = 0.0
-            roads: list[dict[str, Any]] = []
-        else:
-            roads = self.query("map", "--lat", repr(lat), "--lon", repr(lon), "--radius", repr(radius),
-                               timeout=MAP_TIMEOUT_S).get("roads", [])
-        return build_world_messages("world_map", request_cmd_id, "roads", roads,
-                                    extra={"lat": lat, "lon": lon, "radius_m": radius})
-
-    def regions(self, request_cmd_id: int, pin: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        if pin is not None and isinstance(pin.get("region_id"), str) and isinstance(pin.get("pinned"), bool):
-            out = self.query("pin", "--region", pin["region_id"], "--pinned", "1" if pin["pinned"] else "0")
-        else:
-            out = self.query("regions")
-        return build_world_messages("world_regions", request_cmd_id, "items", out.get("items", []),
-                                    extra={"cache_bytes": int(out.get("cache_bytes", 0)),
-                                           "cache_max_bytes": int(out.get("cache_max_bytes", 0))})

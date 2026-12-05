@@ -467,7 +467,6 @@ class CoreSession:
                           "theme": cfg.render.theme, "chart": cfg.render.chart,
                           "difficulty_pct": round(self.difficulty_pct), "gravel": cfg.gravel.mode,
                           "biome": cfg.render.biome,
-                          "open_world_dir": str(Path(cfg.open_world.cache_dir).expanduser() / "seances"),
                           "track": track_mod.menu_options(),
                           "mode_routes": mode_routes_mod.hello_block(),   # lot GP13, révision 1.19
                           "free_route_tag": mode_routes_mod.FREE_TAG})   # lot GPL1, révision 1.24
@@ -874,7 +873,7 @@ class CoreSession:
             self._spawn(self._handle_list_routes(cmd_id))
         elif name == "list_workouts":
             self._spawn(self._handle_list_workouts(cmd_id))
-        elif name in ("world_search", "world_map", "world_regions", "world_pin"):
+        elif name == "world_search":
             self._spawn(self._handle_world_menu(name, args if isinstance(args, dict) else {}, cmd_id))
         elif name in ("scan_devices", "identify_click_plus", "pair_devices"):
             self._on_pairing_command(name, args, cmd_id)
@@ -2522,7 +2521,7 @@ class CoreSession:
             log.exception("Erreur lors de la préparation de workouts (cmd_id=%d)", cmd_id)
 
     async def _handle_world_menu(self, name: str, args: dict, cmd_id: int) -> None:
-        """Menu du monde ouvert (lot W11) : recherche, carte, régions ; le travail se fait dans un fil."""
+        """Recherche de lieux du globe (lot W11, sélecteur de parcours SP1) ; le travail se fait dans un fil."""
         from .world_menu import WorldMenu
 
         if self.worldmenu is None:
@@ -2530,17 +2529,12 @@ class CoreSession:
         wm = self.worldmenu
         wm.network = self.cfg.open_world.network   # réglage Avancé (lot O27) pris sans relancer
         try:
-            if name == "world_search":
-                # Numéro pris ici, dans l'ordre des commandes : seule la dernière saisie interroge Nominatim.
-                msgs = await asyncio.to_thread(wm.search, cmd_id, args.get("query"), wm.new_search())
-            elif name == "world_map":
-                msgs = await asyncio.to_thread(wm.world_map, cmd_id, args)
-            else:
-                msgs = await asyncio.to_thread(wm.regions, cmd_id, args if name == "world_pin" else None)
+            # Numéro pris ici, dans l'ordre des commandes : seule la dernière saisie interroge Nominatim.
+            msgs = await asyncio.to_thread(wm.search, cmd_id, args.get("query"), wm.new_search())
             for m in msgs:
                 self.server.send_raw(m)
         except Exception:
-            log.exception("Erreur du menu du monde ouvert (%s, cmd_id=%d)", name, cmd_id)
+            log.exception("Erreur de la recherche de lieux (%s, cmd_id=%d)", name, cmd_id)
 
     def _set_session_clock(self, t: float) -> None:
         """Remet le temps de séance (nouveau parcours, reprise d'un journal) ; la fenêtre de la puissance 3 s
@@ -3197,10 +3191,6 @@ class CoreSession:
     def _fill_rogue_frame(self) -> None:
         """Partie `rogue` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
         game_modes.BY_ID["rogue"].fill_frame(self._mode_ctx)
-
-    def _fill_wtf_frame(self) -> None:
-        """Partie `wtf` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
-        game_modes.BY_ID["wtf"].fill_frame(self._mode_ctx)
 
     # --- mode « Dernier survivant » (série DS, lot DS2) ------------------------------------
 
@@ -4030,14 +4020,6 @@ class CoreSession:
         self._save_records(book)
         return added.rank
 
-    def _fill_track_frame(self) -> None:
-        """Partie `track` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
-        game_modes.BY_ID["track"].fill_frame(self._mode_ctx)
-
-    def _fill_survivor_frame(self) -> None:
-        """Partie `survivor` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
-        game_modes.BY_ID["survivor"].fill_frame(self._mode_ctx)
-
     # --- mode « Grand Prix des objets » (série GP, lot GP2) --------------------------------
 
     def _grandprix_table(self) -> gp_items.ItemTable:
@@ -4244,10 +4226,6 @@ class CoreSession:
         if self._rec:
             for line in lines:
                 self._rec.game({**line, "ts": round(time.time(), 3)})
-
-    def _fill_grandprix_frame(self) -> None:
-        """Partie `grandprix` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
-        game_modes.BY_ID["grandprix"].fill_frame(self._mode_ctx)
 
     # --- options des modes (lot GP2 : commandes génériques, celles du Mode WTF en alias) -------
 

@@ -88,7 +88,6 @@ const EventSoundsModel := preload("res://scripts/event_sounds_model.gd")
 const BotMovesModel := preload("res://scripts/bot_moves_model.gd")
 const PhotoMomentsModel := preload("res://scripts/photo_moments_model.gd")
 const WtfSoundModel := preload("res://scripts/wtf/wtf_sound_model.gd")
-const LiveWorld := preload("res://scripts/live_world.gd")
 const WorldMenuView := preload("res://scripts/world_menu_view.gd")
 const BgTasks := preload("res://scripts/bg_tasks.gd")
 const ShaderWarm := preload("res://scripts/shader_warm.gd")
@@ -96,7 +95,6 @@ const GraphicsCatalog := preload("res://scripts/graphics_catalog.gd")
 const GraphicsPrep := preload("res://scripts/graphics_prep.gd")
 
 const DEMO_ROUTE_ID := "demo"
-const OW_PREFIX := "ow:"
 ## Colonnes du profil d'altitude de la carte de détail des menus (parcours entier).
 const ROUTE_PROFILE_COLUMNS := 120
 ## Points du profil d'un segment dans la carte des records (lot N20).
@@ -135,7 +133,6 @@ var _menu_dirty := false   # contenu du menu à redessiner à la prochaine image
 ## Mises à jour du menu depuis la dernière ligne [perf-menu] (toutes les 30 s, avec [perf-rendu]).
 var _menu_perf := {"n": 0, "total_ms": 0.0, "max_ms": 0.0, "screen": ""}
 ## Monde ouvert (lot W10) : suit les révisions du monde que le générateur prolonge ; inactif hors monde ouvert.
-var live_world = LiveWorld.new()
 ## Panneau du carrefour et attributions (lot W12) ; null avant _ready.
 ## Menu « Monde ouvert » (lot W11) : globe, carte, préchargement ; caché hors de ce menu.
 var world_menu_view = null
@@ -1364,7 +1361,6 @@ func _process_frame(delta: float) -> void:
 	StallWatch.step("chargement et préchauffage")
 	_step_loading()
 	StallWatch.step("monde ouvert : révision de la route")
-	_poll_live_world()
 	StallWatch.step("mesures de l'image")
 	_record_frame_perf(delta)
 	fps_counter.add_frame(delta)
@@ -1593,44 +1589,6 @@ func _test_log_camera(now: int, s_disp: float) -> void:
 
 # --- parcours ----------------------------------------------------------------------------
 
-## Monde ouvert : applique la dernière révision lue (route prolongée, carrefours) et tient les amorces
-## des branches à jour. Les tronçons de ruban touchés sont reconstruits, les autres gardés.
-func _poll_live_world() -> void:
-	if live_world.route == null:
-		return
-	var upd: Dictionary = live_world.poll()
-	if upd.has("route"):
-		route = upd["route"]
-		StallWatch.step("monde ouvert : nouvelle route dans les tuiles et l'OSM")
-		streamer.swap_route(route, int(upd["from_part"]))
-		StallWatch.step("monde ouvert : nouvelle route dans le monde vivant")
-		if living_world != null:
-			living_world.set_route(route, float(streamer.get("_road_width_m")))
-		StallWatch.step("monde ouvert : décor du bord de route prolongé")
-		if living_decor != null:   # bornes, panneaux, spectateurs, véhicules… sur toute la route connue
-			living_decor.extend_route(route)
-		StallWatch.step("monde ouvert : portiques et segments")
-		_refresh_live_markers(float(int(upd["from_part"])) * 1000.0)
-		StallWatch.step("monde ouvert : révision de la route")
-		ipc.test_log("world_revision rev=%d length_m=%.1f from_part=%d" % [upd["revision"], route.length_m, upd["from_part"]])
-	elif upd.has("segments"):
-		_refresh_live_markers()
-	elif upd.has("error"):
-		print("Monde ouvert : révision %d illisible : %s" % [upd["revision"], upd["error"]])
-		ipc.test_log("world_revision_error rev=%d" % upd["revision"])
-	if follow.has_frame():
-		streamer.set_previews(live_world.previews(float(follow.last_frame["s"])))
-
-## Monde ouvert (lot W21) : portiques et panneaux des montées et sprints trouvés en roulant, arches de bonus
-## jusqu'au bout de la route connue, jingles des lignes ; `from_s` : début de la route réécrite (nœuds refaits).
-func _refresh_live_markers(from_s: float = INF) -> void:
-	var arch_every_m := SegmentMarkersModel.arch_every_m_from_file()
-	segment_markers.refresh(route, arch_every_m, from_s)
-	event_sounds.set_route(arch_every_m, route.length_m, false, SegmentMarkersModel.gate_jingles(segment_markers.marks), false)
-	segment_hud.merge_segments(route.segments)
-	ipc.test_log("world_segments n=%d marks=%d" % [route.segments.size(), segment_markers.marks.size()])
-
-
 ## Dossier du parcours : <routes>/<route_id>.world, repli sur la démo embarquée pour « demo ».
 ## Carte du parcours de l'écran d'attente du départ (StartWaitModel.route_card) : entrée de la liste des
 ## parcours du core et profil du parcours chargé ; {} sans parcours (run Cyber-Rogue : `route_id` nul).
@@ -1645,11 +1603,6 @@ func _start_route_card(route_id) -> Dictionary:
 
 
 func _route_path(route_id: String) -> String:
-	if route_id.begins_with(OW_PREFIX):
-		# Monde ouvert : « ow:<id> » désigne <open_world_dir>/<id>.world (contrat IPC 1.5, hello_ack.config).
-		var ow_dir := str(ipc.core_config.get("open_world_dir", ""))
-		var ow_path := ow_dir.path_join(route_id.trim_prefix(OW_PREFIX) + ".world")
-		return ow_path if ow_dir != "" and DirAccess.dir_exists_absolute(ow_path) else ""
 	var path := routes_dir.path_join(route_id + ".world")
 	if DirAccess.dir_exists_absolute(path):
 		return path
@@ -1681,7 +1634,7 @@ func _request_route(route_id) -> void:
 
 ## Exécuté dans un fil de WorkerThreadPool : lecture des fichiers et contrôles, sans toucher à la scène.
 func _load_route_job(job: Dictionary) -> void:
-	job["ok"] = job["route"].load_world_dir(job["path"])      # un monde vivant (manifeste `live`) est reconnu par le manifeste
+	job["ok"] = job["route"].load_world_dir(job["path"])
 
 
 ## Étapes du préchauffage d'un parcours (lot PI2), jouées une par image par warmup_plan.gd : premier dessin des
@@ -1789,11 +1742,6 @@ func _load_streamer(job: Dictionary) -> void:
 	route = job["route"]
 	_route_loaded_id = job["id"]
 	_random_season = ""   # saisons « au hasard » (lot U13b) : nouveau tirage pour ce parcours
-	if route.live:
-		live_world.adopt(job["path"], route)
-	else:
-		live_world.close()
-		streamer.set_previews([])
 	follow.loop_length_m = route.length_m if route.is_loop() else 0.0
 	bots_model.loop_length_m = follow.loop_length_m
 	follow.reset()
@@ -1833,12 +1781,12 @@ func _load_decor(job: Dictionary) -> void:
 ## la fin du plan ; il ne commence qu'après la dernière étape du chargement (_step_loading).
 func _load_markers() -> void:
 	var arch_every_m := SegmentMarkersModel.arch_every_m_from_file()
-	segment_markers.set_route(route, arch_every_m, float(streamer.get("_road_width_m")), not route.live)
+	segment_markers.set_route(route, arch_every_m, float(streamer.get("_road_width_m")), true)
 	gp_scene.set_route(route)
 	_warmup.start(_warmup_steps())
 	_wtf_warm_queued = false
 	event_sounds.set_route(arch_every_m, route.length_m, route.is_loop(), SegmentMarkersModel.gate_jingles(segment_markers.marks),
-		not route.live)
+		true)
 
 
 func _load_segments(job: Dictionary) -> void:
@@ -2588,8 +2536,6 @@ func _on_state_received(state: Dictionary) -> void:
 		if banner.has_message("error"):
 			banner.set_sticky("error", session_state == "ERROR")
 	var route_id = state.get("route_id", null)
-	if live_world.route != null:
-		live_world.on_open_world(ipc.open_world)
 	# Aucun parcours choisi : la démo tourne en fond des menus (lot N6). Pendant une run Cyber-Rogue, pause
 	# comprise, le monde classique reste gelé et vide (lot R-gel) : la pause demandait la démo, construite en
 	# entier sous la scène du mode (images de 140 ms vers 104 s, passes PC r842b et r842c du 12 novembre).

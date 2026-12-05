@@ -8,7 +8,7 @@ extends RefCounted
 
 const ITEM_ICONS := {
 	"world": "route", "change_route": "route", "ride": "bike", "erg": "bars", "workout": "bars",
-	"open_world": "globe", "plan": "calendar", "ftp": "bolt", "sim": "chip", "settings": "gear",
+	"plan": "calendar", "ftp": "bolt", "sim": "chip", "settings": "gear",
 	"devices": "list", "pairing": "list", "quit": "power", "start": "play", "resume": "play",
 	"continue": "play", "records": "trophy", "end_save": "flag", "abandon": "cross", "u_turn": "u_turn", "no": "cross",
 	"yes": "check", "difficulty": "slope", "ride_mode": "bars", "target_w": "bolt", "cadence_rpm": "bike", "ghost": "ghost", "peloton": "rider",

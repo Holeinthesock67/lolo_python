@@ -170,11 +170,6 @@ def fetch_tags(action: str) -> str | None:
     return p.stdout if p.returncode == 0 else None
 
 
-def fetch_latest(action: str) -> int | None:
-    text = fetch_tags(action)
-    return latest_major(text) if text is not None else None
-
-
 def fetch_published(name: str, version: str) -> datetime | None:
     try:
         with urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=20) as r:

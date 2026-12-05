@@ -22,23 +22,20 @@ dependencies = [
 dev = ["pytest>=8", "hypothesis>=6.100", "Pillow>=10"]
 # Niveaux de textures des packs de thème (lot P20) : `theme-pack` et contrôle du raccord des images.
 textures = ["Pillow>=10"]
-# Monde ouvert (série W) : lecture des extraits régionaux .osm.pbf (lot W3).
+# Bases locales de la recherche de lieux du globe : lecture des extraits régionaux .osm.pbf (lot W3).
 worldgen = ["osmium>=4.0"]
 
 [project.scripts]
 openride-compiler = "openride_compiler.cli:main"
-openride-worldgen = "openride_compiler.worldgen.process:main"
-openride-worldgen-fake = "openride_compiler.worldgen.synthetic:fake_main"
-openride-worldgen-netcheck = "openride_compiler.worldgen.netcheck:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-# Recettes des packs de parcours livrés (lot O16), lues par `route-pack-build` ; scénarios de réseau
-# dégradé (lot X28), lus par `openride-worldgen-netcheck` ; copies embarquées du schéma des thèmes et
-# du thème par défaut (lot J4), lues par `theme-check` hors du dépôt ; table des variantes régionales (lot U4).
-openride_compiler = ["route_packs/*/*.toml", "worldgen/reseau/*.json", "data/*.json", "data/*.toml", "data/*.xz", "data/*.md"]
+# Recettes des packs de parcours livrés (lot O16), lues par `route-pack-build` ; copies embarquées du schéma
+# des thèmes et du thème par défaut (lot J4), lues par `theme-check` hors du dépôt ; table des variantes
+# régionales (lot U4).
+openride_compiler = ["route_packs/*/*.toml", "data/*.json", "data/*.toml", "data/*.xz", "data/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

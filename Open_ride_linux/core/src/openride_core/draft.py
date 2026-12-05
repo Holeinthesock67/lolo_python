@@ -326,20 +326,6 @@ def best_draft(rider_s: float, bots: Iterable[Any], length_m: float | None = Non
     return draft_for(rider_s, bots, length_m, is_loop, rider_v, head_mps, cross_mps, lane_m=lane_m, boost=boost)
 
 
-def wheel_ahead(rider_s: float, sources: Iterable[Any], length_m: float | None = None, is_loop: bool = False,
-                skip: Any = None) -> tuple[float, Any] | None:
-    """Roue suivie (lot AS1) : écart et source `constant` la plus proche devant, à moins de
-    `WHEEL_GAP_M` ; l'écart est négatif quand les deux vélos se chevauchent. None sinon."""
-    best: tuple[float, Any] | None = None
-    for b in sources:
-        if b is skip or getattr(b, "kind", "constant") != "constant":
-            continue
-        d = ahead_distance(rider_s, b.s, length_m, is_loop)
-        if 0.0 < d <= BIKE_LENGTH_M + WHEEL_GAP_M and (best is None or d < best[0]):
-            best = (d, b)
-    return None if best is None else (best[0] - BIKE_LENGTH_M, best[1])
-
-
 def push_bonus(rider_s: float, bot_s: float, length_m: float | None = None, is_loop: bool = False,
                dx_m: float = 0.0) -> float:
     """Résistance aérodynamique en moins pour un bot suivi de près par le cycliste (0 sinon) ; `dx_m` :

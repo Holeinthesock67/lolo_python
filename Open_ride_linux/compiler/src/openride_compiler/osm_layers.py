@@ -435,24 +435,6 @@ def sample_terrain_y(
     return np.zeros(len(xs), dtype=float)
 
 
-def compute_contour_min_y(
-    outer: list[list[float]],
-    frame: LocalFrame,
-    near_tiles: dict[tuple[int, int], np.ndarray] | None = None,
-    provider: ElevationProvider | None = None,
-    fallback_y: float = 0.0,
-) -> float:
-    """Minimum d'altitude du terrain sur le contour d'un plan d'eau (§8, Lot I4 §4.2)."""
-    px = np.array([p[0] for p in outer], dtype=float)
-    pz = np.array([p[1] for p in outer], dtype=float)
-    fb = np.full(len(px), fallback_y, dtype=float)
-    ys = sample_terrain_y(px, pz, frame, near_tiles, provider, fb)
-    finite = ys[np.isfinite(ys)]
-    if len(finite) > 0:
-        return round(float(np.min(finite)), 2)
-    return round(float(fallback_y), 2)
-
-
 def water_level_y(
     outer: list[list[float]],
     holes: list[list[list[float]]],

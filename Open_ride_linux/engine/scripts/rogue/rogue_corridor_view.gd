@@ -200,11 +200,6 @@ static func side_text(door: Dictionary) -> String:
 	return "Une seule porte"          # lot R22 : les deux côtés mènent à la même salle
 
 
-## Texte d'une porte sur une ligne : côté et archétype de la salle derrière.
-static func door_text(door: Dictionary) -> String:
-	return "%s : %s" % [side_text(door), archetype_name(str(door.get("archetype", "")))]
-
-
 ## `corridor` : {cards, doors, focus, reroll_cost, can_reroll, relic (facultatif)} ou {} hors couloir.
 func apply(corridor: Dictionary) -> void:
 	if root == null:

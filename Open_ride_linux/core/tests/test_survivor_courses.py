@@ -13,6 +13,7 @@ import logging
 
 import pytest
 
+from openride_core.game_modes import registry as game_modes
 from openride_core.session import CoreSession
 from openride_core.zwift_click import InputEvent
 from test_survivor_session import DT, STATE_LIMIT_BYTES, env, validator  # noqa: F401  (fixture partagée)
@@ -21,7 +22,7 @@ from test_survivor_session import DT, STATE_LIMIT_BYTES, env, validator  # noqa:
 def _frame(s: CoreSession) -> dict:
     s.state.bots = [b.to_dict() for b in s.bots] or None
     s._fill_race_frame()
-    s._fill_survivor_frame()
+    game_modes.BY_ID["survivor"].fill_frame(s._mode_ctx)
     s._lighten_bots_frame()   # peloton (lot PL1) : comme la trame envoyée
     return s.state.to_dict()
 

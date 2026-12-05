@@ -546,10 +546,6 @@ def _compile_routes(dirs: ContentDirs) -> str:
     return f" {errors} trace(s) du dossier des traces en erreur, non compilée(s)." if errors else ""
 
 
-def install_cols(dirs: ContentDirs, progress: Callable[[int], None]) -> str:
-    return install_base_pack(dirs, COLS_PACK, progress)
-
-
 def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], None]) -> str:
     """Installe un pack de base depuis le paquet (lot PK1, sans réseau) ; sinon le construit (réseau),
     l'installe dans les traces puis le compile."""

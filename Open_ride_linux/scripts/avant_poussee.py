@@ -6,13 +6,13 @@ Relevé des 24-26 novembre (statut/FIABILITE_CI_BANCS_2026-11-26.md) : sur 10 ex
 8 venaient d'un oubli qu'un contrôle local voit tout de suite :
   - fichier `.uid` d'un nouveau script GDScript non versionné (trains 940 et 999/1038, #1008, #953) ;
   - test qui écrit hors de son `tmp_path` (#1039, train de la courbe de puissance) ;
-  - deux PR qui prennent le même numéro (lot EN1 décrit deux fois ; révision IPC ou WORLDGEN déjà prise par main) ;
+  - deux PR qui prennent le même numéro (lot EN1 décrit deux fois ; révision IPC ou SCHEMA_VERSION déjà prise par main) ;
   - schéma ou test d'une autre PR fusionnée entre-temps (branche partie d'une base périmée).
 
 Étapes, dans l'ordre :
   1. git : `git fetch origin main` (sauf `--sans-reseau`), base commune, fichiers changés, rien de non commité ;
   2. `.uid` : chaque `engine/**/*.gd` a son `.gd.uid` (format Godot, unique) ; `--corriger` écrit ceux qui manquent ;
-  3. numéros partagés : révision IPC (`CONTRACT_REV`), `WORLDGEN_VERSION`, `SCHEMA_VERSION` changés par la branche
+  3. numéros partagés : révision IPC (`CONTRACT_REV`), `SCHEMA_VERSION` changés par la branche
      doivent dépasser la valeur de main *actuelle* (une autre PR a pu prendre le même numéro depuis le départ) ;
   4. assemblage à blanc avec main (`git merge-tree`, rien n'est écrit) : conflit de texte vu avant la poussée ;
   5. tests rapides : cohérence des docs et index des lots (numéro de lot en double), `.uid`, contrat IPC (5 s) ;
@@ -54,8 +54,6 @@ SOUS_DOSSIER = PROJET.name                             # chemins git relatifs à
 # Constantes qu'une seule PR à la fois peut monter (mêmes que scripts/file_bancs.py, VERSIONS).
 VERSIONS = {
     "révision IPC": ("core/src/openride_core/ipc_server.py", re.compile(r"^CONTRACT_REV\s*=\s*[\"']([^\"']+)[\"']", re.M)),
-    "WORLDGEN_VERSION": ("compiler/src/openride_compiler/worldgen/squares.py",
-                         re.compile(r"^WORLDGEN_VERSION\s*=\s*(\d+)", re.M)),
     "SCHEMA_VERSION": ("compiler/src/openride_compiler/worldgen/osmdb.py", re.compile(r"^SCHEMA_VERSION\s*=\s*(\d+)", re.M)),
 }
 
