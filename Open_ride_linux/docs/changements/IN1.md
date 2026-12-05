@@ -1,6 +1,6 @@
 # IN1 : journal sans adresse Bluetooth complète, paquet contrôlé (lots A1 et A4 de l'audit de l'instrumentation)
 
-- PR : à venir ; rapport : audit de l'instrumentation de développement du 5/12/2026 (fichiers du projet,
+- PR : #1328 ; rapport : audit de l'instrumentation de développement du 5/12/2026 (fichiers du projet,
   `audits/INSTRUMENTATION_AVANT_V6_2026-12-05.md`) ; version : 6.0.0
 - CHANGELOG (section « Modifié ») :
   - Le journal d'OpenRide n'écrit plus d'adresse Bluetooth complète (messages de bleak compris, comme
