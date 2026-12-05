@@ -1020,6 +1020,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.league_status()
 		"league_new":
 			ipc.league_new()
+		"league_classic":   # lot CH5 : date de la classique (null : retirée)
+			ipc.league_classic(act.get("day"))
 		"collection_seen":
 			ipc.collection_seen(act.get("keys", []))
 		"list_wtf_rules":

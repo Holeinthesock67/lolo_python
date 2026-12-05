@@ -39,8 +39,11 @@ Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécif
   passé si le menu est déjà sur l'écran de l'étape d'écran suivante), `menu_cache`, `config` ({clé: valeur} de
   config.toml, `null` : absente), `journal` (`core` ou `engine`) + `motif` (+ `nombre` : exactement ce nombre de lignes
   de l'engine depuis le dernier geste brut `souris`, compté après `delai` secondes), `fichier` (chemin ou motif
-  glob dans le HOME, ex. OpenRide/Activities/*.fit) + `existe`, `sortie` (code de sortie de l'engine) ; dans `config`, la valeur "*" veut dire « présente », et "≠départ" « présente et différente de la valeur du lancement »
+  glob dans le HOME, ex. OpenRide/Activities/*.fit) + `existe` (+ `motif` : seuls comptent les fichiers dont le texte
+  répond à cette expression, ex. le journal de séance d'une salle Diesel), `sortie` (code de sortie de l'engine) ; dans `config`, la valeur "*" veut dire « présente », et "≠départ" « présente et différente de la valeur du lancement »
   (qualité changée au menu quand `--qualite` impose celle du départ) ;
+- condition : `si_ecran` (identifiant ou liste) sur une étape : jouée seulement si le menu est sur cet écran à cet
+  instant, sinon sautée (INFO au rapport) ; pour un écran qui ne s'ouvre qu'une fois selon le profil (Collection) ;
 - autres : `commande` (+ `args` ; `end_session` attend d'abord que la séance du dernier départ soit partie,
   `delai` 120 s par défaut), `attendre` (secondes), `distance_km` (attend le cycliste à cette position de la
   route, `delai` 900 s par défaut), `capture` (nom), `relancer` (core et engine arrêtés proprement puis relancés sur le
@@ -62,6 +65,8 @@ fabriquées d'un cycliste fictif à FTP 250 W, `openride_core.tools.courbe_ficti
 `course_interrompue` ({`profil`, `mode` : `race`, `grandprix` ou `survivor`, `secondes`}, lot RC3) : course roulée en
 temps accéléré par le vrai core juste avant le lancement (`openride_core.tools.course_interrompue`), laissée sans fin
 comme après un arrêt brutal du PC : le menu propose « Reprendre la course ».
+`recette` (vrai : recette longue du PC ou du cloud, jouée seulement quand `--scenario` la nomme, comme `reseau`, sans
+réseau : `rogue_tunnels`, 4/12).
 `reseau` (vrai : le scénario a besoin d'Internet, recherche Nominatim et routes OpenStreetMap ; recette du PC,
 jouée seulement quand `--scenario` la nomme, jamais dans la liste par défaut ni en intégration continue, lot W17).
 `caches_reels` (vrai : le générateur du monde ouvert lit et complète les caches du vrai dossier personnel :
@@ -287,10 +292,10 @@ STEP_KEYS = {"appui", "choisir", "aller", "touche", "maj", "duree_ms", "souris",
              "duree_s", "ecran", "monde", "titre", "groupe", "contient", "absent", "focus", "elements", "statut", "edition",
              "menu_cache", "config", "journal", "motif", "fichier", "existe", "sortie", "commande", "args",
              "attendre", "distance_km", "capture", "relancer", "delai", "voies", "note", "nombre",
-             "transitoire"}
+             "transitoire", "si_ecran"}
 HEAD_KEYS = {"description", "voies", "appareils", "config", "entrainement", "telechargements", "plans", "fichiers", "archives",
              "compilateur", "velodrome", "grand_prix_parcours", "parcours_copies", "reseau", "caches_reels", "etapes",
-             "course_interrompue", "seances_courbe", "demo_jeu"}
+             "course_interrompue", "seances_courbe", "demo_jeu", "recette"}
 
 
 def descendants(pid: int) -> list[int]:
@@ -883,6 +888,15 @@ class Run:
                    ("; ".join(bad) if bad else f"« {st.get('title', '')} »") + self.silence(since)
                    + (after_choose(self) if bad else ""))
 
+    def on_screen(self, want: str | list[str]) -> bool:
+        """Étape `si_ecran` : vrai si le menu est sur cet écran (ou l'un d'eux) à cet instant. Sert aux écrans qui ne
+        s'ouvrent qu'une fois selon le profil (première ouverture de la Collection sur un vrai profil copié, 4/12)."""
+        screen = self.state().get("screen")
+        if screen in ([want] if isinstance(want, str) else want):
+            return True
+        self.report.check(None, f"étape réservée à l'écran « {want} » sautée", f"écran « {screen} »")
+        return False
+
     def wait_config(self, want: dict[str, Any], delay: float) -> None:
         deadline = now() + delay
         while True:
@@ -1222,11 +1236,25 @@ class Run:
             self.check(got is not None, f"journal du {step['journal']} : « {step['motif']} »", detail)
         elif "fichier" in step:
             want = bool(step.get("existe", True))
-            found = lambda: sorted(str(p.relative_to(self.home)) for p in self.home.glob(step["fichier"]))
+            motif = re.compile(step["motif"]) if "motif" in step else None
+
+            def found() -> list[str]:
+                # `motif` (4/12) : seuls comptent les fichiers dont le texte y répond (journal de séance .jsonl).
+                out = []
+                for p in self.home.glob(step["fichier"]):
+                    if motif is not None:
+                        try:
+                            if not motif.search(p.read_text(encoding="utf-8", errors="replace")):
+                                continue
+                        except OSError:
+                            continue
+                    out.append(str(p.relative_to(self.home)))
+                return sorted(out)
             deadline = now() + delay
             while bool(found()) != want and now() < deadline:
                 time.sleep(0.2)
-            self.check(bool(found()) == want, f"fichier ~/{step['fichier']} {'présent' if want else 'absent'}",
+            self.check(bool(found()) == want, f"fichier ~/{step['fichier']}"
+                       + (f" contenant « {step['motif']} »" if motif else "") + f" {'présent' if want else 'absent'}",
                        ", ".join(found()) or "absent")
         elif "sortie" in step:
             self.wait_exit(int(step["sortie"]), delay if "delai" in step else 10.0)
@@ -1259,6 +1287,8 @@ class Run:
                 etapes = self.doc.get("etapes", [])
                 for i, step in enumerate(etapes):
                     if self.voie not in step.get("voies", VOIES):
+                        continue
+                    if "si_ecran" in step and not self.on_screen(step["si_ecran"]):
                         continue
                     suivant = next((e for e in etapes[i + 1:] if "ecran" in e and self.voie in e.get("voies", VOIES)),
                                    None)
@@ -1515,7 +1545,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     chosen: list[tuple[str, Path]] = []
     # Un scénario `reseau` (données réelles téléchargées : recettes du PC) ne se joue que nommé par --scenario.
-    names = args.scenario or [n for n, p in known.items() if not load_scenario(p).get("reseau")]
+    names = args.scenario or [n for n, p in known.items()
+                              if not load_scenario(p).get("reseau") and not load_scenario(p).get("recette")]
     for name in names:
         path = known.get(name) or Path(name)
         if not path.is_file():

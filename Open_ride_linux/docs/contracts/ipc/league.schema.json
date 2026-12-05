@@ -144,6 +144,19 @@
               ],
               "format": "date"
             },
+            "classic": {
+              "type": "object",
+              "description": "Facultatif, lot CH5 : classique de 1 h 30. `day` : date choisie ou null ; `from` : premier jour proposable (les jours proposés sont les samedis et dimanches de `from` à `end`), null quand plus rien ne se choisit ; `open` : se court aujourd'hui ; `done` : courue (ou simulée en fin de saison) ; `place` et `points` (barème × 1,5) du cycliste s'il l'a courue, sinon null.",
+              "required": ["day", "from", "open", "done", "place", "points"],
+              "properties": {
+                "day": {"type": ["string", "null"], "format": "date"},
+                "from": {"type": ["string", "null"], "format": "date"},
+                "open": {"type": "boolean"},
+                "done": {"type": "boolean"},
+                "place": {"type": ["integer", "null"], "minimum": 1},
+                "points": {"type": ["number", "null"], "minimum": 0}
+              }
+            },
             "trophy": {
               "oneOf": [
                 {

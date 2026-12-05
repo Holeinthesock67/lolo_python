@@ -1,0 +1,37 @@
+{
+ "description": "Tunnels de cadence du Cyber-Rogue (salle Diesel, #1182 : ± 8 rpm écrits à l'écran), jamais vus pendant les répétitions faute de salle Diesel tirée (30/11, 4/12). Surcharge de l'équilibrage dans le HOME du banc (jamais ~/OpenRide du joueur) : toutes les salles d'Endurance en Diesel, échauffement de la run réduit à 1 min. Départ par le menu (Endurance, 30 min), salle Diesel lue dans le journal de séance, captures dans le premier tunnel (20 s après l'entrée) et au tunnel suivant, fin de la salle, puis abandon. Recette nommée par --scenario rogue_tunnels (≈ 10 min), hors de la liste par défaut ; captures tunnel_1 et tunnel_2 à relire (anneaux verts, « Tunnel : tiens 90 rpm », charges).",
+ "voies": ["click"],
+ "recette": true,
+ "config": {
+  "rider.ftp_w": 250
+ },
+ "fichiers": {
+  "OpenRide/rogue_balance.toml": "# Banc des menus rogue_tunnels (4/12) : salles Diesel seulement, échauffement de la run 1 min.\nreservoirs = { endurance = [\"diesel\", \"diesel\", \"diesel\"] }\n[calendars]\n30 = [1.0, 2, 4.5, 0.75, 8.5, [2.0, 3.0, 1.0], 5.0]\n"
+ },
+ "etapes": [
+  {"ecran": "home", "delai": 15, "elements": ["rogue"]},
+  {"choisir": "rogue"},
+  {"ecran": "rogue_start", "contient": ["Objectif : Endurance", "Durée : 30 min"], "delai": 10},
+  {"choisir": "launch"},
+  {"ecran": ["confirm", "ready"], "delai": 15},
+  {"note": "avertissement du premier lancement, selon l'objectif", "si_ecran": "confirm", "choisir": "yes"},
+  {"ecran": "ready", "titre": "Prêt : Cyber-Rogue", "elements": ["start"], "delai": 20},
+  {"choisir": "start"},
+  {"journal": "core", "motif": "-> RUNNING", "delai": 60},
+  {"menu_cache": true},
+  {"note": "première salle : Diesel (surcharge du banc)", "fichier": "OpenRide/**/*.jsonl", "motif": "\"archetype\": ?\"diesel\"", "delai": 180},
+  {"attendre": 28},
+  {"capture": "tunnel_1"},
+  {"attendre": 12},
+  {"capture": "tunnel_1_fin"},
+  {"attendre": 30},
+  {"capture": "tunnel_2"},
+  {"note": "salle Diesel finie (gagnée ou fuie) : la run continue", "fichier": "OpenRide/**/*.jsonl", "motif": "\"event\": ?\"room_(won|fled|end)\"", "delai": 480},
+  {"appui": "Y_SHORT"},
+  {"ecran": "pause", "delai": 10},
+  {"choisir": "abandon"},
+  {"ecran": "confirm", "focus": "no"},
+  {"choisir": "yes"},
+  {"journal": "core", "motif": "-> FINISHED", "delai": 15}
+ ]
+}

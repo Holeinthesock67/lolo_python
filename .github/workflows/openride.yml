@@ -56,14 +56,16 @@ jobs:
       engine: ${{ steps.niveau.outputs.engine }}
       banc_pc: ${{ steps.niveau.outputs.banc_pc }}
     steps:
+      # Profondeur 2 : le commit de fusion testé et son premier parent, la tête de main qu'il assemble.
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Niveau et règle du banc PC
         id: niveau
         env:
           EVENEMENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
           BRANCHE: ${{ github.head_ref }}
           ETIQUETTES: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           NUMERO: ${{ github.event.pull_request.number }}
@@ -75,9 +77,12 @@ jobs:
               --sortie-gh "$GITHUB_OUTPUT" --resume "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          git fetch -q --depth=1 origin "$BASE"
+          # Changements de la PR = commit de fusion testé face à son premier parent (main tel qu'assemblé), et non
+          # face à pull_request.base.sha : cette base reste celle du dernier envoi sur la PR, et une PR poussée avant
+          # une fusion sur main voyait les changements de main comme les siens (4/12 : #1288 et #1040 en complet
+          # parce que #1286 avait changé le workflow sur main).
           printf '%s\n' "$CORPS" > "$RUNNER_TEMP/corps.md"
-          python3 scripts/niveau_ci.py --base FETCH_HEAD --evenement "$EVENEMENT" --branche "$BRANCHE" \
+          python3 scripts/niveau_ci.py --base HEAD^1 --evenement "$EVENEMENT" --branche "$BRANCHE" \
             --etiquettes "$ETIQUETTES" --entree-banc --pr "$NUMERO" --tete "$TETE" --corps "$RUNNER_TEMP/corps.md" \
             --sortie-gh "$GITHUB_OUTPUT" --resume "$GITHUB_STEP_SUMMARY"
 
@@ -223,6 +228,8 @@ jobs:
     steps:
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Python 3.11 pour la compilation
         if: matrix.partie == 1
@@ -252,11 +259,8 @@ jobs:
         run: pip check
 
       - name: Sélection des tests (courts et liés aux changements)
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch -q --depth=1 origin "$BASE"
-          python3 scripts/niveau_ci.py --base FETCH_HEAD --selection "$OPENRIDE_TESTS_SELECTION" > /dev/null
+          python3 scripts/niveau_ci.py --base HEAD^1 --selection "$OPENRIDE_TESTS_SELECTION" > /dev/null
           echo "$(wc -l < "$OPENRIDE_TESTS_SELECTION") fichiers de test retenus"
 
       - name: Tests du core (partie ${{ matrix.partie }}/2 de la sélection)

@@ -1,11 +1,12 @@
 {
- "description": "Répétition du samedi 28/11 (ligue d'hiver) sur un profil d'essai du HOME temporaire du banc, jamais le vrai profil ni ~/OpenRide/Cache/monde : profil « principal » rempli comme un vrai (records, cote Elo 1620 sur 14 courses, saison d'essai n° 2 dans ligue.json). 1) Sauvegarde SV1 : copie « semaine » faite seule au lancement du core. 2) Restauration de cette copie depuis « Gérer › Restaurer une sauvegarde » (profil d'avant copié). 3) Remise à zéro RZ1 (copie « remise-a-zero » faite avant, ligue.json et records mis de côté, cote Elo du cycliste gardée). 4) « Commencer la saison 1 » (et non saison 3). 5) Manche 1 courue jusqu'à l'arrivée, puis Y puis A maintenu = bilan (vrai geste du Click, pas la commande end_session), manche faite dans ligue.json. FTP fictive 250 W. Banc PC : --native --qualite medium.",
+ "description": "Répétition du samedi 28/11 (ligue d'hiver) sur un profil d'essai du HOME temporaire du banc, jamais le vrai profil ni ~/OpenRide/Cache/monde : profil « principal » rempli comme un vrai (records, cote Elo 1620 sur 14 courses, saison d'essai n° 2 dans ligue.json). 1) Sauvegarde SV1 : copie « semaine » faite seule au lancement du core. 2) Restauration de cette copie depuis « Gérer › Restaurer une sauvegarde » (profil d'avant copié). 3) Remise à zéro RZ1 (copie « remise-a-zero » faite avant, ligue.json et records mis de côté, cote Elo du cycliste gardée). 4) « Commencer la saison 1 » (et non saison 3). 5) Échauffement de 10 min (réglage du vrai profil) passé par Z court, puis manche 1 courue jusqu'à l'arrivée, puis Y puis A maintenu = bilan (vrai geste du Click, pas la commande end_session), manche faite dans ligue.json. FTP fictive 250 W. Banc PC : --native --qualite medium.",
  "voies": [
   "click"
  ],
  "config": {
   "rider.ftp_w": 250,
-  "profils.dernier": "principal"
+  "profils.dernier": "principal",
+  "depart.echauffement_min": 10
  },
  "grand_prix_parcours": true,
  "fichiers": {
@@ -363,6 +364,31 @@
    "journal": "core",
    "motif": "Ligue d'hiver : manche 1/8",
    "delai": 15
+  },
+  {
+   "note": "échauffement automatique du vrai profil (10 min ; le banc le coupe par défaut), passé par Z court comme le samedi",
+   "journal": "core",
+   "motif": "-> echauffement",
+   "delai": 60
+  },
+  {
+   "attendre": 20
+  },
+  {
+   "capture": "r8b_echauffement"
+  },
+  {
+   "appui": "Z_SHORT"
+  },
+  {
+   "journal": "core",
+   "motif": "Échauffement passé",
+   "delai": 15
+  },
+  {
+   "journal": "core",
+   "motif": "-> RUNNING",
+   "delai": 60
   },
   {
    "attendre": 30

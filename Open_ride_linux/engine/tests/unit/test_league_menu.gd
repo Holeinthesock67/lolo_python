@@ -70,6 +70,7 @@ func _init() -> void:
 	_test_card()
 	_test_summary()
 	_test_palmares()
+	_test_classic()
 	_test_relance()
 	print("test_league_menu : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -294,6 +295,79 @@ func _test_palmares() -> void:
 	f.menu.focus_item(League.PALMARES_ID)
 	_check(str(f.card(f.state()).get("title", "")) == "Palmarès", "écran de la ligue : fiche du palmarès au focus")
 
+
+
+## Classique de la ligue (lot CH5, maquette CH0 05) : date choisie parmi les samedis et dimanches, « Courir la
+## classique » le jour venu (Course, `league` et `classic`), boucle ou parcours en ligne de 35 km, encart du bilan.
+static func _classic_msg(day, from_day, open := false, done := false, place = null) -> Dictionary:
+	var msg := _msg()
+	msg["season"]["classic_day"] = day
+	msg["season"]["classic"] = {"day": day, "from": from_day, "open": open, "done": done, "place": place,
+		"points": (37.5 if place == 1 else null)}
+	return msg
+
+
+func _test_classic() -> void:
+	var m = League.new()
+	m.on_league(_classic_msg(null, "2026-11-28"))
+	_check(_ids({"items": m.items()}) == [League.RUN_ID, League.CLASSIC_DATE_ID]
+		and m.items()[1]["label"] == "Classique : date" and m.items()[1]["detail"] == "choisir la date",
+		"classique pas datée : choisir la date")
+	var days: Array = m.classic_days()
+	_check(days.size() == 16 and days[0] == "2026-11-28" and days[1] == "2026-11-29" and days[-1] == "2027-01-17",
+		"jours proposés : samedis et dimanches jusqu'à la fin (%s)" % str(days))
+	_check(League.day_label("2026-12-12") == "samedi 12 déc." and League.day_label("2027-01-17") == "dimanche 17 janv.",
+		"jour écrit (%s)" % League.day_label("2026-12-12"))
+	m.on_league(_classic_msg("2026-12-12", "2026-11-28"))
+	var it: Dictionary = m.items()[1]
+	_check(it["label"] == "Classique : date" and it["detail"] == "samedi 12 déc.", "date choisie écrite")
+	var di: Array = m.classic_date_items()
+	_check(di.size() == 17 and di[-1]["id"] == League.CLASSIC_NO_DAY_ID
+		and di.filter(func(x): return x["detail"] == "choisie").size() == 1, "écran des dates : choisie et « Sans date »")
+	m.on_league(_classic_msg("2026-12-12", "2026-12-12", true))
+	_check(m.items()[1]["id"] == League.CLASSIC_RUN_ID and m.items()[1]["label"] == "Courir la classique"
+		and m.items()[1]["enabled"], "jour venu : courir la classique")
+	m.classic_selected = true
+	_check(m.ready({"route_type": "loop"})["enabled"] and m.round_mode() == "race", "classique : boucle acceptée")
+	_check(not m.ready({"route_type": "open", "length_m": 12000})["enabled"]
+		and "35 km" in m.ready({"route_type": "open", "length_m": 12000})["detail"], "classique : ligne courte refusée")
+	_check(m.ready({"route_type": "open", "length_m": 42000})["enabled"], "classique : ligne de 42 km acceptée")
+	m.classic_selected = false
+	m.on_league(_classic_msg("2026-12-12", null, false, true, 1))
+	_check(not m.items()[1]["enabled"] and m.items()[1]["label"] == "Classique courue"
+		and m.items()[1]["detail"] == "1er · 37,5 pts", "classique courue (%s)" % m.items()[1]["detail"])
+	# Parcours du menu : date choisie puis départ.
+	var f = MenuFlow.new()
+	f.connect_done = true
+	f.on_state({"session_state": "IDLE"})
+	f.set_routes([{"id": "ligne", "name": "Col en ligne", "status": "ready", "length_m": 12000, "route_type": "open"},
+		{"id": "boucle", "name": "Boucle des Prés", "status": "ready", "length_m": 4000, "route_type": "loop"}])
+	f.on_league(_classic_msg(null, "2026-11-28"))
+	f.menu.focus_item("league")
+	f.handle("A_LONG")
+	f.menu.focus_item(League.CLASSIC_DATE_ID)
+	var act: Dictionary = f.handle("A_LONG")
+	var st: Dictionary = f.state()
+	_check(act.is_empty() and st["screen"] == League.CLASSIC_SCREEN and _ids(st)[0] == "classic_day:2026-11-28",
+		"écran des dates ouvert (%s)" % st["screen"])
+	f.menu.focus_item("classic_day:2026-12-12")
+	act = f.handle("A_LONG")
+	_check(act == {"action": "league_classic", "day": "2026-12-12"} and f.state()["screen"] == League.SCREEN,
+		"date choisie : league_classic, retour à la ligue (%s)" % act)
+	f.on_league(_classic_msg("2026-12-12", "2026-12-12", true))
+	f.menu.focus_item(League.CLASSIC_RUN_ID)
+	act = f.handle("A_LONG")
+	st = f.state()
+	_check(st["screen"] == MenuModel.READY and _item(st, "start")["enabled"] and "1 h 30" in _item(st, "start")["detail"],
+		"écran Prêt de la classique (%s)" % _item(st, "start")["detail"])
+	act = f.handle("A_LONG")
+	_check(act == {"action": "start", "args": {"mode": "race", "league": true, "classic": true}},
+		"Démarrer : classique (%s)" % act)
+	var lines: Array = League.summary_lines({"league": {"round": 3, "of_rounds": 8, "title": "Classique de la ligue",
+		"classic": true, "classic_points": 37.5, "place": 1, "of": 12, "points": 25, "general_before": 4,
+		"general_after": 2, "moved": "gagne 2 places", "easy": false, "rows": []}})
+	_check(lines[0]["value"] == "classique de 1 h 30" and lines[1]["value"] == "1er sur 12 · +37,5 pts (barème × 1,5)",
+		"bilan de la classique (%s)" % lines[1]["value"])
 
 
 ## Lot TI2 : `league_status` perdu pendant un gel de l'engine (banc des menus, écran de la ligue resté sur la
