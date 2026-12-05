@@ -50,6 +50,11 @@ Avec des bots au niveau du cycliste (BR5, 260 W, niveau 100 %), les bots attaque
 plus tôt (2e éliminé au lieu de 3e) : la force de base (intensité du jour) ne change pas, mais les bots se servent
 enfin de leur réserve.
 
+Effets voulus sur des tests existants : empreintes « à l'identique » (lot IM0) des deux séances du Dernier
+survivant recalculées (les autres séances sont inchangées) ; scénario des captures `captures_ds` passé au niveau 75
+en écart large (Grimpeur toujours à 90 %, Rouleur à 60 %) : au niveau 82 en écart normal, le Rouleur menacé attaquait
+avant l'arche 1 et sortait le cycliste à sa place ; « Devant : X » peut désigner l'un ou l'autre bot.
+
 Tests : `core/tests/test_survivor_attaque_arche.py` ; `test_bot_gestes_br5.py` (course complète : une attaque par
 arche au moins).
 
