@@ -2544,7 +2544,8 @@ func _on_state_received(state: Dictionary) -> void:
 		if not _was_start_waiting:
 			start_screen.set_route(_start_route_card(state.get("route_id", null)))
 		start_screen.set_goal(_start_goal(state))   # lot RT2 : objectif écrit avant le départ
-		start_screen.show_wait(menu_flow.start_wait, float(state.get("cadence", 0.0)))
+		start_screen.show_wait(menu_flow.start_wait, float(state.get("cadence", 0.0)),
+			state.get("power_3s", state.get("power", null)))   # puissance mesurée sous la cible d'échauffement
 		# Préchauffage des gags WTF sous l'écran d'attente, pas à RUNNING (lot Y20) ; Cyber-Rogue : rogue_host.gd.
 		if menu_flow.menu.mode == "wtf" and not wtf_scene.warmed() and not _wtf_warm_queued:
 			_wtf_warm_queued = true   # étape du préchauffage unique (lot PI2) : une image à elle, avant le départ
