@@ -64,3 +64,46 @@ def test_power_not_back_and_rider_stopped():
     assert [k for _, k in run(real_loss(1.0, seconds=20.0))] == ["brake_loss", "power_not_back"]
     frames = real_loss(1.0, seconds=3.0) + [(8.0, 0.0, 0.0), (10.0, 300.0, 85.0)]
     assert [k for _, k in run(frames)] == ["brake_loss", "rider_stopped"]
+
+
+# --- Frein absent sous une consigne ferme (manche du 5/12) -----------------------------------------
+
+def run_slack(frames, firm=True):
+    """`frames` : (t, puissance, cadence) ; rend les instants où la règle « frein absent » conclut."""
+    watch = bw.SlackWatch()
+    return [t for t, p, c in frames if watch.step(t, p, c, firm)]
+
+
+def slack_start():
+    """Départ du 5/12 (relevés à 1 Hz, valeurs arrondies) : pédales à 60-95 tr/min, cadence hachée
+    (0 par moments), 3 à 75 W sous une pente de 4 %, puis frein revenu à 31 s."""
+    p = [47, 74, 19, 36, 45, 11, 3, 10, 6, 22, 8, 2, 7, 11, 70, 24, 18, 17, 33, 8, 25, 17, 4, 23, 24, 35]
+    c = [62, 88, 94, 46, 82, 0, 0, 8, 24, 31, 31, 0, 84, 43, 73, 78, 82, 58, 59, 0, 82, 83, 0, 81, 83, 81]
+    frames = [(5.0 + k, float(p[k]), float(c[k])) for k in range(len(p))]
+    return frames + [(31.0 + k, 300.0, 70.0) for k in range(10)]
+
+
+def test_slack_start_is_seen_and_retried_at_most_every_cooldown():
+    hits = run_slack(slack_start())
+    assert hits and hits[0] <= 12.0                    # vu en quelques secondes, pas après 31 s
+    assert all(b - a >= bw.COOLDOWN_S for a, b in zip(hits, hits[1:]))
+    assert all(t < 31.0 for t in hits)                 # frein revenu : plus rien
+
+
+def test_slack_needs_a_firm_target():
+    assert run_slack(slack_start(), firm=False) == []  # pente sous 2 % ou ERG bas : roue libre normale
+
+
+def test_soft_pedalling_or_stopping_is_not_slack():
+    soft = [(k * 1.0, 30.0, 45.0) for k in range(20)]           # pédalage doux : cadence sous 60
+    stop = [(k * 1.0, 0.0, 0.0) for k in range(20)]             # arrêt
+    loaded = [(k * 1.0, 180.0, 85.0) for k in range(20)]        # frein présent
+    assert run_slack(soft) == [] and run_slack(stop) == [] and run_slack(loaded) == []
+
+
+def test_short_dip_is_not_slack():
+    """Un passage léger de 3 s (changement de braquet) ne suffit pas : il faut SLACK_S de preuve."""
+    frames = [(k * 1.0, 200.0, 80.0) for k in range(10)]
+    frames += [(10.0 + k, 30.0, 80.0) for k in range(3)]
+    frames += [(13.0 + k, 200.0, 80.0) for k in range(10)]
+    assert run_slack(frames) == []
