@@ -27,6 +27,7 @@ PARIS = dt.timezone(dt.timedelta(hours=1))
 def _silence(monkeypatch):
     monkeypatch.setenv("MES_ROUTES_SILENCE", "1")
     monkeypatch.setattr(mr, "MIN_FREE_GB", 0.0)   # l'espace libre du disque de la CI ne compte pas
+    monkeypatch.setattr(mr, "overpass_reason", lambda: None)   # pas de réseau dans les tests
 
 
 def _pack(tmp_path: Path, ids=("crete_a", "crete_b")) -> "mr.Pack":
@@ -208,15 +209,19 @@ def test_second_run_is_locked(tmp_path):
 # -------------------------------------------------------------------------------------------- étapes réelles
 
 
-def _fake_runner(tmp_path, fail=()):
-    """Joue chaque outil : écrit ce que le vrai outil laisserait (paquet construit, trace, monde compilé)."""
+def _fake_runner(tmp_path, fail=(), late=(), shots=None, timeouts=None):
+    """Joue chaque outil : écrit ce que le vrai outil laisserait (paquet construit, trace, monde compilé, images)."""
     calls = []
 
     def run(cmd, log, timeout_s, env):
         calls.append(cmd)
+        if timeouts is not None:
+            timeouts.append(timeout_s)
         log.parent.mkdir(parents=True, exist_ok=True)
         name = next((c for c in cmd if c in ("route-pack-build", "route-pack-install", "build", "pack-check")),
                     Path(cmd[1] if cmd[1] != "-I" else cmd[2]).name)
+        if name in late:
+            return 124, True
         if name in fail:
             log.write_text("erreur : Overpass 502\n" if name == "route-pack-build" else "refusé\n", encoding="utf-8")
             return 1, False
@@ -235,6 +240,12 @@ def _fake_runner(tmp_path, fail=()):
             w.mkdir(parents=True)
             (w / "manifest.json").write_text("{}", encoding="utf-8")
             (w / "route.json").write_text(json.dumps({"length_m": 12000}), encoding="utf-8")
+        elif name == "sim_bench.py":
+            out = Path(cmd[cmd.index("--out") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            marks = cmd[cmd.index("--at-m") + 1].split(",")
+            for i, m in enumerate(marks[: len(marks) if shots is None else shots]):
+                (out / f"{i:03d}_m{int(m):05d}.png").write_bytes(b"png")
         return 0, False
     return run, calls
 
@@ -252,6 +263,10 @@ def test_builder_runs_every_step_and_stores_route(tmp_path):
     assert (pack.paquet / "gpx" / "Mes routes" / "crete.toml").is_file()
     cap = next(c for c in calls if any("sim_bench" in x for x in c))
     assert cap[cap.index("--at-m") + 1] == "3000,6000,9000"
+    # fin sur événement, plafond large, et aucune image qui dépende du jour du passage
+    assert "--fin-apres-captures" in cap
+    assert cap[cap.index("--seasons") + 1] == "off" and cap[cap.index("--day-night") + 1] == "off"
+    assert int(cap[cap.index("--duration") + 1]) >= mr.CAPTURE_START_S + mr.capture_duration_s(12000) - 90
     assert all("Cache/monde" not in " ".join(c) for c in calls)
     assert not (tmp_path / "passage" / "crete" / "travail").exists()   # rangée dans paquet/, travail effacé
 
@@ -440,3 +455,93 @@ def test_nettoyer_command(tmp_path, capsys):
     assert (pack.passages / "2026-12-01_1000" / "r" / "captures" / "c25.jpg").exists()
     assert mr.main(["--dossier", str(pack.root), "nettoyer"]) == 0
     assert not (pack.passages / "2026-12-01_1000" / "r" / "captures" / "c25.jpg").exists()
+
+
+# -------------------------------------------------------------------------------------------- environnement
+
+
+def test_timeout_is_environment_not_route(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    run, _ = _fake_runner(tmp_path, late=("sim_bench.py",))
+    res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=False, has_prefetch=False
+                     ).build_route("crete")
+    assert res.etat == "ENVIRONNEMENT" and "PC lent" in res.raison
+
+
+def test_missing_captures_is_environment(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    run, _ = _fake_runner(tmp_path, shots=1)
+    res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=False, has_prefetch=False
+                     ).build_route("crete")
+    assert res.etat == "ENVIRONNEMENT" and "1 image(s) sur 3" in res.raison
+
+
+def test_route_failure_wins_over_environment(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    run, _ = _fake_runner(tmp_path, fail=("pack-check",), late=("sim_bench.py",))
+    res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=False, has_prefetch=False
+                     ).build_route("crete")
+    assert res.etat == "ÉCHEC" and "(environnement)" in res.raison
+
+
+def test_environment_stays_in_list_then_fails_second_time(tmp_path):
+    pack = _pack(tmp_path, ("crete_a", "crete_b"))
+    for day in (4, 5):
+        b = FakeBuilder({"crete_a": "ENVIRONNEMENT"})
+        mr.cmd_construire(pack, now=_clock(dt.datetime(2026, 12, day, 14, 0, tzinfo=PARIS)), builder_factory=b,
+                          pgrep=_no_proc, do_push=False)
+        st = mr.load_status(pack)["crete_a"]
+        if day == 4:
+            assert mr.read_list(pack.a_construire) == ["crete_a"] and st["etat"] == "ENVIRONNEMENT"
+            assert st.get("tours", 0) == 0
+    assert st["etat"] == "ÉCHEC" and "2 fois" in st["raison"]
+    assert mr.read_list(pack.a_construire) == []
+
+
+def test_timeouts_follow_measured_durations(tmp_path):
+    t = mr.Timing(tmp_path / "durees.json")
+    assert t.timeout_min("captures", 20, km=10) == 20          # jamais mesuré : plancher
+    t.record("captures", 60 * 30, km=10)                       # 30 min pour 10 km sur ce PC lent
+    t.save()
+    t = mr.Timing(tmp_path / "durees.json")
+    assert t.timeout_min("captures", 20, km=10) == pytest.approx(60)   # 2 × 30 min
+    assert t.timeout_min("captures", 20, km=20) == pytest.approx(120)  # rapporté au km
+
+
+def test_builder_records_durations(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    run, _ = _fake_runner(tmp_path)
+    mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=False, has_prefetch=False).build_route("crete")
+    data = json.loads((pack.root / "durees.json").read_text(encoding="utf-8"))
+    assert {"construction", "compilation", "captures"} <= set(data)
+
+
+def test_refuses_to_start_when_overpass_is_down(tmp_path, monkeypatch):
+    pack = _pack(tmp_path)
+    monkeypatch.setattr(mr, "overpass_reason", lambda: "aucun serveur Overpass ne répond (3 essayés)")
+    b = FakeBuilder({})
+    rc = mr.cmd_construire(pack, now=_clock(dt.datetime(2026, 12, 4, 14, 0, tzinfo=PARIS)), builder_factory=b,
+                           pgrep=_no_proc, do_push=False)
+    assert rc == 1 and b.seen == [] and mr.read_list(pack.a_construire) == ["crete_a", "crete_b"]
+    rc = mr.cmd_construire(pack, now=_clock(dt.datetime(2026, 12, 4, 14, 0, tzinfo=PARIS)), builder_factory=b,
+                           pgrep=_no_proc, do_push=False, check_network=False)
+    assert rc == 0 and b.seen == ["crete_a", "crete_b"]
+
+
+def test_overpass_reason_in_words(monkeypatch):
+    import urllib.request
+    monkeypatch.setenv("OPENRIDE_OVERPASS_URLS", "https://a.invalid/api,https://b.invalid/api")
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("panne")))
+    assert "2 essayés" in mr_real_overpass()
+
+
+def mr_real_overpass():
+    return _load().overpass_reason(timeout_s=0.1)
+
+
+def test_bilan_says_route_tool_or_network():
+    t = dt.datetime(2026, 12, 4, 14, 0, tzinfo=PARIS)
+    text = mr.bilan_markdown([mr.RouteResult("a", etat="RÉSEAU"), mr.RouteResult("b", etat="ENVIRONNEMENT"),
+                              mr.RouteResult("c", etat="ÉCHEC")], t, t, [], None, [])
+    assert "| a | RÉSEAU | réseau" in text and "| b | ENVIRONNEMENT | PC ou outil" in text
+    assert "| c | ÉCHEC | route ou jeu" in text

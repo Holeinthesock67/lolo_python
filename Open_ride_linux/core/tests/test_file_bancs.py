@@ -800,6 +800,49 @@ def test_delai_tire_des_durees_mesurees(tmp_path):
     assert d.delai_min(f) == (240, "")
 
 
+def test_banc_des_menus_sans_duree_connue_estime_par_passage(tmp_path, monkeypatch):
+    """Lot DB-PC (5/12, j33d) : 4 scénarios × 3 voies joués avec 20 min par qualité pour ~25 min de passages. Sans
+    durée connue pour la commande, le délai vient des durées mesurées par passage (scénario × voie), avec marge."""
+    scen = tmp_path / "Open_ride_linux" / "engine" / "tests" / "menu_scenarios"
+    scen.mkdir(parents=True)
+    (scen / "a.json").write_text(json.dumps({"etapes": []}), encoding="utf-8")
+    (scen / "b.json").write_text(json.dumps({"voies": ["click"], "etapes": []}), encoding="utf-8")
+    ref = tmp_path / "durees_menus.json"
+    ref.write_text(json.dumps({"passages": {"a/click": 300, "a/clavier": 300, "a/souris": 300, "b/click": 600}}),
+                   encoding="utf-8")
+    monkeypatch.setattr(fb, "DUREES_MENUS", ref)
+    projet = tmp_path / "Open_ride_linux"
+    d = fb.Durees(tmp_path / "d.json")
+    cmd = "python engine/tests/menu_bench.py --scenario a --scenario b --qualite low --out {sortie}/x"
+    assert fb.passages_menus(cmd, projet) == ["a/click", "a/clavier", "a/souris", "b/click"]
+    assert fb.passages_menus(cmd + " --voies souris", projet) == ["a/souris"]
+    assert fb.passages_menus("python3 scripts/autre.py", projet) is None
+    e = fb.Etape("low", cmd, delai_min=20)
+    secondes, n, inconnus = d.estimation_menus(cmd, projet)
+    assert (secondes, n, inconnus) == (fb.DEMARRAGE_MENUS_S + 1500, 4, 0)
+    delai, raison = d.delai_min(e, projet)
+    assert delai == pytest.approx(1.5 * secondes / 60) and "estimation du banc des menus" in raison
+    # scénario jamais mesuré (sans fichier : les trois voies) : chaque passage compté PASSAGE_INCONNU_S
+    assert d.estimation_menus(cmd.replace("--scenario b", "--scenario c"), projet)[2] == 3
+    # durées notées depuis les resultats.json d'un banc : la plus longue de la référence et du PC compte
+    rapport = tmp_path / "rapport" / "x"
+    rapport.mkdir(parents=True)
+    (rapport / "resultats.json").write_text(json.dumps([
+        {"scenario": "b", "voie": "click", "echecs": 0, "duree_s": 900.0},
+        {"scenario": "a", "voie": "click", "echecs": 2, "duree_s": 5000.0}]), encoding="utf-8")   # échec : ignoré
+    assert d.noter_menus(tmp_path / "rapport") == 1
+    assert fb.Durees(tmp_path / "d.json").estimation_menus(cmd, projet)[0] == fb.DEMARRAGE_MENUS_S + 1800
+    # une durée mesurée pour la commande elle-même prime sur l'estimation
+    d.noter(e, fb.OK, 10 * 60, 45 * 60)
+    assert d.delai_min(e, projet) == (20, "")
+
+
+def test_reference_des_durees_du_banc_des_menus_lisible():
+    ref = fb.durees_menus_reference()
+    assert len(ref) > 100 and all(v > 0 for v in ref.values())
+    assert fb.PASSAGE_INCONNU_S >= sorted(ref.values())[int(len(ref) * 0.9)]
+
+
 def test_file_note_la_duree_et_allonge_le_delai(tmp_path, depot):
     _, clone = depot
     f = _file(tmp_path, clone, f"""
