@@ -30,6 +30,9 @@ const PAUSE_MAX_WEEKS := 4   # league.PAUSE_MAX_WEEKS du core
 const ROUND_SHORTS := ["Course en tours", "Dernier survivant", "Grand Prix", "Élimination", "Arrivée en côte", "Dernier survivant", "Grand Prix", "Finale"]
 ## Barème par place (league.POINTS du core, plan §3.2).
 const POINTS := [25, 20, 16, 13, 11, 10, 9, 8, 7, 6, 5, 4]
+const TABLE_ID := "league_table"   # lot CH4b : saison close, classement complet au focus (le podium sinon)
+## Marches du podium (lot CH4b, maquette CH0 04) : mot écrit de chaque place, la couleur ne fait que l'accompagner.
+const MEDALS := {1: "Or", 2: "Argent", 3: "Bronze"}
 const MONTHS := ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 ## Comment la manche s'enregistre (fin de séance commune RT2 : après l'arrivée on roule encore, « A maintenu =
 ## bilan ») : écrit sur la fiche de la ligue et sur la ligne « Démarrer ».
@@ -84,7 +87,10 @@ func items() -> Array:
 func _run_items() -> Array:
 	if season == null or season.get("closed") != null:
 		var n := 1 if season == null else int(season.get("number", 0)) + 1
-		return [_item(NEW_ID, "Commencer la saison %d" % n, true, "8 semaines, une manche par semaine")]
+		var out := [_item(NEW_ID, "Commencer la saison %d" % n, true, "8 semaines, une manche par semaine")]
+		if season != null:   # lot CH4b : le podium est la fiche par défaut, le classement complet à côté
+			out.append(_item(TABLE_ID, "Classement complet", true, "12 coureurs"))
+		return out
 	var r := _round()
 	var label := "Courir la manche %d : %s" % [int(r.get("index", 0)) + 1, str(r.get("short", ""))]
 	var detail := ""
@@ -107,6 +113,11 @@ static func _item(id: String, label: String, enabled := true, detail := "") -> D
 func title() -> String:
 	if season == null:
 		return "Ligue d'hiver"
+	match str(season.get("closed", "")):
+		"fin":
+			return "Ligue d'hiver · saison %d terminée" % int(season.get("number", 1))
+		"pause":
+			return "Ligue d'hiver · saison %d close" % int(season.get("number", 1))
 	return "Ligue d'hiver · saison %d · semaine %d sur %d" % [int(season.get("number", 1)), int(season.get("week", 1)),
 		int(season.get("weeks", 8))]
 
@@ -145,6 +156,8 @@ func sheet(ftp_w: float, focused := "") -> Dictionary:
 		return calendar_sheet()
 	if focused == PAUSE_ID and season is Dictionary:
 		return pause_sheet()
+	if season is Dictionary and season.get("closed") != null and focused != TABLE_ID:
+		return podium_sheet()
 	if season == null:
 		return {"title": "Ligue d'hiver", "name": "Une saison de 8 semaines",
 			"lines": ["Une manche par semaine, contre les mêmes 11 rivaux.",
@@ -156,6 +169,11 @@ func sheet(ftp_w: float, focused := "") -> Dictionary:
 			done = int(r.get("ran", 0))
 	var r := _round()
 	var lines: Array = []
+	if season.get("closed") != null:   # lot CH4b : classement final
+		lines.append("Classement final : tes 6 meilleures manches sur 8 comptent.")
+		return {"title": "Classement final · %d manche%s courue%s par toi" % [done, "s" if done > 1 else "", "s" if done > 1 else ""],
+			"name": str(season.get("home_line", "")),
+			"table": table_rows(season.get("standings", []), ftp_w, int(season.get("weeks", 8))), "lines": lines}
 	lines.append("Manche %d : %s, environ 27 min de course." % [int(r.get("index", 0)) + 1, str(r.get("title", ""))])
 	if bool(r.get("open", false)):
 		lines.append(_deadline())
@@ -165,6 +183,61 @@ func sheet(ftp_w: float, focused := "") -> Dictionary:
 	return {"title": "Classement général · %d manche%s courue%s par toi" % [done, "s" if done > 1 else "", "s" if done > 1 else ""],
 		"name": str(season.get("home_line", "")),
 		"table": table_rows(season.get("standings", []), ftp_w, int(season.get("weeks", 8))), "lines": lines}
+
+
+## Fiche de fin de saison (lot CH4b, maquette CH0 04) : trophée écrit en titre, podium des trois premiers
+## (clé `podium` de detail_card.gd, marches 2, 1, 3 ; « Toi » écrit sur la tienne), et ce qui l'explique.
+func podium_sheet() -> Dictionary:
+	var n := int(season.get("number", 1))
+	var weeks := int(season.get("weeks", 8))
+	var me := {}
+	var steps: Array = []
+	for r in season.get("standings", []):
+		if not (r is Dictionary):
+			continue
+		if bool(r.get("me", false)):
+			me = r
+		if int(r.get("place", 0)) in MEDALS:
+			steps.append(podium_step(r))
+	var place := int(me.get("place", 0))
+	var ran := int(me.get("ran", 0))
+	var trophy = season.get("trophy")
+	var title := ""
+	if trophy is Dictionary:
+		var label := str(trophy.get("label", ""))
+		title = ("%s : %s de la saison %d" % [label, ordinal(place), n]) if place in MEDALS \
+			else "%s : %d manches courues dans la saison %d" % [label, ran, n]
+	elif str(season.get("closed", "")) == "pause":
+		title = "Saison %d close après une longue pause : %s sur %d" % [n, ordinal(place), int(season.get("standings", []).size())]
+	else:
+		title = "Saison %d terminée : %s sur %d" % [n, ordinal(place), int(season.get("standings", []).size())]
+	var sub := "%d manche%s courue%s sur %d · tes 6 meilleures comptent" % [ran, "s" if ran > 1 else "",
+		"s" if ran > 1 else "", weeks]
+	var lines: Array = []
+	if trophy is Dictionary:
+		sub += " · le trophée rejoint ta Collection"
+	elif str(season.get("closed", "")) == "pause":
+		lines.append("Pas de trophée : la saison s'est arrêtée après plus de 4 semaines de pause.")
+	else:
+		lines.append("Pas de trophée : il faut le podium, ou 6 manches courues pour le trophée de régularité.")
+	lines.append("Saison %d : les mêmes rivaux, sauf 3 nouveaux venus." % (n + 1))
+	return {"title": title, "name": sub, "podium": steps, "lines": lines, "trophy": trophy is Dictionary}
+
+
+## Marche du podium : place, mot écrit (« Or »…), nom (« Toi » pour le cycliste), caractère et points ;
+## pour le cycliste, ses points et ses victoires.
+static func podium_step(r: Dictionary) -> Dictionary:
+	var me := bool(r.get("me", false))
+	var place := int(r.get("place", 0))
+	var wins := int(r.get("wins", 0))
+	var sub := ""
+	if me:
+		sub = _points(r.get("points", 0)) + (" · %d victoire%s" % [wins, "s" if wins > 1 else ""] if wins > 0 else "")
+	else:
+		var style := str(STYLES.get(str(r.get("style", "")).to_lower(), str(r.get("style", "")))).to_lower()
+		sub = (style + " · " if style != "" else "") + _points(r.get("points", 0))
+	return {"place": place, "medal": str(MEDALS.get(place, "")), "name": "Toi" if me else str(r.get("name", "")),
+		"sub": sub, "me": me}
 
 
 ## Fiche du palmarès (lot CH6) : une ligne écrite par saison close, la plus récente d'abord.

@@ -2,7 +2,7 @@
 
 Vérifie :
 1. Schémas et messages valides selon Draft202012Validator.
-2. Taille du message sous 60 000 octets avec 53 cartes gagnées et 10 éditions de saison.
+2. Taille du message sous 60 000 octets avec 57 cartes gagnées et 10 éditions de saison.
 3. Séparation stricte entre profil d'essai et profil de joueur.
 4. Commande collection_seen : mise à jour de collection_vue.json et refus (bad_args) des clés inconnues.
 5. Objet facultatif summary.collection à la fin de séance (présent si nouvelle carte, absent sinon).
@@ -133,13 +133,13 @@ def test_state_schema_contains_optional_collection_summary():
 
 
 # ==============================================================================================
-# 2. Critère d'acceptation : taille maximale sous 60 000 octets (53 cartes + 10 saisons)
+# 2. Critère d'acceptation : taille maximale sous 60 000 octets (57 cartes + 10 saisons)
 # ==============================================================================================
 
 def test_worst_case_collection_message_size_and_schema():
-    """53 cartes gagnées + 10 éditions de saison (63 au total) tiennent largement sous 60 000 octets."""
+    """57 cartes gagnées + 10 éditions de saison (67 au total) tiennent largement sous 60 000 octets."""
     catalogue = load_catalogue()
-    assert len(catalogue) == 53
+    assert len(catalogue) == 57
 
     cards_list = [
         {
@@ -154,12 +154,12 @@ def test_worst_case_collection_message_size_and_schema():
     ]
 
     earned_list = []
-    # 53 cartes standard
+    # 57 cartes standard
     for i, c in enumerate(catalogue):
         earned_list.append({
             "id": c.id,
-            "key": c.id if c.kind != "saison" else f"{c.id}:2026",
-            "edition": None if c.kind != "saison" else 2026,
+            "key": c.id if c.kind not in ("saison", "ligue") else f"{c.id}:{2026 if c.kind == 'saison' else 12}",
+            "edition": None if c.kind not in ("saison", "ligue") else (2026 if c.kind == "saison" else 12),
             "title": c.title,
             "text": c.text,
             "family": c.family,
@@ -185,7 +185,7 @@ def test_worst_case_collection_message_size_and_schema():
             "date": f"{yr}-10-31",
         })
 
-    assert len(earned_list) == 63
+    assert len(earned_list) == 67
 
     msg = {
         "type": "collection",
@@ -326,7 +326,7 @@ def test_session_collection_commands(tmp_path, monkeypatch):
     resp = mock_server.sent[0]
     assert resp["type"] == "collection"
     assert resp["request_cmd_id"] == 10
-    assert resp["cards_count"] == 53
+    assert resp["cards_count"] == 57
     assert resp["first_time"] is True
     assert {e["id"] for e in resp["earned"]} == {"premiere_seance"}
     assert resp["new"] == ["premiere_seance"]
@@ -499,3 +499,37 @@ def test_power_trophies_unreadable_cache_keeps_collection(tmp_path):
     msg = build_collection_message(6, ctx)
     assert_valid(msg)
     assert "premiere_seance" in {e["id"] for e in msg["earned"]}
+
+
+# ==============================================================================================
+# Lot CH4b : trophées de la ligue d'hiver dans la Collection
+# ==============================================================================================
+
+def test_league_trophies_join_the_collection(tmp_path):
+    """Une saison close sur le podium donne son trophée dans le message `collection` (édition = saison),
+    sans séance ; la clé `ligue_bronze:1` est acceptée par `collection_seen`, une saison 0 refusée."""
+    from datetime import date
+
+    from openride_core import league
+
+    ctx = profiles.ProfileContext.for_id("joueur-ligue", base=tmp_path / "Profils")
+    ctx.journal_dir.mkdir(parents=True, exist_ok=True)
+    s = league.new_season(date(2026, 11, 23), seed=1)
+    others = [k for k in s.racers() if k != league.ME]
+    for i in range(league.WEEKS):
+        places = {k: n for n, k in enumerate(others[:2] + [league.ME] + others[2:], 1)}
+        s.record(i, places, date(2026, 11, 24) + __import__("datetime").timedelta(weeks=i))
+    s.advance(date(2027, 1, 20))
+    assert s.trophy() == ("bronze", "Trophée de bronze")
+    league.save(ctx.records_path.with_name(league.FILE_NAME), s)
+
+    msg = build_collection_message(1, ctx, now=datetime(2027, 2, 1, tzinfo=timezone.utc).timestamp())
+    assert_valid(msg)
+    got = [e for e in msg["earned"] if e["family"] == "ligue"]
+    assert [(e["key"], e["edition"], e["journal"], e["date"]) for e in got] == [("ligue_bronze:1", 1, "", "2027-01-17")]
+    assert "ligue_bronze:1" in msg["new"] and not any(r["id"].startswith("ligue_") for r in msg["remaining"])
+    record_collection_seen(ctx, ["ligue_bronze:1"])
+    with pytest.raises(ValueError):
+        record_collection_seen(ctx, ["ligue_or:0"])
+    with pytest.raises(ValueError):
+        record_collection_seen(ctx, ["ligue_or"])
