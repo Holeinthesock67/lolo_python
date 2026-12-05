@@ -83,7 +83,9 @@ sont que lues, le rapport montre de vraies données et reste sur le PC.
 qui l'arrête après ENGINE_SHUTDOWN_S) ; `--gdb` lance Godot sous gdb (`pile_gdb.py`, sans sudo) et, s'il bloque,
 écrit la pile de ses fils dans `pile_gdb.txt` et son résumé au rapport ; `--engine-arg` ajoute un argument
 à la commande de Godot (ex. `--engine-arg=--rendering-driver --engine-arg=opengl3`) ; `--qualite low|medium|high`
-impose le préréglage graphique à tous les scénarios.
+impose le préréglage graphique à tous les scénarios, sauf à celui qui écrit `render.quality` dans son en-tête
+(`qualite`). Étape `journal` du core : l'attente du décor du départ n'est pas comptée dans son `delai`
+(DECOR_WAIT_S, 5 décembre).
 """
 
 from __future__ import annotations
@@ -214,6 +216,13 @@ GARDE_BILAN = r"Bilan : appui \S+ ignoré"
 GARDE_BILAN_S = 1.6
 WAIT_SLICE_S = 0.5
 SESSION_START_S = 120.0   # `end_session` : attente de la séance partie (départ du dernier `start`, décor compris)
+# Étape `journal` du core : l'attente du décor du départ (lot O36) n'est pas comptée dans son `delai` (banc rCM1 du
+# 5/12 et rMENUS1224 du 30/11 : sur le PC, décor de la démo prêt ~61 s après le lancement de l'engine ; la voie
+# souris clique « Démarrer » plus tôt que les autres et attendait encore 15 à 22 s le décor). Au plus DECOR_WAIT_S
+# de plus, puis le `delai` de l'étape de nouveau.
+DECOR_WAIT_S = 90.0
+DECOR_SLOW_S = 3.0   # attente du décor au-delà de laquelle l'étape a droit à son `delai` après le décor
+DEPART_DECOR = re.compile(r"Départ : étape decor -> \w+ \((\d+(?:\.\d+)?) s\)")
 COURT_S, LONG_S, FLOU_S = 0.15, 1.1, 0.7
 # Écart entre le relâchement d'un appui au Click et l'appui suivant : le core ignore un même événement
 # revenu dans les ClickPair.DEDUP_S (relais du boîtier « − », 5 à 40 ms plus tard) ; en dessous, deux
@@ -538,6 +547,30 @@ class Run:
         if self.engine is None:
             return 1.0
         return rendu_jeu.slowdown("\n".join(m.group(0) for _, m in self.engine.matching(r"^Vulkan .*$")))
+
+    def wait_core(self, pattern: str, delay: float) -> tuple[float, re.Match[str]] | None:
+        """Ligne du core attendue `delay` secondes, sans compter l'attente du décor du départ (DECOR_WAIT_S).
+
+        Absente au bout du délai : si la dernière ligne « Départ » dit le décor encore attendu, attente de la fin de
+        cette étape (DECOR_WAIT_S au plus) ; si le décor vient d'être attendu longtemps (DECOR_SLOW_S), ou après
+        cette attente, `delay` secondes de nouveau. Ligne INFO au rapport avec le temps non compté."""
+        assert self.core is not None
+        got = self.core.wait_for(pattern, delay)
+        if got is not None:
+            return got
+        t0 = now()
+        depart = [(t, line) for t, line in list(self.core.lines) if "Départ" in line]
+        if not depart or t0 - depart[-1][0] > delay + DECOR_WAIT_S * self.slowdown():
+            return None
+        last = depart[-1][1]
+        if "attente du décor" in last:
+            self.core.wait_for(r"Départ : (étape decor -> |annulé)", DECOR_WAIT_S * self.slowdown(), depart[-1][0])
+        elif not ((m := DEPART_DECOR.search(last)) and float(m.group(1)) >= DECOR_SLOW_S):
+            return None
+        got = self.core.wait_for(pattern, delay)
+        self.report.check(None, f"attente du décor du départ non comptée : « {pattern} »",
+                          f"{now() - t0:.1f} s de plus ; {'trouvée' if got else 'toujours absente'}")
+        return got
 
     def wait_engine(self, pattern: str, delay: float, after: float) -> tuple[float, re.Match[str]] | None:
         """Ligne du journal de l'engine écrite après `after` qui correspond à `pattern`, attendue `delay` secondes
@@ -987,8 +1020,10 @@ class Run:
         self.config = self.tmp / "config.toml"
         # Valeurs écrites au lancement, gardées pour la valeur « ≠départ » des étapes `config` (--qualite change
         # la qualité de départ : un scénario qui la change au menu ne peut pas viser une valeur fixe, 22 novembre).
-        self.start_config = {**BASE_CONFIG, **self.real_caches_config(), **doc.get("config", {}),
-                             **({"render.quality": self.args.qualite} if self.args.qualite else {})}
+        # Un scénario qui écrit lui-même `render.quality` dans son en-tête (qualite.json : la qualité high réellement
+        # appliquée) la garde : `--qualite` ne l'écrase pas (bancs menus-medium rCM1 du 5/12 et rMENUS1224 du 30/11).
+        imposed = {"render.quality": self.args.qualite} if self.args.qualite else {}
+        self.start_config = {**BASE_CONFIG, **self.real_caches_config(), **imposed, **doc.get("config", {})}
         self.config.write_text(f"[ipc]\nport_state = {self.state_port}\nport_commands = {self.cmd_port}\n"
                                + config_text(self.start_config), encoding="utf-8")
         self.control = self.tmp / "click.jsonl"
@@ -1175,7 +1210,7 @@ class Run:
             self.check(n == int(step["nombre"]), f"journal de l'engine : « {step['motif']} » × {step['nombre']}",
                        f"{n} ligne(s) depuis le geste")
         elif "journal" in step:
-            got = (self.core.wait_for(step["motif"], delay) if step["journal"] == "core"
+            got = (self.wait_core(step["motif"], delay) if step["journal"] == "core"
                    else self.wait_engine(step["motif"], delay, 0.0))
             detail = got[1].group(0) if got else f"absent après {delay:.0f} s"
             if got is None and step["journal"] == "core":
