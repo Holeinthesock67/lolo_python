@@ -2576,6 +2576,12 @@ func want_auto_garage() -> bool:
 	return true
 
 
+## Catalogue redemandé sans geste du joueur quel que soit l'état (après `progression`, pour l'apparence des pièces) :
+## noté en attente, pour que le refus `busy` du core en séance soit tu (lot GA1).
+func mark_auto_garage() -> void:
+	garage_auto_pending = true
+
+
 ## Vrai quand ce refus répond au catalogue redemandé sans geste du joueur (lot GA1) : rien à montrer, le Garage le
 ## redemande à son ouverture. Seul le refus qui nomme le Garage est tu ; ouvert par le joueur, le Garage garde son message en mots.
 func swallows_auto_garage_error(code: String, text: String) -> bool:

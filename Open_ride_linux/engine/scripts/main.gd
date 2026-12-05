@@ -2321,10 +2321,11 @@ func _on_progression(msg: Dictionary) -> void:
 	_configure_avatar()
 	_apply_equipment()
 	menu_flow.on_progression(msg)
-	# Redemandé hors séance : la réponse donne aussi l'apparence (`look`) des pièces équipées. Au bilan
-	# (`FINISHED`), le core accepte le Garage (lot GB1) ; en séance (départ automatique), il le refuse (lot GA1).
-	if menu_flow.want_auto_garage():
-		ipc.request_garage()
+	# Toujours redemandé : la réponse donne aussi l'apparence (`look`) des pièces équipées. Au bilan (`FINISHED`),
+	# le core accepte le Garage (lot GB1) ; en séance (`progression` reçu au départ automatique), il le refuse et ce
+	# refus est tu (lot GA1).
+	menu_flow.mark_auto_garage()
+	ipc.request_garage()
 	_refresh_menu()
 
 

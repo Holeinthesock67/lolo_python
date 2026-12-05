@@ -3,7 +3,7 @@ extends SceneTree
 ## Catalogue du Garage redemandé sans geste du joueur (lot GA1, essai du 5 décembre) : au départ automatique, le
 ## message `progression` arrivait au chargement de la partie, l'engine redemandait le catalogue et le core, déjà en
 ## séance, répondait « Garage impossible pendant une séance » : bandeau « Erreur du core [busy] » affiché. Le
-## catalogue n'est plus redemandé en séance, et le refus d'une demande partie juste avant le départ est tu.
+## catalogue n'est plus redemandé en séance à la poignée de main ; le refus d'une demande automatique est tu.
 ## Lancement : godot --headless --path engine --script res://tests/unit/test_garage_auto_seance.gd
 
 const MenuFlow := preload("res://scripts/menu_flow.gd")
@@ -49,6 +49,16 @@ func _test_race_with_auto_start() -> void:
 	_check(not f.swallows_auto_garage_error("busy", REFUS), "un seul refus tu par demande")
 
 
+func _test_progression_in_session() -> void:
+	# `progression` reçu en séance : catalogue redemandé quand même (apparence des pièces), refus du core tu
+	var f = _flow("RUNNING")
+	f.mark_auto_garage()
+	_check(f.swallows_auto_garage_error("busy", REFUS), "progression en séance : refus du core tu")
+	f.mark_auto_garage()
+	f.on_garage([])
+	_check(not f.swallows_auto_garage_error("busy", REFUS), "catalogue reçu en séance : plus rien en attente")
+
+
 func _test_answered_then_other_busy() -> void:
 	var f = _flow("IDLE")
 	f.want_auto_garage()
@@ -71,6 +81,7 @@ func _test_garage_screen_keeps_message() -> void:
 func _init() -> void:
 	_test_not_requested_in_session()
 	_test_race_with_auto_start()
+	_test_progression_in_session()
 	_test_answered_then_other_busy()
 	_test_garage_screen_keeps_message()
 	print("test_garage_auto_seance : %d vérifications, %d échecs" % [_checked, _failures])
