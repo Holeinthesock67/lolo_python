@@ -132,7 +132,8 @@ static func _points(v) -> String:
 
 
 ## Lignes du tableau du classement (detail_card.gd, clé `table`) : place, nom (« Toi » pour le cycliste),
-## caractère et équipe écrits, points, manches courues, couleur du maillot, ligne encadrée pour le cycliste.
+## équipe écrite (lot MN1 ; caractère sans équipe), points, manches courues, couleur du maillot, ligne encadrée pour le
+## cycliste.
 static func table_rows(rows: Array, ftp_w: float, weeks := 8) -> Array:
 	var out: Array = []
 	for r in rows:
@@ -140,12 +141,21 @@ static func table_rows(rows: Array, ftp_w: float, weeks := 8) -> Array:
 			continue
 		var me := bool(r.get("me", false))
 		var style := ("FTP %d W" % int(round(ftp_w))) if me and ftp_w > 0.0 else ""
-		if not me:   # caractère écrit ; l'équipe se lit à la pastille du maillot (la colonne est étroite)
-			style = str(STYLES.get(str(r.get("style", "")).to_lower(), str(r.get("style", "")))).to_lower()
+		if not me:   # lot MN1 (choix du propriétaire du 5/12) : l'équipe écrite à côté de sa pastille, jamais la couleur
+			style = team_label(r)   # seule ; le caractère reste écrit sur le podium et en course
 		out.append({"place": str(int(r.get("place", 0))), "name": "Toi" if me else str(r.get("name", "")),
 			"style": style, "points": _points(r.get("points", 0)), "ran": "%d/%d" % [int(r.get("ran", 0)), weeks],
 			"color": str(r.get("color", "")) if not me else "", "me": me})
 	return out
+
+
+## Équipe écrite d'un rival dans le classement (« Brume » pour « Équipe Brume », lot MN1) ; sans équipe (core plus
+## ancien) : son caractère, comme avant.
+static func team_label(r: Dictionary) -> String:
+	var team := str(r.get("team", "")) if r.get("team") != null else ""
+	if team != "":
+		return team.trim_prefix("Équipe ").strip_edges()
+	return str(STYLES.get(str(r.get("style", "")).to_lower(), str(r.get("style", "")))).to_lower()
 
 
 ## Fiche de droite de l'écran de la ligue (maquette 02) : classement général et lignes d'explication.
