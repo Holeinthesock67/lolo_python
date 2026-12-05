@@ -1,6 +1,6 @@
 # BR6 : les bots attaquent avant les arches du Dernier survivant
 
-- PR : à venir ; cahier : docs/lots/LOT_BR6_attaque_avant_arche.md ; version : 6.0
+- PR : #1332 ; cahier : docs/lots/LOT_BR6_attaque_avant_arche.md ; version : 6.0
 - CHANGELOG (section « Corrigé ») :
   - Dernier survivant : les bots attaquent avant les arches (toujours s'ils sont menacés) et vident leur réserve au
     fil de la course, au lieu de rouler à l'économie jusqu'au bout. Le bandeau écrit « X attaque ».
