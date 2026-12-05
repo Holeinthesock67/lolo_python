@@ -61,6 +61,7 @@ var _wait = null          # objet start_wait de la dernière trame, null hors at
 var _phase := ""          # étape de l'attente en cours, et depuis quand (aide du lot RT4)
 var _phase_since_s := 0.0
 var _cadence := 0.0
+var _power_w = null       # puissance mesurée (W) de la dernière trame, null sans mesure : échauffement (5/12)
 var _cadence_shown := 0.0
 var _go_left_s := 0.0
 var _t := 0.0
@@ -107,7 +108,8 @@ func set_goal(goal: String) -> void:
 
 
 ## Trame reçue pendant l'attente (`wait` : objet start_wait) ou hors attente (null).
-func show_wait(wait, cadence_rpm: float) -> void:
+func show_wait(wait, cadence_rpm: float, power_w = null) -> void:
+	_power_w = power_w
 	if wait == null and _wait != null:
 		_wait = null
 		_phase = ""
@@ -169,7 +171,7 @@ func test_info() -> Dictionary:
 	return {"visible": visible, "lights": StartWaitModel.lights(_wait), "go": _go_left_s > 0.0,
 		"text": StartWaitModel.text(_wait), "steps": StartWaitModel.steps(_wait),
 		"route": str(_route.get("name", "")), "route_line": str(_route.get("line", "")), "goal": goal_text(), "animated": _animated(),
-		"warmup": StartWaitModel.warmup_view(_wait), "hint": _hint()}
+		"warmup": StartWaitModel.warmup_view(_wait, _power_w), "hint": _hint()}
 
 
 ## Aide d'une attente qui dure (lot RT4) : trainer muet, décor long à charger.
@@ -191,7 +193,7 @@ func _draw() -> void:
 		_draw_title()
 		_draw_gantry(GANTRY_Y, StartWaitModel.lights(_wait), false)
 		_draw_steps()
-		var wv := StartWaitModel.warmup_view(_wait)
+		var wv := StartWaitModel.warmup_view(_wait, _power_w)
 		if wv.is_empty():
 			var text := StartWaitModel.text(_wait)
 			var cut := text.find("  (")
@@ -316,7 +318,8 @@ func _draw_steps() -> void:
 		_text(_bold_font, Vector2(r.position.x + 46.0 + (STEP_W - 54.0 - w) * 0.5, r.position.y + 27.0), str(steps[i]["label"]), -1, 19, col)
 
 
-## Échauffement d'une course : cible en watts en grand, partie en cours, temps restant, cible suivante, barre.
+## Échauffement d'une course : « Cible … W » en grand (la consigne ERG), puissance mesurée écrite dessous,
+## partie en cours, temps restant, cible suivante, barre.
 func _draw_warmup(wv: Dictionary) -> void:
 	var box := Rect2(BASE.x * 0.5 - 230.0, 474.0, 460.0, 150.0)
 	_rounded(box, Color(UiTheme.NIGHT, 0.9), UiTheme.FOCUS, 12, 2)
@@ -324,13 +327,14 @@ func _draw_warmup(wv: Dictionary) -> void:
 	var left := "encore " + str(wv.get("left", ""))
 	var lw := _bold_font.get_string_size(left, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	_text(_bold_font, Vector2(box.end.x - 22.0 - lw, box.position.y + 32.0), left, -1, 20, UiTheme.GOLD)
-	_centered_at(_title_font, str(wv.get("target", "")), Vector2(BASE.x * 0.5, box.position.y + 96.0), 58, UiTheme.TEXT)
+	_centered_at(_title_font, str(wv.get("target", "")), Vector2(BASE.x * 0.5, box.position.y + 80.0), 46, UiTheme.TEXT)
+	_centered_at(_bold_font, str(wv.get("measured", "")), Vector2(BASE.x * 0.5, box.position.y + 106.0), 20, UiTheme.TEXT)
 	var line := str(wv.get("part", ""))
 	var nxt := str(wv.get("next", ""))
 	if nxt != "":
 		line = nxt if line == "" else line + " · " + nxt
-	_centered_at(_font, line, Vector2(BASE.x * 0.5, box.position.y + 124.0), SMALL_SIZE, UiTheme.DIM)
-	var bar := Rect2(box.position.x + 22.0, box.end.y - 16.0, box.size.x - 44.0, 6.0)
+	_centered_at(_font, line, Vector2(BASE.x * 0.5, box.position.y + 130.0), SMALL_SIZE, UiTheme.DIM)
+	var bar := Rect2(box.position.x + 22.0, box.end.y - 10.0, box.size.x - 44.0, 5.0)
 	draw_rect(bar, UiTheme.LINE)
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(wv.get("progress", 0.0)), bar.size.y)), UiTheme.FOCUS)
 

@@ -211,6 +211,7 @@ TRAINER_INFO_RE = re.compile(
     r"|pilotage \S+ demandé mais consigne non annoncée"
     r"|résistance calculée"
     r"|le frein a lâché"
+    r"|aucun frein sous la consigne"   # frein absent sous une consigne ferme (5/12) : liaison gardée
     r"|la puissance n'est pas revenue"
     r"|puissance revenue"
     r"|le cycliste a cessé de pédaler"

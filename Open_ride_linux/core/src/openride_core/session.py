@@ -108,6 +108,7 @@ MAX_STEP_S = 0.1         # un pas plus long (gel du processus) est borné
 # Biais ERG par appui de + ou − (§7.1) : petit pas ± 2 %, grand pas ± 10 % (cinq pas de BIAS_STEP_PCT).
 # Commandes de l'import d'entraînements (lot N16), retirées en révision 1.15 : refusées par `workout_invalid`.
 RETIRED_IMPORT_COMMANDS = ("list_imports", "import_workout")
+WARMUP_LOG_EVERY_S = 5.0   # ligne « Échauffement : … » du journal pendant l'échauffement d'une course
 BIAS_STEPS = {InputEvent.PLUS_SHORT: +1, InputEvent.MINUS_SHORT: -1, InputEvent.PLUS_LONG: +5, InputEvent.MINUS_LONG: -5}
 WIND_FRAME_EVERY = 15    # champ `wind` 2 fois par seconde (contrat IPC révision 1.3)
 ROAD_PART_MAX = 8          # lot AS11 (révision 1.20) : usagers de la route par partie de `vehicles` ou `riders`, une partie
@@ -756,8 +757,17 @@ class CoreSession:
         gate = self._start_gate
         if gate is not None and gate.warmup is not None and gate.warmup.elapsed_s > 0.0:
             self.driver.set_sim_grade(0.0)   # fin de l'ERG de l'échauffement : la séance repart en SIM
+            self._retake_trainer_control()
         self._start_gate = self._start_mode = None
         self.state.start_wait = None
+
+    def _retake_trainer_control(self) -> None:
+        """Fin de l'ERG de l'échauffement : nouvelle prise de contrôle (Request Control puis Start) avant la
+        première pente. Manche du 5/12 : le trainer, passé de l'ERG à la pente sans elle, a accusé
+        réception des pentes sans freiner pendant 31 s."""
+        reset = getattr(self.driver, "reset_control", None)
+        if callable(reset):
+            reset()
 
     def _cancel_start(self) -> None:
         log.info("Départ annulé pendant l'attente (%s).", self._start_gate.phase if self._start_gate else "?")
@@ -784,9 +794,15 @@ class CoreSession:
                      gate.waited_s)
         if gate.phase == "echauffement":
             self.driver.set_target_power(gate.warmup.target_w)
+            # Toutes les 5 s : cible et puissance mesurée, pour juger l'ERG de l'échauffement au journal (5/12).
+            done_s = gate.warmup.elapsed_s
+            if int(done_s // WARMUP_LOG_EVERY_S) != int((done_s - dt) // WARMUP_LOG_EVERY_S):
+                log.info("Échauffement : %.0f s, cible %d W, puissance %.0f W", done_s, gate.warmup.target_w,
+                         m.power_w)
         if was == "echauffement" and gate.phase != "echauffement":
             log.info("Échauffement %s (%.0f s).", "passé" if gate.warmup.skipped else "fini", gate.warmup.elapsed_s)
             self.driver.set_sim_grade(0.0)
+            self._retake_trainer_control()
         if opened:
             mode = self._start_mode
             self._clear_start_gate()
@@ -918,6 +934,9 @@ class CoreSession:
         elif name == "league_classic":   # lot CH5 : date de la classique
             with _LEAGUE_IO:
                 self._league_classic(args if isinstance(args, dict) else {}, cmd_id)
+        elif name == "league_pause":   # lot CH8 : mettre la saison en pause ou la reprendre
+            with _LEAGUE_IO:
+                self._league_pause(args if isinstance(args, dict) else {}, cmd_id)
         elif name == "create_diagnostic":
             self._on_create_diagnostic(args if isinstance(args, dict) else {}, cmd_id)
         elif name == "start_external_backup":   # lot J9-R6 : grosse sauvegarde depuis le menu
@@ -3578,6 +3597,35 @@ class CoreSession:
             return
         log.info("Ligue d'hiver : classique %s.", f"le {day}" if day else "sans date")
         self._league_classic_coach(old, day, today)
+        self.server.send_raw(league.status(season, today, cmd_id, past=league.history(self._league_path(), season)))
+
+    def _league_pause(self, args: dict, cmd_id: int) -> None:
+        """`league_pause` (lot CH8, plan §3.1) : `paused` = true met la saison en pause (le calendrier gèle par
+        semaines entières), false la reprend (au-delà de 4 semaines gelées en tout, la saison est close sans
+        trophée) ; réponse `league`."""
+        want = args.get("paused")
+        if not isinstance(want, bool):
+            self.server.send_error("bad_args", "Ligue d'hiver : pause attendue (paused vrai ou faux).")
+            return
+        if self._league_run is not None:   # le résultat d'une manche en cours serait refusé à l'arrivée
+            self.server.send_error("bad_args", "Ligue d'hiver : pause impossible pendant une manche.")
+            return
+        season = self._league_load()
+        if season is None:
+            self.server.send_error("bad_args", "Ligue d'hiver : pas de saison en cours.")
+            return
+        today = self._league_today()
+        try:
+            season.pause(today) if want else season.resume(today)
+            league.save(self._league_path(), season)
+        except (league.LeagueError, OSError) as exc:
+            self.server.send_error("bad_args", f"Ligue d'hiver : pause non changée ({exc}).")
+            return
+        log.info("Ligue d'hiver : saison %s.", "mise en pause" if want else
+                 ("close après une longue pause" if season.closed == "pause" else "reprise"))
+        if self._rec:
+            self._rec.game({"kind": "league_pause", "ts": round(time.time(), 3), "paused": want,
+                            "closed": season.closed})
         self.server.send_raw(league.status(season, today, cmd_id, past=league.history(self._league_path(), season)))
 
     def _league_classic_coach(self, old: date | None, day: date | None, today: date) -> None:

@@ -91,6 +91,11 @@ class BrakeWatch:
         self.losses = 0
 
     @property
+    def judging(self) -> bool:
+        """Vrai pendant la preuve d'une chute ou l'attente du retour du frein (la règle « frein absent » attend)."""
+        return self._drop is not None or self._lost_at is not None
+
+    @property
     def lost_at(self) -> float | None:
         """Instant de la dernière reprise du contrôle dont on attend encore le retour du frein."""
         return self._lost_at
@@ -157,3 +162,56 @@ class BrakeWatch:
             return None
         level = statistics.median(p for t, p in self._history if loaded_at - DROP_WINDOW_S <= t <= loaded_at)
         return level if level >= DROP_MIN_W else None
+
+
+# --- Frein absent (5 décembre) ------------------------------------------------------------------
+# Manche de la ligue du 5/12 : juste après l'échauffement en ERG, le trainer a accusé réception de
+# chaque pente (4 % puis près de 7 %) sans rien freiner pendant 31 s : 3 à 50 W à 70-90 tr/min,
+# volant à 4-7 km/h. La règle de la chute ci-dessus ne pouvait rien voir : la puissance n'était
+# jamais montée à DROP_MIN_W et le volant restait sous MIN_KMH. D'où une seconde règle, sur une
+# fenêtre glissante (le trainer, presque sans frein, envoie des cadences hachées, parfois 0) :
+# - consigne **ferme** pendant toute la fenêtre (pente envoyée d'au moins 2 %, ou ERG d'au moins
+#   100 W : le pilote en juge) ;
+# - sur `SLACK_S` au moins et `SLACK_MIN_SAMPLES` relevés, médiane de la cadence d'au moins
+#   `SLACK_MIN_RPM` et médiane de la puissance sous `SLACK_MAX_W`, le dernier relevé aussi ;
+# - une reprise du contrôle au plus toutes les `COOLDOWN_S`, comme une chute.
+SLACK_S = 5.0
+SLACK_MIN_SAMPLES = 4
+SLACK_MIN_RPM = 60.0
+SLACK_MAX_W = 50.0
+
+
+class SlackWatch:
+    """Frein absent sous une consigne ferme (règle « frein absent » du module) : rend vrai une fois
+    par épisode, au plus toutes les `COOLDOWN_S`."""
+
+    def __init__(self) -> None:
+        self._window: deque[tuple[float, float, float]] = deque()
+        self._last_at = float("-inf")
+        self.count = 0
+
+    def reset(self, now: float) -> None:
+        """Une chute vient d'être jugée par `BrakeWatch` (contrôle déjà repris) : rien de plus avant
+        `COOLDOWN_S`."""
+        self._window.clear()
+        self._last_at = now
+
+    def step(self, now: float, power_w: float, cadence_rpm: float, firm: bool) -> bool:
+        if not firm:
+            self._window.clear()
+            return False
+        self._window.append((now, power_w, cadence_rpm))
+        while self._window and self._window[0][0] < now - SLACK_S:
+            self._window.popleft()
+        if len(self._window) < SLACK_MIN_SAMPLES or now - self._window[0][0] < SLACK_S - 1.0:
+            return False
+        if now - self._last_at < COOLDOWN_S or power_w >= SLACK_MAX_W:   # frein revenu à ce relevé : rien
+            return False
+        if statistics.median(c for _, _, c in self._window) < SLACK_MIN_RPM:
+            return False
+        if statistics.median(p for _, p, _ in self._window) >= SLACK_MAX_W:
+            return False
+        self._last_at = now
+        self._window.clear()
+        self.count += 1
+        return True

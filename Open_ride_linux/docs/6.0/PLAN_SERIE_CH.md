@@ -127,6 +127,7 @@ des fichiers du projet).
 | CH3 | Lancer une manche : modes existants réglés pour 45 min (échauffement, course, retour au calme), résultat renvoyé à la saison ; révision IPC à réserver auprès du coordinateur (prochaine libre au 21/11 : 1.29) | Fumée + medium |
 | CH4 | Écrans : ligne d'accueil, écran de la ligue, encart du bilan, podium et trophée | Captures low/medium/high validées |
 | CH5 | Classique : choix de la date, course de 1 h 30, inscription dans la séance conseillée | Captures |
+| CH8 | Écarts relevés le 4/12 : « Mettre la saison en pause » (commande `league_pause`), « Calendrier » des 8 manches, manche de la semaine dans la séance conseillée (§3.5) | Captures |
 
 ## 5. Hors série
 
@@ -142,4 +143,5 @@ des fichiers du projet).
 - 21/11/2026, soir : CH1 codé (`league.py`, `docs/lots/LOT_CH1_saison_ligue.md`) ; la classique se court de la date choisie à la fin de la semaine 8 ; les pauses s'additionnent pour la limite de 4 semaines.
 - 21/11/2026, soir : CH2 codé (dureté à 10 % par manche, étalement de 150 points, banc `ligue_campagne`, `docs/lots/LOT_CH2_calibrage_ligue.md`).
 - 22/11/2026 : objectif du propriétaire, démarrer un championnat le week-end du 28-29 novembre ; CH3a codé (manche 1 en Course, révision IPC 1.30, `docs/lots/LOT_CH3_manche_ligue.md`).
+- 04/12/2026 : contrôle de la ligue, trois écarts au §3 (pause sans bouton, pas de « Calendrier », manche absente de la séance conseillée) ; lot CH8 (`docs/lots/LOT_CH8_ecarts_ligue.md`), empilé sur CH5.
 - 04/12/2026 : CH4b codé (podium et trophée de fin de saison, trophée dans la Collection, `docs/lots/LOT_CH4_ecrans_ligue.md` §3).
