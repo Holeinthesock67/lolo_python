@@ -934,6 +934,9 @@ class CoreSession:
         elif name == "league_classic":   # lot CH5 : date de la classique
             with _LEAGUE_IO:
                 self._league_classic(args if isinstance(args, dict) else {}, cmd_id)
+        elif name == "league_pause":   # lot CH8 : mettre la saison en pause ou la reprendre
+            with _LEAGUE_IO:
+                self._league_pause(args if isinstance(args, dict) else {}, cmd_id)
         elif name == "create_diagnostic":
             self._on_create_diagnostic(args if isinstance(args, dict) else {}, cmd_id)
         elif name == "start_external_backup":   # lot J9-R6 : grosse sauvegarde depuis le menu
@@ -3594,6 +3597,35 @@ class CoreSession:
             return
         log.info("Ligue d'hiver : classique %s.", f"le {day}" if day else "sans date")
         self._league_classic_coach(old, day, today)
+        self.server.send_raw(league.status(season, today, cmd_id, past=league.history(self._league_path(), season)))
+
+    def _league_pause(self, args: dict, cmd_id: int) -> None:
+        """`league_pause` (lot CH8, plan §3.1) : `paused` = true met la saison en pause (le calendrier gèle par
+        semaines entières), false la reprend (au-delà de 4 semaines gelées en tout, la saison est close sans
+        trophée) ; réponse `league`."""
+        want = args.get("paused")
+        if not isinstance(want, bool):
+            self.server.send_error("bad_args", "Ligue d'hiver : pause attendue (paused vrai ou faux).")
+            return
+        if self._league_run is not None:   # le résultat d'une manche en cours serait refusé à l'arrivée
+            self.server.send_error("bad_args", "Ligue d'hiver : pause impossible pendant une manche.")
+            return
+        season = self._league_load()
+        if season is None:
+            self.server.send_error("bad_args", "Ligue d'hiver : pas de saison en cours.")
+            return
+        today = self._league_today()
+        try:
+            season.pause(today) if want else season.resume(today)
+            league.save(self._league_path(), season)
+        except (league.LeagueError, OSError) as exc:
+            self.server.send_error("bad_args", f"Ligue d'hiver : pause non changée ({exc}).")
+            return
+        log.info("Ligue d'hiver : saison %s.", "mise en pause" if want else
+                 ("close après une longue pause" if season.closed == "pause" else "reprise"))
+        if self._rec:
+            self._rec.game({"kind": "league_pause", "ts": round(time.time(), 3), "paused": want,
+                            "closed": season.closed})
         self.server.send_raw(league.status(season, today, cmd_id, past=league.history(self._league_path(), season)))
 
     def _league_classic_coach(self, old: date | None, day: date | None, today: date) -> None:

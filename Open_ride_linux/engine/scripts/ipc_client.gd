@@ -860,6 +860,11 @@ func league_classic(day) -> int:
 	return send_command("league_classic", {"day": day})
 
 
+## Pause de la saison de la ligue (lot CH8) : vrai la met en pause, faux la reprend ; réponse : league_received.
+func league_pause(paused: bool) -> int:
+	return send_command("league_pause", {"paused": paused})
+
+
 ## Cartes montrées au joueur (clés « id » ou « id:année »), notées dans collection_vue.json du profil ;
 ## pas de réponse (clé inconnue : error bad_args).
 func collection_seen(keys: Array) -> int:

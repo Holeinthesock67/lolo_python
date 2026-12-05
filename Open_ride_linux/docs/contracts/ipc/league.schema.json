@@ -157,6 +157,17 @@
                 "points": {"type": ["number", "null"], "minimum": 0}
               }
             },
+            "paused_weeks": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Facultatif, lot CH8 : semaines gelées par les pauses de la saison (lundis franchis en pause), jusqu'à aujourd'hui ; au-delà de 4 en tout (`league.PAUSE_MAX_WEEKS`), la saison est close sans trophée."
+            },
+            "calendar": {
+              "type": "array",
+              "maxItems": 8,
+              "description": "Facultatif, lot CH8 : résultat des 8 manches dans l'ordre (calendrier de la maquette CH0 02) : place du cycliste s'il l'a courue, « s » simulée pour les rivaux, « n » neutralisée (mode pas encore jouable), null pas encore courue. Lundi de la manche i (0 à 7) = `start` + (i + `paused_weeks`) semaines ; noms des manches : calendrier fixe du plan CH §3.1. Très court pour tenir sous 4 096 octets avec le palmarès.",
+              "items": {"oneOf": [{"type": "integer", "minimum": 1}, {"enum": ["s", "n", null]}]}
+            },
             "trophy": {
               "oneOf": [
                 {

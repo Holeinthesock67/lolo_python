@@ -782,6 +782,27 @@ def classic_status(season: Season, today: date) -> dict[str, Any]:
             "done": res is not None, "place": place, "points": points_for(place) * CLASSIC_FACTOR if mine else None}
 
 
+CALENDAR_CODES = {"simule": "s", "neutre": "n"}   # manche non courue par le cycliste (calendrier, lot CH8)
+
+
+def calendar(season: Season) -> list[Any]:
+    """Calendrier de la saison (lot CH8, action « Calendrier » de la maquette CH0 02), très court pour tenir sous
+    4 096 octets avec le palmarès et la classique : pour chaque manche dans l'ordre, la place du cycliste s'il l'a
+    courue, « s » simulée pour les rivaux, « n » neutralisée, null pas encore courue. Le lundi de la manche i se
+    déduit de `start` et `paused_weeks` (`Season.round_day`) ; les noms courts des manches sont ceux de `ROUNDS`,
+    recopiés dans `engine/scripts/league_view_model.gd` (`ROUND_SHORTS`, comparés par test_league_pause_calendar)."""
+    out: list[Any] = []
+    for i in range(WEEKS):
+        res = season.results.get(i)
+        if res is None:
+            out.append(None)
+        elif ME in res.places:
+            out.append(res.places[ME])
+        else:
+            out.append(CALENDAR_CODES.get(res.source, "s"))
+    return out
+
+
 def survivor_spacing_km(speed_ms: float, target_s: float | None = None) -> int:
     """Écart entre arches d'une manche « Dernier survivant » (une arche par rival) pour environ `target_s`."""
     target_s = RACE_TARGET_S if target_s is None else target_s
@@ -843,6 +864,8 @@ def status(season: Season | None, today: date, request_cmd_id: int = 0,
                   "open": current is not None, "playable": current is not None and rnd.mode in PLAYABLE_MODES},
         "classic_day": season.classic_day.isoformat() if season.classic_day else None,
         "classic": classic_status(season, today),   # lot CH5
+        "paused_weeks": season.paused_weeks(today),   # lot CH8 : pause (PAUSE_MAX_WEEKS au plus)
+        "calendar": calendar(season),   # lot CH8 : action « Calendrier »
         "trophy": {"id": trophy[0], "label": trophy[1]} if trophy else None,
         "standings": standings_rows(season)}}
 
