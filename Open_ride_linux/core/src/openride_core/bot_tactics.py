@@ -43,6 +43,15 @@ ATTACK_S = (20.0, 60.0)        # ... pendant 20 à 60 s
 ATTACK_MIN_RESERVE_PCT = 50.0  # pas d'attaque sous 50 % de réserve
 ATTACK_STOP_RESERVE_PCT = 10.0  # attaque arrêtée quand la réserve passe sous 10 %
 SPRINT_ATTACK_M = 1000.0       # attaque possible au dernier kilomètre d'un sprint, avant le pic du sprinteur
+# Dernier survivant : attaque avant l'arche (essai du 5 décembre, « les bots attaquent pas, réserve à fond » : les
+# arches ne tombent pas toujours sur une montée ou un sprint, et les bots à l'abri du dernier se taisaient)
+ARCH_ATTACK_M = (600.0, 1200.0)   # départ tiré entre 1 200 et 600 m de l'arche, jusqu'au sprint de survie
+ARCH_ATTACK_CHANCE = {"attacker": 0.85, "opportunist": 0.6, "follower": 0.35}   # selon le tempérament...
+ARCH_ATTACK_DANGER_CHANCE = 1.0   # ... et toujours pour un bot menacé (parmi les deux derniers)
+ARCH_ATTACK_MIN_RESERVE_PCT = 30.0   # pas d'attaque d'arche sous 30 % de réserve
+ARCH_ATTACK_FACTOR = (1.15, 1.40)    # puissance dosée pour dépenser sa part de réserve avant le sprint
+ARCH_ATTACK_MAX_S = 180.0         # 3 min au plus ; part de réserve : ce qui reste au-dessus de 10 %, partagé
+                                  # entre les arches qui restent (toute la réserve à la dernière)
 RESPONSE_MIN_RESERVE_PCT = 40.0   # pas de réponse sous 40 % de réserve
 # Départ d'un coureur : son écart grandit de plus de 0,5 s en 3 s (le cahier écrit « 0,5 s par seconde pendant
 # 3 s » ; à 1,25 × CP, l'écart d'une vraie attaque grandit d'environ 0,2 s par seconde : la lettre ne verrait
@@ -411,6 +420,8 @@ class Tactics:
     def reset(self) -> None:
         self.attack_until = -1.0           # fin de l'attaque en cours (temps du bot), -1 : pas d'attaque
         self.attack_factor = 0.0
+        self.attack_floor = ATTACK_STOP_RESERVE_PCT   # réserve où l'attaque s'arrête (plus haut avant une arche)
+        self.attack_arch: int | None = None   # arche visée par l'attaque en cours (Dernier survivant)
         self.attacks = 0                   # attaques lancées depuis le départ
         self._attack_done: set[tuple] = set()   # montées et sprints (id, tour) déjà jugés
         self._triggers: dict[tuple, float] = {}  # point de déclenchement tiré pour chaque montée et sprint
@@ -481,13 +492,62 @@ class Tactics:
                 out.append(zone[1])
         return sorted(out)
 
+    def arch_window(self, hint: Any) -> bool:
+        """Vrai quand la consigne de survie `hint` (`SurvivorRace.survival_hints`) place le bot à l'approche de
+        son arche, avant son sprint de survie, dans un mode où il attaque (Dernier survivant ; pas au vélodrome,
+        dont les consignes n'ont pas d'index d'arche)."""
+        if not self.on.attacks or hint is None or len(hint) < 6:
+            return False
+        return hint[3] < hint[0] <= ARCH_ATTACK_M[1]
+
+    def _arch_attack(self, bot: Any, t: float, reserve: float) -> float | None:
+        """Attaque avant l'arche du Dernier survivant : une occasion par arche, au point tiré entre 1 200 et 600 m,
+        chance selon le tempérament (toujours si menacé) ; puissance dosée pour dépenser sa part de la réserve
+        (au-dessus de 10 %, partagée entre les arches qui restent : toute à la dernière) d'ici le sprint de survie."""
+        hint = getattr(bot, "survival", None)
+        if not self.arch_window(hint):
+            return None
+        d_m, danger, _, sprint_from, arch, left = hint[:6]
+        key = ("arche", int(arch))
+        if key in self._attack_done:
+            return None
+        at = self._triggers.get(key)
+        if at is None:
+            at = self._triggers[key] = _between(ARCH_ATTACK_M, draw(self.seed, self.bot_id, "moment", *key))
+        if d_m > at or t < RESPONSE_START_S:   # pas d'attaque à la mise en route (première arche dès 1 km)
+            return None
+        self._attack_done.add(key)
+        chance = ARCH_ATTACK_DANGER_CHANCE if danger else ARCH_ATTACK_CHANCE.get(self.personality, 0.5)
+        if reserve <= ARCH_ATTACK_MIN_RESERVE_PCT or draw(self.seed, self.bot_id, "attaque", *key) >= chance:
+            return None
+        floor = reserve - (reserve - ATTACK_STOP_RESERVE_PCT) / max(int(left), 1)
+        t_left = max(d_m - sprint_from, 1.0) / max(bot.v, 1.0)
+        budget_j = (reserve - floor) / 100.0 * bot.w_prime_j
+        lo, hi = ARCH_ATTACK_FACTOR
+        self.attack_factor = min(max(1.0 + budget_j / max(bot.cp_w * t_left, 1e-9), lo), hi)
+        self.attack_until = t + min(t_left, ARCH_ATTACK_MAX_S)
+        self.attack_floor = floor
+        self.attack_arch = int(arch)
+        self.attacks += 1
+        return self.attack_factor * bot.cp_w
+
+    def _end_attack(self) -> None:
+        self.attack_until = -1.0
+        self.attack_floor = ATTACK_STOP_RESERVE_PCT
+        self.attack_arch = None
+
     def _attack(self, bot: Any, pos: float, lap: int, t: float, reserve: float) -> float | None:
         """Puissance de l'attaque en cours ou qui part maintenant ; None sans attaque."""
         if self.attack_until > t:
-            if reserve > ATTACK_STOP_RESERVE_PCT:
+            over = (self.attack_arch is not None
+                    and (not self.arch_window(getattr(bot, "survival", None)) or bot.survival[4] != self.attack_arch))
+            if reserve > max(self.attack_floor, ATTACK_STOP_RESERVE_PCT) and not over:
                 return self.attack_factor * bot.cp_w
-            self.attack_until = -1.0
+            self._end_attack()
             return None
+        p = self._arch_attack(bot, t, reserve)
+        if p is not None:
+            return p
         zone = self._attack_zone(pos, lap, bot.segments, bot.spec.sprint_last_m, bot.peak_w > 0)
         if zone is None:
             return None
@@ -542,7 +602,7 @@ class Tactics:
     def yield_to_mode(self) -> None:
         """Lot BR5 (R5 de la stratégie des bots) : le mode tient le bot ce pas (voie d'esquive, sprint de survie, économie) : l'attaque et la
         réponse en cours s'arrêtent, le geste de base ne reprend que quand le mode n'a plus rien à dire."""
-        self.attack_until = -1.0
+        self._end_attack()
         self.respond_to = None
         self.chasing = self.all_in = self.chase_attack = False
 
