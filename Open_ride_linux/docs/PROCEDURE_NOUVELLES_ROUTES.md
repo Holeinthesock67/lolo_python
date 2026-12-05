@@ -43,6 +43,7 @@ Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/
 - `python3 scripts/mes_routes.py liste` : listes « à construire » et « à installer », état de chaque route.
 - `python3 scripts/mes_routes.py garde` : dit si un passage peut démarrer maintenant, et sinon pourquoi.
 - `python3 scripts/mes_routes.py construire --essai` : garde-fous et liste seulement, rien n'est lancé.
+- `python3 scripts/mes_routes.py construire --sans-controle-reseau` : démarre même si Overpass ne répond pas.
 - `python3 scripts/mes_routes.py construire` : ce que fait l'icône (installe les routes acceptées, puis pour
   chaque route : pré-contrôle si disponible, construction, `pack-check`, sol sous la chaussée, route à l'image
   tous les 2 km et aux ponts, captures medium à 25, 50 et 75 %).
@@ -98,12 +99,35 @@ tags = ["côte", "montée"]
   choisit : réessayer autrement ou abandonner.
 - Une panne réseau (Overpass 429, 502, 503, 504, délai) donne l'état **RÉSEAU** : ce n'est pas une faute de recette,
   elle ne compte pas dans les deux tours, la route reste dans la liste et repasse au clic suivant.
-- Un défaut du code du jeu (route sous l'herbe partout, plantage d'un outil) est signalé à part ; les routes
-  touchées attendent sa correction.
+- Un échec de l'environnement (étape coupée par son délai, images manquantes faute de temps, outil absent) donne
+  l'état **ENVIRONNEMENT** : pas une faute de recette non plus, la route reste dans la liste ; au deuxième de suite,
+  elle passe ÉCHEC pour que quelqu'un regarde.
+- Une **alerte** du pré-contrôle (lacets très serrés, tracé qui se croise, voie rapide qui est la vraie route) ne
+  demande jamais de corriger la recette : c'est un point à regarder sur les images du passage. Seul un **refus**
+  (code 1) ou un défaut vu aux images ouvre un tour de correction.
+- Un défaut du code du jeu (route sous l'herbe partout, mer à îles, tunnel en virage, plantage d'un outil) est
+  signalé à part ; la recette n'est pas touchée et les routes touchées ne sont pas reconstruites à chaque clic :
+  elles attendent sa correction.
+
+## Délais, dates et pannes : les règles (leçons des bancs du 3 au 5 décembre 2026)
+
+- **Attendre un événement, pas un nombre de secondes.** Les captures finissent à la dernière image prise
+  (`sim_bench.py --fin-apres-captures`) ; la durée donnée n'est qu'un plafond large (5 min de départ, préparation des
+  graphismes et décor compris, 61 s mesurées le 5/12, puis deux fois le temps de rouler).
+- **Délais fondés sur la mesure.** Chaque étape a un plancher ; le programme note la durée de chaque étape réussie
+  dans `durees.json` du pack (au km après la compilation) et prend ensuite deux fois la plus longue des 10 dernières.
+  Un délai dépassé dit « PC lent ou occupé ? » et donne l'état ENVIRONNEMENT, jamais un refus de la route.
+- **Rien ne dépend de la date du jour.** Saison et soleil des captures fixés (`--seasons off --day-night off`) ;
+  une recette ne contient ni date ni mois ; un contrôle qui changerait selon le jour de la semaine est un défaut de
+  l'outil. Seul le garde-fou du samedi lit l'heure, et les tests lui passent une heure fixe.
+- **Réseau vérifié avant de démarrer.** Si aucun serveur Overpass ne répond, le clic ne démarre pas et le dit
+  (`construire --sans-controle-reseau` passe outre quand les cartes sont déjà en cache).
+- **Le bilan dit la cause** de chaque route : recette (REFUSÉE), réseau (RÉSEAU), PC ou outil (ENVIRONNEMENT), route
+  ou jeu (ÉCHEC, la revue des captures tranche).
 
 ## États d'une route
 
-À FAIRE, EN COURS, RÉSEAU, REFUSÉE (pré-contrôle), ÉCHEC (un contrôle chiffré du passage), À RELIRE (passage complet,
+À FAIRE, EN COURS, RÉSEAU, ENVIRONNEMENT (délai ou outil, réessayée), REFUSÉE (pré-contrôle), ÉCHEC (un contrôle chiffré du passage), À RELIRE (passage complet,
 images à relire), DOUTE (planche humaine), BLOQUÉE (deux tours atteints), PRÊTE (acceptée, dans « à installer »),
 INSTALLÉE, RETIRÉE (retirée par le propriétaire, effacée au nettoyage).
 
