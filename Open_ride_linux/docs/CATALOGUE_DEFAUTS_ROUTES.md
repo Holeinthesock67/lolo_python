@@ -31,6 +31,19 @@ Un défaut nouveau, ou manqué par l'IA, s'ajoute ici et entre dans le jeu de ca
 | D12 | « pentes bornées : à voir (86 points) » | Le compilateur a borné des pentes impossibles | Irohazaka (avec D2) | contrôle chiffré | recette | Signe d'un tracé faux (souvent D2) ; vérifier le profil |
 | D13 | « Vie privée : aucune zone privée chargée, contrôle à refaire sur le PC » | Liste locale des zones privées absente dans le cloud | Tous les packs contrôlés hors du PC | aucun | outil | Normal hors du PC ; le contrôle sur le PC fait foi |
 
+## Échecs de l'environnement, pas de la route (bancs du 3 au 5 décembre 2026)
+
+| N° | Ce qu'on voit | Cause | Exemple | Type | Quoi faire |
+| --- | --- | --- | --- | --- | --- |
+| E1 | Banc coupé avant la fin, « délai dépassé » | Délai fixe trop court pour ce PC (20 min) | banc j33d du 5/12 | outil | État ENVIRONNEMENT ; le délai suit désormais les durées mesurées |
+| E2 | Images manquantes ou prises au chargement, premiers km sans capture | Décor du départ plus long qu'attendu (~61 s) avec une durée de séance fixe | banc menus à la souris du 5/12 | outil | État ENVIRONNEMENT ; captures sur événement (`--fin-apres-captures`) |
+| E3 | Contrôle qui passe un jour et échoue un autre sans changement de code | Scénario dépendant du jour de la semaine ou de la date | `ligue_classique`, #1315 | outil | Jamais de date du jour dans un contrôle ; saison et soleil fixés |
+| E4 | Aucun départ la nuit, ou toutes les routes en RÉSEAU | Overpass en panne (3 serveurs) | nuit du 4 au 5/12, MR1 non lancé | réseau | Vérifié avant le départ ; réessayer plus tard |
+| E5 | Alerte du pré-contrôle prise pour une faute (lacets × 6,3, tracé qui se croise, voie rapide) | Route réellement tortueuse ou seule route possible | Irohazaka | aucun | Ne pas corriger la recette ; regarder ce point sur les images |
+
+Une route en échec d'environnement ne compte pas dans les deux tours de correction et ne va pas sur la planche des
+doutes : la revue des captures la cite seulement.
+
 ## Ressemble à un défaut, mais c'est normal
 
 | N° | Ce qu'on voit | Pourquoi c'est normal | Critère |
