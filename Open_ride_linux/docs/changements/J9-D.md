@@ -1,6 +1,6 @@
 # J9-D : désinstallation et préparation du dépôt privé
 
-- PR : à venir ; audit : /mnt/project-files/audits/AUDIT_ECARTS_PRODUCTION_V6_2026-12-05.md (I2, I4, P5, T4, O2, § 4) ;
+- PR : #1331 ; audit : /mnt/project-files/audits/AUDIT_ECARTS_PRODUCTION_V6_2026-12-05.md (I2, I4, P5, T4, O2, § 4) ;
   procédure : docs/PASSAGE_EN_PRIVE.md ; version : 6.0.1
 - CHANGELOG (section « Ajouté ») :
   - `scripts/desinstaller.sh` : désinstallation en une commande (`--essai` pour voir, `--jeu` pour mettre aussi le
