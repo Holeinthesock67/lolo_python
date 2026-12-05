@@ -1,6 +1,6 @@
 # OpenRide – LISEZMOI : installer, sauvegarder, réinstaller
 
-Version du jeu décrite : 2.0.0
+Version du jeu décrite : 6.0.0
 
 Ce mode d'emploi suffit seul pour installer OpenRide, le sauvegarder et le réinstaller après un crash. Il existe en trois copies identiques : `docs/INSTALLATION.md` dans le dépôt GitHub, `LISEZMOI.txt` à la racine du disque externe de sauvegarde, et la page « Aide » du jeu. Les commandes à taper dans un terminal sont écrites `comme ceci` ; elles ne servent qu'en secours, tout se fait d'abord par des icônes.
 
@@ -147,9 +147,9 @@ Chaque version du jeu fixe la version de Godot et celle de Python, dans le fichi
 
 | Version du jeu | Godot | Python |
 | --- | --- | --- |
-| 2.0.0 | 4.7.2-stable (empreinte vérifiée) | 3.14 |
+| 6.0.0 | 4.7.2-stable (empreinte vérifiée) | 3.14 |
 
-Une version ancienne publiée avant ce fichier s'installe avec ces mêmes versions de Godot et de Python.
+Une version ancienne publiée avant ce fichier (2.0.0 et avant) s'installe avec ces mêmes versions de Godot et de Python.
 
 ## 10. Ce qu'il ne faut jamais faire
 
