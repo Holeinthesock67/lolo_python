@@ -2321,9 +2321,10 @@ func _on_progression(msg: Dictionary) -> void:
 	_configure_avatar()
 	_apply_equipment()
 	menu_flow.on_progression(msg)
-	# Toujours redemandé : la réponse donne aussi l'apparence (`look`) des pièces équipées. Le core n'envoie
-	# `progression` qu'hors séance (Garage, bilan) ; au bilan (`FINISHED`), il accepte le Garage (lot GB1).
-	ipc.request_garage()
+	# Redemandé hors séance : la réponse donne aussi l'apparence (`look`) des pièces équipées. Au bilan
+	# (`FINISHED`), le core accepte le Garage (lot GB1) ; en séance (départ automatique), il le refuse (lot GA1).
+	if menu_flow.want_auto_garage():
+		ipc.request_garage()
 	_refresh_menu()
 
 
@@ -2343,7 +2344,7 @@ func _on_hello_ack(_ack: Dictionary) -> void:
 	var eq = prog.get("equipped") if prog is Dictionary else null
 	_equipped_ids = eq if eq is Dictionary else {}
 	_apply_equipment()
-	if menu_flow.garage_listable():
+	if menu_flow.want_auto_garage():
 		# Garage refusé en séance (`busy`) : nouvelle poignée de main en roulant (core gelé puis revenu), le core
 		# répondait « Garage impossible pendant une séance » (lot ME2) ; l'écran Garage le redemande à l'ouverture.
 		ipc.request_garage()
@@ -2491,6 +2492,9 @@ func _step_cycle(now_s: float, force: bool = false) -> void:
 
 
 func _on_core_error(code: String, message: String) -> void:
+	if menu_flow.swallows_auto_garage_error(code, message):   # séance partie avant la réponse (lot GA1)
+		print("Catalogue du Garage refusé en séance (redemandé à l'ouverture du Garage) : ", message)
+		return
 	var explained: bool = menu_flow.explains_error(code)   # départ refusé, expliqué sur l'écran Prêt (lot RT4)
 	menu_flow.on_error(code, message)
 	_refresh_menu()
