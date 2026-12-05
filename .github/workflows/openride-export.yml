@@ -11,12 +11,14 @@ on:
       - "Open_ride_linux/engine/**"
       - "Open_ride_linux/core/**"
       - "Open_ride_linux/scripts/export_engine.sh"
+      - "Open_ride_linux/scripts/privacy/**"
       - ".github/workflows/openride-export.yml"
   pull_request:
     paths:
       - "Open_ride_linux/engine/**"
       - "Open_ride_linux/core/**"
       - "Open_ride_linux/scripts/export_engine.sh"
+      - "Open_ride_linux/scripts/privacy/**"
       - ".github/workflows/openride-export.yml"
   workflow_dispatch:
 
@@ -80,6 +82,14 @@ jobs:
         run: |
           chmod +x "$GODOT"
           scripts/export_engine.sh --install-template
+
+      # Lot A4 (audit de l'instrumentation du 5/12) : le scanner du dépôt saute les binaires ; celui-ci lit les
+      # suites lisibles du .pck (scripts, JSON, TOML embarqués). Liste privée exigée hors PR venue d'un fork.
+      - name: Confidentialité du paquet exporté
+        env:
+          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
+          REQUIRE: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '--require-denylist' || '' }}
+        run: python3 scripts/privacy/scan_paquet.py build/engine/openride.pck $REQUIRE
 
       - name: Essai de bout en bout sur l'engine exporté
         run: python3 engine/tests/e2e_check.py --exported build/engine/openride.x86_64
