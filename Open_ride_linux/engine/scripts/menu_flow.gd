@@ -2549,6 +2549,7 @@ func on_hello_profile(block) -> void:
 
 ## Garage : `garage` du core (liste complète), `progression` (après chaque réussite) et hello_ack.
 func on_garage(list: Array) -> void:
+	garage_auto_pending = false
 	garage.on_garage(list)
 	_refresh_garage()
 
@@ -2558,6 +2559,36 @@ func on_garage(list: Array) -> void:
 ## poignée de main : un refus y affichait « Erreur du core [busy] garage ».
 func garage_listable() -> bool:
 	return not session_state in ["LOADING", "RUNNING", "PAUSED"]
+
+
+## Catalogue du Garage redemandé sans geste du joueur (poignée de main, `progression`) : demandé ou pas (lot GA1).
+var garage_auto_pending := false
+
+
+## Vrai quand le catalogue peut être redemandé sans geste du joueur ; la demande est alors notée en attente, pour
+## que le refus `busy` du core, si la séance est partie entre-temps, soit tu (lot GA1). Essai du 5 décembre : au
+## départ automatique, `progression` arrivait au chargement de la partie, le catalogue était redemandé et le
+## bandeau « Erreur du core [busy] : Garage impossible pendant une séance » s'affichait.
+func want_auto_garage() -> bool:
+	if not garage_listable():
+		return false
+	garage_auto_pending = true
+	return true
+
+
+## Catalogue redemandé sans geste du joueur quel que soit l'état (après `progression`, pour l'apparence des pièces) :
+## noté en attente, pour que le refus `busy` du core en séance soit tu (lot GA1).
+func mark_auto_garage() -> void:
+	garage_auto_pending = true
+
+
+## Vrai quand ce refus répond au catalogue redemandé sans geste du joueur (lot GA1) : rien à montrer, le Garage le
+## redemande à son ouverture. Seul le refus qui nomme le Garage est tu ; ouvert par le joueur, le Garage garde son message en mots.
+func swallows_auto_garage_error(code: String, text: String) -> bool:
+	if code != "busy" or not garage_auto_pending or text.find("Garage") < 0:
+		return false
+	garage_auto_pending = false
+	return not (is_visible() and menu.current_screen() in GarageViewModel.SCREENS)
 
 
 func on_progression(msg: Dictionary) -> void:
