@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openride-core"
-version = "2.0.0"
+version = "6.0.0"
 description = "OpenRide Linux – core : BLE, physique, braquets, ERG, journal, FIT, IPC"
 requires-python = ">=3.11"
 dependencies = [

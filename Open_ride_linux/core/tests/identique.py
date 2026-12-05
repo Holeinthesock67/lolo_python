@@ -36,6 +36,8 @@ T0_WALL = 1_790_000_000.0              # 2026-09-21 13:33:20 UTC
 POWER_W = 250.0                        # FTP fictive du profil d'essai, jamais une valeur réelle
 PYTHON_MIN = (3, 13)                   # mêmes octets en 3.13 et 3.14 ; 3.11 diffère (pickle du Rogue, un arrondi)
 SEED_WITHOUT_SEED = 1234               # graine donnée aux `random.Random()` créés sans graine
+VERSION_BANC = "2.0.0"                 # numéro du jeu figé comme l'horloge : changer de version (6.0.0) ne
+                                       # change pas les relevés (journal `race_snapshot`, logiciel des FIT)
 
 
 class _FrozenDatetime(_dt.datetime):
@@ -80,10 +82,11 @@ def _patched(obj: Any, name: str, value: Any) -> Iterator[None]:
 @contextlib.contextmanager
 def frozen_world(root: Path) -> Iterator[list[float]]:
     """Horloge murale figée (`time.time`, `strftime`, `localtime`, `datetime.now`, `date.today`) en UTC,
-    `random.Random()` sans graine fixé (`SEED_WITHOUT_SEED`), profil de joueur neuf sous `root`, fichiers du joueur sous `root`. Rend la liste `[t]` de l'horloge."""
+    `random.Random()` sans graine fixé (`SEED_WITHOUT_SEED`), numéro du jeu figé (`VERSION_BANC`), profil de joueur neuf sous `root`, fichiers du joueur sous `root`. Rend la liste `[t]` de l'horloge."""
     import os
 
-    from openride_core import classic, config, fit_export, powerups, profile, profiles, records, session
+    import openride_core
+    from openride_core import classic, config, fit_export, ipc_server, powerups, profile, profiles, records, session
 
     wall = [T0_WALL]
     _FrozenDatetime.clock = wall
@@ -101,6 +104,8 @@ def frozen_world(root: Path) -> Iterator[list[float]]:
         (session, "datetime", _FrozenDatetime), (session, "date", _FrozenDate),
         (classic, "datetime", _FrozenDatetime),
         (config, "DEPART_MODE_DEFAULT", "immediat"),
+        (openride_core, "__version__", VERSION_BANC), (session, "__version__", VERSION_BANC),
+        (ipc_server, "__version__", VERSION_BANC),
         (fit_export, "ACTIVITIES_DIR", root / "act"),
         (profile, "PROFILE_PATH", root / "profile.json"),
         (records, "RECORDS_FILE", root / "records.json"),

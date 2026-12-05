@@ -150,3 +150,17 @@ def test_bump_refuses_an_already_released_number(tmp_path):
     r = _bump(root, "7.2.0")
     assert r.returncode == 2
     assert (root / "CHANGELOG.md").read_text(encoding="utf-8") == before
+
+
+def test_bump_script_also_writes_versions_toml_and_the_lisezmoi(tmp_path):
+    """Audit des écarts du 5/12 (V2) : `versions.toml` ([jeu]) et « Version du jeu décrite » de docs/INSTALLATION.md
+    suivent le numéro ; les autres sections de `versions.toml` ne bougent pas."""
+    root = copy_tree(tmp_path)
+    for f in ("versions.toml", "docs/INSTALLATION.md"):
+        (root / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / f, root / f)
+    assert _bump(root, "7.3.0").returncode == 0
+    figees = tomllib.loads((root / "versions.toml").read_text(encoding="utf-8"))
+    assert figees["jeu"]["version"] == "7.3.0"
+    assert figees["godot"] == tomllib.loads((ROOT / "versions.toml").read_text(encoding="utf-8"))["godot"]
+    assert "Version du jeu décrite : 7.3.0\n" in (root / "docs/INSTALLATION.md").read_text(encoding="utf-8")
