@@ -37,8 +37,7 @@ Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécif
   `contient` et `absent` : textes cherchés dans la ligne d'état, les éléments « libellé — détail », les pastilles
   des appareils et la carte de détail ; `focus`, `elements`, `statut`, `edition` ; `transitoire` : écran d'un instant,
   passé si le menu est déjà sur l'écran de l'étape d'écran suivante), `menu_cache`, `config` ({clé: valeur} de
-  config.toml, `null` : absente), `journal` (`core` ou `engine`) + `motif` (au core, après un départ, le `delai` court
-  après la fin du décor du départ, DECOR_DEPART_S au plus) (+ `nombre` : exactement ce nombre de lignes
+  config.toml, `null` : absente), `journal` (`core` ou `engine`) + `motif` (+ `nombre` : exactement ce nombre de lignes
   de l'engine depuis le dernier geste brut `souris`, compté après `delai` secondes), `fichier` (chemin ou motif
   glob dans le HOME, ex. OpenRide/Activities/*.fit) + `existe` (+ `motif` : seuls comptent les fichiers dont le texte
   répond à cette expression, ex. le journal de séance d'une salle Diesel), `sortie` (code de sortie de l'engine) ; dans `config`, la valeur "*" veut dire « présente », et "≠départ" « présente et différente de la valeur du lancement »
@@ -225,15 +224,6 @@ GARDE_BILAN = r"Bilan : appui \S+ ignoré"
 GARDE_BILAN_S = 1.6
 WAIT_SLICE_S = 0.5
 SESSION_START_S = 120.0   # `end_session` : attente de la séance partie (départ du dernier `start`, décor compris)
-# Décor du départ (lot DB-PC, 5 décembre) : après `start`, le core attend que l'engine ait dessiné le décor du parcours
-# (étape « decor » du départ au pédalage, lot O36) ; mesuré sur le PC en medium, banc des menus complet de la nuit du
-# 4 au 5/12 : 9 à 16 s au clavier et au Click, plus de 23 s à la souris (passage annulé). Les vérifications du journal
-# du core qui suivent un départ (« -> RUNNING » en 20 s, « Course : 11 adversaires » en 15 s, « Mode WTF » en 10 s)
-# comptaient ce décor dans leur délai : 9 passages souris en échec sans défaut du jeu. Elles attendent donc d'abord
-# la fin de l'étape « decor » (DECOR_DEPART_S au plus, × ralentissement du rendu), puis leur propre délai.
-DEPART_DEBUT = r"Départ au pédalage : attente"
-DEPART_DECOR_FINI = r"Départ : étape decor -> |Départ annulé|Séance : READY -> "
-DECOR_DEPART_S = SESSION_START_S
 COURT_S, LONG_S, FLOU_S = 0.15, 1.1, 0.7
 # Écart entre le relâchement d'un appui au Click et l'appui suivant : le core ignore un même événement
 # revenu dans les ClickPair.DEDUP_S (relais du boîtier « − », 5 à 40 ms plus tard) ; en dessous, deux
@@ -708,21 +698,6 @@ class Run:
             if depart:
                 detail += " ; " + depart[-1].split(" core ", 1)[-1]
         self.check(got is not None, "séance partie avant end_session", detail)
-
-    def wait_departure_decor(self) -> float:
-        """Attend la fin de l'étape « decor » du dernier départ au pédalage s'il est en cours (DECOR_DEPART_S au plus,
-        × ralentissement du rendu) ; durée attendue, 0 sans départ en cours. Le délai d'une vérification du journal
-        du core qui suit un départ ne compte ainsi que ce qui vient après le décor (mesures du 5 décembre)."""
-        assert self.core is not None
-        debuts = self.core.matching(DEPART_DEBUT)
-        if not debuts:
-            return 0.0
-        t0 = debuts[-1][0]
-        if any(t >= t0 for t, _ in self.core.matching(DEPART_DECOR_FINI)):
-            return 0.0
-        t = now()
-        self.core.wait_for(DEPART_DECOR_FINI, DECOR_DEPART_S * self.slowdown(), after=t0)
-        return now() - t
 
     def check(self, ok: bool, label: str, measure: str) -> bool:
         self.report.check(ok, label, measure)
@@ -1286,12 +1261,9 @@ class Run:
             self.check(n == int(step["nombre"]), f"journal de l'engine : « {step['motif']} » × {step['nombre']}",
                        f"{n} ligne(s) depuis le geste")
         elif "journal" in step:
-            decor = self.wait_departure_decor() if step["journal"] == "core" else 0.0
             got = (self.core.wait_for(step["motif"], delay) if step["journal"] == "core"
                    else self.wait_engine(step["motif"], delay, 0.0))
             detail = got[1].group(0) if got else f"absent après {delay:.0f} s"
-            if decor >= 1.0:
-                detail += f" (après {decor:.0f} s de décor du départ)"
             if got is None and step["journal"] == "core":
                 # Départ au pédalage (lot O36) : la dernière étape du départ dit où l'attente s'est arrêtée (décor
                 # de l'engine encore en préparation, trainer, pédalage).
