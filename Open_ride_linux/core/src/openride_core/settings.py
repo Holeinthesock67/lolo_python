@@ -212,13 +212,13 @@ SETTINGS: tuple[Setting, ...] = (
             help="Points de pente au plus ajoutés à la pente du parcours, pour tout ce qui s'y ajoute : vent, "
                  "abri derrière un coureur ou un véhicule, et roulement du gravel."),
     Setting("wind.feel", "Ressenti du vent", "advanced"),   # lot O26
-    # Avancé (lot O27) : monde ouvert hors ligne, plafonds de disque, progression du Garage
-    Setting("open_world.network", "Télécharger les cartes", "advanced"),
-    Setting("open_world.cache_max_gb", "Cache du monde", "advanced", 1, "Go"),
+    # Avancé (lot O27) : plafond de disque des thèmes, progression du Garage. « Télécharger les cartes » et « Cache du
+    # monde » retirés du menu au lot MN1 (6.0.1) : sans effet pour le joueur depuis le retrait du monde ouvert ; les
+    # clés restent lues dans le fichier (config.EXPERT_KEYS) et ~/OpenRide/Cache/monde n'est jamais touché.
     Setting("render.theme_library_gb", "Place pour les thèmes", "advanced", 1, "Go"),
     Setting("progression.enabled", "Progression et Garage", "advanced", applies="relaunch"),
     Setting("privacy.hide_start", "Zone privée au départ", "advanced",   # lot PZ1
-            help="Oui : les fichiers FIT et les balades du monde ouvert enregistrées ne gardent aucune position "
+            help="Oui : les fichiers FIT enregistrés ne gardent aucune position "
                  "à moins de 500 m du départ. Temps, distance, puissance et totaux ne changent pas."),
 )
 BOOL_CHOICES = ("on", "off")

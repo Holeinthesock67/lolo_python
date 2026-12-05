@@ -383,25 +383,27 @@ def test_bool_and_scaled_settings_in_the_menu(tmp_path: Path):
 
 
 def test_advanced_settings_and_settings_in_parts(tmp_path: Path):
-    """Lot O27 : sous-écran « Avancé » (monde ouvert hors ligne, plafonds de disque, progression) ;
-    `settings` part en parties comme `routes`, plus de plafond de 32 réglages."""
+    """Lot O27 : sous-écran « Avancé » (plafond des thèmes, progression) ; `settings` part en parties comme `routes`,
+    plus de plafond de 32 réglages. Lot MN1 (6.0.1) : « Télécharger les cartes » et « Cache du monde » ne sont plus au
+    menu (monde ouvert retiré) ; leurs clés restent lues dans le fichier, rangées en réglages fins."""
     from openride_core.ipc_lists import chunk_list_message
 
     cfg = Config()
     by_key = {it["key"]: it for it in settings.current(cfg)}
     assert [k for k, it in by_key.items() if it["group"] == "advanced"] == [
         "trainer.control", "wind.max_grade_offset_pct", "wind.feel",   # choix d'essai et plafond, lot NI2
-        "open_world.network", "open_world.cache_max_gb", "render.theme_library_gb", "progression.enabled",
+        "render.theme_library_gb", "progression.enabled",
         "privacy.hide_start"]   # zone privée au départ, lot PZ1
-    assert by_key["open_world.network"]["choices"] == ["on", "off"] and by_key["open_world.network"]["value"] == "on"
-    cache = by_key["open_world.cache_max_gb"]
-    assert (cache["value"], cache["min"], cache["max"], cache["unit"]) == (5, 1, 500, "Go")   # 0,5 Go arrondi au-dessus
+    assert not any(k.startswith("open_world.") for k in by_key)
+    assert {("open_world", "network"), ("open_world", "cache_max_gb")} <= set(config_mod.EXPERT_KEYS)
     assert by_key["progression.enabled"]["applies"] == "relaunch"
     path = tmp_path / "config.toml"
-    settings.apply(cfg, {"open_world.network": "off", "open_world.cache_max_gb": 20, "progression.enabled": "off"}, path)
+    settings.apply(cfg, {"progression.enabled": "off"}, path)
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    assert data["open_world"] == {"network": False, "cache_max_gb": 20} and data["progression"]["enabled"] is False
-    assert cfg.open_world.cache_max_gb == 20.0
+    assert "open_world" not in data and data["progression"]["enabled"] is False
+    assert cfg.open_world.cache_max_gb == 5.0 and cfg.open_world.network is True   # clés du fichier inchangées
+    with pytest.raises(settings.SettingError):
+        settings.apply(cfg, {"open_world.network": "off"}, path)   # plus un réglage du menu
     validator = jsonschema.Draft202012Validator(json.loads((SCHEMAS / "settings.schema.json").read_text("utf-8")))
     items = settings.current(cfg)
     parts = chunk_list_message("settings", 5, items, False, 2_000)
