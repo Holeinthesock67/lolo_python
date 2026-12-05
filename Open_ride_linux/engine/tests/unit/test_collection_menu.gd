@@ -77,6 +77,7 @@ func _init() -> void:
 	_test_announce()
 	_test_history_badge()
 	_test_power_trophy()
+	_test_league_trophy()
 	print("test_collection_menu : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -262,3 +263,27 @@ func _test_power_trophy() -> void:
 	m.open_card("c:watts_5min_300")
 	var v: Dictionary = m.card_view()
 	_check(v["lines"][0] == ["Avancement", "268 / 300 W"], "trophée à gagner : avancement en watts (%s)" % str(v["lines"]))
+
+
+
+## Lot CH4b : trophée de fin de saison de la ligue d'hiver, une édition par saison, sans séance.
+func _test_league_trophy() -> void:
+	var m = Collection.new()
+	var card := {"id": "ligue_bronze", "title": "Trophée de bronze", "text": "Troisième de la ligue d'hiver : le podium est à toi.",
+		"family": "ligue", "rarity": "rare", "visual": "trophee_bronze"}
+	var e1 := card.duplicate()
+	e1.merge({"key": "ligue_bronze:1", "edition": 1, "journal": "", "date": "2027-01-17"})
+	var e3 := card.duplicate()
+	e3.merge({"key": "ligue_bronze:3", "edition": 3, "journal": "", "date": "2027-05-09"})
+	m.on_collection({"type": "collection", "v": 1, "request_cmd_id": 5, "cards_count": 1, "first_time": false,
+		"cards": [card], "earned": [e1, e3], "remaining": [], "new": ["ligue_bronze:3"]})
+	_check(m.album("c:ligue_bronze")["families"][0]["name"] == "Ligue d'hiver", "album : famille « Ligue d'hiver »")
+	m.open_card("c:ligue_bronze")
+	var v: Dictionary = m.card_view()
+	_check(v["earned"] and ["Saisons", "1, 3"] in v["lines"] and "ligue d'hiver" in str(v.get("note", "")),
+		"trophée de la ligue : saisons écrites (%s)" % str(v["lines"]))
+	var items: Array = m.card_items()
+	_check(items.size() == 1 and not items[0]["enabled"] and items[0]["label"] == "Gagnée sur toute une saison",
+		"trophée de la ligue : pas de séance à voir")
+	var ann: Dictionary = Collection.announce_view({"collection": {"card": e3, "others": 0}})
+	_check(ann["title"] == "Trophée de bronze · saison 3", "annonce : « · saison 3 » (%s)" % ann["title"])

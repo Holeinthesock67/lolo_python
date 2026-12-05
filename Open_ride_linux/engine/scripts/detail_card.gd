@@ -6,11 +6,13 @@ extends PanelContainer
 ## {title, name, tiles [{label, value, unit, gold}] (gold : valeur en or), lines, profile (HudViewModel.profile), blocks ([durée,
 ## début, fin]), curve (courbe de puissance de « Ma puissance », power_view_model.gd, lot PP3), fitness (courbe de forme,
 ## {ctl, atl, weeks, days}, lot FO1), table ([{place, name, style, points, ran, color, me}] : classement de la ligue,
-## ligne `me` encadrée)} ; les clés absentes ne montrent rien. `body` reçoit d'autres contenus (bilan, menu_view).
+## ligne `me` encadrée), podium ([{place, medal, name, sub, me}] : fin de saison de la ligue, marches 2, 1, 3, lot CH4b),
+## trophy (titre en or et coupe au-dessus du podium)} ; les clés absentes ne montrent rien. `body` reçoit d'autres contenus (bilan, menu_view).
 ## Couleurs et tailles du thème commun (ui_theme.gd). Pas de class_name : charger par
 ## preload("res://scripts/detail_card.gd").
 
 const UiTheme := preload("res://scripts/ui_theme.gd")
+const UiIcons := preload("res://scripts/ui_icons.gd")
 const ErgView := preload("res://scripts/erg_view.gd")
 
 ## Tuiles affichées au plus (la carte garde sa largeur).
@@ -23,6 +25,10 @@ const CURVE_LEFT := 52.0
 const CURVE_BOTTOM := 20.0
 const CURVE_MIN_S := 5.0
 const CURVE_MAX_S := 3600.0
+## Podium de la ligue (lot CH4b, maquette CH0 04) : hauteur de chaque marche, ordre des marches (2, 1, 3).
+const PODIUM_STEP_H := {1: 96.0, 2: 74.0, 3: 58.0}
+const PODIUM_ORDER := [2, 1, 3]
+const PODIUM_ICON := 44.0
 
 var body: VBoxContainer
 var title_label: Label
@@ -31,6 +37,7 @@ var tiles_box: HBoxContainer
 var chart: Control
 var lines_label: Label
 var table_box: VBoxContainer
+var podium_box: VBoxContainer
 var _tiles: Array[PanelContainer] = []
 var _sheet: Dictionary = {}
 var _shown_once := false
@@ -66,6 +73,10 @@ func _init() -> void:
 	table_box = VBoxContainer.new()
 	table_box.add_theme_constant_override("separation", 2)
 	body.add_child(table_box)
+	podium_box = VBoxContainer.new()
+	podium_box.add_theme_constant_override("separation", 6)
+	podium_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(podium_box)
 	# Lignes en taille de pastille : la carte tient à côté des pastilles des appareils (écran Prêt).
 	lines_label = UiTheme.label(UiTheme.CHIP_SIZE)
 	lines_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -85,6 +96,10 @@ func text() -> String:
 		for row in _sheet.get("table", []):
 			parts.append("%s %s %s %s %s%s" % [row.get("place", ""), row.get("name", ""), row.get("style", ""),
 				row.get("points", ""), row.get("ran", ""), " (toi)" if bool(row.get("me", false)) else ""])
+	if podium_box.visible:
+		for step in _sheet.get("podium", []):
+			parts.append("%s %s %s %s%s" % [step.get("place", ""), step.get("medal", ""), step.get("name", ""),
+				step.get("sub", ""), " (toi)" if bool(step.get("me", false)) else ""])
 	if lines_label.visible:
 		parts.append(lines_label.text.replace("\n", " | "))
 	return " | ".join(parts)
@@ -108,6 +123,16 @@ func update_display(sheet: Dictionary) -> void:
 	_sheet = sheet
 	title_label.text = str(sheet.get("title", ""))
 	title_label.visible = title_label.text != ""
+	# Fin de saison (lot CH4b) : le trophée gagné est le titre, écrit en grand (en or quand il y en a un).
+	var podium: bool = sheet.get("podium", []) is Array and not sheet.get("podium", []).is_empty()
+	title_label.add_theme_font_size_override("font_size", UiTheme.CARD_SIZE if podium else UiTheme.SMALL_SIZE)
+	title_label.add_theme_color_override("font_color",
+		UiTheme.GOLD if podium and bool(sheet.get("trophy", false)) else (UiTheme.TEXT if podium else UiTheme.DIM))
+	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if podium else TextServer.AUTOWRAP_OFF
+	name_label.clip_text = not podium   # fin de saison : la ligne des manches courues tient en deux lignes
+	name_label.add_theme_font_size_override("font_size", UiTheme.CHIP_SIZE if podium else UiTheme.ITEM_SIZE)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if podium else TextServer.AUTOWRAP_OFF
+	name_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if podium else TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.text = str(sheet.get("name", ""))
 	name_label.visible = name_label.text != ""
 	var tiles: Array = sheet.get("tiles", [])
@@ -117,6 +142,7 @@ func update_display(sheet: Dictionary) -> void:
 			_set_tile(_tiles[i], tiles[i])
 	tiles_box.visible = not tiles.is_empty()
 	_set_table(sheet.get("table", []))
+	_set_podium(sheet.get("podium", []) if podium else [], bool(sheet.get("trophy", false)))
 	var lines: Array = sheet.get("lines", [])
 	lines_label.text = "\n".join(PackedStringArray(lines.map(func(l): return str(l))))
 	lines_label.visible = not lines.is_empty()
@@ -183,6 +209,81 @@ func _table_row(r: Dictionary) -> PanelContainer:
 	ran.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(ran)
 	return panel
+
+
+## Podium de fin de saison de la ligue (lot CH4b) : coupe au-dessus quand un trophée est gagné, puis trois marches
+## côte à côte (2e, 1re, 3e) ; sur chaque marche, la place et le mot (« Or », « Argent », « Bronze ») écrits,
+## au-dessus le nom et le caractère ; la marche du cycliste porte « Toi » et un cadre plus épais.
+func _set_podium(steps: Array, trophy: bool) -> void:
+	for c in podium_box.get_children():
+		podium_box.remove_child(c)
+		c.queue_free()
+	podium_box.visible = not steps.is_empty()
+	if steps.is_empty():
+		return
+	if trophy:
+		var cup := Control.new()
+		cup.custom_minimum_size = Vector2(PODIUM_ICON, PODIUM_ICON)
+		cup.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cup.draw.connect(func() -> void: UiIcons.draw(cup, "trophy", Rect2(Vector2.ZERO, cup.size), UiTheme.GOLD, UiTheme.LINE_W))
+		podium_box.add_child(cup)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	podium_box.add_child(row)
+	for place in PODIUM_ORDER:
+		for step in steps:
+			if step is Dictionary and int(step.get("place", 0)) == place:
+				row.add_child(_podium_step(step))
+
+
+static func medal_color(place: int) -> Color:
+	return UiTheme.GOLD if place == 1 else (UiTheme.RARITY_RARE if place == 2 else UiTheme.RARITY_COMMUNE)
+
+
+func _podium_step(step: Dictionary) -> VBoxContainer:
+	var place := int(step.get("place", 0))
+	var me := bool(step.get("me", false))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.alignment = BoxContainer.ALIGNMENT_END
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_SHRINK_END
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var who := UiTheme.label(UiTheme.CHIP_SIZE, UiTheme.FOCUS if me else UiTheme.TEXT, str(step.get("name", "")))
+	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	who.clip_text = true
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	col.add_child(who)
+	var sub := UiTheme.label(UiTheme.SMALL_SIZE, UiTheme.DIM, str(step.get("sub", "")))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.clip_text = true
+	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	col.add_child(sub)
+	var block := PanelContainer.new()
+	block.custom_minimum_size = Vector2(0, float(PODIUM_STEP_H.get(place, 58.0)))
+	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = UiTheme.card_style()
+	style.bg_color = UiTheme.SURFACE
+	style.border_color = medal_color(place)
+	style.set_border_width_all(4 if me else 2)
+	style.set_corner_radius_all(6)
+	block.add_theme_stylebox_override("panel", style)
+	col.add_child(block)
+	var inner := VBoxContainer.new()
+	inner.alignment = BoxContainer.ALIGNMENT_CENTER
+	inner.add_theme_constant_override("separation", 0)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	block.add_child(inner)
+	var num := UiTheme.label(UiTheme.VALUE_SIZE, medal_color(place), str(place))
+	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inner.add_child(num)
+	var word := UiTheme.label(UiTheme.SMALL_SIZE, medal_color(place), str(step.get("medal", "")))
+	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inner.add_child(word)
+	return col
 
 
 func _has_profile() -> bool:
