@@ -135,6 +135,30 @@ def _inside(px: np.ndarray, pz: np.ndarray, poly: list) -> np.ndarray:
     return inside
 
 
+def _surface_y(area: dict[str, Any], px: np.ndarray, pz: np.ndarray, level: float) -> np.ndarray:
+    """Altitude de la surface d'eau aux points (px, pz). Lac, étang, mer : `level_y`. Rivière en surface (format
+    1.10, lot EA3) : la surface descend le long du cours et l'engine interpole `outer_y` / `holes_y` entre les
+    sommets ; ici, moyenne des 4 sommets les plus proches pondérée par l'inverse de la distance. La médiane
+    `level_y` d'un morceau de rivière qui descend de 24 m donnait une route « sous l'eau » 2,7 m au-dessus de la
+    surface réelle (Cabo de Gata, rPLANC6 du 4/12)."""
+    verts, ys = [], []
+    for ring, ring_y in [(area.get("outer"), area.get("outer_y"))] + list(zip(area.get("holes") or [],
+                                                                             area.get("holes_y") or [])):
+        if isinstance(ring, list) and isinstance(ring_y, list) and len(ring) == len(ring_y) and ring:
+            verts.extend((float(p[0]), float(p[1])) for p in ring)
+            ys.extend(float(v) for v in ring_y)
+    if not verts:
+        return np.full(px.shape, level)
+    v = np.asarray(verts, dtype=float)
+    vy = np.asarray(ys, dtype=float)
+    d = np.hypot(px[:, None] - v[None, :, 0], pz[:, None] - v[None, :, 1])
+    k = min(4, v.shape[0])
+    j = np.argsort(d, axis=1)[:, :k]
+    dj = np.maximum(np.take_along_axis(d, j, axis=1), 1e-3)
+    w = 1.0 / dj
+    return (vy[j] * w).sum(axis=1) / w.sum(axis=1)
+
+
 def road_presence(world: Path, route: dict[str, Any]) -> list[tuple[str, bool, str]]:
     """Contrôles « la route est là » sur tout le tracé : (nom, ok, détail)."""
     x, z = np.asarray(route["x"], dtype=float), np.asarray(route["z"], dtype=float)
@@ -166,7 +190,8 @@ def road_presence(world: Path, route: dict[str, Any]) -> list[tuple[str, bool, s
         for hole in a.get("holes") or []:
             if len(hole) >= 3:
                 inside &= ~_inside(x[idx], z[idx], hole)
-        under = idx[inside & (alt[idx] < float(level) + WATER_CLEAR_M)]
+        surface = _surface_y(a, x[idx], z[idx], float(level))
+        under = idx[inside & (alt[idx] < surface + WATER_CLEAR_M)]
         if under.size:
             wet.append(f"{a.get('kind', 'eau')} {a.get('id', '?')} : {under.size} point(s), dès s = {s[under[0]]:.0f} m")
     out.append(("eau", not wet, " ; ".join(wet[:3]) + (f" (+{len(wet) - 3})" if len(wet) > 3 else "")))
