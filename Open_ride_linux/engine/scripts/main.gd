@@ -41,6 +41,7 @@ const SurvivorHudModel := preload("res://scripts/survivor/survivor_hud_model.gd"
 const SurvivorView := preload("res://scripts/survivor/survivor_view.gd")
 const GpHudModel := preload("res://scripts/grandprix/gp_hud_model.gd")
 const GpView := preload("res://scripts/grandprix/gp_view.gd")
+const StripWatch := preload("res://scripts/strip_watch.gd")
 const TrackHudModel := preload("res://scripts/track/track_hud_model.gd")
 const TrackView := preload("res://scripts/track/track_view.gd")
 ## Retours et consignes communs à tous les modes (lot RT1).
@@ -173,6 +174,7 @@ var survivor_view = null
 ## Grand Prix des objets (lot GP8) : modèle du HUD (case d'objet, place, bande de course, voies, avertissements) et sa vue.
 var gp_hud = GpHudModel.new()
 var gp_view = null
+var strip_watch = StripWatch.new()   # lot BG1 : ligne « [bande] » quand la bande de course perd des lignes
 var track_hud = TrackHudModel.new()
 var track_view = null
 var feedback = FeedbackModel.new()
@@ -1022,6 +1024,8 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.league_new()
 		"league_classic":   # lot CH5 : date de la classique (null : retirée)
 			ipc.league_classic(act.get("day"))
+		"league_pause":   # lot CH8 : saison mise en pause (vrai) ou reprise (faux)
+			ipc.league_pause(bool(act.get("paused", false)))
 		"collection_seen":
 			ipc.collection_seen(act.get("keys", []))
 		"list_wtf_rules":
@@ -2492,7 +2496,8 @@ func _on_state_received(state: Dictionary) -> void:
 		if not _was_start_waiting:
 			start_screen.set_route(_start_route_card(state.get("route_id", null)))
 		start_screen.set_goal(_start_goal(state))   # lot RT2 : objectif écrit avant le départ
-		start_screen.show_wait(menu_flow.start_wait, float(state.get("cadence", 0.0)))
+		start_screen.show_wait(menu_flow.start_wait, float(state.get("cadence", 0.0)),
+			state.get("power_3s", state.get("power", null)))   # puissance mesurée sous la cible d'échauffement
 		# Préchauffage des gags WTF sous l'écran d'attente, pas à RUNNING (lot Y20) ; Cyber-Rogue : rogue_host.gd.
 		if menu_flow.menu.mode == "wtf" and not wtf_scene.warmed() and not _wtf_warm_queued:
 			_wtf_warm_queued = true   # étape du préchauffage unique (lot PI2) : une image à elle, avant le départ
@@ -2723,6 +2728,8 @@ func _update_grandprix(state: Dictionary, in_session: bool) -> void:
 	if gp == null:
 		if gp_view.visible:
 			gp_view.update_view({"visible": false})
+			if in_session:
+				_watch_strip({"visible": false}, state)
 		if not in_session:
 			gp_hud.reset()
 			gp_sounds.reset()
@@ -2734,8 +2741,19 @@ func _update_grandprix(state: Dictionary, in_session: bool) -> void:
 		_play_event(snd)
 		gp_sounds.me_played(Time.get_ticks_msec() / 1000.0)
 	gp_view.right_top = hud.free_right_top()
-	gp_view.update_view(gp_hud.view(state, Time.get_ticks_msec() / 1000.0))
+	var gp_v: Dictionary = gp_hud.view(state, Time.get_ticks_msec() / 1000.0)
+	gp_view.update_view(gp_v)
+	_watch_strip(gp_v, state)
 	PerfProbe.mark_since("grand_prix", "", t_step)   # banc : une image lente nomme le mode
+
+
+## Lot BG1 : bande de course qui perd des lignes en pleine course (clignotement au bandeau « attaque ») : une ligne
+## « [bande] » au journal avec ce que portait la trame.
+func _watch_strip(view: Dictionary, state: Dictionary) -> void:
+	var line: String = strip_watch.on_frame(view, state, banner.keys(), Time.get_ticks_msec() / 1000.0)
+	if line != "":
+		print(line)
+		ipc.test_log(line)
 
 
 ## Épreuves de piste (lot VD9), à chaque trame : bandeau, tours, liste et blocs du HUD, tableau d'affichage de la

@@ -107,7 +107,9 @@ Délais mesurés (lot DM1, 26 novembre ; 7 h 30 de PC perdues les 25 et 26/11 su
 `delai_min` est un plancher. Chaque étape finie note sa durée dans `~/.local/state/openride/durees_bancs.json`
 (`OPENRIDE_DUREES_BANCS`), sous la signature de sa commande (script, scénario, qualité, tour, monde : la même
 mesure d'une file à l'autre). Le délai joué est au moins 1,5 × la plus longue des 5 dernières durées finies, et
-le double du délai précédent après un DÉLAI sans durée connue, plafonné à 4 × `delai_min`. `verifier` signale aussi
+le double du délai précédent après un DÉLAI sans durée connue, plafonné à 4 × `delai_min`. Banc des menus
+(menu_bench.py) jamais joué avec cette commande : au moins 1,5 × la somme des durées de ses passages (scénario × voie)
+mesurées sur le PC (file_bancs/durees_menus.json et bancs précédents), 150 s pour un passage jamais mesuré (5 décembre). `verifier` signale aussi
 une sous-commande dont le délai interne (`--delai-s N`, `timeout N`) n'est pas sous celui de l'étape.
 Pause : un fichier `PAUSE` dans le dossier de sortie arrête la file avant l'étape suivante (« PC libre ») ;
 Ctrl-C ou SIGTERM arrête l'étape en cours sans verdict. Code de sortie : 0 si rien n'est en ÉCHEC, DÉLAI ni
@@ -427,6 +429,53 @@ def delais_internes(commande: str) -> list[int]:
     return [int(a or b) for a, b in DELAI_INTERNE_RE.findall(commande)]
 
 
+# Banc des menus sans durée connue pour sa commande (lot DB-PC, 5 décembre : j33d, banc de 4 scénarios × 3 voies de
+# la PR 1299, joué avec 20 min par qualité pour ~25 min de passages, trois DÉLAI ; nuit du 4/12, banc complet joué
+# avec 150 min pour ~190 min de passages) : sa durée est estimée passage par passage (scénario × voie), d'après les
+# durées mesurées sur le PC (file_bancs/durees_menus.json, banc complet du 5/12) et celles des bancs suivants (notées
+# dans durees_bancs.json, clé MENUS_CLE), la plus longue des deux. Passage jamais mesuré : PASSAGE_INCONNU_S
+# (au-dessus de 90 % des passages mesurés le 5/12, médiane 64 s) ; démarrage du banc : DEMARRAGE_MENUS_S.
+DUREES_MENUS = Path(__file__).resolve().parent / "file_bancs" / "durees_menus.json"
+MENUS_CLE = "menu_bench:passages"
+PASSAGE_INCONNU_S = 150.0
+DEMARRAGE_MENUS_S = 60.0
+VOIES_MENUS = ("click", "clavier", "souris")
+MENUS_OPT_RE = re.compile(r"--(scenario|voies|repeter|partie)[ =](\S+)")
+
+
+def passages_menus(commande: str, projet: Path | None) -> list[str] | None:
+    """Passages « scénario/voie » d'une commande menu_bench.py (None si ce n'en est pas une) : scénarios donnés par
+    --scenario (sinon tous ceux de engine/tests/menu_scenarios), voies de chaque scénario (en-tête `voies`) gardées
+    par --voies, × --repeter ; --partie K/N garde un passage sur N."""
+    if "menu_bench.py" not in commande:
+        return None
+    opts: dict[str, list[str]] = {}
+    for k, v in MENUS_OPT_RE.findall(commande):
+        opts.setdefault(k, []).append(v.strip("'\""))
+    base = (projet or Path(__file__).resolve().parents[1]) / "engine" / "tests" / "menu_scenarios"
+    noms = opts.get("scenario") or sorted(p.stem for p in base.glob("*.json"))
+    voies = [v for v in (opts["voies"][-1].split(",") if "voies" in opts else VOIES_MENUS) if v]
+    out: list[str] = []
+    for nom in noms:
+        chemin = Path(nom) if nom.endswith(".json") else base / f"{nom}.json"
+        entete: list[str] = list(VOIES_MENUS)
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            entete = list(json.loads(chemin.read_text(encoding="utf-8")).get("voies", VOIES_MENUS))
+        out += [f"{Path(nom).stem}/{v}" for v in entete if v in voies]
+    out *= max(int(opts.get("repeter", ["1"])[-1] or 1), 1)
+    if "partie" in opts and "/" in opts["partie"][-1]:
+        with contextlib.suppress(ValueError):
+            k, n = (int(x) for x in opts["partie"][-1].split("/", 1))
+            out = out[k - 1::n]
+    return out
+
+
+def durees_menus_reference() -> dict[str, float]:
+    with contextlib.suppress(OSError, ValueError):
+        return {k: float(v) for k, v in json.loads(DUREES_MENUS.read_text(encoding="utf-8"))["passages"].items()}
+    return {}
+
+
 class Durees:
     """Durées des étapes finies, communes à toutes les files du PC : {signature: {"durees": [s…], "delai_s": s,
     "verdict": dernier verdict}}."""
@@ -438,7 +487,20 @@ class Durees:
             with contextlib.suppress(ValueError, OSError):
                 self.data = json.loads(self.chemin.read_text(encoding="utf-8"))
 
-    def delai_min(self, e: Etape) -> tuple[float, str]:
+    def estimation_menus(self, commande: str, projet: Path | None = None) -> tuple[float, int, int] | None:
+        """(secondes estimées, passages, passages jamais mesurés) d'un banc des menus ; None pour une autre commande."""
+        passages = passages_menus(commande, projet)
+        if passages is None:
+            return None
+        ref, vus = durees_menus_reference(), self.data.get(MENUS_CLE, {})
+        total, inconnus = DEMARRAGE_MENUS_S, 0
+        for p in passages:
+            connues = [x for x in (ref.get(p), vus.get(p)) if x is not None]
+            total += max(connues) if connues else PASSAGE_INCONNU_S
+            inconnus += not connues
+        return total, len(passages), inconnus
+
+    def delai_min(self, e: Etape, projet: Path | None = None) -> tuple[float, str]:
         """(délai joué en minutes, raison écrite si ce n'est pas `delai_min`)."""
         d = self.data.get(signature(e.commande), {})
         plafond = e.delai_min * PLAFOND_DELAI
@@ -448,17 +510,42 @@ class Durees:
             if mesure > e.delai_min:
                 joue = min(mesure, plafond)
                 return joue, f"{MARGE_DUREE:g} × la plus longue durée récente ({max(durees) / 60:.0f} min)"
-        elif d.get("verdict") == DELAI:
+            return e.delai_min, ""
+        if d.get("verdict") == DELAI:
             joue = min(max(2 * float(d.get("delai_s", 0)) / 60, e.delai_min), plafond)
             if joue > e.delai_min:
                 return joue, f"dernier passage arrêté à {float(d['delai_s']) / 60:.0f} min sans durée connue"
+        est = self.estimation_menus(e.commande, projet)
+        if est is not None and MARGE_DUREE * est[0] / 60 > e.delai_min:
+            secondes, n, inconnus = est
+            return (MARGE_DUREE * secondes / 60,
+                    f"{MARGE_DUREE:g} × l'estimation du banc des menus : {n} passages, {secondes / 60:.0f} min"
+                    + (f" dont {inconnus} jamais mesurés comptés {PASSAGE_INCONNU_S:.0f} s" if inconnus else ""))
         return e.delai_min, ""
+
+    def noter_menus(self, rapport: Path) -> int:
+        """Durées des passages allés au bout sans échec dans les resultats.json d'un banc des menus (sous `rapport`),
+        notées sous MENUS_CLE (la plus récente par passage) ; nombre de passages notés."""
+        vus = self.data.setdefault(MENUS_CLE, {})
+        n = 0
+        for chemin in sorted(rapport.rglob("resultats.json")) if rapport.is_dir() else []:
+            with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
+                for r in json.loads(chemin.read_text(encoding="utf-8")):
+                    if not r.get("echecs") and r.get("duree_s"):
+                        vus[f"{r['scenario']}/{r['voie']}"] = round(float(r["duree_s"]))
+                        n += 1
+        if n:
+            self.ecrire()
+        return n
 
     def noter(self, e: Etape, verdict: str, duree_s: float, delai_s: float) -> None:
         d = self.data.setdefault(signature(e.commande), {"durees": []})
         if verdict != DELAI:
             d["durees"] = ([*d.get("durees", []), round(duree_s)])[-DUREES_GARDEES:]
         d["verdict"], d["delai_s"] = verdict, round(delai_s)
+        self.ecrire()
+
+    def ecrire(self) -> None:
         with contextlib.suppress(OSError):
             self.chemin.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.chemin.with_suffix(".tmp")
@@ -928,7 +1015,7 @@ class Runner:
         env = environnement_etape(self.f.depot, projet)
         if pr.cache == "separe" and e.sur == "branche":
             env["OPENRIDE_BANC_CACHES"] = str(cache_separe(self.f, pr, self.log))
-        delai, raison = self.durees.delai_min(e)
+        delai, raison = self.durees.delai_min(e, projet if projet.is_dir() else None)
         self.log(f"→ {pr.id}/{e.id} sur {'main' if e.sur == 'main' else pr.branche} {sha[:8]} "
                  f"(délai {delai:.0f} min{f' : {raison}' if raison else ''})")
         t0 = time.monotonic()
@@ -940,6 +1027,7 @@ class Runner:
         duree = time.monotonic() - t0
         if verdict not in (ENV, BLOQUE, REFUSE):
             self.durees.noter(e, verdict, duree, delai * 60)
+        self.durees.noter_menus(dossier / "rapport")
         resultat = {"verdict": verdict, "detail": detail, "tete": sha, "empreinte": e.empreinte,
                     "duree_s": round(duree), "delai_s": round(delai * 60), "code": code, "dossier": str(dossier),
                     "fin": datetime.now().isoformat(timespec="seconds")}

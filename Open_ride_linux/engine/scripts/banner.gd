@@ -38,6 +38,11 @@ func clear_message(key: String) -> void:
 		_refresh()
 
 
+## Clés des messages actifs, dans l'ordre (sonde de la bande de course, lot BG1).
+func keys() -> Array:
+	return Array(_order)
+
+
 func has_message(key: String) -> bool:
 	return _messages.has(key)
 

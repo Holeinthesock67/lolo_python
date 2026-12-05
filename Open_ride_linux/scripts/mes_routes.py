@@ -6,7 +6,7 @@ Les nouvelles routes vivent hors du dépôt, dans ~/OpenRide/MesRoutes/ (ou MES_
     recettes/pack.toml, recettes/<id>.toml   recettes écrites par le skill « nouvelle-route »
     a_construire.txt                          une recette par ligne (identifiant), « # » pour un commentaire
     a_installer.txt                           routes acceptées par le skill « revue-captures »
-    statut.json                               état de chaque route (À FAIRE, À RELIRE, ÉCHEC, RÉSEAU, REFUSÉE…)
+    statut.json                               état de chaque route (À FAIRE, À RELIRE, ÉCHEC, RÉSEAU, ENVIRONNEMENT…)
     passages/<AAAA-MM-JJ_HHMM>/               un dossier par clic : journaux, contrôles, images, bilan.md
     paquet/packs/mes_routes/                  dernière construction de chaque route (routes/ et gpx/)
 
@@ -58,10 +58,16 @@ BUSY_PATTERN = r"(openride\.x86_64|Godot_v|Xvfb|openride-core|/openride( |$)|fil
 SATURDAY_START_H, SATURDAY_END_H = 9, 12      # manche du championnat, samedi 10 h : PC libre de 9 h à 12 h
 DEFAULT_ROUTE_MIN = 60                        # estimation d'une route (construction, contrôles, captures)
 SPEED_KMH = 60.0
-ETATS = ("À FAIRE", "EN COURS", "RÉSEAU", "REFUSÉE", "ÉCHEC", "À RELIRE", "BLOQUÉE", "DOUTE", "PRÊTE", "INSTALLÉE",
+ETATS = ("À FAIRE", "EN COURS", "RÉSEAU", "ENVIRONNEMENT", "REFUSÉE", "ÉCHEC", "À RELIRE", "BLOQUÉE", "DOUTE", "PRÊTE", "INSTALLÉE",
          "RETIRÉE")
 # Nettoyage (demande du 4/12 : ne pas saturer le disque).
 FINISHED = {"INSTALLÉE", "REFUSÉE", "BLOQUÉE", "RETIRÉE"}     # images d'une route finie : plus utiles
+# Échecs de l'environnement (4/12 : bancs coupés par des délais fixes, décor du départ lent, Overpass en panne) : ils
+# ne sont pas une faute de la route, la route reste dans la liste et le tour de correction n'est pas compté.
+RETRY = {"RÉSEAU", "ENVIRONNEMENT"}
+MAX_ENV_RETRIES = 2          # au deuxième échec d'environnement de suite, la route passe ÉCHEC : quelqu'un regarde
+TIMING_MARGIN = 2.0          # délai d'une étape = plancher, ou 2 × la plus longue durée mesurée sur ce PC
+CAPTURE_START_S = 300        # plafond du départ des captures : préparation des graphismes + décor (61 s mesurés)
 IN_REVIEW = {"À RELIRE", "DOUTE", "ÉCHEC"}                  # images encore utiles à la revue
 DROPPED = {"REFUSÉE", "BLOQUÉE", "RETIRÉE"}                   # monde construit d'une route abandonnée : effacé
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".ppm", ".exr", ".mp4", ".webm", ".pdf"}
@@ -216,6 +222,27 @@ def guard(now: dt.datetime, minutes_needed: float = 0, pgrep: Callable[[], str] 
     return None
 
 
+OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+                 "https://overpass.private.coffee/api/interpreter")   # mêmes miroirs que le compilateur (lot NR2)
+
+
+def overpass_reason(timeout_s: float = 15.0) -> str | None:
+    """Raison écrite de ne pas démarrer si aucun serveur Overpass ne répond (nuit du 4 au 5/12 : passage bloqué), ou
+    None. Une requête vide par serveur, sans donnée du propriétaire."""
+    import urllib.request
+    env = os.environ.get("OPENRIDE_OVERPASS_URLS")
+    urls = [u.strip() for u in env.split(",") if u.strip()] if env else list(OVERPASS_URLS)
+    for url in urls:
+        try:
+            with urllib.request.urlopen(url + "?data=" + "%5Bout%3Ajson%5D%3Bout%3B", timeout=timeout_s) as r:
+                if r.status == 200:
+                    return None
+        except Exception:   # noqa: BLE001 : toute panne compte comme « ne répond pas »
+            continue
+    return (f"aucun serveur Overpass ne répond ({len(urls)} essayés) : la carte OpenStreetMap est indisponible, "
+            "réessayer plus tard (ou « construire --sans-controle-reseau » si les cartes sont déjà en cache)")
+
+
 # ---------------------------------------------------------------------------------------------------- étapes
 
 
@@ -226,6 +253,7 @@ class StepResult:
     detail: str = ""
     duree_s: float = 0.0
     delai: bool = False
+    environnement: bool = False   # délai dépassé, outil absent : la route n'est pas en cause
 
 
 @dataclass
@@ -301,6 +329,48 @@ def capture_duration_s(length_m: float, speed_kmh: float = SPEED_KMH) -> int:
     return round(90 + 1.3 * (last + 200) / (speed_kmh / 3.6))
 
 
+def capture_ceiling_s(length_m: float, speed_kmh: float = SPEED_KMH) -> int:
+    """Plafond des captures (la séance finit avant, à la dernière image) : départ jusqu'à CAPTURE_START_S, puis
+    deux fois le temps de rouler jusqu'au dernier point."""
+    last = capture_points(length_m)[-1]
+    return round(CAPTURE_START_S + 2 * (last + 200) / (speed_kmh / 3.6))
+
+
+class Timing:
+    """Durées mesurées des étapes sur ce PC (`durees.json` du pack), pour fonder les délais sur la mesure plutôt que
+    sur un chiffre fixe. Les étapes faites après la compilation sont rapportées au km. Seules les étapes réussies
+    comptent ; une étape jamais mesurée garde son plancher."""
+
+    KEEP = 10
+
+    def __init__(self, path: Path):
+        self.path = path
+        try:
+            self.data: dict[str, list[float]] = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.data = {}
+
+    def timeout_min(self, step: str, floor_min: float, km: float | None = None) -> float:
+        vals = [v for v in self.data.get(step, []) if isinstance(v, (int, float))]
+        if not vals:
+            return floor_min
+        longest = max(vals[-self.KEEP:]) * (max(km, 1.0) if km else 1.0)
+        return max(floor_min, TIMING_MARGIN * longest / 60)
+
+    def record(self, step: str, seconds: float, km: float | None = None) -> None:
+        v = seconds / max(km, 1.0) if km else seconds
+        self.data[step] = (self.data.get(step, []) + [round(v, 1)])[-self.KEEP:]
+
+    def save(self) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError:
+            pass
+
+
 class Builder:
     """Une route de la liste : pré-contrôle (si disponible), construction, contrôles, images."""
 
@@ -311,13 +381,24 @@ class Builder:
         self.py = python_bin()
         self.has_precheck = compiler_has("route-precheck", self.env) if has_precheck is None else has_precheck
         self.has_prefetch = compiler_has("route-prefetch", self.env) if has_prefetch is None else has_prefetch
+        self.timing = Timing(pack.root / "durees.json")
 
-    def _step(self, res: RouteResult, name: str, cmd: list[str], timeout_min: float, log: Path) -> tuple[int, bool]:
+    def _step(self, res: RouteResult, name: str, cmd: list[str], floor_min: float, log: Path,
+              km: float | None = None) -> tuple[int, bool]:
+        """Une étape, avec un délai fondé sur les durées mesurées (plancher `floor_min`)."""
+        timeout_min = self.timing.timeout_min(name, floor_min, km)
         t = time.monotonic()
         code, late = self.run(cmd, log, timeout_min * 60, self.env)
+        took = time.monotonic() - t
         ok = code == 0
-        detail = "délai dépassé" if late else ("" if ok else last_line(log) or f"code {code}")
-        res.etapes.append(StepResult(name, ok, detail, time.monotonic() - t, late))
+        if late:
+            detail = f"délai de {timeout_min:.0f} min dépassé (PC lent ou occupé ?)"
+        else:
+            detail = "" if ok else last_line(log) or f"code {code}"
+        env = late or code == 127
+        res.etapes.append(StepResult(name, ok, detail, took, late, env))
+        if ok:
+            self.timing.record(name, took, km)
         return code, late
 
     def build_route(self, rid: str) -> RouteResult:
@@ -326,6 +407,7 @@ class Builder:
         try:
             return self._build_route(rid)
         finally:
+            self.timing.save()
             shutil.rmtree(self.out / rid / "travail", ignore_errors=True)
 
     def _build_route(self, rid: str) -> RouteResult:
@@ -356,7 +438,8 @@ class Builder:
                 res.etat, res.raison = "RÉSEAU", res.etapes[-1].detail
                 return res
             if code != 0:
-                res.etat, res.raison = "ÉCHEC", "pré-contrôle : " + res.etapes[-1].detail
+                res.etat = "ENVIRONNEMENT" if res.etapes[-1].environnement else "ÉCHEC"
+                res.raison = "pré-contrôle : " + res.etapes[-1].detail
                 return res
 
         # Construction : trace, installation dans un dossier de travail, compilation (comme build_pack_base.sh).
@@ -366,7 +449,8 @@ class Builder:
                                                          str(work / "build")], 40, d / "construction.log")
         built = sorted(p for p in (work / "build").glob("*") if p.is_dir()) if code == 0 else []
         if code != 0 or not built:
-            res.etat = "RÉSEAU" if network_failure(d / "construction.log") else "ÉCHEC"
+            res.etat = ("RÉSEAU" if network_failure(d / "construction.log")
+                        else "ENVIRONNEMENT" if res.etapes[-1].environnement else "ÉCHEC")
             res.raison = "construction : " + (res.etapes[-1].detail or "aucun parcours écrit")
             return res
         code, _ = self._step(res, "installation de travail", comp + ["route-pack-install", str(built[0]), "--gpx-dir",
@@ -380,7 +464,8 @@ class Builder:
                                                         "--force"], 40, d / "construction.log")
         worlds = sorted((work / "routes").glob("*.world"))
         if code != 0 or not worlds:
-            res.etat = "RÉSEAU" if network_failure(d / "construction.log") else "ÉCHEC"
+            res.etat = ("RÉSEAU" if network_failure(d / "construction.log")
+                        else "ENVIRONNEMENT" if res.etapes[-1].environnement else "ÉCHEC")
             res.raison = "compilation : " + res.etapes[-1].detail
             return res
         world = self._store(worlds[0], gpx[0])
@@ -394,9 +479,9 @@ class Builder:
 
         # Contrôles et images : chaque étape tourne même si la précédente échoue (le bilan dit tout d'un coup).
         self._step(res, "pack-check", comp + ["pack-check", rec, str(self.pack.paquet), "--out", str(d / "controle"),
-                                              "--only", rid], 10, d / "controle.log")
+                                              "--only", rid], 10, d / "controle.log", km)
         self._step(res, "sol", [self.py, "scripts/controle_sol_route.py", "--out", str(d / "sol"), str(world)], 30,
-                   d / "controle.log")
+                   d / "controle.log", km)
         pres = d / "presence"
         pres.mkdir(exist_ok=True)
         code, _ = self._step(res, "points du tour", [self.py, "-I", "scripts/file_bancs/plan_c_tour.py", "points",
@@ -405,20 +490,32 @@ class Builder:
             self._step(res, "route à l'image", [self.py, "engine/tests/tour_visuel.py", "--native", "--world",
                                                 str(world), "--auto", "--tour", str(pres / "tour.json"), "--quality",
                                                 "medium", "--size", "1280x720", "--out", str(pres)],
-                       15 + 1.5 * km, d / "presence.log")
+                       15 + 1.5 * km, d / "presence.log", km)
             self._step(res, "verdict du tour", [self.py, "-I", "scripts/file_bancs/plan_c_tour.py", "verdict",
                                                 str(pres / "points.json")], 2, d / "presence.log")
+        # Captures : la séance finit dès la dernière image prise (attente sur événement) ; la durée n'est qu'un
+        # plafond large, et la saison et le soleil sont fixés : aucune image ne dépend du jour du passage.
         at = capture_points(res.longueur_m)
-        dur = capture_duration_s(res.longueur_m)
-        self._step(res, "captures", [self.py, "engine/tests/sim_bench.py", "--native", "--scenario", "nominal",
-                                     "--world", str(world), "--quality", "medium", "--speed-kmh", f"{SPEED_KMH:g}",
-                                     "--duration", str(dur), "--size", "1920x1080", "--at-m",
-                                     ",".join(str(a) for a in at), "--out", str(d / "captures")],
-                   dur / 60 + 15, d / "captures.log")
+        ceiling = capture_ceiling_s(res.longueur_m)
+        code, late = self._step(res, "captures", [
+            self.py, "engine/tests/sim_bench.py", "--native", "--scenario", "nominal", "--world", str(world),
+            "--quality", "medium", "--speed-kmh", f"{SPEED_KMH:g}", "--seasons", "off", "--day-night", "off",
+            "--duration", str(ceiling), "--fin-apres-captures", "--size", "1920x1080",
+            "--at-m", ",".join(str(a) for a in at), "--out", str(d / "captures")],
+            ceiling / 60 + 15, d / "captures.log", km)
+        got = len(list((d / "captures").glob("*_m[0-9]*.png")))
+        if code == 0 and got < len(at):   # séance finie sans toutes ses images : départ trop lent, pas la route
+            s = res.etapes[-1]
+            s.ok, s.environnement = False, True
+            s.detail = f"{got} image(s) sur {len(at)} avant le plafond de {ceiling // 60} min (départ lent ?)"
         failed = [s for s in res.etapes if not s.ok]
-        if failed:
-            res.etat = "ÉCHEC"
+        if failed and all(s.environnement for s in failed):
+            res.etat = "ENVIRONNEMENT"
             res.raison = "; ".join(f"{s.etape} : {s.detail}" for s in failed)
+        elif failed:
+            res.etat = "ÉCHEC"
+            res.raison = "; ".join(f"{s.etape} : {s.detail}" + (" (environnement)" if s.environnement else "")
+                                   for s in failed)
         else:
             res.etat, res.raison = "À RELIRE", "contrôles chiffrés passés, images à relire (skill revue-captures)"
         return res
@@ -505,6 +602,11 @@ def fmt_duration(s: float) -> str:
     return f"{m // 60} h {m % 60:02d}" if m >= 60 else f"{m} min"
 
 
+CAUSE = {"À RELIRE": "", "RÉSEAU": "réseau (réessayée au clic suivant)",
+         "ENVIRONNEMENT": "PC ou outil (réessayée au clic suivant)", "REFUSÉE": "recette",
+         "ÉCHEC": "route ou jeu (la revue dit lequel)"}
+
+
 def bilan_markdown(results: list[RouteResult], started: dt.datetime, ended: dt.datetime, installed: list[str],
                    stopped: str | None, left: list[str]) -> str:
     ok = [r for r in results if r.etat == "À RELIRE"]
@@ -516,9 +618,10 @@ def bilan_markdown(results: list[RouteResult], started: dt.datetime, ended: dt.d
         lines.append(f"- Installées dans le jeu avant le passage : {', '.join(installed)}")
     if stopped:
         lines.append(f"- **Arrêt avant la fin** : {stopped}. Restent dans la liste : {', '.join(left) or 'aucune'}")
-    lines += ["", "| Route | État | Durée | Raison |", "| --- | --- | --- | --- |"]
+    lines += ["", "| Route | État | Cause | Durée | Raison |", "| --- | --- | --- | --- | --- |"]
     for r in results:
-        lines.append(f"| {r.rid} | {r.etat} | {fmt_duration(r.duree_s)} | {r.raison.replace('|', '/')} |")
+        lines.append(f"| {r.rid} | {r.etat} | {CAUSE.get(r.etat, '')} | {fmt_duration(r.duree_s)} | "
+                     f"{r.raison.replace('|', '/')} |")
     lines += ["", "Suite : dans un fil Claude, « relis les captures » (skill revue-captures).", ""]
     return "\n".join(lines)
 
@@ -692,7 +795,8 @@ def free_space_reason(path: Path, min_gb: float | None = None,
 def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetime] | None = None,
                    builder_factory: Callable[[Pack, Path], Builder] | None = None,
                    pgrep: Callable[[], str] | None = None, do_push: bool = True,
-                   usage: Callable[[Path], "shutil._ntuple_diskusage"] | None = None) -> int:
+                   usage: Callable[[Path], "shutil._ntuple_diskusage"] | None = None,
+                   check_network: bool = True) -> int:
     now = now or (lambda: dt.datetime.now().astimezone())
     title = "Construire les routes"
     if not pack.recettes.is_dir():
@@ -721,7 +825,7 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
             return 1
         if todo:
             clean(pack)   # d'abord la place des passages finis, puis le contrôle de l'espace libre
-            reason = free_space_reason(pack.root, usage=usage)
+            reason = free_space_reason(pack.root, usage=usage) or (overpass_reason() if check_network else None)
             if reason:
                 print(f"{title} : pas de démarrage, {reason}")
                 notify(title, f"Pas de démarrage : {reason}.", warning=True)
@@ -756,16 +860,23 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
             res = builder.build_route(rid)
             results.append(res)
             st = status.setdefault(rid, {})
+            if res.etat == "ENVIRONNEMENT":
+                st["environnement"] = st.get("environnement", 0) + 1
+                if st["environnement"] >= MAX_ENV_RETRIES:   # deux fois de suite : on ne réessaie plus sans regarder
+                    res.etat = "ÉCHEC"
+                    res.raison = f"environnement {st['environnement']} fois de suite, à regarder : {res.raison}"
+            else:
+                st.pop("environnement", None)
             st.update(etat=res.etat, raison=res.raison, passage=out.name,
                       etapes={s.etape: ("ok" if s.ok else ("délai" if s.delai else "échec")) for s in res.etapes})
             st.setdefault("tours", 0)
             save_status(pack, status)
-            # Une route passée (même en échec : la revue corrige) sort de la liste ; RÉSEAU reste pour le clic suivant.
-            left = [r for r in left if r != rid or res.etat == "RÉSEAU"]
+            # Une route passée (même en échec : la revue corrige) sort de la liste ; RÉSEAU et ENVIRONNEMENT restent.
+            left = [r for r in left if r != rid or res.etat in RETRY]
             write_list(pack.a_construire, left + [r for r in read_list(pack.a_construire) if r not in todo],
                        LIST_HEADER)
         ended = now()
-        left = [r for r in todo if r not in {x.rid for x in results}] + [x.rid for x in results if x.etat == "RÉSEAU"]
+        left = [r for r in todo if r not in {x.rid for x in results}] + [x.rid for x in results if x.etat in RETRY]
         text = bilan_markdown(results, started, ended, installed, stopped, left)
         bilan = out / "bilan.md"
         bilan.write_text(text, encoding="utf-8")
@@ -830,6 +941,8 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("construire", help="programme de l'icône : installe, construit, contrôle et capture")
     c.add_argument("--essai", action="store_true", help="garde-fous et liste seulement, rien n'est lancé")
     c.add_argument("--sans-poussage", action="store_true", help="ne pousse pas les résultats")
+    c.add_argument("--sans-controle-reseau", action="store_true",
+                   help="démarre même si aucun serveur Overpass ne répond (cartes déjà en cache)")
     sub.add_parser("installer", help="installe dans le jeu les routes de a_installer.txt")
     n = sub.add_parser("nettoyer", help="libère la place : images des routes finies, vieux passages, mondes refusés")
     n.add_argument("--essai", action="store_true", help="dit ce qui serait effacé, sans rien effacer")
@@ -862,7 +975,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(lines) if lines else "rien à nettoyer")
         print(f"{'à libérer' if a.essai else 'libéré'} : {fmt_size(freed)}")
         return 0
-    return cmd_construire(pack, essai=a.essai, do_push=not a.sans_poussage)
+    return cmd_construire(pack, essai=a.essai, do_push=not a.sans_poussage,
+                          check_network=not a.sans_controle_reseau)
 
 
 if __name__ == "__main__":

@@ -145,3 +145,15 @@ def test_race_mode_is_warmed_up_too_and_z_skips_it(tmp_path):
     s._handle_input(InputEvent.Z_SHORT)                                    # écourté par le cycliste
     _steps(s, 2.0)
     assert s.state.session_state == "RUNNING" and s.driver.target_power_w is None
+
+
+def test_warmup_logs_target_and_power_every_5_s(tmp_path, caplog):
+    """5/12 : une ligne « Échauffement : … s, cible … W, puissance … W » toutes les 5 s, pour juger l'ERG au journal."""
+    s = _session(tmp_path)
+    s._on_command("start", {"mode": "survivor"}, 3)
+    with caplog.at_level("INFO"):
+        _steps(s, 12.0)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Échauffement : ")]
+    assert len(lines) == 2, lines                                          # à 5 s et à 10 s
+    assert lines[0].startswith("Échauffement : 5 s, cible ") and lines[0].endswith(" W")
+    assert ", puissance " in lines[0]

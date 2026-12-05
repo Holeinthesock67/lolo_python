@@ -435,6 +435,7 @@ class Bench:
         # les N secondes ; contrôles des tuiles (apparitions, jointures, trous) stricts si le scénario le demande.
         self.every_m = float(getattr(args, "every_m", None) or settings.get("every_m") or 0.0)
         # Lot O37 : captures à des distances choisies (`--at-m 200,5800`, ex. le panneau d'un sommet).
+        self.end_after_marks = bool(getattr(args, "fin_apres_captures", False))
         self.at_m = sorted(float(v) for v in (getattr(args, "at_m", None) or settings.get("at_m") or []))
         # Première capture en distance (défaut : `every_m`) : décale la série, p. ex. juste avant chaque rangée de
         # boîtes du Grand Prix (lot GP7).
@@ -696,6 +697,8 @@ class Bench:
             if plan and plan[0][0] <= t_rel:
                 self._shot(engine, port, plan.pop(0)[1])
                 continue
+            if self.end_after_marks and self.at_m and not marks and not plan and self.every_m <= 0.0:
+                return   # fin sur événement : toutes les captures demandées sont prises (4/12, pas de délai fixe)
             until = min(plan[0][0] if plan else self.duration, self.duration) - t_rel
             if not by_distance:
                 time.sleep(max(0.0, until))
@@ -1386,6 +1389,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--at-m", type=lambda v: [float(x) for x in v.split(",") if x.strip()],
                     help="captures aux distances données en mètres, séparées par des virgules (lot O37, "
                          "ex. 200,5790 : départ et panneau d'un sommet)")
+    ap.add_argument("--fin-apres-captures", action="store_true",
+                    help="avec --at-m : la séance finit dès la dernière capture prise ; --duration n'est plus qu'un "
+                         "plafond (programme « Construire les routes », décor du départ de durée variable)")
     ap.add_argument("--every-m", type=float,
                     help="captures tous les N mètres de route au lieu de toutes les N secondes (lot S1)")
     ap.add_argument("--culling", default="off", choices=("on", "off"),

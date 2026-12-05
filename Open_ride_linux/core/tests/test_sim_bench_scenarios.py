@@ -294,3 +294,39 @@ def test_session_end_last_state_wins_over_earlier_finished() -> None:
     log = _core_log((60, "Séance : RUNNING -> FINISHED"), (61, "Séance : FINISHED -> READY"),
                     (62, "Séance : READY -> RUNNING"))
     assert sim_bench.session_end_verdict(log, T0 + 90) == (False, "dernier état lu : RUNNING")
+
+
+class _FakeEngine:
+    """Caméra qui avance de 100 m par lecture du journal, process vivant."""
+
+    def __init__(self):
+        self.s, self.p = 0.0, type("P", (), {"poll": staticmethod(lambda: None)})()
+
+    def wait_for(self, pattern, timeout, after=0.0):
+        import re as _re
+        self.s += 100.0
+        return (after + 0.01, _re.search(r"s=([0-9.]+)", f"[test] cam s={self.s}"))
+
+
+def _bench_for_marks(end_after: bool, duration: float):
+    b = sim_bench.Bench.__new__(sim_bench.Bench)
+    b.spec, b.inputs, b.every_m, b.at_m = {}, [], 0.0, [300.0, 600.0]
+    b.end_after_marks, b.duration, b.ready_at, b.t_core = end_after, duration, 0.0, sim_bench.now()
+    b.shots_taken = []
+    b._shot = lambda engine, port, tag: b.shots_taken.append(tag)
+    return b
+
+
+def test_capture_loop_ends_after_last_mark_when_asked() -> None:
+    """Lot MR1 (5/12) : « --fin-apres-captures » finit la séance à la dernière image, sans attendre la durée."""
+    import time as _t
+    b = _bench_for_marks(True, 3600.0)
+    t0 = _t.monotonic()
+    b._capture_loop(_FakeEngine(), 0)
+    assert b.shots_taken == ["m00300", "m00600"] and _t.monotonic() - t0 < 5
+
+
+def test_capture_loop_keeps_duration_by_default() -> None:
+    b = _bench_for_marks(False, 0.5)
+    b._capture_loop(_FakeEngine(), 0)
+    assert b.shots_taken == ["m00300", "m00600"]   # puis la durée de 0,5 s est tenue

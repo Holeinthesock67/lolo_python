@@ -494,16 +494,18 @@ def is_valid_collection_key(key: str, cards_by_id: dict[str, Any]) -> bool:
     if ":" in key:
         cid, sep, edition_str = key.partition(":")
         card = cards_by_id.get(cid)
-        if card is None or card.kind != "saison":
+        if card is None or card.kind not in ("saison", "ligue"):
             return False
         if not edition_str.isdigit():
             return False
         edition = int(edition_str)
+        if card.kind == "ligue":   # trophée de la ligue d'hiver : édition = numéro de saison (lot CH4b)
+            return 1 <= edition <= 9999
         return 2000 <= edition <= 2100
     card = cards_by_id.get(key)
     if card is None:
         return False
-    if card.kind == "saison":
+    if card.kind in ("saison", "ligue"):
         return False
     return True
 
@@ -531,6 +533,21 @@ def collection_powers(profile_ctx: Any, journal_dir: Path) -> dict[str, dict[int
         return {}
 
 
+def collection_league(profile_ctx: Any) -> list[Any]:
+    """Trophées des saisons closes de la ligue d'hiver du profil (lot CH4b), pour la Collection : `ligue.json` et
+    `ligue_saison_<n>.json` à côté des records, en lecture seule ; illisibles : aucun trophée."""
+    from . import league
+
+    records = getattr(profile_ctx, "records_path", None)
+    if records is None:
+        return []
+    try:
+        return league.trophies(Path(records).with_name(league.FILE_NAME))
+    except Exception:
+        log.exception("Collection : saisons de la ligue illisibles, trophées de la ligue ignorés")
+        return []
+
+
 def build_collection_message(request_cmd_id: int, profile_ctx: Any,
                              journal_dir: Path | None = None,
                              table_path: Path | None = None,
@@ -549,7 +566,8 @@ def build_collection_message(request_cmd_id: int, profile_ctx: Any,
     cache = FactsCache(journal_dir / CACHE_NAME)
     progress = recompute(journal_dir, table, workout_duration_finder(WORKOUTS_DIR), cache=cache,
                          counted=profile_ctx.counted_sources, owns=profile_ctx.owns, since=getattr(profile_ctx, "stats_since", None))
-    col = evaluate(progress, cards, table, now=now, powers=collection_powers(profile_ctx, journal_dir))
+    col = evaluate(progress, cards, table, now=now, powers=collection_powers(profile_ctx, journal_dir),
+                   league=collection_league(profile_ctx))
     seen = load_seen(seen_path(profile_ctx.root))
 
     return {
@@ -593,7 +611,7 @@ def collection_earned(profile_ctx: Any, journal_dir: Path | None = None,
                          cache=FactsCache(journal_dir / CACHE_NAME),
                          counted=profile_ctx.counted_sources, owns=profile_ctx.owns, since=getattr(profile_ctx, "stats_since", None))
     col = evaluate(progress, load_catalogue(table=table), table, now=now,
-                   powers=collection_powers(profile_ctx, journal_dir))
+                   powers=collection_powers(profile_ctx, journal_dir), league=collection_league(profile_ctx))
     return [(e.start_ts, e.key) for e in col.earned if e.start_ts is not None]
 
 
@@ -664,7 +682,8 @@ def compute_summary_collection(profile_ctx: Any,
     cache = FactsCache(journal_dir / CACHE_NAME)
     progress = recompute(journal_dir, table, workout_duration_finder(WORKOUTS_DIR), cache=cache,
                          counted=profile_ctx.counted_sources, owns=profile_ctx.owns, since=getattr(profile_ctx, "stats_since", None))
-    col = evaluate(progress, cards, table, now=now, powers=collection_powers(profile_ctx, journal_dir))
+    col = evaluate(progress, cards, table, now=now, powers=collection_powers(profile_ctx, journal_dir),
+                   league=collection_league(profile_ctx))
     seen = load_seen(seen_path(profile_ctx.root))
     ann = announcement(col, seen)
     if ann.card is None:

@@ -3036,7 +3036,8 @@ func _refresh_coach() -> void:
 		if not it.is_empty():
 			rows.append(SettingsViewModel.row("set:" + key, it,
 				settings.editing if str(settings.editing.get("key", "")) == key else {}))
-	menu.set_screen_items(CoachViewModel.SCREEN, coach.items(rows), coach.title())
+	menu.set_screen_items(CoachViewModel.SCREEN, LeagueViewModel.merge_coach(coach.items(rows), league.coach_item(),
+		league.race_detail()), coach.title())   # lot CH8 : manche de la semaine (plan CH §3.5)
 	menu.set_screen_items(CoachViewModel.DETAIL, coach.detail_items())
 	menu.set_screen_items(CoachViewModel.NEED, coach.need_items())
 	menu.set_screen_items(CoachViewModel.RACE, coach.race_items(settings.editing))
@@ -3049,6 +3050,8 @@ func _coach_card(screen: String, focused: String) -> Dictionary:
 		return settings.sheet(focused.substr(4))
 	match screen:
 		CoachViewModel.SCREEN:
+			if focused == LeagueViewModel.COACH_RUN_ID:   # lot CH8 : fiche de la manche de la semaine
+				return league.coach_sheet(_ftp_w())
 			return coach.sheet(focused)
 		CoachViewModel.DETAIL:
 			return coach.detail_sheet(focused)
@@ -3078,6 +3081,8 @@ func _handle_coach(screen: String, item_id: String) -> Dictionary:
 			return _launch_coach_workout()
 		"coach_race":
 			return _launch_coach_race()
+		LeagueViewModel.COACH_RUN_ID:   # lot CH8 : écran Prêt de la manche de la semaine
+			return _handle_league(LeagueViewModel.RUN_ID)
 		"coach_other":
 			menu.push_screen(CoachViewModel.OTHER)
 		"coach_need":
@@ -3160,6 +3165,7 @@ func _launch_coach_race() -> Dictionary:
 func on_league(msg: Dictionary) -> void:
 	league.on_league(msg)
 	_refresh_league()
+	_refresh_coach()   # lot CH8 : manche de la semaine sur la séance conseillée
 	if menu.mode == "league":
 		_refresh_mode_ready()
 
@@ -3181,6 +3187,10 @@ func _handle_league(id: String, screen := LeagueViewModel.SCREEN) -> Dictionary:
 		menu.handle("Y_SHORT")   # retour à l'écran de la ligue
 		league.message = "Classique : date enregistrée…" if day != null else "Classique : date retirée…"
 		return {"action": "league_classic", "day": day}
+	if id == LeagueViewModel.PAUSE_ID:   # lot CH8 : mettre la saison en pause ou la reprendre
+		var act: Dictionary = league.pause_action()
+		_refresh_league()
+		return act
 	if id == LeagueViewModel.NEW_ID:
 		league.message = "Création de la saison…"
 		return {"action": "league_new"}

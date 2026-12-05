@@ -19,6 +19,20 @@ const DAYS := ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "s
 const RUN_ID := "league_run"
 const NEW_ID := "league_new"
 const PALMARES_ID := "league_palmares"   # lot CH6 : saisons closes, fiche à droite au focus
+## Écarts au cahier CH (lot CH8, maquette CH0 02, plan §3.1 et §3.5) : calendrier au focus, pause de la saison,
+## manche de la semaine sur l'écran de la séance conseillée.
+const CALENDAR_ID := "league_calendar"
+const PAUSE_ID := "league_pause"
+const COACH_RUN_ID := "coach_league"   # « Lancer la manche 3 : Grand Prix » de la séance conseillée
+const PAUSE_MAX_WEEKS := 4   # league.PAUSE_MAX_WEEKS du core
+## Noms courts des 8 manches (league.ROUNDS du core, comparés par core/tests/test_league_pause_calendar.py) : le
+## message `league` n'a pas la place de les porter avec le palmarès.
+const ROUND_SHORTS := ["Course en tours", "Dernier survivant", "Grand Prix", "Élimination", "Arrivée en côte", "Dernier survivant", "Grand Prix", "Finale"]
+## Barème par place (league.POINTS du core, plan §3.2).
+const POINTS := [25, 20, 16, 13, 11, 10, 9, 8, 7, 6, 5, 4]
+const TABLE_ID := "league_table"   # lot CH4b : saison close, classement complet au focus (le podium sinon)
+## Marches du podium (lot CH4b, maquette CH0 04) : mot écrit de chaque place, la couleur ne fait que l'accompagner.
+const MEDALS := {1: "Or", 2: "Argent", 3: "Bronze"}
 const MONTHS := ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 ## Comment la manche s'enregistre (fin de séance commune RT2 : après l'arrivée on roule encore, « A maintenu =
 ## bilan ») : écrit sur la fiche de la ligue et sur la ligne « Démarrer ».
@@ -63,6 +77,7 @@ func _round() -> Dictionary:
 func items() -> Array:
 	var out := _run_items()
 	out.append_array(classic_items())
+	out.append_array(season_items())
 	if not history.is_empty():   # lot CH6 : palmarès dès qu'une saison est close
 		out.append(_item(PALMARES_ID, "Palmarès", true,
 			"%d saison%s close%s" % [history.size(), "s" if history.size() > 1 else "", "s" if history.size() > 1 else ""]))
@@ -72,11 +87,15 @@ func items() -> Array:
 func _run_items() -> Array:
 	if season == null or season.get("closed") != null:
 		var n := 1 if season == null else int(season.get("number", 0)) + 1
-		return [_item(NEW_ID, "Commencer la saison %d" % n, true, "8 semaines, une manche par semaine")]
+		var out := [_item(NEW_ID, "Commencer la saison %d" % n, true, "8 semaines, une manche par semaine")]
+		if season != null:   # lot CH4b : le podium est la fiche par défaut, le classement complet à côté
+			out.append(_item(TABLE_ID, "Classement complet", true, "12 coureurs"))
+		return out
 	var r := _round()
 	var label := "Courir la manche %d : %s" % [int(r.get("index", 0)) + 1, str(r.get("short", ""))]
 	var detail := ""
 	if bool(season.get("paused", false)):
+		label = "Manche %d" % (int(r.get("index", 0)) + 1)   # court : la ligne n'est pas coupée (capture ch8 du 4/12)
 		detail = "saison en pause"
 	elif bool(r.get("done", false)):   # libellé court : la ligne n'est pas coupée
 		label = "Manche %d faite" % (int(r.get("index", 0)) + 1)
@@ -94,6 +113,11 @@ static func _item(id: String, label: String, enabled := true, detail := "") -> D
 func title() -> String:
 	if season == null:
 		return "Ligue d'hiver"
+	match str(season.get("closed", "")):
+		"fin":
+			return "Ligue d'hiver · saison %d terminée" % int(season.get("number", 1))
+		"pause":
+			return "Ligue d'hiver · saison %d close" % int(season.get("number", 1))
 	return "Ligue d'hiver · saison %d · semaine %d sur %d" % [int(season.get("number", 1)), int(season.get("week", 1)),
 		int(season.get("weeks", 8))]
 
@@ -128,6 +152,12 @@ static func table_rows(rows: Array, ftp_w: float, weeks := 8) -> Array:
 func sheet(ftp_w: float, focused := "") -> Dictionary:
 	if focused == PALMARES_ID:
 		return palmares_sheet()
+	if focused == CALENDAR_ID and season is Dictionary:
+		return calendar_sheet()
+	if focused == PAUSE_ID and season is Dictionary:
+		return pause_sheet()
+	if season is Dictionary and season.get("closed") != null and focused != TABLE_ID:
+		return podium_sheet()
 	if season == null:
 		return {"title": "Ligue d'hiver", "name": "Une saison de 8 semaines",
 			"lines": ["Une manche par semaine, contre les mêmes 11 rivaux.",
@@ -139,6 +169,11 @@ func sheet(ftp_w: float, focused := "") -> Dictionary:
 			done = int(r.get("ran", 0))
 	var r := _round()
 	var lines: Array = []
+	if season.get("closed") != null:   # lot CH4b : classement final
+		lines.append("Classement final : tes 6 meilleures manches sur 8 comptent.")
+		return {"title": "Classement final · %d manche%s courue%s par toi" % [done, "s" if done > 1 else "", "s" if done > 1 else ""],
+			"name": str(season.get("home_line", "")),
+			"table": table_rows(season.get("standings", []), ftp_w, int(season.get("weeks", 8))), "lines": lines}
 	lines.append("Manche %d : %s, environ 27 min de course." % [int(r.get("index", 0)) + 1, str(r.get("title", ""))])
 	if bool(r.get("open", false)):
 		lines.append(_deadline())
@@ -148,6 +183,61 @@ func sheet(ftp_w: float, focused := "") -> Dictionary:
 	return {"title": "Classement général · %d manche%s courue%s par toi" % [done, "s" if done > 1 else "", "s" if done > 1 else ""],
 		"name": str(season.get("home_line", "")),
 		"table": table_rows(season.get("standings", []), ftp_w, int(season.get("weeks", 8))), "lines": lines}
+
+
+## Fiche de fin de saison (lot CH4b, maquette CH0 04) : trophée écrit en titre, podium des trois premiers
+## (clé `podium` de detail_card.gd, marches 2, 1, 3 ; « Toi » écrit sur la tienne), et ce qui l'explique.
+func podium_sheet() -> Dictionary:
+	var n := int(season.get("number", 1))
+	var weeks := int(season.get("weeks", 8))
+	var me := {}
+	var steps: Array = []
+	for r in season.get("standings", []):
+		if not (r is Dictionary):
+			continue
+		if bool(r.get("me", false)):
+			me = r
+		if int(r.get("place", 0)) in MEDALS:
+			steps.append(podium_step(r))
+	var place := int(me.get("place", 0))
+	var ran := int(me.get("ran", 0))
+	var trophy = season.get("trophy")
+	var title := ""
+	if trophy is Dictionary:
+		var label := str(trophy.get("label", ""))
+		title = ("%s : %s de la saison %d" % [label, ordinal(place), n]) if place in MEDALS \
+			else "%s : %d manches courues dans la saison %d" % [label, ran, n]
+	elif str(season.get("closed", "")) == "pause":
+		title = "Saison %d close après une longue pause : %s sur %d" % [n, ordinal(place), int(season.get("standings", []).size())]
+	else:
+		title = "Saison %d terminée : %s sur %d" % [n, ordinal(place), int(season.get("standings", []).size())]
+	var sub := "%d manche%s courue%s sur %d · tes 6 meilleures comptent" % [ran, "s" if ran > 1 else "",
+		"s" if ran > 1 else "", weeks]
+	var lines: Array = []
+	if trophy is Dictionary:
+		sub += " · le trophée rejoint ta Collection"
+	elif str(season.get("closed", "")) == "pause":
+		lines.append("Pas de trophée : la saison s'est arrêtée après plus de 4 semaines de pause.")
+	else:
+		lines.append("Pas de trophée : il faut le podium, ou 6 manches courues pour le trophée de régularité.")
+	lines.append("Saison %d : les mêmes rivaux, sauf 3 nouveaux venus." % (n + 1))
+	return {"title": title, "name": sub, "podium": steps, "lines": lines, "trophy": trophy is Dictionary}
+
+
+## Marche du podium : place, mot écrit (« Or »…), nom (« Toi » pour le cycliste), caractère et points ;
+## pour le cycliste, ses points et ses victoires.
+static func podium_step(r: Dictionary) -> Dictionary:
+	var me := bool(r.get("me", false))
+	var place := int(r.get("place", 0))
+	var wins := int(r.get("wins", 0))
+	var sub := ""
+	if me:
+		sub = _points(r.get("points", 0)) + (" · %d victoire%s" % [wins, "s" if wins > 1 else ""] if wins > 0 else "")
+	else:
+		var style := str(STYLES.get(str(r.get("style", "")).to_lower(), str(r.get("style", "")))).to_lower()
+		sub = (style + " · " if style != "" else "") + _points(r.get("points", 0))
+	return {"place": place, "medal": str(MEDALS.get(place, "")), "name": "Toi" if me else str(r.get("name", "")),
+		"sub": sub, "me": me}
 
 
 ## Fiche du palmarès (lot CH6) : une ligne écrite par saison close, la plus récente d'abord.
@@ -420,3 +510,150 @@ func classic_ready(route: Dictionary, rmode := "") -> Dictionary:
 	if why != "":
 		return {"enabled": false, "detail": why}
 	return {"enabled": true, "detail": "classique · environ 1 h 30 · points × 1,5 · comptée au bilan (Y puis A maintenu)"}
+
+
+# --- Calendrier, pause et séance conseillée (lot CH8, écarts au cahier CH) --------------------------------------
+
+func _active() -> bool:
+	return season is Dictionary and season.get("closed") == null
+
+
+## « Calendrier » (maquette CH0 02) et « Mettre la saison en pause » ou « Reprendre la saison » (plan §3.1) ;
+## rien sans saison en cours.
+func season_items() -> Array:
+	if not _active():
+		return []
+	var out: Array = []
+	if season.get("calendar") is Array:   # core d'avant CH8 : pas de calendrier
+		out.append(_item(CALENDAR_ID, "Calendrier", true, "8 manches"))
+	if season.has("paused_weeks"):   # core d'avant CH8 : pas de commande de pause
+		var weeks := int(season.get("paused_weeks", 0))
+		if bool(season.get("paused", false)):
+			out.append(_item(PAUSE_ID, "Reprendre la saison", true, "%d sem. gelée%s sur %d" % [weeks, "s" if weeks > 1 else "", PAUSE_MAX_WEEKS]))
+		else:
+			out.append(_item(PAUSE_ID, "Mettre la saison en pause", true))   # libellé du cahier ; détail sur la fiche
+	return out
+
+
+## Action de l'élément de pause : {"action": "league_pause", "paused": vrai pour mettre en pause} ; {} sans saison.
+func pause_action() -> Dictionary:
+	if not _active() or not season.has("paused_weeks"):
+		return {}
+	var pause := not bool(season.get("paused", false))
+	message = "Mise en pause de la saison…" if pause else "Reprise de la saison…"
+	return {"action": "league_pause", "paused": pause}
+
+
+## Fiche de l'élément de pause : ce que fait la pause, en mots.
+func pause_sheet() -> Dictionary:
+	var weeks := int(season.get("paused_weeks", 0))
+	if bool(season.get("paused", false)):
+		return {"title": "Saison en pause", "name": "Reprendre la saison", "lines": [
+			"Le calendrier est gelé : chaque lundi passé en pause décale les manches d'une semaine.",
+			"Semaines gelées : %d sur %d au plus." % [weeks, PAUSE_MAX_WEEKS],
+			"Au-delà de %d semaines, la saison est close au classement du moment, sans trophée." % PAUSE_MAX_WEEKS,
+			"À la reprise, la manche de la semaine se court comme d'habitude."]}
+	return {"title": "Mettre la saison en pause", "name": "Pour un arrêt long (maladie, voyage)", "lines": [
+		"Le calendrier gèle : pas de manche à courir, les rivaux ne courent pas non plus.",
+		"Chaque lundi passé en pause décale les manches d'une semaine.",
+		"%d semaines gelées au plus dans la saison (déjà %d) ; au-delà, saison close sans trophée." % [PAUSE_MAX_WEEKS, weeks],
+		"Reprendre la même semaine ne change rien au calendrier."]}
+
+
+## Lundi de la manche `i` (0 à 7) : `start` + (i + `paused_weeks`) semaines, comme `Season.round_day` du core.
+func round_day(i: int) -> String:
+	var t := Time.get_unix_time_from_datetime_string(str(season.get("start", "")) + "T12:00:00")
+	return Time.get_date_string_from_unix_time(t + (i + int(season.get("paused_weeks", 0))) * 7 * 86400)
+
+
+## « 23 nov. » d'une date AAAA-MM-JJ.
+static func day_month(iso: String) -> String:
+	var p := iso.split("-")
+	if p.size() != 3:
+		return iso
+	return "%d %s" % [int(p[2]), MONTHS[clampi(int(p[1]) - 1, 0, 11)]]
+
+
+## Ligne du calendrier de la manche `i` : « Semaine 1 (23 nov.) · Course en tours : 1er, 25 pts ».
+func calendar_line(i: int) -> String:
+	var cal: Array = season.get("calendar", [])
+	var mark = cal[i] if i < cal.size() else null
+	var head := "Semaine %d (%s) · %s" % [i + 1, day_month(round_day(i)), ROUND_SHORTS[i] if i < ROUND_SHORTS.size() else ""]
+	var what := "à venir"
+	if mark is float or mark is int:
+		var place := int(mark)
+		what = "%s, %d pts" % [ordinal(place), POINTS[place - 1] if place >= 1 and place <= POINTS.size() else 0]
+	elif str(mark) == "s":
+		what = "non courue, 0 pt (rivaux simulés)"
+	elif str(mark) == "n":
+		what = "neutralisée"
+	elif i == int(season.get("week", 1)) - 1:
+		what = "en pause" if bool(season.get("paused", false)) else "cette semaine"
+	elif i < int(season.get("week", 1)) - 1:
+		what = "non courue"
+	return "%s : %s" % [head, what]
+
+
+## Fiche « Calendrier » : les 8 manches avec leur semaine, leur date et le résultat écrit, puis la classique.
+func calendar_sheet() -> Dictionary:
+	var lines: Array = []
+	for i in range(int(season.get("weeks", 8))):
+		lines.append(calendar_line(i))
+	lines.append(classic_sheet_line())
+	if bool(season.get("paused", false)):
+		lines.append("Saison en pause : les dates glissent d'une semaine à chaque lundi passé en pause.")
+	return {"title": "Calendrier · saison %d" % int(season.get("number", 1)),
+		"name": "Une manche par semaine", "lines": lines}
+
+
+## Manche de la semaine à courir (pas faite, jouable, saison ni close ni en pause) : séance de jeu possible de la
+## séance conseillée (plan §3.5).
+func round_to_run() -> bool:
+	if not _active() or bool(season.get("paused", false)):
+		return false
+	var r := _round()
+	return bool(r.get("open", false)) and bool(r.get("playable", false)) and not bool(r.get("done", false))
+
+
+## Élément « Lancer la manche 3 : Grand Prix » de la séance conseillée ; {} sans manche à courir.
+func coach_item() -> Dictionary:
+	if not round_to_run():
+		return {}
+	var r := _round()
+	# libellé court, mode en détail : la colonne de gauche coupe au-delà de ~20 caractères (capture ch8 du 4/12)
+	return _item(COACH_RUN_ID, "Lancer la manche %d" % (int(r.get("index", 0)) + 1), true, str(r.get("short", "")))
+
+
+## Détail de « Prochaine course » du conseil quand aucune course n'est annoncée : la manche de la semaine.
+func race_detail() -> String:
+	if not round_to_run():
+		return ""
+	return "ligue, manche %d" % (int(_round().get("index", 0)) + 1)
+
+
+## Éléments de la séance conseillée complétés (plan §3.5) : « Lancer la manche » après « Lancer la course » (ou
+## après le premier élément), et « Prochaine course » qui nomme la manche quand rien n'est annoncé.
+static func merge_coach(items: Array, run_item: Dictionary, detail: String) -> Array:
+	var out: Array = []
+	var placed := run_item.is_empty()
+	for it in items:
+		var e: Dictionary = it.duplicate() if it is Dictionary else {}
+		if str(e.get("id", "")) == "coach_race_date" and detail != "" and str(e.get("detail", "")) == "aucune":
+			e["detail"] = detail
+		out.append(e)
+		if not placed and str(e.get("id", "")) in ["coach_race", "rest"]:
+			out.append(run_item)
+			placed = true
+	if not placed:
+		out.insert(mini(1, out.size()), run_item)
+	return out
+
+
+## Fiche de « Lancer la manche » au conseil : celle de la manche.
+func coach_sheet(ftp_w: float) -> Dictionary:
+	var sh := sheet(ftp_w)
+	var r := _round()
+	sh["title"] = "Ligue d'hiver · manche de la semaine"
+	sh["name"] = "Manche %d : %s" % [int(r.get("index", 0)) + 1, str(r.get("short", ""))]
+	return sh
+
