@@ -172,6 +172,20 @@ CAS: list[dict[str, Any]] = [
         "arch": 2, "arches": 4, "d_m": 650.0, "alive": ["b1", "b2", "me", "b3", "b4"], "last": "b4", "out": [],
         "winner": None, "me_out": None}},
      "reserve": "survivor", "hidden": ["bots_panel"]},
+    # Dernier survivant, consigne « À FAIRE » pas en permanence (retour de l'essai du 5 décembre) : au départ, plus
+    # rien plus loin quand le cycliste n'est pas dernier, puis « Passe … avant l'arche » dernier près de l'arche.
+    {"name": "ds_consigne_depart", "bots": True, "state": {"s": vc.FIXED_S, "survivor": {
+        "arch": 1, "arches": 4, "d_m": 1820.0, "alive": ["b1", "me", "b2", "b3", "b4"], "last": "b4", "out": [],
+        "winner": None, "me_out": None}},
+     "consigne": "Ne sois pas dernier à l'arche · arche dans 1,82 km", "hidden": ["bots_panel"]},
+    {"name": "ds_consigne_cachee", "bots": True, "state": {"s": vc.FIXED_S + 1200.0, "survivor": {
+        "arch": 2, "arches": 4, "d_m": 1820.0, "alive": ["b1", "me", "b2", "b3"], "last": "b3", "out": [["b4", 1]],
+        "winner": None, "me_out": None}},
+     "consigne": "", "hidden": ["bots_panel"]},
+    {"name": "ds_consigne_dernier_pres", "bots": True, "state": {"s": vc.FIXED_S + 2600.0, "survivor": {
+        "arch": 2, "arches": 4, "d_m": 400.0, "alive": ["b1", "b2", "b3", "me"], "last": "me", "gap_last_s": 1.2,
+        "out": [["b4", 1]], "winner": None, "me_out": None}},
+     "consigne_contains": "avant l'arche", "hidden": ["bots_panel"]},
     {"name": "piste_elimination_dernier", "state": {"track": {
         "event": "elimination", "t_s": 200.0, "lap": 6, "laps": 24, "laps_to_go": 18, "bell": True,
         "ranking": ["b1", "b2", "me", "b3"], "points": None, "eliminated": ["b3"], "finished": False,
@@ -232,9 +246,6 @@ def _cases(s: vc.Session, names: list[str] | None) -> None:
         if cas.get("last_choices") != core.last_choices:
             core.last_choices = cas.get("last_choices")
             core.send_hello_ack()
-        if "open_world" not in cas.get("state", {}):
-            with core.lock:   # hors monde ouvert, pas de champ `open_world` (mini-carte et carrefour cachés)
-                core.fields.pop("open_world", None)
         state = dict(SIM) | cas.get("state", {})
         with core.lock:   # trame d'un mode (piste, Dernier survivant) retirée hors de son cas (lot RW)
             for key in ("track", "survivor"):
@@ -263,6 +274,12 @@ def _cases(s: vc.Session, names: list[str] | None) -> None:
             s.check_texts(cas["name"], info, cas["texts"])
         if cas.get("texts_contains"):
             s.check_texts(cas["name"], info, cas["texts_contains"], contains=True)
+        fb = info.get("feedback", {})
+        if "consigne" in cas:   # zone de consigne commune (lot RT1) : texte exact, "" = zone cachée
+            s.check(cas["name"], f"consigne = {cas['consigne']!r}", fb.get("consigne", "") == cas["consigne"], f"{fb}")
+        if "consigne_contains" in cas:
+            s.check(cas["name"], f"consigne contient {cas['consigne_contains']!r}",
+                    cas["consigne_contains"] in fb.get("consigne", ""), f"{fb}")
         gp_info = info.get("grandprix", {})
         for key, want in cas.get("expect", {}).items():
             s.check(cas["name"], f"Grand Prix : {key} = {want!r}", gp_info.get(key) == want, f"affiché {gp_info.get(key)!r}")
@@ -280,6 +297,8 @@ def _cases(s: vc.Session, names: list[str] | None) -> None:
             s.check(cas["name"], f"{key} caché", not w[key]["visible"])
         s.check_layout(cas["name"], info)
         s.check_hud_pixels(cas["name"], img, info)
+        if "s" in cas.get("state", {}):   # position du cas rendue aux cas suivants
+            core.set_scene(s=vc.FIXED_S)
     core.chart = None
     core.last_choices = None
     core.send_hello_ack()

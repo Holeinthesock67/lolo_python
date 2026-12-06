@@ -103,6 +103,8 @@
         "bots_preview",
         "league_status",
         "league_new",
+        "league_classic",
+        "league_pause",
         "create_diagnostic",
         "start_external_backup"
       ]

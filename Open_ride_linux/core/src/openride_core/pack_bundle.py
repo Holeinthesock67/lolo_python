@@ -47,6 +47,12 @@ DEFAULT_CREDITS = ("Données routières © contributeurs OpenStreetMap, licence 
                    "2014-2018, fournie dans le cadre du programme Copernicus ; biomes © ESA WorldCover "
                    "project 2021, CC BY 4.0")
 DEFAULT_LICENSE = "ODbL 1.0 (données OpenStreetMap)"
+# Relief au sol d'un pack (`relief` du pack.toml, lot RL4) : mentions ajoutées aux crédits du manifeste.
+RELIEF_CREDITS = {
+    "fabdem": "relief au sol FABDEM v1-2 © University of Bristol, CC BY-NC-SA 4.0",
+    "ign": ("relief au sol IGN RGE ALTI © IGN, Licence ouverte Etalab 2.0 (France) ; ailleurs FABDEM v1-2 "
+            "© University of Bristol, CC BY-NC-SA 4.0"),
+}
 _CHUNK = 1024 * 1024
 
 
@@ -180,7 +186,8 @@ def write_manifest(pdir: Path, build_times: dict[str, float] | None = None, now:
         "name": str(meta.get("name") or pdir.name),
         "folder": gpx_pack.name,
         "license": str(meta.get("license") or DEFAULT_LICENSE),
-        "credits": DEFAULT_CREDITS,
+        "credits": "; ".join([DEFAULT_CREDITS] + ([RELIEF_CREDITS[str(meta.get("relief"))]]
+                                                   if str(meta.get("relief")) in RELIEF_CREDITS else [])),
         "built": time.strftime("%Y-%m-%d", time.localtime(now)),
         "routes": routes,
         "files": files,

@@ -248,16 +248,22 @@ class Season:
             d += timedelta(days=1)
         return out
 
-    def choose_classic(self, day: date, today: date) -> None:
+    def choose_classic(self, day: date | None, today: date) -> None:
+        """Date de la classique (lot CH5) ; None la retire (la classique n'est alors plus simulée en fin de saison).
+        Elle se change tant qu'elle n'est pas courue."""
         if self.closed:
             raise LeagueError("saison close")
         if self.classic is not None:
             raise LeagueError("classique déjà courue")
+        if day is None:
+            self.classic_day = None
+            return
         if day not in self.classic_days(today):
             raise LeagueError("jour refusé : un samedi ou un dimanche de la saison, pas dans le passé")
         self.classic_day = day
 
     def record_classic(self, places: Mapping[str, int], today: date, easy: bool = False) -> RoundResult:
+        """Résultat de la classique courue par le cycliste (premier résultat seulement). `today` : jour du départ."""
         if not self.classic_open(today):
             raise LeagueError("classique fermée aujourd'hui")
         self.classic = RoundResult(self._check_places(places), "joueur", bool(easy), today.isoformat())
@@ -576,23 +582,49 @@ def history_row(season: Season) -> dict[str, Any]:
     top = rows[0]
     t = season.trophy()
     return {"number": season.number, "start": season.start.isoformat(),
-            "end": (season.start + timedelta(weeks=WEEKS, days=-1)).isoformat(),
+            "end": last_day(season).isoformat(),
             "closed": season.closed, "place": me["place"], "of": len(rows), "points": me["points"],
             "winner": top["name"], "winner_points": top["points"], "winner_me": top["id"] == ME,
             "trophy": t[1] if t else None}
 
 
-def history(path: Path, current: Season | None = None) -> list[dict[str, Any]]:
-    """Palmarès : saisons closes (fichiers `ligue_saison_<n>.json`, plus la saison de `ligue.json` si elle est
-    close), la plus récente d'abord, `HISTORY_MAX` au plus."""
+def closed_seasons(path: Path, current: Season | None = None) -> dict[int, Season]:
+    """Saisons closes du profil par numéro : fichiers `ligue_saison_<n>.json`, plus la saison de `ligue.json` si
+    elle est close (`current`, sinon relue sans jamais déplacer le fichier)."""
     seasons: dict[int, Season] = {}
     for f in path.parent.glob(ARCHIVE_NAME.format(n="*")):
         s = _read_only(f)
         if s is not None and s.closed:
             seasons[s.number] = s
+    if current is None and path.exists():
+        current = _read_only(path)
     if current is not None and current.closed:
         seasons[current.number] = current
+    return seasons
+
+
+def history(path: Path, current: Season | None = None) -> list[dict[str, Any]]:
+    """Palmarès : saisons closes (fichiers `ligue_saison_<n>.json`, plus la saison de `ligue.json` si elle est
+    close), la plus récente d'abord, `HISTORY_MAX` au plus."""
+    seasons = closed_seasons(path, current)
     return [history_row(seasons[n]) for n in sorted(seasons, reverse=True)[:HISTORY_MAX]]
+
+
+def last_day(season: Season) -> date:
+    """Dernier jour de la saison (dimanche de la semaine 8), pauses non comptées."""
+    return season.start + timedelta(weeks=WEEKS, days=-1)
+
+
+def trophies(path: Path, current: Season | None = None) -> list[tuple[int, date, str]]:
+    """Trophées gagnés par le cycliste (lot CH4b), pour la Collection : (numéro de saison, dernier jour de la
+    saison, identifiant du trophée parmi « or », « argent », « bronze », « regularite »), saisons dans l'ordre.
+    Lecture seule : un fichier illisible est sauté."""
+    out = []
+    for n, s in sorted(closed_seasons(path, current).items()):
+        t = s.trophy()
+        if t is not None:
+            out.append((n, last_day(s), t[0]))
+    return out
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -719,15 +751,56 @@ TRACK_EVENT = "elimination"     # manche du vélodrome (CH3b) : une élimination
 SURVIVOR_SPACINGS_KM = (1, 2, 3)   # écarts entre arches du Dernier survivant (`survivor.SPACINGS_KM`)
 RACE_TARGET_S = 27 * 60.0       # course de 25 à 30 min (manche de 45 min tout compris, plan §3.1)
 RACE_LAPS = (1, 10)             # bornes de `race.laps`
+CLASSIC_TARGET_S = 90 * 60.0    # classique : course de 1 h 30 (plan §2), échauffement en plus (lot CH5)
+CLASSIC_LAPS = (1, 40)          # tours de la classique sur une boucle (une boucle de 2 km en veut ~25)
+CLASSIC_MIN_LINE_M = 35_000.0   # classique sur un parcours en ligne : 35 km au moins (~1 h 10 à 30 km/h)
+CLASSIC_INDEX = WEEKS           # rang de la classique dans `_league_run` et l'instantané de reprise
 EASY_OBJECTIVES = ("recovery", "endurance")   # intensité « facile » de R1 : mention au classement de la manche
 
 
-def laps_for(lap_m: float, speed_ms: float, target_s: float | None = None) -> int:
-    """Tours d'une manche sur une boucle de `lap_m` pour environ `target_s` (défaut `RACE_TARGET_S`) à `speed_ms`."""
+def laps_for(lap_m: float, speed_ms: float, target_s: float | None = None,
+             bounds: tuple[int, int] = RACE_LAPS) -> int:
+    """Tours d'une manche sur une boucle de `lap_m` pour environ `target_s` (défaut `RACE_TARGET_S`) à `speed_ms`,
+    entre `bounds` (classique : `CLASSIC_LAPS`)."""
     target_s = RACE_TARGET_S if target_s is None else target_s
     if lap_m <= 0 or speed_ms <= 0:
-        return RACE_LAPS[0]
-    return int(min(max(round(target_s * speed_ms / lap_m), RACE_LAPS[0]), RACE_LAPS[1]))
+        return bounds[0]
+    return int(min(max(round(target_s * speed_ms / lap_m), bounds[0]), bounds[1]))
+
+
+def classic_status(season: Season, today: date) -> dict[str, Any]:
+    """Objet `season.classic` du message `league` (lot CH5), court pour tenir sous 4 096 octets avec le palmarès :
+    date choisie (`day`), premier jour proposable (`from` : les jours proposés sont les samedis et dimanches de
+    `from` à la fin de la saison `end` ; null quand plus rien ne se choisit), ouverte aujourd'hui, faite, place et
+    points du cycliste s'il l'a courue (barème × 1,5)."""
+    res = season.classic
+    mine = res is not None and res.source == "joueur" and ME in res.places
+    place = res.places[ME] if mine else None
+    days = season.classic_days(today) if res is None and not season.closed else []
+    return {"day": season.classic_day.isoformat() if season.classic_day else None,
+            "from": days[0].isoformat() if days else None, "open": season.classic_open(today),
+            "done": res is not None, "place": place, "points": points_for(place) * CLASSIC_FACTOR if mine else None}
+
+
+CALENDAR_CODES = {"simule": "s", "neutre": "n"}   # manche non courue par le cycliste (calendrier, lot CH8)
+
+
+def calendar(season: Season) -> list[Any]:
+    """Calendrier de la saison (lot CH8, action « Calendrier » de la maquette CH0 02), très court pour tenir sous
+    4 096 octets avec le palmarès et la classique : pour chaque manche dans l'ordre, la place du cycliste s'il l'a
+    courue, « s » simulée pour les rivaux, « n » neutralisée, null pas encore courue. Le lundi de la manche i se
+    déduit de `start` et `paused_weeks` (`Season.round_day`) ; les noms courts des manches sont ceux de `ROUNDS`,
+    recopiés dans `engine/scripts/league_view_model.gd` (`ROUND_SHORTS`, comparés par test_league_pause_calendar)."""
+    out: list[Any] = []
+    for i in range(WEEKS):
+        res = season.results.get(i)
+        if res is None:
+            out.append(None)
+        elif ME in res.places:
+            out.append(res.places[ME])
+        else:
+            out.append(CALENDAR_CODES.get(res.source, "s"))
+    return out
 
 
 def survivor_spacing_km(speed_ms: float, target_s: float | None = None) -> int:
@@ -790,14 +863,20 @@ def status(season: Season | None, today: date, request_cmd_id: int = 0,
                   "decides": rnd.decides, "terrain": rnd.terrain, "done": i in season.results,
                   "open": current is not None, "playable": current is not None and rnd.mode in PLAYABLE_MODES},
         "classic_day": season.classic_day.isoformat() if season.classic_day else None,
+        "classic": classic_status(season, today),   # lot CH5
+        "paused_weeks": season.paused_weeks(today),   # lot CH8 : pause (PAUSE_MAX_WEEKS au plus)
+        "calendar": calendar(season),   # lot CH8 : action « Calendrier »
         "trophy": {"id": trophy[0], "label": trophy[1]} if trophy else None,
         "standings": standings_rows(season)}}
 
 
 def round_summary(season: Season, index: int, before: list[dict[str, Any]], easy: bool) -> dict[str, Any]:
     """Encart « Ligue d'hiver » du bilan (maquette 03) : place et points de la manche, place au général avant et
-    après, mouvement écrit, cinq lignes autour du cycliste."""
-    res = season.results[index]
+    après, mouvement écrit, cinq lignes autour du cycliste. `index` = `CLASSIC_INDEX` : la classique (lot CH5,
+    points × 1,5, champ `classic` vrai)."""
+    classic = index == CLASSIC_INDEX
+    res = season.classic if classic else season.results[index]
+    assert res is not None
     after = season.standings()
     was = next(r["place"] for r in before if r["id"] == ME)
     now = next(r["place"] for r in after if r["id"] == ME)
@@ -810,7 +889,13 @@ def round_summary(season: Season, index: int, before: list[dict[str, Any]], easy
         moved = "garde sa place"
     k = next(n for n, r in enumerate(after) if r["id"] == ME)
     lo = max(0, min(k - 2, len(after) - 5))
-    return {"round": index + 1, "of_rounds": WEEKS, "title": ROUNDS[index].title, "place": res.places[ME],
+    out: dict[str, Any] = {}
+    if classic:   # lot CH5 (ajouts compatibles) : `round` = semaine où elle est courue, points du barème × 1,5 à part
+        day = date.fromisoformat(res.day) if res.day else season.last_seen or season.start
+        index = min(season.week_index(day), WEEKS - 1)
+        out = {"classic": True, "classic_points": points_for(res.places[ME]) * CLASSIC_FACTOR}
+    return {"round": index + 1, "of_rounds": WEEKS, "title": (CLASSIC if classic else ROUNDS[index]).title,
+            **out, "place": res.places[ME],
             "of": len(res.places), "points": points_for(res.places[ME]), "general_before": was,
             "general_after": now, "moved": moved, "easy": easy,
             # Lignes réduites (revue F1-04) : la trame d'arrivée reste sous 4 096 octets ; caractère, équipe et

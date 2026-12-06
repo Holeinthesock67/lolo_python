@@ -250,23 +250,6 @@ def fit_ground(tiles: dict[tuple[int, int], list[float]], route: dict, cell: flo
     return road_ground.fit_tiles(tiles, cell, upper, lower)
 
 
-def _sync_edges(tiles: dict[tuple[int, int], list[float]]) -> None:
-    """Bords communs de deux tuiles voisines ramenés au plus bas des deux (coins compris : deux passes)."""
-    last = TILE_SAMPLES - 1
-    for _ in range(2):
-        for (ix, iz), g in tiles.items():
-            e = tiles.get((ix + 1, iz))
-            if e is not None:
-                for j in range(TILE_SAMPLES):
-                    m = min(g[j * TILE_SAMPLES + last], e[j * TILE_SAMPLES])
-                    g[j * TILE_SAMPLES + last] = e[j * TILE_SAMPLES] = m
-            s_ = tiles.get((ix, iz + 1))
-            if s_ is not None:
-                for i in range(TILE_SAMPLES):
-                    m = min(g[last * TILE_SAMPLES + i], s_[i])
-                    g[last * TILE_SAMPLES + i] = s_[i] = m
-
-
 def build_tiles(route: dict, level: tuple[str, float, float, float],
                 terrain: SyntheticTerrain | None = None) -> dict[tuple[int, int], list[float]]:
     """Tuiles d'un niveau, terrain proche réglé sur la route (`fit_ground`). Les valeurs sont arrondies

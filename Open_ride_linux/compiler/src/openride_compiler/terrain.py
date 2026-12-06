@@ -319,25 +319,6 @@ def road_samples(x, z, alt, half_width: float = C.ROAD_HALF_WIDTH_M,
     return px, pz, pa
 
 
-def _triangles(px, pz, level: Level):
-    """Tuile, sommets (i, j) des trois coins et poids du triangle du maillage qui contient chaque point
-    (découpage de terrain_tiles.gd `mesh_height_at` : diagonale de (i + 1, j) à (i, j + 1))."""
-    cells = C.TILE_SAMPLES - 1
-    fx = np.asarray(px, dtype=float) / level.cell_m
-    fz = np.asarray(pz, dtype=float) / level.cell_m
-    gi = np.floor(fx).astype(np.int64)
-    gj = np.floor(fz).astype(np.int64)
-    u, v = fx - gi, fz - gj
-    ti, tj = np.floor_divide(gi, cells), np.floor_divide(gj, cells)
-    i, j = gi - ti * cells, gj - tj * cells
-    low = u + v <= 1.0
-    # coins (di, dj) et poids : bas (a, b, c) ou haut (d, c, b)
-    corners = np.where(low[:, None], np.array([[0, 0, 1, 0, 0, 1]]), np.array([[1, 1, 0, 1, 1, 0]]))
-    w = np.where(low[:, None], np.column_stack((1.0 - u - v, u, v)),
-                 np.column_stack((u + v - 1.0, 1.0 - u, 1.0 - v)))
-    return ti, tj, i, j, corners, w
-
-
 def terrain_excess(tiles: dict[tuple[int, int], np.ndarray], x, z, alt, level: Level = None,
                    sink: float = C.ROAD_SINK_M,
                    half_width: float = C.ROAD_HALF_WIDTH_M, heading_deg=None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -374,34 +355,21 @@ def clear_road(tiles: dict[tuple[int, int], np.ndarray], x, z, alt, level: Level
     return RG.fit_tiles(tiles, level.tile_m, upper, (e, e, e))["lowered"]
 
 
-def _sync_edges(tiles: dict[tuple[int, int], np.ndarray]) -> None:
-    """Bords communs de deux tuiles voisines ramenés au plus bas des deux (coins compris : deux passes)."""
-    last = C.TILE_SAMPLES - 1
-    for _ in range(2):
-        for (ix, iz), g in tiles.items():
-            e = tiles.get((ix + 1, iz))
-            if e is not None:
-                m = np.fmin(g[:, last], e[:, 0])
-                g[:, last] = m
-                e[:, 0] = m
-            s_ = tiles.get((ix, iz + 1))
-            if s_ is not None:
-                m = np.fmin(g[last, :], s_[0, :])
-                g[last, :] = m
-                s_[0, :] = m
-
-
 def build_terrain(route: dict, frame: LocalFrame, provider: ElevationProvider,
                   log: Log = stderr_log, horizon: bool = True, spans=None,
-                  tunnels=None) -> dict[str, dict[tuple[int, int], np.ndarray]]:
+                  tunnels=None, horizon_provider: ElevationProvider | None = None,
+                  ) -> dict[str, dict[tuple[int, int], np.ndarray]]:
     """Niveaux proche et lointain, plus l'horizon (lot JP4) sauf `horizon=False` (`--no-horizon`) ;
     `spans` : portions en pont (lot EA4) et en tunnel, sans fondu de la route ; `tunnels` : portions en tunnel
-    (lot EA5), sans garde-fou de la chaussée (la colline est gardée). Un tunnel absent de `spans` y est ajouté."""
+    (lot EA5), sans garde-fou de la chaussée (la colline est gardée). Un tunnel absent de `spans` y est ajouté.
+    `horizon_provider` : relief de l'horizon s'il diffère (lot RL4 : IGN ou FABDEM près de la route, Copernicus
+    jusqu'à 40 km, pour ne pas demander des milliers de carrés de 1 km à l'IGN)."""
     levels = ALL_LEVELS if horizon else LEVELS
     if tunnels:
         from .tunnels import merge_spans
         spans = merge_spans(spans or [], tunnels)
-    return {level.name: build_level(route, frame, provider, level, log, spans, tunnels) for level in levels}
+    return {level.name: build_level(route, frame, horizon_provider if level is HORIZON and horizon_provider else provider,
+                                    level, log, spans, tunnels) for level in levels}
 
 
 def terrain_manifest(tiles: dict[str, dict[tuple[int, int], np.ndarray]],

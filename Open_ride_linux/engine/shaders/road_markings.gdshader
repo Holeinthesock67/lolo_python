@@ -110,11 +110,20 @@ void fragment() {
 	// Grain de l'enrobé (A1) : gravillons de 4 cm et bosses de 25 cm, effacés au loin
 	float vis_fine = sd_visible(p, 0.04) * grain;
 	float vis_mid = sd_visible(p, 0.25) * grain;
+#ifdef STYLE_TOON
+	// Dessin animé (lot CS5) : chaussée en aplat comme le sol (CS4). Gravillons, bosses et grain du gravier coupés ;
+	// marquage, chiffres, rapiéçages, bandes de roulement et variation lente (plus douce) restent.
+	vis_fine = 0.0;
+	vis_mid = 0.0;
+#endif
 	vec2 peb = sd_pebbles(p / 0.04);
 	float stone = 1.0 - smoothstep(0.15, 0.55, peb.x);
 	float bumps = sd_noise(p / 0.25);
 	// Variation lente (A2) et rapiéçages (A3)
 	float macro = sd_noise(p / 25.0) - 0.5;
+#ifdef STYLE_TOON
+	macro *= 0.5;
+#endif
 	vec2 cell = floor(p / vec2(1.5, 5.0));
 	vec2 in_cell = fract(p / vec2(1.5, 5.0)) - 0.5;
 	vec2 half_size = vec2(0.15, 0.1) + sd_cell_hash2(cell, 5u) * vec2(0.2, 0.2);
@@ -136,6 +145,10 @@ void fragment() {
 	vec2 grit = sd_pebbles(p / 0.03);
 	float gravel_vis = sd_visible(p, 0.03);
 	float cobble = sd_noise(p / 0.12);
+#ifdef STYLE_TOON
+	gravel_vis = 0.0;
+	cobble = 0.5;
+#endif
 	vec3 unpaved_col = lineaire(COLOR.rgb) * (1.0 + (grit.y - 0.5) * 0.3 * gravel_vis + (cobble - 0.5) * 0.12 + macro * 0.15);
 	asphalt = mix(asphalt, unpaved_col, unpaved);
 	// Aspect de la chaussée par biome (lot SM2, UV2.y = 1) : le bas-côté se fond dans la piste, un peu plus sombre

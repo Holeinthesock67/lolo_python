@@ -83,6 +83,20 @@ titre indicatif. Les 5 premières minutes (chargement, premières tuiles) sont h
 | Ligue | Fin de saison | 8 résultats au calendrier, saison close (`closed` = `fin`) le lundi qui suit la semaine 8 | CH1 |
 | Robustesse | Core et engine vivants jusqu'au bout, arrêt du core propre (code 0), aucune trace d'exception au journal du core | | |
 
+**Essai à blanc (`--court`), règle du 6 décembre.** L'essai court ne dure que ~45 min et visite chaque mode pour la
+première fois : la mémoire de Godot et la mémoire vidéo y montent par marches (première course avec bots, Grand
+Prix, vélodrome), puis restent plates (analyse `statut/ANALYSE_EN1_COURT_MEMOIRE_SACCADES_2026-12-06.md` du dossier
+du projet). En `--court`, les mêmes seuils s'appliquent, mais :
+
+- les pentes de Godot et de la mémoire vidéo se calculent **à partir du départ de la manche 5** (tous les terrains déjà
+  vus une fois) ; la règle des 20 min mesurées reste : plus courtes, elles sont données à titre indicatif ;
+- la pente et le maximum du core restent calculés sur tout l'essai ;
+- une seconde à plus de 100 ms qui tombe de 2 s avant à 12 s après un départ ou une fin de séance ou de manche
+  (bilan, apparition du HUD, premier chargement d'un terrain) est **listée à part**, avec son heure et sa durée, sans
+  compter contre le seuil de 6 par heure, qui ne juge plus que les secondes en roulant.
+
+L'essai complet (sans `--court`) garde le calcul d'origine.
+
 Un échec n'est pas corrigé dans le banc : il ouvre un lot (fuite, à-coup, journal trop bavard). Les seuils de
 fichiers seront revus après la première nuit sur le PC, avec la mesure réelle, sans jamais les relâcher pour
 faire passer un essai (règle de cohérence du projet : la valeur et sa raison s'écrivent ici).

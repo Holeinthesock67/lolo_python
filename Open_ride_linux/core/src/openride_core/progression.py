@@ -89,11 +89,6 @@ class Table:
     def rule(self, key: str) -> Any:
         return self.data["rules"][key]
 
-    @property
-    def level_count(self) -> int:
-        return len(self.thresholds)
-
-
 def _merge(base: dict, override: dict) -> dict:
     out = copy.deepcopy(base)
     for key, value in override.items():

@@ -79,6 +79,7 @@ func _test_screen() -> void:
 	var info: Dictionary = sc.test_info()
 	_check(info["visible"] and info["lights"] == 1 and not info["go"], "écran affiché pendant le chargement (%s)" % str(info))
 	_check(not info["animated"], "chargement du décor : écran figé, sans animation")
+	_check(info["attribution"] == "", "sans carte de parcours : pas de ligne d'attribution")
 	sc._text(ThemeDB.fallback_font, Vector2.ZERO, "b", -1, 20, Color.TRANSPARENT)
 	sc._text(ThemeDB.fallback_font, Vector2.ZERO, "a", -1, 18, Color.TRANSPARENT)
 	sc._text(ThemeDB.fallback_font, Vector2.ZERO, "c", -1, 20, Color.TRANSPARENT, 4)
@@ -100,6 +101,8 @@ func _test_screen() -> void:
 	sc.show_wait({"phase": "pedalage", "hold_s": 3.0, "held_s": 1.0, "cadence_rpm": 30}, 55.0)
 	info = sc.test_info()
 	_check(info["route"] == "Démo" and info["route_line"] == "4,0 km · 62 m D+", "carte du parcours (%s)" % str(info))
+	_check(str(info["attribution"]).contains("OpenStreetMap") and str(info["attribution"]).contains("ODbL"),
+		"lot MN1 : attribution OpenStreetMap écrite au départ d'un parcours (%s)" % str(info["attribution"]))
 	_check(info["steps"][2]["state"] == "current", "pastille du pédalage en cours")
 	_check(info["animated"], "pédalage : écran animé")
 	sc._process(0.016)
@@ -124,11 +127,13 @@ func _test_steps_and_card() -> void:
 	st = StartWaitModel.steps(wu)
 	_check(st.size() == 4 and st[2]["label"] == "Échauffement" and st[2]["state"] == "current" and st[3]["state"] == "todo",
 		"échauffement : quatre pastilles, la troisième en cours")
-	var wv := StartWaitModel.warmup_view(wu)
-	_check(wv["target"] == "165 W" and wv["left"] == "7:33" and wv["part"] == "Montée douce" and wv["next"] == "puis 175 W dans 0:45",
+	var wv := StartWaitModel.warmup_view(wu, 158.4)
+	_check(wv["target"] == "Cible 165 W" and wv["measured"] == "Ta puissance : 158 W" and wv["left"] == "7:33" and wv["part"] == "Montée douce" and wv["next"] == "puis 175 W dans 0:45",
 		"échauffement : watts, temps et suite (%s)" % str(wv))
 	_check(absf(float(wv["progress"]) - 0.2462) < 0.001, "échauffement : avancée")
-	_check(StartWaitModel.text(wu) == "Échauffement : 165 W, encore 7:33  (Z : passer, Y : annuler)", "échauffement : texte (%s)" % StartWaitModel.text(wu))
+	_check(StartWaitModel.warmup_view(wu)["measured"] == "Ta puissance : — W", "échauffement sans mesure : tiret, pas 0 W")
+	_check(StartWaitModel.warmup_view(wu, NAN)["measured"] == "Ta puissance : — W", "échauffement, mesure NAN : tiret")
+	_check(StartWaitModel.text(wu) == "Échauffement : cible 165 W, encore 7:33  (Z : passer, Y : annuler)", "échauffement : texte (%s)" % StartWaitModel.text(wu))
 	_check(StartWaitModel.lights(wu) == 2, "échauffement : deux feux")
 	wu["phase"] = "pedalage"
 	_check(StartWaitModel.warmup_view(wu).is_empty() and StartWaitModel.steps(wu)[3]["state"] == "current",

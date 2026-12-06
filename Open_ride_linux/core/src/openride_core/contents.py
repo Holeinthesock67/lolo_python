@@ -66,6 +66,8 @@ BASE_PACKS = {
                                "Alpe d'Huez, Ventoux, Teide…", "livrées avec le jeu"),
     "tours_celebres": PackWords("tour célèbre", "tours célèbres", "boucle célèbre", "boucles célèbres",
                                 "lac d'Annecy", "livrées avec le jeu"),
+    "routes_du_monde": PackWords("route du monde", "routes du monde", "route réelle", "routes réelles",
+                                 "Corniche basque, fjords de Tromsø, quais de Lyon…", "livrées avec le jeu"),
 }
 
 
@@ -542,10 +544,6 @@ def _compile_routes(dirs: ContentDirs) -> str:
     found = _BUILD_ERRORS_RE.search(out)
     errors = int(found.group(1)) if found else 0
     return f" {errors} trace(s) du dossier des traces en erreur, non compilée(s)." if errors else ""
-
-
-def install_cols(dirs: ContentDirs, progress: Callable[[int], None]) -> str:
-    return install_base_pack(dirs, COLS_PACK, progress)
 
 
 def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], None]) -> str:

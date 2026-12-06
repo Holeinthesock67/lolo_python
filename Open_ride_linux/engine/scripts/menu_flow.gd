@@ -128,7 +128,6 @@ const DiagnosticViewModel := preload("res://scripts/diagnostic_view_model.gd")  
 const SauvegardeViewModel := preload("res://scripts/sauvegarde_view_model.gd")   # lot J9-R6
 const LisezmoiHelp := preload("res://scripts/lisezmoi_help.gd")   # lot J9-R6
 
-const OW_PREFIX := "ow:"   # balade du monde ouvert : pas un parcours du catalogue
 const SUMMARY := "summary"
 const CONNECT := "connect"
 const PAIRING := PairingViewModel.SCREEN
@@ -272,8 +271,8 @@ var _workouts_raw: Array = []
 ## Résultat du test de FTP du bilan (summary.ftp_test) tant qu'il reste à accepter ou garder ({} sinon).
 var ftp_offer: Dictionary = {}
 var summary_message := ""
-## Commande qui a lancé la dernière séance (20 novembre) : « start » (écran Prêt), « start_run » (Cyber-Rogue)
-## ou « start_open_world » (monde ouvert, note_launch depuis main.gd). Seule source de « Rejouer » : la fin de
+## Commande qui a lancé la dernière séance (20 novembre) : « start » (écran Prêt) ou « start_run »
+## (Cyber-Rogue). Seule source de « Rejouer » : la fin de
 ## séance rouvre l'écran par lequel ce lancement était passé, avec les mêmes choix, quel que soit le mode.
 var last_launch := ""
 ## Ligne d'état de l'écran Prêt (départ refusé par le core : lots O7 et RT4, refusal_model.gd).
@@ -401,6 +400,8 @@ func _init() -> void:
 		menu.add_screen({"id": screen[0], "title": screen[1], "on_back": screen[2], "items": []})
 	_refresh_coach()
 	menu.add_screen({"id": LeagueViewModel.SCREEN, "title": "Ligue d'hiver", "on_back": MenuModel.HOME, "items": []})
+	menu.add_screen({"id": LeagueViewModel.CLASSIC_SCREEN, "title": LeagueViewModel.classic_date_title(),
+		"on_back": LeagueViewModel.SCREEN, "items": []})   # lot CH5 : date de la classique
 	_refresh_league()
 	menu.add_screen({"id": RECORDS, "title": "Records", "on_back": MenuModel.READY, "items": []})
 	menu.add_screen({"id": RECORD_TABLE, "title": "Records", "on_back": RECORDS, "items": []})
@@ -511,9 +512,7 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 	if not connect_done and menu.current_screen() == CONNECT:
 		_update_connect(with_devices(state), now_s)
 	var rid = state.get("route_id", null)
-	# Balade du monde ouvert (`ow:<id>`) : ce n'est pas un parcours du catalogue, le menu garde le sien
-	# (revue de code E2-01 : « Menu principal » demandait ensuite au core un parcours introuvable).
-	if rid != null and str(rid) != "" and str(rid) != menu.world_id and not str(rid).begins_with(OW_PREFIX):
+	if rid != null and str(rid) != "" and str(rid) != menu.world_id:
 		menu.set_world(str(rid), str(route_names.get(str(rid), rid)))
 	# Séance finie par une erreur (contrôle du trainer refusé) : le core l'a enregistrée, son bilan est dans la trame.
 	var failed_ride: bool = st == "ERROR" and (session_state in ["RUNNING", "PAUSED"] or _error_summary)
@@ -1363,6 +1362,10 @@ func list_failed(list_name: String) -> void:
 		coach.message = "Échec : conseil sans réponse du core"
 		_refresh_coach()
 		return
+	if list_name == "league":   # lot TI2 : league_status renvoyé 3 fois sans réponse
+		league.message = "Échec : ligue d'hiver sans réponse du core"
+		_refresh_league()
+		return
 	if list_name == "route_imports":
 		menu.set_screen_items(ROUTE_IMPORT, [{"id": "none", "label": "Traces à importer indisponibles",
 			"enabled": false, "detail": "core sans réponse"}])
@@ -1423,7 +1426,7 @@ func _restore_route_after_run(act: Dictionary) -> Dictionary:
 			return act
 	if menu.mode == "rogue" or menu.current_screen() in [RogueMenuModel.SCREEN, RogueMenuModel.LOADING, MenuModel.CONFIRM]:
 		return act   # la run est encore celle que le joueur prépare
-	if menu.world_id == "" or menu.world_id.begins_with(OW_PREFIX):
+	if menu.world_id == "":
 		return act
 	_run_prepared = false
 	var route_act := {"action": "select_route", "route_id": menu.world_id}
@@ -1629,7 +1632,7 @@ func _handle_event(event: String) -> Dictionary:
 	if act.get("action", "") == "item" and act.get("screen", "") in CoachViewModel.SCREENS:
 		return _handle_coach(str(act["screen"]), str(act["id"]))
 	if act.get("action", "") == "item" and act.get("screen", "") in LeagueViewModel.SCREENS:
-		return _handle_league(str(act["id"]))
+		return _handle_league(str(act["id"]), str(act["screen"]))
 	if act.get("action", "") == "item" and act.get("screen", "") == MenuModel.ROUTES:
 		if str(act["id"]) == MenuModel.ADD_ROUTE_ID:
 			return _open_route_import()
@@ -1764,15 +1767,13 @@ func _handle_event(event: String) -> Dictionary:
 			menu.push_screen(GarageViewModel.SCREEN)
 			return {"action": "list_garage"}
 		var item_id := str(act["id"])
-		if item_id == "replay" and last_launch in ["start_run", "start_open_world"]:
+		if item_id == "replay" and last_launch == "start_run":
 			menu.reset()   # l'accueil derrière l'écran de départ du mode, comme pour un lancement depuis l'accueil
 			_leave_summary()
-			if last_launch == "start_run":   # écran de départ du Cyber-Rogue, mêmes choix ; « Lancer » refait la run
-				_refresh_rogue()
-				menu.push_screen(RogueMenuModel.SCREEN)
-				return _reload_world()
-			# route du monde ouvert générée à la volée : pas de select_route, le globe en relance une
-			return {"action": "sequence", "list": [{"action": "list"}, {"action": "open_world_menu"}]}
+			# écran de départ du Cyber-Rogue, mêmes choix ; « Lancer » refait la run
+			_refresh_rogue()
+			menu.push_screen(RogueMenuModel.SCREEN)
+			return _reload_world()
 		act = summary_model.handle_action(item_id, menu)
 		match act.get("action", ""):
 			"new_session":
@@ -1802,7 +1803,7 @@ func _leave_summary() -> void:
 
 ## Le core reste en FINISHED jusqu'au prochain select_route : listes redemandées, monde choisi rechargé.
 func _reload_world() -> Dictionary:
-	if menu.world_id != "" and not menu.world_id.begins_with(OW_PREFIX):
+	if menu.world_id != "":
 		return {"action": "list", "route_id": menu.world_id}
 	return {"action": "list"}
 
@@ -2543,6 +2544,7 @@ func on_hello_profile(block) -> void:
 
 ## Garage : `garage` du core (liste complète), `progression` (après chaque réussite) et hello_ack.
 func on_garage(list: Array) -> void:
+	garage_auto_pending = false
 	garage.on_garage(list)
 	_refresh_garage()
 
@@ -2552,6 +2554,36 @@ func on_garage(list: Array) -> void:
 ## poignée de main : un refus y affichait « Erreur du core [busy] garage ».
 func garage_listable() -> bool:
 	return not session_state in ["LOADING", "RUNNING", "PAUSED"]
+
+
+## Catalogue du Garage redemandé sans geste du joueur (poignée de main, `progression`) : demandé ou pas (lot GA1).
+var garage_auto_pending := false
+
+
+## Vrai quand le catalogue peut être redemandé sans geste du joueur ; la demande est alors notée en attente, pour
+## que le refus `busy` du core, si la séance est partie entre-temps, soit tu (lot GA1). Essai du 5 décembre : au
+## départ automatique, `progression` arrivait au chargement de la partie, le catalogue était redemandé et le
+## bandeau « Erreur du core [busy] : Garage impossible pendant une séance » s'affichait.
+func want_auto_garage() -> bool:
+	if not garage_listable():
+		return false
+	garage_auto_pending = true
+	return true
+
+
+## Catalogue redemandé sans geste du joueur quel que soit l'état (après `progression`, pour l'apparence des pièces) :
+## noté en attente, pour que le refus `busy` du core en séance soit tu (lot GA1).
+func mark_auto_garage() -> void:
+	garage_auto_pending = true
+
+
+## Vrai quand ce refus répond au catalogue redemandé sans geste du joueur (lot GA1) : rien à montrer, le Garage le
+## redemande à son ouverture. Seul le refus qui nomme le Garage est tu ; ouvert par le joueur, le Garage garde son message en mots.
+func swallows_auto_garage_error(code: String, text: String) -> bool:
+	if code != "busy" or not garage_auto_pending or text.find("Garage") < 0:
+		return false
+	garage_auto_pending = false
+	return not (is_visible() and menu.current_screen() in GarageViewModel.SCREENS)
 
 
 func on_progression(msg: Dictionary) -> void:
@@ -2769,6 +2801,17 @@ func records_file() -> String:
 	return RecordsViewModel.default_path(profiles.current_id())
 
 
+## Segments du parcours chargé (main.gd, étape « segments » du chargement). Si l'écran des records est déjà
+## ouvert, il est reconstruit : ouvert juste après « Prêt », avant la fin du chargement, il restait vide (banc
+## des menus du train #1266, passage records_profil à la souris, 3 décembre). Le focus est gardé.
+func set_record_segments(segments: Array, seg_profiles: Dictionary = {}) -> void:
+	records.set_segments(segments, seg_profiles)
+	if menu.current_screen() == RECORDS:
+		menu.set_screen_items(RECORDS, records.segment_items(menu.world_id))
+	elif menu.current_screen() == RECORD_TABLE:
+		_refresh_record_table()
+
+
 ## Écrans des records (lot T10) : « Records du parcours » (écran Prêt) relit le fichier et liste les
 ## segments ; un segment ouvre sa table « sans bonus » ; « A : voir les temps avec bonus » bascule.
 func _handle_records(screen: String, item_id: String) -> void:
@@ -2813,12 +2856,12 @@ static func ride_mode_of(state: Dictionary) -> String:
 
 
 ## Demi-tour possible depuis la pause (lot N17, commande u_turn de la révision 1.9) : séance sur un parcours, hors
-## run Cyber-Rogue, monde ouvert (`ow:…`), Dernier survivant et Grand Prix des objets, mêmes refus que le core.
+## run Cyber-Rogue, Dernier survivant et Grand Prix des objets, mêmes refus que le core.
 static func u_turn_allowed_of(state: Dictionary) -> bool:
 	var rid = state.get("route_id", null)
-	if rid == null or str(rid) == "" or str(rid).begins_with("ow:"):
+	if rid == null or str(rid) == "":
 		return false
-	if str(state.get("mode", "")) == "ROGUE" or state.get("open_world") is Dictionary:
+	if str(state.get("mode", "")) == "ROGUE":
 		return false
 	return not (state.get("survivor") is Dictionary or state.get("gp") is Dictionary)
 
@@ -3024,7 +3067,8 @@ func _refresh_coach() -> void:
 		if not it.is_empty():
 			rows.append(SettingsViewModel.row("set:" + key, it,
 				settings.editing if str(settings.editing.get("key", "")) == key else {}))
-	menu.set_screen_items(CoachViewModel.SCREEN, coach.items(rows), coach.title())
+	menu.set_screen_items(CoachViewModel.SCREEN, LeagueViewModel.merge_coach(coach.items(rows), league.coach_item(),
+		league.race_detail()), coach.title())   # lot CH8 : manche de la semaine (plan CH §3.5)
 	menu.set_screen_items(CoachViewModel.DETAIL, coach.detail_items())
 	menu.set_screen_items(CoachViewModel.NEED, coach.need_items())
 	menu.set_screen_items(CoachViewModel.RACE, coach.race_items(settings.editing))
@@ -3037,6 +3081,8 @@ func _coach_card(screen: String, focused: String) -> Dictionary:
 		return settings.sheet(focused.substr(4))
 	match screen:
 		CoachViewModel.SCREEN:
+			if focused == LeagueViewModel.COACH_RUN_ID:   # lot CH8 : fiche de la manche de la semaine
+				return league.coach_sheet(_ftp_w())
 			return coach.sheet(focused)
 		CoachViewModel.DETAIL:
 			return coach.detail_sheet(focused)
@@ -3066,6 +3112,8 @@ func _handle_coach(screen: String, item_id: String) -> Dictionary:
 			return _launch_coach_workout()
 		"coach_race":
 			return _launch_coach_race()
+		LeagueViewModel.COACH_RUN_ID:   # lot CH8 : écran Prêt de la manche de la semaine
+			return _handle_league(LeagueViewModel.RUN_ID)
 		"coach_other":
 			menu.push_screen(CoachViewModel.OTHER)
 		"coach_need":
@@ -3148,6 +3196,7 @@ func _launch_coach_race() -> Dictionary:
 func on_league(msg: Dictionary) -> void:
 	league.on_league(msg)
 	_refresh_league()
+	_refresh_coach()   # lot CH8 : manche de la semaine sur la séance conseillée
 	if menu.mode == "league":
 		_refresh_mode_ready()
 
@@ -3155,17 +3204,34 @@ func on_league(msg: Dictionary) -> void:
 func _refresh_league() -> void:
 	menu.set_league_home(league.loaded, league.home_detail())
 	menu.set_screen_items(LeagueViewModel.SCREEN, league.items(), league.title())
+	menu.set_screen_items(LeagueViewModel.CLASSIC_SCREEN, league.classic_date_items(), LeagueViewModel.classic_date_title())
 
 
 ## Écran de la ligue : « Courir la manche » ouvre l'écran Prêt sur un parcours qui va au terrain de la manche
 ## (league.pick_route, lot CH4c : boucle, parcours en ligne, route ou vélodrome ; liste du mode du parcours derrière
 ## « Changer de parcours ») ; « Commencer la saison » demande `league_new`.
-func _handle_league(id: String) -> Dictionary:
+func _handle_league(id: String, screen := LeagueViewModel.SCREEN) -> Dictionary:
+	if screen == LeagueViewModel.CLASSIC_SCREEN:   # lot CH5 : date choisie, retour à l'écran de la ligue
+		var day = LeagueViewModel.classic_day_of(id)
+		if day is String and day == "":
+			return {}
+		menu.handle("Y_SHORT")   # retour à l'écran de la ligue
+		league.message = "Classique : date enregistrée…" if day != null else "Classique : date retirée…"
+		return {"action": "league_classic", "day": day}
+	if id == LeagueViewModel.PAUSE_ID:   # lot CH8 : mettre la saison en pause ou la reprendre
+		var act: Dictionary = league.pause_action()
+		_refresh_league()
+		return act
 	if id == LeagueViewModel.NEW_ID:
 		league.message = "Création de la saison…"
 		return {"action": "league_new"}
-	if id != LeagueViewModel.RUN_ID:
+	if id == LeagueViewModel.CLASSIC_DATE_ID:
+		_refresh_league()
+		menu.push_screen(LeagueViewModel.CLASSIC_SCREEN)
 		return {}
+	if id != LeagueViewModel.RUN_ID and id != LeagueViewModel.CLASSIC_RUN_ID:
+		return {}
+	league.classic_selected = id == LeagueViewModel.CLASSIC_RUN_ID   # lot CH5 : écran Prêt de la classique
 	var rid: String = league.pick_route(routes_raw, menu.world_id, menu.route_mode_of)   # terrain de la manche (CH4c)
 	ready_message = ""
 	var list: Array = [{"action": "select_workout", "workout_id": null}]
@@ -3173,5 +3239,5 @@ func _handle_league(id: String) -> Dictionary:
 		menu.set_world(rid, str(_route_entry(rid).get("name", rid)))
 		list.push_front({"action": "select_route", "route_id": rid})
 	menu.prepare_league(league.ready(_route_entry(menu.world_id), menu.route_mode_of(menu.world_id)),
-		menu.route_mode_of(menu.world_id), league.round_mode())
+		menu.route_mode_of(menu.world_id), league.round_mode(), league.classic_selected)
 	return {"action": "sequence", "list": list}

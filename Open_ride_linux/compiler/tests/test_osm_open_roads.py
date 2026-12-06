@@ -130,3 +130,24 @@ def test_verify_rejects_open_land_with_trees(built):
     doc["areas"][0]["density"] = 0.5
     f.write_text(json.dumps(doc), encoding="utf-8")
     assert run("verify", built) != 0
+
+
+def test_road_piece_end_at_equal_distance_keeps_its_chunk():
+    """Route voisine dont un point est à égale distance (à 0,2 mm près) de deux échantillons de part et d'autre
+    d'une limite de tronçon (Tromsø, rPLANC6 du 4/12) : le tronçon est choisi sur le point arrondi tel qu'écrit,
+    et `verify` retrouve le même."""
+    import numpy as np
+    from openride_compiler.osm_layers import RouteAxis, nearest_chunk_and_y, road_pieces
+    n, ds = 301, 10.0
+    route = {"n": n, "ds_m": ds, "length_m": (n - 1) * ds,
+             "x": [0.0] * n, "z": [i * ds + 0.003 for i in range(n)], "alt_m": [100.0] * n}
+    axis = RouteAxis(route["x"], route["z"], route["alt_m"])
+    # Milieu entre les échantillons 99 (tronçon 0) et 100 (tronçon 1) : z = 995,003. Le point brut (995,004) est
+    # du côté du 100 ; arrondi au centimètre tel qu'écrit (995,00), il est du côté du 99.
+    tie = (47.0, 995.004)
+    dense = [(47.0, 900.0), (47.0, 950.0), tie]
+    pieces = road_pieces(dense, route, axis)
+    for k, pts in pieces:
+        for x, z, _y, _d in (pts[0], pts[-1]):
+            assert nearest_chunk_and_y(round(x, 2), round(z, 2), route, axis)[0] == k
+    assert np.isclose(pieces[-1][1][-1][1], round(tie[1], 2))

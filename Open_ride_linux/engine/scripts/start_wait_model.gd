@@ -38,6 +38,10 @@ const DECOR_HINT := "Décor long à charger : patiente encore un peu, ou Y pour 
 const WARMUP_BLOCKS := {"warmup": "Montée douce", "steady": "Allure endurance", "interval_on": "Accélération !",
 	"interval_off": "Récupération"}
 const PROFILE_POINTS := 60
+## Attribution des données routières (lot MN1, 6.0.1) : écrite en bas de l'écran du départ de chaque parcours, depuis
+## que les crédits du monde ouvert (W12, W12b) sont partis avec lui. La licence ODbL demande une attribution là où
+## les données sont montrées ; la liste complète des crédits reste dans Réglages › Contenus.
+const ATTRIBUTION := "Routes et décor : © contributeurs OpenStreetMap, licence ODbL"
 
 ## Parcours dont le décor du départ est prêt ; vide tant qu'il ne l'est pas.
 var route_id := ""
@@ -93,7 +97,7 @@ static func text(wait) -> String:
 			return "Départ : connexion du trainer…  (Y : annuler)"
 		"echauffement":
 			var w := warmup_view(wait)
-			return "Échauffement : %s, encore %s  (Z : passer, Y : annuler)" % [str(w.get("target", "")), str(w.get("left", ""))]
+			return "Échauffement : %s, encore %s  (Z : passer, Y : annuler)" % [str(w.get("target", "")).replace("Cible", "cible"), str(w.get("left", ""))]
 		"pedalage":
 			return "Pédale pour partir : %d tr/min, %s s sur %.0f s  (Y : annuler)" % [int(wait.get("cadence_rpm", 0)),
 				("%.1f" % float(wait.get("held_s", 0.0))).replace(".", ","), float(wait.get("hold_s", 0.0))]
@@ -162,9 +166,11 @@ static func clock(seconds: float) -> String:
 	return "%d:%02d" % [s / 60, s % 60]
 
 
-## Échauffement en cours (`start_wait.warmup`, phase `echauffement`) : {target « 165 W », left « 7:32 », part
-## (libellé de la partie), next « puis 175 W dans 0:45 » ou "", progress 0 à 1} ; {} hors échauffement.
-static func warmup_view(wait) -> Dictionary:
+## Échauffement en cours (`start_wait.warmup`, phase `echauffement`) : {target « Cible 165 W » (la consigne ERG,
+## pas la mesure : retour du 5/12), measured « Ta puissance : 158 W » (puissance mesurée `power_w`, « — W » sans
+## mesure), left « 7:32 », part (libellé de la partie), next « puis 175 W dans 0:45 » ou "", progress 0 à 1} ;
+## {} hors échauffement.
+static func warmup_view(wait, power_w = null) -> Dictionary:
 	if not (wait is Dictionary) or str(wait.get("phase", "")) != "echauffement":
 		return {}
 	var w = wait.get("warmup", null)
@@ -176,7 +182,10 @@ static func warmup_view(wait) -> Dictionary:
 	var next_text := ""
 	if nxt != null:
 		next_text = "puis %d W dans %s" % [int(nxt), clock(float(w.get("block_left_s", 0.0)))]
-	return {"target": "%d W" % int(w.get("target_w", 0)), "left": clock(left),
+	var measured := "Ta puissance : — W"
+	if (power_w is float or power_w is int) and is_finite(float(power_w)) and float(power_w) >= 0.0:
+		measured = "Ta puissance : %d W" % int(round(float(power_w)))
+	return {"target": "Cible %d W" % int(w.get("target_w", 0)), "measured": measured, "left": clock(left),
 		"part": str(WARMUP_BLOCKS.get(str(w.get("block", "")), "")), "next": next_text,
 		"progress": 1.0 if total <= 0.0 else clampf(1.0 - left / total, 0.0, 1.0)}
 

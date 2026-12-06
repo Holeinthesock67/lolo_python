@@ -133,18 +133,12 @@ class DriversConfig:
 
 @dataclass
 class OpenWorldConfig:
-    """Monde ouvert de la 2.0 (série W, `docs/contracts/worldgen_v1.md` §6) ; lu par le générateur."""
+    """Cache des lieux et recherche du globe (section gardée de la série W ; générateur du monde ouvert retiré au
+    lot MO3, 4/12 : ses clés sont dans RETIRED_KEYS). Lu aussi par `openride_compiler.worldgen.store`."""
 
-    cache_dir: str = "~/OpenRide/Cache/monde"   # cache des cartes et du monde généré (plan W §4)
+    cache_dir: str = "~/OpenRide/Cache/monde"   # bases locales des lieux (region-add) ; jamais touché par les bancs
     cache_max_gb: float = 5.0                   # plafond du cache (décision W-Q3)
-    horizon_m: float = 3000.0                   # route engagée devant le cycliste
-    offer_m: float = 300.0                      # distance à laquelle un carrefour est proposé
-    lock_m: float = 30.0                        # verrouillage du choix avant le carrefour
-    preview_m: float = 500.0                    # amorce calculée pour chaque branche
-    recenter_m: float = 10000.0                 # recentrage de l'origine de rendu dans l'engine
-    network: bool = True                        # faux : cache seulement, aucun téléchargement
-    prefetch_history: bool = True               # préchargement autour des départs habituels (W-Q4)
-    prefetch_radius_km: float = 10.0
+    network: bool = True                        # faux : aucune recherche Nominatim
 
 
 @dataclass
@@ -397,12 +391,6 @@ BOUNDS: dict[tuple[str, str], tuple[float, float]] = {
     ("drivers", "click_long_min_s"): (0.05, 5),
     ("drivers", "click_repeat_gap_s"): (0, 1),
     ("open_world", "cache_max_gb"): (0.5, 500),
-    ("open_world", "horizon_m"): (1000, 10000),
-    ("open_world", "offer_m"): (50, 2000),
-    ("open_world", "lock_m"): (5, 200),
-    ("open_world", "preview_m"): (100, 2000),
-    ("open_world", "recenter_m"): (1000, 100000),
-    ("open_world", "prefetch_radius_km"): (0, 100),
     ("drivers", "click_mute_after_s"): (1, 600),
     ("drivers", "click_rehandshake_s"): (0, 600),
     ("wind", "speed_kmh"): (0, 60),
@@ -565,14 +553,7 @@ EXPERT_KEYS: dict[tuple[str, str], str] = {
     ("drivers", "click_mute_after_s"): "alerte de boîtier muet",
     ("drivers", "click_rehandshake_s"): "reprise d'un boîtier muet",
     ("drivers", "click_reset_locked"): "boîtier gauche verrouillé par Zwift",
-    ("open_world", "cache_dir"): "emplacement du cache du monde ouvert",
-    ("open_world", "horizon_m"): "génération du monde ouvert",
-    ("open_world", "offer_m"): "génération du monde ouvert",
-    ("open_world", "lock_m"): "génération du monde ouvert",
-    ("open_world", "preview_m"): "génération du monde ouvert",
-    ("open_world", "recenter_m"): "génération du monde ouvert",
-    ("open_world", "prefetch_history"): "préchargement du monde ouvert",
-    ("open_world", "prefetch_radius_km"): "préchargement du monde ouvert",
+    ("open_world", "cache_dir"): "emplacement du cache des lieux",
     ("gravel", "factor_compacted"): "roulement des routes non revêtues",
     ("gravel", "factor_gravel"): "roulement des routes non revêtues",
     ("gravel", "factor_dirt"): "roulement des routes non revêtues",
@@ -587,6 +568,8 @@ EXPERT_KEYS: dict[tuple[str, str], str] = {
     ("rogue", "grade_rate_down_pct_per_s"): "rampe de pente du Cyber-Rogue",
     ("depart", "duree_s"): "durée de pédalage du départ (lot O36)",
     ("depart", "attente_decor_s"): "attente maximale du décor du départ (lot O36)",
+    ("open_world", "network"): "recherche des lieux en ligne, retirée du menu au lot MN1 (monde ouvert retiré)",
+    ("open_world", "cache_max_gb"): "plafond du cache des lieux, retiré du menu au lot MN1 (monde ouvert retiré)",
 }
 # Outils de développement et d'essai, ou valeurs posées par le lanceur et l'installation.
 DEV_KEYS: dict[tuple[str, str], str] = {
@@ -607,6 +590,8 @@ DEV_KEYS: dict[tuple[str, str], str] = {
 RETIRED_KEYS: dict[tuple[str, str], str] = {
     ("render", "draft_gauge"): "jauge d'abri au-dessus des bots, retirée le 21/11/2026 (lot NI1)",
     ("grandprix", "distance_km"): "le Grand Prix se court sur une boucle seulement (lot GPL1)",
+    **{("open_world", k): "générateur du monde ouvert retiré le 4/12/2026 (lot MO3)"
+       for k in ("horizon_m", "offer_m", "lock_m", "preview_m", "recenter_m", "prefetch_history", "prefetch_radius_km")},
 }
 # Clés à relier au menu, avec le lot qui le fera ; le lot les retire d'ici en les ajoutant au menu.
 PENDING_KEYS: dict[tuple[str, str], str] = {}   # vide depuis le lot GP9 (réglages du Grand Prix)
@@ -738,12 +723,6 @@ def validate(cfg: Config, source: str = "config.toml") -> Config:
     ow = cfg.open_world
     if not ow.cache_dir.strip():
         raise ConfigError(f"{source}, [open_world] cache_dir : dossier vide", section="open_world", key="cache_dir")
-    if ow.lock_m >= ow.offer_m:
-        raise ConfigError(f"{source}, [open_world] lock_m : doit être inférieur à offer_m",
-                          section="open_world", key="lock_m")
-    if ow.preview_m > ow.horizon_m:
-        raise ConfigError(f"{source}, [open_world] preview_m : ne doit pas dépasser horizon_m",
-                          section="open_world", key="preview_m")
     if ipc.port_state == ipc.port_commands:
         raise ConfigError(f"{source}, [ipc] port_commands : doit différer de port_state",
                           section="ipc", key="port_commands")

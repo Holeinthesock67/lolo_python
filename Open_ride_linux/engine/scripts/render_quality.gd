@@ -191,11 +191,14 @@ static func apply_image(img: Dictionary, light: DirectionalLight3D, env: Environ
 
 ## Occlusion ambiante et filtre des ombres du soleil de la qualité d'image : partie d'apply_image que le style
 ## « dessin animé » repose seule à son changement (style_outline.gd, lot CS4 : occlusion coupée, ombres nettes).
+## Lot CS5 : `env` est celui du monde classique, même pendant une run Cyber-Rogue (qui a le sien).
 static func apply_ao_shadows(img: Dictionary, env: Environment, forward_plus: bool) -> void:
-	var ssao := str(img["ssao"])
-	env.ssao_enabled = forward_plus and AO_QUALITY.has(ssao)
-	if env.ssao_enabled:
-		RenderingServer.environment_set_ssao_quality(AO_QUALITY[ssao], bool(img["ao_half_size"]), 0.5, 2, 50.0, 300.0)
+	if env != null:
+		var ssao := str(img["ssao"])
+		env.ssao_enabled = forward_plus and AO_QUALITY.has(ssao)
+		if env.ssao_enabled:
+			RenderingServer.environment_set_ssao_quality(AO_QUALITY[ssao], bool(img["ao_half_size"]), 0.5, 2, 50.0,
+				300.0)
 	# Le filtre doux de Compatibility tire un bruit différent à chaque image (grain qui scintille) :
 	# ombres dures sans RenderingDevice, comme pour SSAO et SSIL.
 	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[str(img["shadow_filter"])] if forward_plus

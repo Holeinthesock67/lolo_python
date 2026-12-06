@@ -183,11 +183,6 @@ class PowerUpSpec:
         if names - set(CONDITIONS) or {r for _, r in self.refuse_unless} - set(REASONS):
             raise ValueError(f"{self.kind} : condition ou raison inconnue")
 
-    @property
-    def effect_spec(self) -> EffectSpec:
-        return EffectSpec(self.effect, self.factor, self.duration_s)
-
-
 @dataclass(frozen=True)
 class PowerUpTable:
     specs: dict[str, PowerUpSpec]

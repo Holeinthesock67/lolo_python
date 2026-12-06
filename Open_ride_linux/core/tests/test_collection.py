@@ -399,3 +399,40 @@ def test_power_trophies_need_counted_sessions(cards, table):
     # Un journal que la progression ne compte pas (simulé, trop court…) ne gagne rien.
     col = evaluate(progress(a), cards, table, tz=UTC, now=NOW, powers={"autre.jsonl": {5: 1200.0}})
     assert not [e for e in col.earned if e.card.family == "puissance"]
+
+
+# --- ligue d'hiver (lot CH4b) ---------------------------------------------------------------------
+
+
+def test_league_trophies_match_the_league():
+    from openride_core import league
+    from openride_core.collection import LEAGUE_TROPHIES
+    assert set(LEAGUE_TROPHIES) == {t[0] for t in league.TROPHIES.values()} | {league.REGULARITY[0]}
+
+
+def test_league_trophies_one_edition_per_season(cards, table):
+    a = facts(ts(2029, 1, 10), name="a.jsonl")
+    b = facts(ts(2029, 3, 20), name="b.jsonl")
+    trophies = [(1, date(2029, 3, 4), "bronze"), (2, date(2029, 5, 6), "bronze"), (3, date(2029, 7, 1), "or"),
+                (4, date(2031, 1, 1), "or")]   # saison datée dans le futur : pas comptée
+    col = evaluate(progress(a, b), cards, table, tz=UTC, now=NOW, league=trophies)
+    keys = [e.key for e in col.earned]
+    got = [k for k in keys if k.startswith("ligue_")]
+    assert got == ["ligue_bronze:1", "ligue_bronze:2", "ligue_or:3"]
+    assert keys.index("ligue_bronze:1") < keys.index("ligue_bronze:2")   # rangées à leur date
+    e = next(e for e in col.earned if e.key == "ligue_bronze:1")
+    assert e.journal == "" and e.start_ts == ts(2029, 3, 4, 23, 59) + 59
+    assert card_line(e, tz=UTC)["date"] == "2029-03-04" and card_line(e)["edition"] == 1
+    assert not any(cid.startswith("ligue_") for cid in col.progress)
+    assert col.has("ligue_or", 3) and not col.has("ligue_argent")
+
+
+def test_league_rule_refuses_unknown_trophy():
+    raw = {"cards": [{"id": "x", "title": "X", "text": "x", "family": "ligue", "rarity": "rare", "visual": "x",
+                      "rule": {"kind": "ligue", "trophy": "platine"}}]}
+    with pytest.raises(CollectionError, match="trophée"):
+        parse_catalogue(raw)
+    raw["cards"][0]["family"] = "seance"
+    raw["cards"][0]["rule"]["trophy"] = "or"
+    with pytest.raises(CollectionError, match="famille"):
+        parse_catalogue(raw)

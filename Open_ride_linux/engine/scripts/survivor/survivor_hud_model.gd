@@ -41,6 +41,13 @@ var _was_last := false          # cycliste dernier à la trame précédente (mom
 var _arch_start_d := {}         # arche -> distance à l'arche quand elle est devenue la prochaine (barre)
 var _arch_s := {}               # arche -> position sur la route (s cumulé), pour les portiques
 var _total := 0                 # coureurs au départ, cycliste compris (lu dans la trame)
+var _start_s := NAN             # position sur la route à la première trame du mode (consigne du départ)
+
+## Consigne « À FAIRE » pas en permanence (retour du propriétaire, essai du 5 décembre) : au départ, sur les
+## START_SHOW_M premiers mètres, puis seulement quand le cycliste est dernier à NEAR_ARCH_M de l'arche ou moins.
+## Le reste du temps, le bloc SURVIVANT (distance, rang, « DERNIER ») suffit.
+const START_SHOW_M := 500.0
+const NEAR_ARCH_M := 500.0
 
 
 func reset() -> void:
@@ -51,6 +58,7 @@ func reset() -> void:
 	_arch_start_d.clear()
 	_arch_s.clear()
 	_total = 0
+	_start_s = NAN
 
 
 ## Noms des bots de la trame (`bots` de `state`). Peloton (lot PL1) : un bot loin n'a son nom qu'une trame sur
@@ -125,16 +133,25 @@ func goal(state) -> String:
 	return "être le dernier en course" if state is Dictionary and state.get("survivor", null) is Dictionary else ""
 
 
-## Consigne de la zone commune (lot RT1) : {k, action, detail, chips} ; {} une fois l'issue connue.
+## Consigne de la zone commune (lot RT1) : {k, action, detail, chips} ; {} une fois l'issue connue, et {} hors
+## du départ sauf cycliste dernier près de l'arche (START_SHOW_M, NEAR_ARCH_M).
 func consigne(state) -> Dictionary:
 	var sv = state.get("survivor", null) if state is Dictionary else null
 	if not sv is Dictionary or sv.get("me_out", null) != null or sv.get("winner", null) != null:
 		return {}
 	var alive: Array = sv.get("alive", []) if sv.get("alive") is Array else []
 	var d = sv.get("d_m", null)
+	var s := _num(state.get("s", null), NAN)
+	if is_nan(_start_s) and not is_nan(s):
+		_start_s = s
+	var at_start := is_nan(s) or is_nan(_start_s) or s - _start_s <= START_SHOW_M
+	var me_last := str(sv.get("last", "")) == ME and alive.size() >= 2
+	var near_arch := d != null and float(d) <= NEAR_ARCH_M
+	if not at_start and not (me_last and near_arch):
+		return {}
 	var where := (" · arche dans " + distance_text(float(d))) if d != null else ""
 	var detail := "Objectif : être le dernier en course · Pourquoi : le dernier à chaque arche est éliminé"
-	if str(sv.get("last", "")) == ME and alive.size() >= 2:
+	if me_last:
 		var gap = sv.get("gap_last_s", null)
 		return {"k": "À FAIRE", "action": "Passe %s avant l'arche%s" % [name_of(str(alive[alive.size() - 2])),
 			(" : %s s" % fr1(float(gap))) if gap != null and float(gap) >= 0.05 else ""], "detail": detail, "chips": ["pédale plus fort"]}

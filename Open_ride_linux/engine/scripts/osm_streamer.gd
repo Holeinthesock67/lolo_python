@@ -297,20 +297,6 @@ func set_world(new_route, new_world_dir: String, manifest: Dictionary = {}, them
 	layers_present = OsmLayers.layers_present(manifest)
 
 
-## Monde vivant (lot W10) : nouvelle route après une révision ; les tronçons d'indice >= from_k sont
-## reconstruits, les autres gardés (leurs travaux en cours gardent l'ancienne route, qui ne change plus).
-func swap_route(new_route, from_k: int) -> void:
-	for k in _jobs.keys():
-		if k >= from_k:
-			BgTasks.wait(_jobs[k]["task"])
-			_jobs.erase(k)
-	route = new_route
-	_ready_chunks = _ready_chunks.filter(func(item): return item["k"] < from_k)
-	for k in _chunk_instances.keys():
-		if k >= from_k:
-			_free_chunk(k)
-
-
 func clear() -> void:
 	_generation += 1
 	_wait_all_jobs()
@@ -1079,10 +1065,3 @@ func flush() -> void:
 
 func loaded_chunk_count() -> int:
 	return _chunk_instances.size()
-
-
-func loaded_node_count() -> int:
-	var total := 0
-	for k in _chunk_instances.keys():
-		total += (_chunk_instances[k] as Array).size()
-	return total

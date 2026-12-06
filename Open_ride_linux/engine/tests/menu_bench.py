@@ -27,8 +27,8 @@ Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécif
 
 Étapes d'un scénario (liste `etapes`, jouées dans l'ordre ; `voies` sur une étape la réserve à ces voies) :
 - gestes : `appui` (événement ou liste : PLUS_SHORT, A_LONG, Y_SHORT…), `choisir` (identifiant d'un élément
-  de l'écran, ou motif avec `*` : le premier élément actif qui y répond ; focus dessus puis A maintenu ; à la souris,
-  clic sur sa rangée), `aller` (focus seulement),
+  de l'écran, ou motif avec `*` : le premier élément actif qui y répond, le dernier avec `"dernier": true` ; focus
+  dessus puis A maintenu ; à la souris, clic sur sa rangée), `aller` (focus seulement),
   `touche` (+ `maj`, `duree_ms`), `souris` (+ `element` ou `point`, `duree_ms` : bouton tenu ce temps), `click`
   (+ `duree_s`) : gestes bruts ;
 - vérifications, attendues jusqu'à `delai` secondes (5 par défaut) : `ecran` (identifiant, ou liste des
@@ -37,19 +37,18 @@ Voies d'entrée (un seul tableau bouton → geste, `GESTES`, d'après la spécif
   `contient` et `absent` : textes cherchés dans la ligne d'état, les éléments « libellé — détail », les pastilles
   des appareils et la carte de détail ; `focus`, `elements`, `statut`, `edition` ; `transitoire` : écran d'un instant,
   passé si le menu est déjà sur l'écran de l'étape d'écran suivante), `menu_cache`, `config` ({clé: valeur} de
-  config.toml, `null` : absente), `journal` (`core` ou `engine`) + `motif` (+ `nombre` : exactement ce nombre de lignes
+  config.toml, `null` : absente), `journal` (`core` ou `engine`) + `motif` (au core, après un départ, le `delai` court
+  après la fin du décor du départ, DECOR_DEPART_S au plus) (+ `nombre` : exactement ce nombre de lignes
   de l'engine depuis le dernier geste brut `souris`, compté après `delai` secondes), `fichier` (chemin ou motif
-  glob dans le HOME, ex. OpenRide/Activities/*.fit) + `existe`, `sortie` (code de sortie de l'engine) ; dans `config`, la valeur "*" veut dire « présente », et "≠départ" « présente et différente de la valeur du lancement »
+  glob dans le HOME, ex. OpenRide/Activities/*.fit) + `existe` (+ `motif` : seuls comptent les fichiers dont le texte
+  répond à cette expression, ex. le journal de séance d'une salle Diesel), `sortie` (code de sortie de l'engine) ; dans `config`, la valeur "*" veut dire « présente », et "≠départ" « présente et différente de la valeur du lancement »
   (qualité changée au menu quand `--qualite` impose celle du départ) ;
+- condition : `si_ecran` (identifiant ou liste) sur une étape : jouée seulement si le menu est sur cet écran à cet
+  instant, sinon sautée (INFO au rapport) ; pour un écran qui ne s'ouvre qu'une fois selon le profil (Collection) ;
 - autres : `commande` (+ `args` ; `end_session` attend d'abord que la séance du dernier départ soit partie,
   `delai` 120 s par défaut), `attendre` (secondes), `distance_km` (attend le cycliste à cette position de la
   route, `delai` 900 s par défaut), `capture` (nom), `relancer` (core et engine arrêtés proprement puis relancés sur le
   même HOME : persistance des réglages) ;
-- gabarit : `depart_monde_ouvert` ({`recherche` : texte tapé au clavier, `contient` : lieu attendu dans les résultats
-  (défaut : `recherche`), `cap` : étapes jouées sur l'écran du cap avant « Démarrer »}) : le départ du monde ouvert,
-  le seul possible (`open_world_start`, lot W18 : après le préchargement, l'engine envoie `start` lui-même, sans accueil
-  ni écran Prêt), jusqu'à la séance en route ; captures `carte`, `cap` et `depart`. Un scénario qui attend « Monde
-  ouvert prêt » sans ce gabarit est refusé au chargement : un changement du départ se corrige à un seul endroit.
 
 En-tête d'un scénario : `description`, `voies` (défaut : les trois), `appareils` (`prets` ou `unilateral`),
 `config` ({clé: valeur} écrite dans config.toml avant le lancement), `entrainement` (vrai : `erg_court.zwo`
@@ -67,6 +66,8 @@ fabriquées d'un cycliste fictif à FTP 250 W, `openride_core.tools.courbe_ficti
 `course_interrompue` ({`profil`, `mode` : `race`, `grandprix` ou `survivor`, `secondes`}, lot RC3) : course roulée en
 temps accéléré par le vrai core juste avant le lancement (`openride_core.tools.course_interrompue`), laissée sans fin
 comme après un arrêt brutal du PC : le menu propose « Reprendre la course ».
+`recette` (vrai : recette longue du PC ou du cloud, jouée seulement quand `--scenario` la nomme, comme `reseau`, sans
+réseau : `rogue_tunnels`, 4/12).
 `reseau` (vrai : le scénario a besoin d'Internet, recherche Nominatim et routes OpenStreetMap ; recette du PC,
 jouée seulement quand `--scenario` la nomme, jamais dans la liste par défaut ni en intégration continue, lot W17).
 `caches_reels` (vrai : le générateur du monde ouvert lit et complète les caches du vrai dossier personnel :
@@ -88,7 +89,8 @@ sont que lues, le rapport montre de vraies données et reste sur le PC.
 qui l'arrête après ENGINE_SHUTDOWN_S) ; `--gdb` lance Godot sous gdb (`pile_gdb.py`, sans sudo) et, s'il bloque,
 écrit la pile de ses fils dans `pile_gdb.txt` et son résumé au rapport ; `--engine-arg` ajoute un argument
 à la commande de Godot (ex. `--engine-arg=--rendering-driver --engine-arg=opengl3`) ; `--qualite low|medium|high`
-impose le préréglage graphique à tous les scénarios.
+impose le préréglage graphique à tous les scénarios, sauf à celui qui écrit `render.quality` dans son en-tête
+(`qualite`, 5 décembre).
 """
 
 from __future__ import annotations
@@ -219,17 +221,32 @@ GARDE_BILAN = r"Bilan : appui \S+ ignoré"
 GARDE_BILAN_S = 1.6
 WAIT_SLICE_S = 0.5
 SESSION_START_S = 120.0   # `end_session` : attente de la séance partie (départ du dernier `start`, décor compris)
+# Décor du départ (lot DB-PC, 5 décembre) : après `start`, le core attend que l'engine ait dessiné le décor du parcours
+# (étape « decor » du départ au pédalage, lot O36) ; mesuré sur le PC en medium, banc des menus complet de la nuit du
+# 4 au 5/12 : 9 à 16 s au clavier et au Click, plus de 23 s à la souris (passage annulé). Les vérifications du journal
+# du core qui suivent un départ (« -> RUNNING » en 20 s, « Course : 11 adversaires » en 15 s, « Mode WTF » en 10 s)
+# comptaient ce décor dans leur délai : 9 passages souris en échec sans défaut du jeu. Elles attendent donc d'abord
+# la fin de l'étape « decor » (DECOR_DEPART_S au plus, × ralentissement du rendu), puis leur propre délai.
+DEPART_DEBUT = r"Départ au pédalage : attente"
+DEPART_DECOR_FINI = r"Départ : étape decor -> |Départ annulé|Séance : READY -> "
+DECOR_DEPART_S = SESSION_START_S
 COURT_S, LONG_S, FLOU_S = 0.15, 1.1, 0.7
 # Écart entre le relâchement d'un appui au Click et l'appui suivant : le core ignore un même événement
 # revenu dans les ClickPair.DEDUP_S (relais du boîtier « − », 5 à 40 ms plus tard) ; en dessous, deux
 # « + » enchaînés n'en font qu'un.
 CLICK_GAP_S = ClickPair.DEDUP_S + 0.1
+# Touches et gestes de souris simulés accusés par l'engine (« [test] recu id=N », lot TI2) : renvoi du même message
+# toutes les TEST_ACK_S sans accusé, TEST_ACK_MAX_S (× ralentissement du rendu) au plus.
+TEST_ACK_S = 2.0
+TEST_ACK_MAX_S = 30.0
 # Touche simulée (voie clavier) : un seul datagramme UDP vers le port des trames `state`. Pendant un blocage du fil
 # principal de l'engine (gels du monde ouvert, bancs rGL2 du 24/11 : « engine muet 14,5 s »), le tampon du noyau se
 # remplit de trames `state` et le datagramme de la touche peut être perdu. Un geste non reçu dit maintenant si
 # l'engine a accusé la touche (« [test] key done=<touche> ») : sans accusé, c'est le banc qui l'a perdue (lot GF8,
-# fil « Fiabiliser les outils de banc »). Pas de renvoi : au cloud (1 à 3 images/s), une touche tardive renvoyée
-# faisait un double appui (trains #1170 et #1172 du 27-28/11).
+# fil « Fiabiliser les outils de banc »). Pas de renvoi aveugle : au cloud (1 à 3 images/s), une touche tardive renvoyée
+# faisait un double appui (trains #1170 et #1172 du 27-28/11). Depuis le lot TI2, chaque touche ou geste de souris
+# porte un `test_id` accusé par l'engine dès sa lecture ; le même message est renvoyé sans accusé et l'engine en
+# ignore les copies (`send_gesture`).
 
 # Un seul tableau bouton → geste : événement du Click -> (bouton du Click V2 simulé, durée en s),
 # (touche Godot, Maj, durée en ms), geste de souris (None : pas de geste, repli au clavier). « − » au Click : bouton
@@ -273,24 +290,23 @@ def config_matches(got: Any, want: Any, start: Any) -> bool:
         return got is not None and got != start
     return got == want
 
+def pick_item(st: dict[str, Any], pattern: str, last: bool = False) -> str | None:
+    """Élément actif de l'écran dont l'identifiant répond au motif `pattern` : le premier, ou le dernier si `last`
+    (ex. la date la plus lointaine de la classique, qui ne s'ouvre jamais le jour du banc ; fil du 5 décembre)."""
+    found = [it["id"] for it in st.get("items", []) if it["enabled"] and fnmatch.fnmatchcase(it["id"], pattern)]
+    if not found:
+        return None
+    return found[-1] if last else found[0]
 
-def config_matches(got: Any, want: Any, start: Any) -> bool:
-    """Valeur lue dans config.toml pour une étape `config` : "*" présente, "≠départ" présente et différente de la
-    valeur écrite au lancement (`start`), sinon égale à `want`."""
-    if want == "*":
-        return got is not None
-    if want == "≠départ":
-        return got is not None and got != start
-    return got == want
 
 STEP_KEYS = {"appui", "choisir", "aller", "touche", "maj", "duree_ms", "souris", "element", "point", "click",
              "duree_s", "ecran", "monde", "titre", "groupe", "contient", "absent", "focus", "elements", "statut", "edition",
              "menu_cache", "config", "journal", "motif", "fichier", "existe", "sortie", "commande", "args",
              "attendre", "distance_km", "capture", "relancer", "delai", "voies", "note", "nombre",
-             "depart_monde_ouvert", "transitoire"}
+             "transitoire", "si_ecran", "dernier"}
 HEAD_KEYS = {"description", "voies", "appareils", "config", "entrainement", "telechargements", "plans", "fichiers", "archives",
              "compilateur", "velodrome", "grand_prix_parcours", "parcours_copies", "reseau", "caches_reels", "etapes",
-             "course_interrompue", "seances_courbe", "demo_jeu"}
+             "course_interrompue", "seances_courbe", "demo_jeu", "recette"}
 
 
 def descendants(pid: int) -> list[int]:
@@ -425,45 +441,6 @@ class ScenarioError(Exception):
     """Scénario illisible ; le message dit où."""
 
 
-OPEN_WORLD_READY = "Monde ouvert prêt"
-START_KEYS = {"recherche", "contient", "cap"}
-
-
-def open_world_start(spec: dict[str, Any]) -> list[dict[str, Any]]:
-    """Étapes du départ du monde ouvert (gabarit `depart_monde_ouvert`), de l'accueil à la séance en route.
-
-    Lot W18 : après « Démarrer » sur l'écran du cap et le préchargement, le menu se ferme et l'engine envoie `start`
-    lui-même (départ au pédalage, lot O36) : ni accueil, ni « Session libre », ni écran Prêt."""
-    search = str(spec["recherche"])
-    keys = [{"voies": ["clavier"], "touche": "Space" if c == " " else c} for c in search]
-    return [
-        {"ecran": "home", "delai": 15},
-        {"choisir": "open_world"},
-        {"monde": "globe", "delai": 10},
-        *keys,
-        {"note": "Recherche par nom : bases OSM du cache réel, sinon Nominatim (réseau) ; aucune coordonnée dans le dépôt",
-         "monde": "search", "contient": [str(spec.get("contient", search))], "delai": 60},
-        {"touche": "Enter"},
-        {"monde": "map", "absent": ["Chargement de la carte"], "delai": 90},
-        {"capture": "carte"},
-        {"touche": "Enter"},
-        {"monde": "setup", "contient": ["Cap :"], "delai": 30},
-        *spec.get("cap", []),
-        {"capture": "cap"},
-        {"touche": "Enter"},
-        {"note": "Monde ouvert préchargé : route engagée, séance prête (attendu avant la fermeture du menu, qui en "
-                 "dépend : 300 s fixes ne suffisaient pas en montagne, Grenoble du 26/11)",
-         "journal": "core", "motif": OPEN_WORLD_READY, "delai": 900},
-        {"monde": False, "delai": 60},
-        {"note": "Lot W18 : le monde prêt, l'engine envoie start de lui-même (départ au pédalage)",
-         "journal": "core", "motif": "Commande start ", "delai": 60},
-        {"attendre": 2},
-        {"capture": "depart"},
-        {"note": "Départ au pédalage : le cycliste simulé roule à 180 W", "journal": "core", "motif": "-> RUNNING",
-         "delai": 120},
-    ]
-
-
 def _check_step(name: str, where: str, step: dict[str, Any]) -> None:
     unknown = set(step) - STEP_KEYS
     if unknown:
@@ -472,32 +449,13 @@ def _check_step(name: str, where: str, step: dict[str, Any]) -> None:
     for ev in [evs] if isinstance(evs, str) else evs:
         if ev not in GESTES:
             raise ScenarioError(f"{name}, {where} : événement {ev!r} inconnu")
-    if step.get("journal") and OPEN_WORLD_READY in str(step.get("motif", "")):
-        raise ScenarioError(f"{name}, {where} : départ du monde ouvert recopié : utiliser l'étape depart_monde_ouvert")
 
 
 def expand_steps(name: str, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Étapes du scénario contrôlées, gabarit `depart_monde_ouvert` développé (`voies` de l'étape gabarit gardées)."""
-    out: list[dict[str, Any]] = []
+    """Étapes du scénario contrôlées (le gabarit `depart_monde_ouvert` est retiré avec le monde ouvert, lot CM1)."""
     for i, step in enumerate(steps):
-        where = f"étape {i + 1}"
-        _check_step(name, where, step)
-        if "depart_monde_ouvert" not in step:
-            out.append(step)
-            continue
-        spec = step["depart_monde_ouvert"]
-        if set(step) - {"depart_monde_ouvert", "voies", "note"} or not isinstance(spec, dict) \
-                or set(spec) - START_KEYS or not str(spec.get("recherche", "")).strip():
-            raise ScenarioError(f"{name}, {where} : depart_monde_ouvert attend {{recherche, contient, cap}} seuls")
-        for k, sub in enumerate(spec.get("cap", [])):
-            _check_step(name, f"{where}, cap {k + 1}", sub)
-            if "depart_monde_ouvert" in sub:
-                raise ScenarioError(f"{name}, {where} : depart_monde_ouvert dans son propre cap")
-        for sub in open_world_start(spec):
-            if "voies" in step:
-                sub = {**sub, "voies": [v for v in sub.get("voies", step["voies"]) if v in step["voies"]]}
-            out.append(sub)
-    return out
+        _check_step(name, f"étape {i + 1}", step)
+    return list(steps)
 
 
 def load_scenario(path: Path) -> dict[str, Any]:
@@ -565,12 +523,40 @@ class Run:
         self.silent_s = 0.0   # silences de l'engine comptés depuis le début du passage (wait_engine)
         self.duration_s = 0.0
         self._click_free = 0.0   # instant où le Click simulé peut recevoir l'appui suivant (CLICK_GAP_S)
+        self._chose_t = -1.0   # instant du dernier « choisir » (diagnostic d'un écran manqué après lui)
+        self._test_id = 0   # identifiant des touches et gestes de souris simulés (accusé et renvoi, lot TI2)
 
     # --- dialogue avec l'engine -------------------------------------------------------------
 
     def _send(self, msg: dict[str, Any]) -> None:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.sendto(json.dumps(msg).encode(), ("127.0.0.1", self.state_port))
+
+    def send_gesture(self, msg: dict[str, Any]) -> None:
+        """Touche ou geste de souris simulé (lot TI2) : un `test_id` ; même message renvoyé toutes les TEST_ACK_S
+        (silences de l'engine non comptés) tant que l'engine n'a pas écrit « [test] recu id=N ». Pendant un gel de
+        l'engine, le tampon UDP déborde de trames `state` et le seul datagramme se perdait (« souris wheel_down :
+        sans réponse », main du 2 et du 3/12). L'engine ignore les copies d'un id déjà reçu : pas de double appui,
+        contrairement au renvoi aveugle retiré au lot GF8."""
+        assert self.engine is not None
+        self._test_id += 1
+        msg = dict(msg, test_id=self._test_id)
+        pattern = rf"\[test\] recu id={self._test_id}\b"
+        t0 = now()
+        deadline = t0 + TEST_ACK_MAX_S * self.slowdown()
+        sends = 0
+        while True:
+            self._send(msg)
+            sends += 1
+            if self.wait_engine(pattern, TEST_ACK_S, t0) is not None:
+                break
+            if now() >= deadline or self.engine.p.poll() is not None:
+                self.report.check(None, "geste simulé sans accusé de l'engine",
+                                  f"{msg.get('action')} {msg.get('key', msg.get('kind', ''))} : {sends} envoi(s)")
+                return
+        if sends > 1:
+            self.report.check(None, "geste simulé renvoyé", f"{msg.get('action')} {msg.get('key', msg.get('kind', ''))} : "
+                                                           f"accusé après {sends} envois ({now() - t0:.1f} s)")
 
     def slowdown(self) -> float:
         """Délais des étapes allongés sous Vulkan logiciel (rendu_jeu.slowdown : 1 à 3 images/s au cloud)."""
@@ -649,7 +635,7 @@ class Run:
         une annulation : retour à l'écran Prêt au lieu du bilan. Sur la CI, la préparation du décor peut tenir le
         départ plus de 40 s (Grand Prix de `bots_elo`, trains #1050 et #1062) : une attente fixe ne suffit pas."""
         assert self.core is not None
-        starts = self.core.matching(r"Commande (start|start_run|start_open_world) ")
+        starts = self.core.matching(r"Commande (start|start_run) ")
         if not starts:
             return
         t0 = starts[-1][0]
@@ -660,6 +646,21 @@ class Run:
             if depart:
                 detail += " ; " + depart[-1].split(" core ", 1)[-1]
         self.check(got is not None, "séance partie avant end_session", detail)
+
+    def wait_departure_decor(self) -> float:
+        """Attend la fin de l'étape « decor » du dernier départ au pédalage s'il est en cours (DECOR_DEPART_S au plus,
+        × ralentissement du rendu) ; durée attendue, 0 sans départ en cours. Le délai d'une vérification du journal
+        du core qui suit un départ ne compte ainsi que ce qui vient après le décor (mesures du 5 décembre)."""
+        assert self.core is not None
+        debuts = self.core.matching(DEPART_DEBUT)
+        if not debuts:
+            return 0.0
+        t0 = debuts[-1][0]
+        if any(t >= t0 for t, _ in self.core.matching(DEPART_DECOR_FINI)):
+            return 0.0
+        t = now()
+        self.core.wait_for(DEPART_DECOR_FINI, DECOR_DEPART_S * self.slowdown(), after=t0)
+        return now() - t
 
     def check(self, ok: bool, label: str, measure: str) -> bool:
         self.report.check(ok, label, measure)
@@ -729,7 +730,7 @@ class Run:
         elif voie == "clavier":
             key, shift, hold_ms = g["clavier"]
             hold = hold_ms / 1000.0
-            self._send({"type": "_test", "action": "key", "key": key, "shift": shift, "hold_ms": hold_ms})
+            self.send_gesture({"type": "_test", "action": "key", "key": key, "shift": shift, "hold_ms": hold_ms})
         else:
             hold = 0.0
             item = ""
@@ -738,7 +739,7 @@ class Run:
                 if not item:
                     return self.check(False, "A_LONG à la souris : élément sous le focus",
                                       f"aucun focus sur l'écran « {self.last.get('screen', '')} » (menu en cours de mise à jour)")
-            self._send({"type": "_test", "action": "mouse", "kind": g["souris"], "item": item})
+            self.send_gesture({"type": "_test", "action": "mouse", "kind": g["souris"], "item": item})
             if g["souris"] == "click":
                 got = self.wait_engine(r"Souris : clic sur|\[test\] mouse hidden", CLICK_WAIT_S * self.slowdown(), t)
                 self.state()
@@ -796,19 +797,20 @@ class Run:
 
     def _mouse_click(self, item: str) -> bool:
         t = now()
-        self._send({"type": "_test", "action": "mouse", "kind": "click", "item": item})
+        self.send_gesture({"type": "_test", "action": "mouse", "kind": "click", "item": item})
         got = self.wait_engine(r"Souris : clic sur " + re.escape(item) + r"$", CLICK_WAIT_S * self.slowdown(), t)
         self.state()
         return got is not None
 
-    def choose(self, item: str) -> bool:
+    def choose(self, item: str, last: bool = False) -> bool:
         assert self.engine is not None
+        self._chose_t = now()
         st = self.state()
         if "*" in item:   # motif (ex. « b:*_semaine ») : premier élément actif dont l'identifiant y répond
-            found = [it["id"] for it in st.get("items", []) if it["enabled"] and fnmatch.fnmatchcase(it["id"], item)]
-            if not found:
+            found = pick_item(st, item, last)
+            if found is None:
                 return False
-            item = found[0]
+            item = found
         if self.voie == "souris" and any(r["id"] == item for r in st.get("rows", [])):
             return self.garde_bilan(f"clic sur « {item} »", lambda: self._mouse_click(item))
         return self.move_focus(item) and self.gesture("A_LONG")
@@ -885,7 +887,17 @@ class Run:
                                      f"monde ouvert {step['monde']}" if "monde" in step else "menu visible")
         detail = ", ".join(f"{k}={step[k]!r}" for k in ("titre", "groupe", "focus", "contient", "elements") if k in step)
         self.check(not bad, f"écran {what}" + (f" ({detail})" if detail else ""),
-                   ("; ".join(bad) if bad else f"« {st.get('title', '')} »") + self.silence(since))
+                   ("; ".join(bad) if bad else f"« {st.get('title', '')} »") + self.silence(since)
+                   + (after_choose(self) if bad else ""))
+
+    def on_screen(self, want: str | list[str]) -> bool:
+        """Étape `si_ecran` : vrai si le menu est sur cet écran (ou l'un d'eux) à cet instant. Sert aux écrans qui ne
+        s'ouvrent qu'une fois selon le profil (première ouverture de la Collection sur un vrai profil copié, 4/12)."""
+        screen = self.state().get("screen")
+        if screen in ([want] if isinstance(want, str) else want):
+            return True
+        self.report.check(None, f"étape réservée à l'écran « {want} » sautée", f"écran « {screen} »")
+        return False
 
     def wait_config(self, want: dict[str, Any], delay: float) -> None:
         deadline = now() + delay
@@ -1024,8 +1036,10 @@ class Run:
         self.config = self.tmp / "config.toml"
         # Valeurs écrites au lancement, gardées pour la valeur « ≠départ » des étapes `config` (--qualite change
         # la qualité de départ : un scénario qui la change au menu ne peut pas viser une valeur fixe, 22 novembre).
-        self.start_config = {**BASE_CONFIG, **self.real_caches_config(), **doc.get("config", {}),
-                             **({"render.quality": self.args.qualite} if self.args.qualite else {})}
+        # Un scénario qui écrit lui-même `render.quality` dans son en-tête (qualite.json : la qualité high réellement
+        # appliquée) la garde : `--qualite` ne l'écrase pas (bancs menus-medium rCM1 du 5/12 et rMENUS1224 du 30/11).
+        imposed = {"render.quality": self.args.qualite} if self.args.qualite else {}
+        self.start_config = {**BASE_CONFIG, **self.real_caches_config(), **imposed, **doc.get("config", {})}
         self.config.write_text(f"[ipc]\nport_state = {self.state_port}\nport_commands = {self.cmd_port}\n"
                                + config_text(self.start_config), encoding="utf-8")
         self.control = self.tmp / "click.jsonl"
@@ -1168,14 +1182,14 @@ class Run:
                 if not self.gesture(ev):
                     break
         elif "choisir" in step:
-            self.check(self.choose(step["choisir"]), f"choisir « {step['choisir']} »",
+            self.check(self.choose(step["choisir"], bool(step.get("dernier"))), f"choisir « {step['choisir']} »",
                        f"écran « {self.last.get('screen')} », focus « {self.last.get('focus_id')} »")
         elif "aller" in step:
             self.check(self.move_focus(step["aller"]), f"focus sur « {step['aller']} »",
                        f"écran « {self.last.get('screen')} », focus « {self.last.get('focus_id')} »")
         elif "touche" in step:
             t = now()
-            self._send({"type": "_test", "action": "key", "key": step["touche"], "shift": bool(step.get("maj")),
+            self.send_gesture({"type": "_test", "action": "key", "key": step["touche"], "shift": bool(step.get("maj")),
                         "hold_ms": int(step.get("duree_ms", 150))})
             self.wait_engine(r"\[test\] key ", int(step.get("duree_ms", 150)) / 1000.0 + 10.0, t)
             time.sleep(0.2)
@@ -1189,7 +1203,7 @@ class Run:
             t = now()
             self._geste_t = t
             hold_ms = int(step.get("duree_ms", 0))
-            self._send({"type": "_test", "action": "mouse", "kind": step["souris"], "item": step.get("element", ""),
+            self.send_gesture({"type": "_test", "action": "mouse", "kind": step["souris"], "item": step.get("element", ""),
                         "at": step.get("point", []), "hold_ms": hold_ms})
             got = self.wait_engine(r"\[test\] mouse (done|hidden)", CLICK_WAIT_S * self.slowdown() + hold_ms / 1000.0, t)
             self.check(got is not None and got[1].group(1) == "done", f"souris {step['souris']} "
@@ -1212,9 +1226,12 @@ class Run:
             self.check(n == int(step["nombre"]), f"journal de l'engine : « {step['motif']} » × {step['nombre']}",
                        f"{n} ligne(s) depuis le geste")
         elif "journal" in step:
+            decor = self.wait_departure_decor() if step["journal"] == "core" else 0.0
             got = (self.core.wait_for(step["motif"], delay) if step["journal"] == "core"
                    else self.wait_engine(step["motif"], delay, 0.0))
             detail = got[1].group(0) if got else f"absent après {delay:.0f} s"
+            if decor >= 1.0:
+                detail += f" (après {decor:.0f} s de décor du départ)"
             if got is None and step["journal"] == "core":
                 # Départ au pédalage (lot O36) : la dernière étape du départ dit où l'attente s'est arrêtée (décor
                 # de l'engine encore en préparation, trainer, pédalage).
@@ -1224,11 +1241,25 @@ class Run:
             self.check(got is not None, f"journal du {step['journal']} : « {step['motif']} »", detail)
         elif "fichier" in step:
             want = bool(step.get("existe", True))
-            found = lambda: sorted(str(p.relative_to(self.home)) for p in self.home.glob(step["fichier"]))
+            motif = re.compile(step["motif"]) if "motif" in step else None
+
+            def found() -> list[str]:
+                # `motif` (4/12) : seuls comptent les fichiers dont le texte y répond (journal de séance .jsonl).
+                out = []
+                for p in self.home.glob(step["fichier"]):
+                    if motif is not None:
+                        try:
+                            if not motif.search(p.read_text(encoding="utf-8", errors="replace")):
+                                continue
+                        except OSError:
+                            continue
+                    out.append(str(p.relative_to(self.home)))
+                return sorted(out)
             deadline = now() + delay
             while bool(found()) != want and now() < deadline:
                 time.sleep(0.2)
-            self.check(bool(found()) == want, f"fichier ~/{step['fichier']} {'présent' if want else 'absent'}",
+            self.check(bool(found()) == want, f"fichier ~/{step['fichier']}"
+                       + (f" contenant « {step['motif']} »" if motif else "") + f" {'présent' if want else 'absent'}",
                        ", ".join(found()) or "absent")
         elif "sortie" in step:
             self.wait_exit(int(step["sortie"]), delay if "delai" in step else 10.0)
@@ -1262,6 +1293,8 @@ class Run:
                 for i, step in enumerate(etapes):
                     if self.voie not in step.get("voies", VOIES):
                         continue
+                    if "si_ecran" in step and not self.on_screen(step["si_ecran"]):
+                        continue
                     suivant = next((e for e in etapes[i + 1:] if "ecran" in e and self.voie in e.get("voies", VOIES)),
                                    None)
                     if not self.step(step, suivant):
@@ -1280,6 +1313,20 @@ class Run:
 
 
 # --- rapport -------------------------------------------------------------------------------------
+
+def after_choose(run: Any) -> str:
+    """Écran manqué : ce que l'engine et le core ont fait depuis le dernier « choisir » (action du menu, bandeau,
+    erreur du core, changement de profil), pour qu'un échec intermittent se lise dans le journal de la CI sans
+    l'archive du banc (stabilisation du 29/11, « profils (souris) » : écran « Qui roule ? » resté affiché)."""
+    if getattr(run, "_chose_t", -1.0) < 0.0 or getattr(run, "engine", None) is None:
+        return ""
+    seen = [m.group(0)[:160] for t, m in run.engine.matching(
+        r"(menu_action |banner text=|Erreur du core|Souris : clic sur|hello_ack).*") if t >= run._chose_t]
+    if getattr(run, "core", None) is not None:
+        seen += ["core : " + m.group(0)[:160] for t, m in run.core.matching(
+            r"(Profil de joueur|Profils modifiables|ERROR|busy).*") if t >= run._chose_t]
+    return " ; depuis le choix : " + (" | ".join(seen[-8:]) if seen else "aucune action ni erreur notée")
+
 
 def write_reports(out: Path, runs: list[Run]) -> Path:
     names = list(dict.fromkeys(r.name for r in runs))
@@ -1503,7 +1550,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     chosen: list[tuple[str, Path]] = []
     # Un scénario `reseau` (données réelles téléchargées : recettes du PC) ne se joue que nommé par --scenario.
-    names = args.scenario or [n for n, p in known.items() if not load_scenario(p).get("reseau")]
+    names = args.scenario or [n for n, p in known.items()
+                              if not load_scenario(p).get("reseau") and not load_scenario(p).get("recette")]
     for name in names:
         path = known.get(name) or Path(name)
         if not path.is_file():

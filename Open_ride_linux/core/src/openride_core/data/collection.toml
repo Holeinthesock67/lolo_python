@@ -24,6 +24,8 @@
 #   anniversaire séance au moins `years` ans après la première séance comptée
 #   puissance    séance dont le meilleur effort de `seconds` secondes (une des 13 durées de la courbe
 #                de puissance, lot PP1), libre ou ERG, atteint `watts` (palier en watts fixes, lot PP7b)
+#   ligue        trophée `trophy` (or, argent, bronze, regularite) d'une saison close de la ligue
+#                d'hiver (league.py, lot CH4b) ; une édition par saison, datée de son dernier jour
 
 # --- distance cumulée ------------------------------------------------------------------------
 
@@ -521,3 +523,41 @@ family = "puissance"
 rarity = "epique"
 visual = "rouleur_300"
 rule = { kind = "puissance", seconds = 1200, watts = 300 }
+
+# --- ligue d'hiver (trophées de fin de saison, série CH, lot CH4b) ------------------------------
+
+[[cards]]
+id = "ligue_or"
+title = "Trophée d'or"
+text = "Premier de la ligue d'hiver : les onze rivaux sont derrière."
+family = "ligue"
+rarity = "legendaire"
+visual = "trophee_or"
+rule = { kind = "ligue", trophy = "or" }
+
+[[cards]]
+id = "ligue_argent"
+title = "Trophée d'argent"
+text = "Deuxième de la ligue d'hiver, sur la deuxième marche du podium."
+family = "ligue"
+rarity = "epique"
+visual = "trophee_argent"
+rule = { kind = "ligue", trophy = "argent" }
+
+[[cards]]
+id = "ligue_bronze"
+title = "Trophée de bronze"
+text = "Troisième de la ligue d'hiver : le podium est à toi."
+family = "ligue"
+rarity = "rare"
+visual = "trophee_bronze"
+rule = { kind = "ligue", trophy = "bronze" }
+
+[[cards]]
+id = "ligue_regularite"
+title = "Trophée de régularité"
+text = "Six manches courues ou plus : l'hiver est passé sur le vélo."
+family = "ligue"
+rarity = "commune"
+visual = "trophee_regularite"
+rule = { kind = "ligue", trophy = "regularite" }

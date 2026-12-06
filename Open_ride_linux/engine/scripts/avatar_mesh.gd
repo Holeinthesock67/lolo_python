@@ -704,10 +704,6 @@ static func wheel_mesh(lod: int, ws: Dictionary) -> ArrayMesh:
 	return arrays_to_mesh(wheel_arrays(lod, ws))
 
 
-static func crank_mesh(lod: int) -> ArrayMesh:
-	return arrays_to_mesh(crank_arrays(lod))
-
-
 static func triangles_of(mesh: Mesh) -> int:
 	var total := 0
 	for i in range(mesh.get_surface_count()):

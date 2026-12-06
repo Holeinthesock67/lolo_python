@@ -102,6 +102,14 @@ Onze cartes de la famille « Puissance », paliers en watts fixes (5 s, 1 min, 5
 | `rouleur_200` | commune | Vingt minutes au train | `Subject: a cyclist in aero position on a long flat road, steady motion lines, no face details.` |
 | `rouleur_250` | rare | Rouleur de fond | `Subject: a cyclist riding through a long valley road at dusk, a long road ribbon behind, no face details.` |
 | `rouleur_300` | épique | Locomotive | `Subject: a cyclist shaped like a steam locomotive pulling a line of tiny bikes, golden steam.` |
+| `trophee_or` | légendaire | Trophée d'or | `Subject: a shining golden trophy cup with two handles on a podium, confetti and three small stars.` |
+| `trophee_argent` | épique | Trophée d'argent | `Subject: a polished silver trophy cup with two handles on a podium, two small stars.` |
+| `trophee_bronze` | rare | Trophée de bronze | `Subject: a warm bronze trophy cup with two handles on a podium, one small star.` |
+| `trophee_regularite` | commune | Trophée de régularité | `Subject: a bronze trophy cup with a green ribbon holding six small round dots, winter snowflakes around.` |
+
+Les quatre trophées de la ligue d'hiver (lot CH4b, 4 décembre 2026) sont livrés avec des visuels provisoires dessinés
+au code (coupe simple, même taille et même transparence que les autres) : les remplacer par ceux de l'IA d'images
+quand le propriétaire le voudra.
 
 ## 5. Contrôle avant de livrer
 

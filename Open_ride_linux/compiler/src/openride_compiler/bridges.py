@@ -32,7 +32,7 @@ from . import constants as C
 from .pipeline import _grade
 
 BRIDGES_VERSION = "1.0"
-SPAN_MARGIN_M = 10.0        # même valeur que worldgen.edge_profile.SPAN_MARGIN_M
+SPAN_MARGIN_M = 10.0        # marge de part et d'autre d'une portion en pont
 POINT_PAD_M = 5.0           # moitié du pas de la route : la portion couvre les points accrochés
 MERGE_GAP_M = 20.0
 MIN_BRIDGE_M = 8.0

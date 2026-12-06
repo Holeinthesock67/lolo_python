@@ -13,11 +13,24 @@ extends RefCounted
 ## Lot CS4 : en dessin animé, image() coupe aussi l'occlusion ambiante et passe les ombres du soleil à bord net
 ## (main.gd les pose par RenderQuality.apply_ao_shadows), pour tenir le budget GPU de medium et high.
 ##
+## Lot CS5 (modes spéciaux) : le trait ne passe pas le brouillard. follow_fog() ramène sa distance de fondu
+## sous la fin du brouillard en profondeur (sous l'eau du récif, brume de la météo) ; sans brouillard (salle du
+## vélodrome) elle reste FADE_M. Cyber-Rogue garde son anticrénelage : main.gd pose le style réaliste sur la vue
+## pendant la run (view_style()).
+##
+## Lot CS7 (feuillage allégé, banc rCS4 : la forêt restait la zone la plus chère du dessin animé) : en `medium` et
+## `high`, le feuillage, l'herbe et les forêts lointaines (marqués par une rugosité nulle dans le tampon des normales,
+## tree_sway et tree_impostor) n'ont plus d'arêtes de normale, et à leur bord il faut une rupture de profondeur plus
+## franche (FOLIAGE_EDGE) ; leur trait s'efface à FOLIAGE_FADE_M. Silhouettes des houppiers et troncs gardées. En
+## `low` (profondeur seule, pas de tampon des normales), rien ne change. Essais au banc (OPENRIDE_RENDER_DIAG) :
+## `contours_feuillage=plein` (trait du feuillage d'avant CS7), `contours_feuillage_m=M`, `contours_feuillage_seuil=F`.
+##
 ## En `realistic`, rien n'est créé : aucun quad, aucune coque, anticrénelage du préréglage. Cyber-Rogue a sa
 ## caméra et sa scène : le quad, enfant de la caméra du jeu, n'y est pas dessiné.
 ## Pas de class_name : charger par preload("res://scripts/style_outline.gd").
 
 const GraphicStyle := preload("res://scripts/graphic_style.gd")
+const RenderDiag := preload("res://scripts/render_diag.gd")
 const QualityPresets := preload("res://scripts/quality_presets.gd")
 const RenderQuality := preload("res://scripts/render_quality.gd")
 
@@ -36,7 +49,15 @@ const NONE := ""
 const DEPTH := "depth"       # profondeur seule (low)
 const FULL := "full"         # profondeur et normales (medium, high)
 ## Occlusion ambiante et filtre des ombres du soleil en dessin animé (lot CS4), dans les trois qualités.
+## Part de la fin du brouillard en profondeur où le trait a fini de s'effacer (lot CS5).
+const FOG_FADE_PART := 0.6
+## Écart de distance de fondu (m) qui justifie de reposer le paramètre du quad.
+const FOG_FADE_EPS_M := 1.0
 const TOON_SSAO := "off"
+## Feuillage allégé (lot CS7) : seuils du laplacien de profondeur près du feuillage (ailleurs 0,02 à 0,06) et
+## distance où son trait a disparu.
+const FOLIAGE_EDGE := Vector2(0.10, 0.25)
+const FOLIAGE_FADE_M := 150.0
 const TOON_SHADOW_FILTER := "hard"
 
 static var _screen_shaders := {}
@@ -116,6 +137,35 @@ static func apply(style: String, preset_name: String, camera: Camera3D, viewport
 	return mode
 
 
+## Style de la vue : celui du réglage, sauf pendant une run Cyber-Rogue, qui garde l'image réaliste (pas de
+## quad, anticrénelage et ombres de son préréglage). Lot CS5.
+static func view_style(style: String, rogue_active: bool) -> String:
+	return GraphicStyle.REALISTIC if rogue_active else style
+
+
+## Distance de fondu du trait pour un environnement : FADE_M, ramenée à FOG_FADE_PART de la fin du brouillard en
+## profondeur quand il est plus proche (lot CS5 : sous l'eau, les traits ne doivent pas sortir du bleu).
+static func fog_fade_m(env: Environment) -> float:
+	if env == null or not env.fog_enabled or env.fog_mode != Environment.FOG_MODE_DEPTH or env.fog_depth_end <= 0.0:
+		return FADE_M
+	return clampf(env.fog_depth_end * FOG_FADE_PART, 10.0, FADE_M)
+
+
+## À chaque image : cale le fondu du quad (s'il existe) sur le brouillard de `env`. Rend la distance posée, ou
+## -1 sans quad (style réaliste : rien n'est fait).
+static func follow_fog(camera: Camera3D, env: Environment) -> float:
+	if camera == null:
+		return -1.0
+	var quad := camera.get_node_or_null(NODE_NAME) as MeshInstance3D
+	if quad == null:
+		return -1.0
+	var fade := fog_fade_m(env)
+	if absf(float(quad.get_meta("fade_m", FADE_M)) - fade) > FOG_FADE_EPS_M:
+		(quad.material_override as ShaderMaterial).set_shader_parameter("fade_m", fade)
+		quad.set_meta("fade_m", fade)
+	return fade
+
+
 static func _new_quad() -> MeshInstance3D:
 	var quad := MeshInstance3D.new()
 	quad.name = NODE_NAME
@@ -129,8 +179,31 @@ static func _new_quad() -> MeshInstance3D:
 	mat.render_priority = RENDER_PRIORITY
 	mat.set_shader_parameter("thickness", THICKNESS_PX)
 	mat.set_shader_parameter("fade_m", FADE_M)
+	var leaf := foliage_params(RenderDiag.text())
+	mat.set_shader_parameter("lighten_foliage", leaf["lighten"])
+	mat.set_shader_parameter("foliage_edge", leaf["edge"])
+	mat.set_shader_parameter("foliage_fade_m", leaf["fade_m"])
 	quad.material_override = mat
 	return quad
+
+
+## Réglage du feuillage allégé (lot CS7) pour un texte d'essai de rendu (OPENRIDE_RENDER_DIAG, vide : défaut).
+## `contours_feuillage=plein` rend le trait du feuillage d'avant CS7 ; `contours_feuillage_m=M` (20 à FADE_M) et
+## `contours_feuillage_seuil=F` (seuil bas, 0,02 à 1, le haut vaut 2,5 F) règlent l'allègement.
+static func foliage_params(diag_text: String) -> Dictionary:
+	var d := RenderDiag.parse(diag_text)
+	var values: Dictionary = d["values"]
+	var out := {"lighten": true, "edge": FOLIAGE_EDGE, "fade_m": FOLIAGE_FADE_M}
+	if str(values.get("contours_feuillage", "")) == "plein":
+		out["lighten"] = false
+	var m := str(values.get("contours_feuillage_m", ""))
+	if m.is_valid_float():
+		out["fade_m"] = clampf(float(m), 20.0, FADE_M)
+	var lo := str(values.get("contours_feuillage_seuil", ""))
+	if lo.is_valid_float():
+		var x := clampf(float(lo), 0.02, 1.0)
+		out["edge"] = Vector2(x, x * 2.5)
+	return out
 
 
 ## Matériau de coque, partagé par toutes les pièces.

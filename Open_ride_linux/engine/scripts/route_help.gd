@@ -6,8 +6,7 @@ extends RefCounted
 ## « Importer une trace » (lot O23), et « Comment ça marche ? » ouvre l'écran « Aide parcours » : un
 ## sujet par ligne, son explication dans la carte de
 ## détail (même carte que les fiches, menu_flow.card()). Textes alignés sur docs/GUIDE_UTILISATION.md
-## §4 et §4 bis, et sur le core (config.py : GPX_DIR ; catalog.py : fiche `<trace>.toml` ;
-## open_world_save.py : balade enregistrée en GPX au-delà de 500 m).
+## §4 et §4 bis, et sur le core (config.py : GPX_DIR ; catalog.py : fiche `<trace>.toml`).
 ## Pas de class_name : charger par preload("res://scripts/route_help.gd").
 
 const SCREEN := "route_help"

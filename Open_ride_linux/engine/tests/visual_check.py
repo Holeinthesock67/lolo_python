@@ -51,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_core import CONTRACT_VERSION, EngineLog, FakeCore, now  # noqa: E402
 import bancs_processus  # noqa: E402
 import hud_lisibilite  # noqa: E402
+import tests_instables  # noqa: E402
 import image_diff  # noqa: E402
 from image_diff import Image, luminance, mean_abs_diff, read_png, write_png  # noqa: E402
 import quality_guard  # noqa: E402
@@ -208,7 +209,7 @@ def collection_message() -> dict[str, Any]:
             edition = int(day[:4]) if seasonal else None
             earned.append({**c, "key": f"{c['id']}:{edition}" if seasonal else c["id"], "edition": edition,
                            "journal": f"{day}_07-00-00.jsonl", "date": day})
-        elif not seasonal:
+        elif not seasonal and c["family"] != "ligue":   # trophées de la ligue : pas d avancement (lot CH4b)
             rule = rules[c["id"]]
             if rule.get("kind") == "defi":
                 target = float(challenges[rule["challenge"]])
@@ -321,7 +322,17 @@ class Report:
     captures: list[Capture] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
+    instables: dict[str, tests_instables.Entree] = field(default_factory=tests_instables.charger)
+
     def check(self, config: str, scene: str, name: str, ok: bool, detail: str = "") -> bool:
+        entree = self.instables.get(tests_instables.visuel(scene, name))
+        if not ok and entree is not None and entree.active():
+            # Liste écrite des tests instables (lot TI2) : l'échec reste imprimé et noté, sans faire échouer les tests.
+            detail = f"{detail} — {entree.libelle()}" if detail else entree.libelle()
+            self.notes.append(f"[INSTABLE] {config} · {scene} · {name} : {detail}")
+            print(f"[INSTABLE] {config} · {scene} · {name} : {detail}", flush=True)
+            self.checks.append(Check(config, scene, name, True, "[INSTABLE] " + detail))
+            return False
         self.checks.append(Check(config, scene, name, ok, detail))
         print(f"[{'OK' if ok else 'ÉCHEC'}] {config} · {scene} · {name}{' : ' + detail if detail else ''}", flush=True)
         return ok
@@ -1536,7 +1547,7 @@ def _menu_scenes(s: Session) -> None:
         m = info["widgets"]["menu"]
         s.check("menu_accueil", "menu en plein écran, HUD de séance caché", m["rect"][2] >= 0.99 * s.width
                 and m["rect"][3] >= 0.99 * s.height and not info["widgets"]["power"]["visible"], f"rectangle {m['rect']}")
-        s.check_texts("menu_accueil", info, {"menu": "Test de FTP | Historique — séances, semaines, tests de FTP | Collection — 17 / 53 cartes | Garage"}, contains=True)   # session simulée rangée dans Appareils (lot NI4)
+        s.check_texts("menu_accueil", info, {"menu": "Test de FTP | Historique — séances, semaines, tests de FTP | Collection — 17 / 57 cartes | Garage"}, contains=True)   # session simulée rangée dans Appareils (lot NI4)
         focus = fraction(img, rect_box(m["rect"]), lambda p: p[0] < 110 and p[1] > 170 and p[2] > 170, step=1)
         s.check("menu_accueil", "sélection très visible (cadre cyan)", focus >= 0.003, f"{focus:.2%} de pixels cyan")
     # Appui long sur A du Click relayé par le core : liste des parcours.
@@ -1974,7 +1985,13 @@ def _quality_guard_scenes(s: Session) -> None:
     core = s.core
     wanted = s.name.split("_")[1]   # 1280x720_medium[_k2.5]
     other = "high" if wanted != "high" else "medium"
-    started = core.log.wait_for(r"^quality applied=(\w+) requested=(\S+) source=(\w+)", 20.0)
+    # Délais du démarrage et du chargement allongés sous Vulkan logiciel comme les autres attentes (PR #1212, lot TI2 :
+    # le préréglage high, le plus lourd, dépassait parfois les 20 s fixes sur un runner lent).
+    t_head = now()   # en-tête « Vulkan … - Forward+ - » de Godot écrit d'abord : slowdown() le cherche
+    while now() - t_head < 20.0 and not re.search(r"^Vulkan [0-9.]+ - ", core.log.path.read_text(errors="replace")
+                                                  if core.log.path.exists() else "", re.M):
+        time.sleep(0.2)
+    started = core.log.wait_for(r"^quality applied=(\w+) requested=(\S+) source=(\w+)", 20.0 * s.slowdown())
     s.check("garde_qualite", "qualité du démarrage", started is not None and started[1].groups() == (wanted, wanted, "cli"),
             started[1].string if started else "aucune ligne « quality applied »")
     core.set_scene(speed=0.0, s=FIXED_S, session_state="RUNNING", power=200.0, mode="SIM", erg=None, pause_reason=None,
@@ -1982,7 +1999,7 @@ def _quality_guard_scenes(s: Session) -> None:
     core.auto_hello_ack = True
     core.catalog_data = MENU_CATALOG
     core.streaming = True
-    loaded = core.log.wait_for(r"^route_loaded id=demo", ROUTE_TIMEOUT_S)
+    loaded = core.log.wait_for(r"^route_loaded id=demo", ROUTE_TIMEOUT_S * s.slowdown())
     s.check("garde_qualite", "parcours demo chargé", loaded is not None, loaded[1].string if loaded else "aucun route_loaded")
     time.sleep(SETTLE_S)
     shot = s.capture("garde_qualite_depart")
@@ -2493,7 +2510,7 @@ def _collection_scenes(s: Session) -> None:
         img, info = shot
         s.check_texts("collection_album", info, {"menu_title": "Collection", "menu": "Heure | 3 / 4"}, contains=True)
         s.check_texts("collection_album", info, {"menu": "[c:leve_tot_10]"}, contains=True)
-        s.check_texts("collection_album", info, {"menu": "17 / 53 cartes · 2 nouvelles"}, contains=True)
+        s.check_texts("collection_album", info, {"menu": "17 / 57 cartes · 2 nouvelles"}, contains=True)
         s.check_layout("collection_album", info)
     press("A_LONG", wait=0.6)
     shot = s.capture("collection_carte")

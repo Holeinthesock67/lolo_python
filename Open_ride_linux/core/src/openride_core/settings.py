@@ -160,8 +160,8 @@ SETTINGS: tuple[Setting, ...] = (
                  "Basse : 3\u00a0km, 30\u00a0% de la végétation, sans brume ni halo : à choisir si l'image saccade."),
     # Style graphique (lot CS1, décisions du propriétaire du 23 novembre : dessin animé complet, « vif », hors Cyber-Rogue)
     Setting("render.style", "Style graphique", "graphics", applies="now",
-            help="Réaliste : l'image actuelle. Dessin animé : couleurs plus vives pour l'instant ; les aplats et "
-                 "les contours noirs arrivent avec les lots suivants. Ne change pas Cyber-Rogue."),
+            help="Réaliste : l'image habituelle. Dessin animé : couleurs vives, ombres en trois tons, contours "
+                 "sombres, sol et feuillage en aplats. Ne change pas Cyber-Rogue."),
     # « Textures du décor » (lot P20) retiré du menu au lot NI2 (R5) : « auto » suit la Qualité graphique ;
     # une valeur choisie avant est remise à « auto » par `migration_reglages.py`.
     Setting("render.theme", "Thème", "graphics", applies="now"),
@@ -212,13 +212,13 @@ SETTINGS: tuple[Setting, ...] = (
             help="Points de pente au plus ajoutés à la pente du parcours, pour tout ce qui s'y ajoute : vent, "
                  "abri derrière un coureur ou un véhicule, et roulement du gravel."),
     Setting("wind.feel", "Ressenti du vent", "advanced"),   # lot O26
-    # Avancé (lot O27) : monde ouvert hors ligne, plafonds de disque, progression du Garage
-    Setting("open_world.network", "Télécharger les cartes", "advanced"),
-    Setting("open_world.cache_max_gb", "Cache du monde", "advanced", 1, "Go"),
+    # Avancé (lot O27) : plafond de disque des thèmes, progression du Garage. « Télécharger les cartes » et « Cache du
+    # monde » retirés du menu au lot MN1 (6.0.1) : sans effet pour le joueur depuis le retrait du monde ouvert ; les
+    # clés restent lues dans le fichier (config.EXPERT_KEYS) et ~/OpenRide/Cache/monde n'est jamais touché.
     Setting("render.theme_library_gb", "Place pour les thèmes", "advanced", 1, "Go"),
     Setting("progression.enabled", "Progression et Garage", "advanced", applies="relaunch"),
     Setting("privacy.hide_start", "Zone privée au départ", "advanced",   # lot PZ1
-            help="Oui : les fichiers FIT et les balades du monde ouvert enregistrées ne gardent aucune position "
+            help="Oui : les fichiers FIT enregistrés ne gardent aucune position "
                  "à moins de 500 m du départ. Temps, distance, puissance et totaux ne changent pas."),
 )
 BOOL_CHOICES = ("on", "off")

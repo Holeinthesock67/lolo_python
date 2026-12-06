@@ -58,6 +58,7 @@ from .recorder import FitExporter, SessionRecorder
 from . import __version__, race_resume
 from .resume import ResumeError, ResumeState, close_interrupted, interrupted_sessions, load_resume_state
 from .rogue import mode as rogue_mode
+from .rogue.balance import DEFAULT_BALANCE as ROGUE_DEFAULT_BALANCE, BalanceError, RogueBalance, load_balance
 from .game_modes import registry as game_modes
 from .game_modes.base import ModeContext
 
@@ -107,6 +108,7 @@ MAX_STEP_S = 0.1         # un pas plus long (gel du processus) est borné
 # Biais ERG par appui de + ou − (§7.1) : petit pas ± 2 %, grand pas ± 10 % (cinq pas de BIAS_STEP_PCT).
 # Commandes de l'import d'entraînements (lot N16), retirées en révision 1.15 : refusées par `workout_invalid`.
 RETIRED_IMPORT_COMMANDS = ("list_imports", "import_workout")
+WARMUP_LOG_EVERY_S = 5.0   # ligne « Échauffement : … » du journal pendant l'échauffement d'une course
 BIAS_STEPS = {InputEvent.PLUS_SHORT: +1, InputEvent.MINUS_SHORT: -1, InputEvent.PLUS_LONG: +5, InputEvent.MINUS_LONG: -5}
 WIND_FRAME_EVERY = 15    # champ `wind` 2 fois par seconde (contrat IPC révision 1.3)
 ROAD_PART_MAX = 8          # lot AS11 (révision 1.20) : usagers de la route par partie de `vehicles` ou `riders`, une partie
@@ -186,6 +188,24 @@ class LoopStats:
         self.lag_ms.clear()
         self._wall0, self._cpu0 = time.monotonic(), time.process_time()
         return out
+
+
+def rogue_balance() -> RogueBalance:
+    """Équilibrage du Cyber-Rogue d'une run : table embarquée, ou surcharge facultative `~/OpenRide/rogue_balance.toml`
+    posée dessus (lot R7 ; seul rogue_sim la lisait jusqu'au 4/12, recette `rogue_tunnels` du banc des menus). Sans
+    fichier, la table embarquée elle-même (run et instantanés à l'identique). Surcharge illisible : table embarquée et
+    avertissement, la run part quand même."""
+    from .rogue import balance as rogue_balance_mod
+    path = rogue_balance_mod.OVERRIDE_PATH
+    if not path.is_file():
+        return ROGUE_DEFAULT_BALANCE
+    try:
+        bal = load_balance(path, required=True)
+    except (BalanceError, OSError) as exc:
+        log.warning("Cyber-Rogue : surcharge de l'équilibrage ignorée : %s", exc)
+        return ROGUE_DEFAULT_BALANCE
+    log.info("Cyber-Rogue : surcharge de l'équilibrage lue (%s)", path)
+    return bal
 
 
 def build_sim_world(cfg: Config) -> Any:
@@ -448,7 +468,6 @@ class CoreSession:
                           "theme": cfg.render.theme, "chart": cfg.render.chart,
                           "difficulty_pct": round(self.difficulty_pct), "gravel": cfg.gravel.mode,
                           "biome": cfg.render.biome,
-                          "open_world_dir": str(Path(cfg.open_world.cache_dir).expanduser() / "seances"),
                           "track": track_mod.menu_options(),
                           "mode_routes": mode_routes_mod.hello_block(),   # lot GP13, révision 1.19
                           "free_route_tag": mode_routes_mod.FREE_TAG})   # lot GPL1, révision 1.24
@@ -737,8 +756,17 @@ class CoreSession:
         gate = self._start_gate
         if gate is not None and gate.warmup is not None and gate.warmup.elapsed_s > 0.0:
             self.driver.set_sim_grade(0.0)   # fin de l'ERG de l'échauffement : la séance repart en SIM
+            self._retake_trainer_control()
         self._start_gate = self._start_mode = None
         self.state.start_wait = None
+
+    def _retake_trainer_control(self) -> None:
+        """Fin de l'ERG de l'échauffement : nouvelle prise de contrôle (Request Control puis Start) avant la
+        première pente. Manche du 5/12 : le trainer, passé de l'ERG à la pente sans elle, a accusé
+        réception des pentes sans freiner pendant 31 s."""
+        reset = getattr(self.driver, "reset_control", None)
+        if callable(reset):
+            reset()
 
     def _cancel_start(self) -> None:
         log.info("Départ annulé pendant l'attente (%s).", self._start_gate.phase if self._start_gate else "?")
@@ -765,9 +793,15 @@ class CoreSession:
                      gate.waited_s)
         if gate.phase == "echauffement":
             self.driver.set_target_power(gate.warmup.target_w)
+            # Toutes les 5 s : cible et puissance mesurée, pour juger l'ERG de l'échauffement au journal (5/12).
+            done_s = gate.warmup.elapsed_s
+            if int(done_s // WARMUP_LOG_EVERY_S) != int((done_s - dt) // WARMUP_LOG_EVERY_S):
+                log.info("Échauffement : %.0f s, cible %d W, puissance %.0f W", done_s, gate.warmup.target_w,
+                         m.power_w)
         if was == "echauffement" and gate.phase != "echauffement":
             log.info("Échauffement %s (%.0f s).", "passé" if gate.warmup.skipped else "fini", gate.warmup.elapsed_s)
             self.driver.set_sim_grade(0.0)
+            self._retake_trainer_control()
         if opened:
             mode = self._start_mode
             self._clear_start_gate()
@@ -855,7 +889,7 @@ class CoreSession:
             self._spawn(self._handle_list_routes(cmd_id))
         elif name == "list_workouts":
             self._spawn(self._handle_list_workouts(cmd_id))
-        elif name in ("world_search", "world_map", "world_regions", "world_pin"):
+        elif name == "world_search":
             self._spawn(self._handle_world_menu(name, args if isinstance(args, dict) else {}, cmd_id))
         elif name in ("scan_devices", "identify_click_plus", "pair_devices"):
             self._on_pairing_command(name, args, cmd_id)
@@ -896,6 +930,12 @@ class CoreSession:
             self._handle_collection_seen(args, cmd_id)
         elif name in ("league_status", "league_new"):   # révision 1.30 (lot CH3) : ligue d'hiver
             self._on_league_command(name, cmd_id)
+        elif name == "league_classic":   # lot CH5 : date de la classique
+            with _LEAGUE_IO:
+                self._league_classic(args if isinstance(args, dict) else {}, cmd_id)
+        elif name == "league_pause":   # lot CH8 : mettre la saison en pause ou la reprendre
+            with _LEAGUE_IO:
+                self._league_pause(args if isinstance(args, dict) else {}, cmd_id)
         elif name == "create_diagnostic":
             self._on_create_diagnostic(args if isinstance(args, dict) else {}, cmd_id)
         elif name == "start_external_backup":   # lot J9-R6 : grosse sauvegarde depuis le menu
@@ -1587,7 +1627,7 @@ class CoreSession:
         self._set_state("LOADING")
         # L'équipement de la série V ne s'applique pas dans ce mode : les châssis en tiennent lieu (lot V5).
         plain = PhysicsParams.from_config(self.cfg)
-        self.rogue = rogue_mode.RogueMode(self.cfg, request, chassis=chassis, lives=lives, params=plain)
+        self.rogue = rogue_mode.RogueMode(self.cfg, request, rogue_balance(), chassis=chassis, lives=lives, params=plain)
         self.route, self._segments, self.race = None, (), None
         self.erg, self._workout, self._workout_id, self._ramp_watch = None, None, None, None
         self.physics = RiderPhysics(plain)
@@ -2500,7 +2540,7 @@ class CoreSession:
             log.exception("Erreur lors de la préparation de workouts (cmd_id=%d)", cmd_id)
 
     async def _handle_world_menu(self, name: str, args: dict, cmd_id: int) -> None:
-        """Menu du monde ouvert (lot W11) : recherche, carte, régions ; le travail se fait dans un fil."""
+        """Recherche de lieux du globe (lot W11, sélecteur de parcours SP1) ; le travail se fait dans un fil."""
         from .world_menu import WorldMenu
 
         if self.worldmenu is None:
@@ -2508,17 +2548,12 @@ class CoreSession:
         wm = self.worldmenu
         wm.network = self.cfg.open_world.network   # réglage Avancé (lot O27) pris sans relancer
         try:
-            if name == "world_search":
-                # Numéro pris ici, dans l'ordre des commandes : seule la dernière saisie interroge Nominatim.
-                msgs = await asyncio.to_thread(wm.search, cmd_id, args.get("query"), wm.new_search())
-            elif name == "world_map":
-                msgs = await asyncio.to_thread(wm.world_map, cmd_id, args)
-            else:
-                msgs = await asyncio.to_thread(wm.regions, cmd_id, args if name == "world_pin" else None)
+            # Numéro pris ici, dans l'ordre des commandes : seule la dernière saisie interroge Nominatim.
+            msgs = await asyncio.to_thread(wm.search, cmd_id, args.get("query"), wm.new_search())
             for m in msgs:
                 self.server.send_raw(m)
         except Exception:
-            log.exception("Erreur du menu du monde ouvert (%s, cmd_id=%d)", name, cmd_id)
+            log.exception("Erreur de la recherche de lieux (%s, cmd_id=%d)", name, cmd_id)
 
     def _set_session_clock(self, t: float) -> None:
         """Remet le temps de séance (nouveau parcours, reprise d'un journal) ; la fenêtre de la puissance 3 s
@@ -3176,10 +3211,6 @@ class CoreSession:
         """Partie `rogue` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
         game_modes.BY_ID["rogue"].fill_frame(self._mode_ctx)
 
-    def _fill_wtf_frame(self) -> None:
-        """Partie `wtf` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
-        game_modes.BY_ID["wtf"].fill_frame(self._mode_ctx)
-
     # --- mode « Dernier survivant » (série DS, lot DS2) ------------------------------------
 
     def _survivor_course(self) -> tuple[float | None, bool]:
@@ -3532,6 +3563,77 @@ class CoreSession:
         self.server.send_raw(league.status(season, self._league_today(), cmd_id,   # palmarès : lot CH6
                                            past=league.history(self._league_path(), season)))
 
+    def _league_classic(self, args: dict, cmd_id: int) -> None:
+        """`league_classic` (lot CH5) : `day` = « AAAA-MM-JJ » (un samedi ou un dimanche de la saison, pas passé) ou
+        null (date retirée) ; réponse `league`. Une date choisie s'inscrit dans « Prochaine course » de la séance
+        conseillée (type « championnat », plan §3.4), sauf si une autre course est déjà annoncée avant elle."""
+        season = self._league_load()
+        today = self._league_today()
+        raw = args.get("day")
+        try:
+            day = date.fromisoformat(raw) if raw is not None else None
+        except (TypeError, ValueError):
+            self.server.send_error("bad_args", f"Ligue d'hiver : date de la classique invalide : {raw!r}.")
+            return
+        if season is None:
+            self.server.send_error("bad_args", "Ligue d'hiver : pas de saison en cours.")
+            return
+        old = season.classic_day
+        try:
+            season.choose_classic(day, today)
+            league.save(self._league_path(), season)
+        except (league.LeagueError, OSError) as exc:
+            self.server.send_error("bad_args", f"Ligue d'hiver : classique non datée ({exc}).")
+            return
+        log.info("Ligue d'hiver : classique %s.", f"le {day}" if day else "sans date")
+        self._league_classic_coach(old, day, today)
+        self.server.send_raw(league.status(season, today, cmd_id, past=league.history(self._league_path(), season)))
+
+    def _league_pause(self, args: dict, cmd_id: int) -> None:
+        """`league_pause` (lot CH8, plan §3.1) : `paused` = true met la saison en pause (le calendrier gèle par
+        semaines entières), false la reprend (au-delà de 4 semaines gelées en tout, la saison est close sans
+        trophée) ; réponse `league`."""
+        want = args.get("paused")
+        if not isinstance(want, bool):
+            self.server.send_error("bad_args", "Ligue d'hiver : pause attendue (paused vrai ou faux).")
+            return
+        if self._league_run is not None:   # le résultat d'une manche en cours serait refusé à l'arrivée
+            self.server.send_error("bad_args", "Ligue d'hiver : pause impossible pendant une manche.")
+            return
+        season = self._league_load()
+        if season is None:
+            self.server.send_error("bad_args", "Ligue d'hiver : pas de saison en cours.")
+            return
+        today = self._league_today()
+        try:
+            season.pause(today) if want else season.resume(today)
+            league.save(self._league_path(), season)
+        except (league.LeagueError, OSError) as exc:
+            self.server.send_error("bad_args", f"Ligue d'hiver : pause non changée ({exc}).")
+            return
+        log.info("Ligue d'hiver : saison %s.", "mise en pause" if want else
+                 ("close après une longue pause" if season.closed == "pause" else "reprise"))
+        if self._rec:
+            self._rec.game({"kind": "league_pause", "ts": round(time.time(), 3), "paused": want,
+                            "closed": season.closed})
+        self.server.send_raw(league.status(season, today, cmd_id, past=league.history(self._league_path(), season)))
+
+    def _league_classic_coach(self, old: date | None, day: date | None, today: date) -> None:
+        """« Prochaine course » de la séance conseillée suit la date de la classique (lot CH5) : écrite si aucune
+        course à venir n'est annoncée avant elle, effacée si c'était l'ancienne date de la classique."""
+        from . import coach
+
+        path = self._league_path().with_name(coach.advice_path().name)   # `conseil.json` du même profil
+        try:
+            saved = coach.saved_race(path)
+            ours = saved is not None and old is not None and saved == (old, "championnat")
+            if day is not None and (ours or saved is None or saved[0] < today or saved[0] > day):
+                coach.save_next_race(coach.parse_race(day.isoformat(), "championnat", today), path)
+            elif day is None and ours:
+                coach.clear_next_race(path)
+        except (coach.CoachError, OSError) as exc:
+            log.warning("Ligue d'hiver : prochaine course du conseil non mise à jour : %s", exc)
+
     def _league_field(self, args: dict, mode: str | None) -> list[Any] | None:
         """Plateau de la manche de la semaine : les 11 rivaux dans l'ordre de la saison, niveau = « Niveau des
         bots » × facteur de leur cote de manche (`league.round_ratings`, 10 % de chances de victoire) ; None (rien
@@ -3542,11 +3644,23 @@ class CoreSession:
         with _LEAGUE_IO:   # le fil de `league_status` peut réécrire `ligue.json` au même moment
             season = self._league_load()
         today = self._league_today()
-        index = season.current_round(today) if season is not None else None
-        if season is None or index is None:
-            self.server.send_error("bad_args", "Ligue d'hiver : pas de manche à courir cette semaine.")
+        classic = bool(args.get("classic"))   # lot CH5 : la classique de 1 h 30, à la date choisie
+        if classic:
+            if season is None or not season.classic_open(today):
+                self.server.send_error("bad_args", "Ligue d'hiver : la classique n'est pas ouverte aujourd'hui "
+                                       "(date pas encore venue, pas choisie ou classique déjà courue).")
+                return None
+            index = league.CLASSIC_INDEX
+            rnd = league.CLASSIC
+        else:
+            index = season.current_round(today) if season is not None else None
+            if season is None or index is None:
+                self.server.send_error("bad_args", "Ligue d'hiver : pas de manche à courir cette semaine.")
+                return None
+            rnd = league.ROUNDS[index]
+        if classic and mode != rnd.mode:
+            self.server.send_error("bad_args", "Ligue d'hiver : la classique se court en mode race.")
             return None
-        rnd = league.ROUNDS[index]
         if mode != rnd.mode or rnd.mode not in league.PLAYABLE_MODES:
             self.server.send_error("bad_args", f"Ligue d'hiver : la manche {index + 1} ({rnd.title}) "
                                    + ("n'est pas encore jouable." if rnd.mode not in league.PLAYABLE_MODES
@@ -3556,6 +3670,11 @@ class CoreSession:
             self.server.send_error("bad_args", "Ligue d'hiver : la manche compose elle-même ses adversaires, sans ERG.")
             return None
         route = self.route
+        if classic and (route is None or self._track is not None
+                        or (not route.is_loop and route.length_m < league.CLASSIC_MIN_LINE_M)):
+            self.server.send_error("bad_args", "Ligue d'hiver : la classique se court sur une boucle ou sur un "
+                                   f"parcours en ligne d'au moins {league.CLASSIC_MIN_LINE_M / 1000:.0f} km.")
+            return None
         if route is None or (rnd.terrain == "boucle" and not route.is_loop):
             self.server.send_error("bad_args", f"Ligue d'hiver : la manche {index + 1} se court sur une boucle.")
             return None
@@ -3577,16 +3696,23 @@ class CoreSession:
         base = float(self.cfg.bots.level_pct)
         objective = self._start_objective or self.cfg.bots.objective
         speed = route_stats_mod.steady_speed(self.cfg.rider.ftp_w * bot_effort.share_pct(objective) / 100.0, 0.0)
-        laps = league.laps_for(route.length_m, speed) if route.is_loop else 1
-        self._league_run = {"index": index, "ratings": ratings, "laps": laps, "mode": rnd.mode,
+        if classic:
+            laps = league.laps_for(route.length_m, speed, league.CLASSIC_TARGET_S, league.CLASSIC_LAPS) \
+                if route.is_loop else 1
+        else:
+            laps = league.laps_for(route.length_m, speed) if route.is_loop else 1
+        self._league_run = {"index": index, "ratings": ratings, "laps": laps, "mode": rnd.mode, "classic": classic,
                             "spacing_km": league.survivor_spacing_km(speed),
                             "keys": {f"bot{i + 1}": r.key for i, r in enumerate(season.rivals)}, "number": season.number,
                             "easy": objective in league.EASY_OBJECTIVES,
                             "day": today}   # jour du départ : une manche finie après minuit compte pour sa semaine
         self._elo_race = None   # la manche tient la cote elle-même (`league.rider_update`)
         params = PhysicsParams.from_config(self.cfg)
-        log.info("Ligue d'hiver : manche %d/%d (%s), %d tours, cote %.0f.", index + 1, league.WEEKS, rnd.title,
-                 laps, book.rating)
+        if classic:
+            log.info("Ligue d'hiver : classique (%s), %d tours, cote %.0f.", rnd.title, laps, book.rating)
+        else:
+            log.info("Ligue d'hiver : manche %d/%d (%s), %d tours, cote %.0f.", index + 1, league.WEEKS, rnd.title,
+                     laps, book.rating)
         return [ProfileBot(r.profile, bot_id=f"bot{i + 1}", name=r.short, params=params,   # nom court du HUD (R4)
                            bike_mass_kg=self.cfg.bike.mass_kg, s=self.physics.s,
                            level_pct=round(min(max(base * factors[r.key], lo), hi), 1))
@@ -3619,7 +3745,8 @@ class CoreSession:
         run = self._league_run
         if self._rec and run is not None:
             self._rec.game({"kind": "league_start", "ts": round(time.time(), 3), "number": run["number"],
-                            "round": run["index"] + 1, "laps": run["laps"], "mode": run["mode"]})
+                            "round": run["index"] + 1, "laps": run["laps"], "mode": run["mode"],
+                            "classic": bool(run.get("classic"))})
 
     def _league_finish(self, survivor: Any, grandprix: Any, track_ev: Any, save: bool) -> tuple[dict | None, dict | None]:
         """Fin d'une manche : résultat dans `ligue.json` (premier résultat seulement), cote du cycliste tenue contre
@@ -3653,7 +3780,10 @@ class CoreSession:
                 return None, None
             before = season.standings()
             try:
-                season.record(run["index"], places, run["day"], easy=run["easy"])   # jour du départ (revue F1-01)
+                if run.get("classic"):   # lot CH5 : points × 1,5, en plus des 6 meilleures manches
+                    season.record_classic(places, run["day"], easy=run["easy"])
+                else:
+                    season.record(run["index"], places, run["day"], easy=run["easy"])   # jour du départ (F1-01)
                 book = bot_elo.load(self._elo_path())
                 elo = league.rider_update(book, places, run["ratings"], time.time())
                 league.save(self._league_path(), season)
@@ -3663,12 +3793,13 @@ class CoreSession:
                             self._league_path().name, exc)
                 return None, None
         line = league.round_summary(season, run["index"], before, run["easy"])
-        log.info("Ligue d'hiver : manche %d, %s (%d points), %s au général (%s).", line["round"],
+        log.info("Ligue d'hiver : %s, %s (%s points), %s au général (%s).",
+                 "classique" if line.get("classic") else f"manche {line['round']}",
                  league.ordinal(line["place"]), line["points"], league.ordinal(line["general_after"]), line["moved"])
         if self._rec:
             self._rec.game({"kind": "league_round", "ts": round(time.time(), 3), "round": line["round"],
                             "place": line["place"], "points": line["points"], "general": line["general_after"],
-                            "easy": run["easy"]})
+                            "easy": run["easy"], "classic": bool(line.get("classic"))})
             self._rec.game({"kind": "elo", **elo})
         return line, {k: elo[k] for k in ("mode", "place", "of", "before", "after", "delta")}
 
@@ -3937,14 +4068,6 @@ class CoreSession:
         self._save_records(book)
         return added.rank
 
-    def _fill_track_frame(self) -> None:
-        """Partie `track` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
-        game_modes.BY_ID["track"].fill_frame(self._mode_ctx)
-
-    def _fill_survivor_frame(self) -> None:
-        """Partie `survivor` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
-        game_modes.BY_ID["survivor"].fill_frame(self._mode_ctx)
-
     # --- mode « Grand Prix des objets » (série GP, lot GP2) --------------------------------
 
     def _grandprix_table(self) -> gp_items.ItemTable:
@@ -4151,10 +4274,6 @@ class CoreSession:
         if self._rec:
             for line in lines:
                 self._rec.game({**line, "ts": round(time.time(), 3)})
-
-    def _fill_grandprix_frame(self) -> None:
-        """Partie `grandprix` de la trame, par son adaptateur (lot IM1) ; gardée pour les tests et les outils."""
-        game_modes.BY_ID["grandprix"].fill_frame(self._mode_ctx)
 
     # --- options des modes (lot GP2 : commandes génériques, celles du Mode WTF en alias) -------
 
@@ -5317,7 +5436,7 @@ class CoreSession:
             line["standings"] = race_resume.standings_state(self.race.standings)
         run = self._league_run
         if run is not None:
-            line["league"] = {"number": run["number"], "index": run["index"]}
+            line["league"] = {"number": run["number"], "index": run["index"], "classic": bool(run.get("classic"))}
         self._rec.game(line)
 
     @staticmethod
@@ -5350,6 +5469,8 @@ class CoreSession:
         self._start_objective = snap.get("objective")
         league_snap = snap.get("league")
         args: dict[str, Any] = {"league": True} if league_snap else {}
+        if league_snap and league_snap.get("classic"):   # lot CH5 : la classique reprise comme une manche
+            args["classic"] = True
         refused: list[str] = []
         send_error = self.server.send_error
         self.server.send_error = lambda code, message: refused.append(message)   # type: ignore[method-assign]
@@ -5476,7 +5597,7 @@ class CoreSession:
             req = snap["req"]
             request = rogue_mode.RunRequest(req["objective"], int(req["duration_min"]), int(req["seed"]),
                                             float(req["w_prime_j"]), str(snap.get("chassis", "standard")))
-            self.rogue = rogue_mode.RogueMode(self.cfg, request, params=PhysicsParams.from_config(self.cfg))
+            self.rogue = rogue_mode.RogueMode(self.cfg, request, rogue_balance(), params=PhysicsParams.from_config(self.cfg))
             self.rogue.restore(snap)
         except (KeyError, TypeError, ValueError, EOFError, zlib.error) as exc:
             self.rogue = None

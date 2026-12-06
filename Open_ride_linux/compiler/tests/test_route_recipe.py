@@ -346,3 +346,131 @@ def test_builtin_tours_pack_is_the_annecy_loop() -> None:
     assert {"route", "water", "buildings", "bridges"} <= set(meta["layers"])
     sheet = rr.library_toml(r)
     assert "OpenStreetMap" in sheet and not re.search(r"\d+\.\d{3,}", sheet)
+
+
+# --- Plan C « Routes du monde » (lot PC2a) : routes nouvelles à mesurer ------------------------------------
+
+def unmeasured(tmp_path: Path) -> Path:
+    """Recette sans références : route nouvelle, longueur et dénivelé encore à mesurer."""
+    path = recipe(tmp_path)
+    text = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
+                     if not line.startswith("ref_"))
+    path.write_text(text + "\n", encoding="utf-8")
+    return path
+
+
+def test_recipe_without_references_is_refused_unless_measured(tmp_path: Path) -> None:
+    r = rr.load_recipe(unmeasured(tmp_path))
+    assert r.ref_length_m is None and r.ref_gain_m is None
+    with pytest.raises(CompileError, match="références à mesurer.*--mesurer"):
+        rr.build_climb(r, fetcher(two_roads()), PROVIDER)
+    climb = rr.build_climb(r, fetcher(two_roads()), PROVIDER, measure=True)
+    assert climb.length_m == pytest.approx(2000.0, abs=20.0) and climb.gain_m == pytest.approx(100.0, abs=3.0)
+
+
+def test_one_reference_alone_is_refused(tmp_path: Path) -> None:
+    path = unmeasured(tmp_path)
+    path.write_text(path.read_text(encoding="utf-8") + "ref_gain_m = 100\n", encoding="utf-8")
+    with pytest.raises(CompileError, match="les deux ou aucune"):
+        rr.load_recipe(path)
+
+
+@pytest.mark.parametrize("metres,expected", [(98.0, 100), (1234.0, 1200), (38149.0, 38100), (3.0, 10)])
+def test_measure_value_is_rounded_like_hand_written_references(metres: float, expected: int) -> None:
+    assert rr.measure_value(metres) == expected
+
+
+def test_measure_mode_prints_references_and_does_not_install(tmp_path: Path, monkeypatch, capsys) -> None:
+    """`route-pack-build --mesurer` : la recette mesurée donne les lignes à recopier, sans contrôle ni installation."""
+    src = unmeasured(tmp_path).parent
+
+    class FakeClient:
+        def fetch_query(self, query: str) -> dict:
+            return two_roads()
+
+    monkeypatch.setattr(cli, "make_osm_client", lambda offline, log=None: FakeClient())
+    assert cli.main(["route-pack-build", str(src), "--out", str(tmp_path / "t1")]) == 1      # sans --mesurer : refus
+    assert "références à mesurer" in capsys.readouterr().err
+    assert cli.main(["route-pack-build", str(src), "--out", str(tmp_path / "t2"), "--mesurer", "--install",
+                     "--gpx-dir", str(tmp_path / "GPX")]) == 0
+    err = capsys.readouterr().err
+    assert "col-test : mesure à recopier : ref_length_m = 2000 ; ref_gain_m = 100" in err
+    assert not (tmp_path / "GPX").exists()                       # une mesure n'installe jamais rien
+
+
+def test_builtin_world_routes_pack() -> None:
+    """Plan C, vague 1 : pack « Routes du monde », six routes des zones du banc (Tromsø et Cabo de Gata gardées, 3e tour PC2c), identifiants uniques entre packs."""
+    folder = rr.pack_dir("routes_du_monde")
+    recipes = rr.load_recipes(folder)
+    assert [r.id for r in recipes] == ["balcons-de-grenoble", "corniche-basque", "fjords-de-tromso",
+                                       "quais-de-lyon", "route-du-cabo-de-gata", "tour-de-madere-est"]
+    meta = _check_pack_meta(folder / "pack.toml")
+    assert meta["name"] == "Routes du monde"
+    assert {"route", "water", "coast", "buildings", "bridges", "tunnels"} <= set(meta["layers"])
+    assert {p.suffix for p in folder.iterdir()} == {".toml"}
+    for r in recipes:
+        assert len(r.waypoints) >= 3 and r.description and r.side
+        assert {"boucle", "ligne"} & set(r.tags), r.id                   # forme écrite en mots
+        sheet = rr.library_toml(r)
+        assert "OpenStreetMap" in sheet and not re.search(r"\d+\.\d{3,}", sheet)   # aucune coordonnée sur la fiche
+    loop = next(r for r in recipes if r.id == "quais-de-lyon")
+    assert loop.waypoints[0] == loop.waypoints[-1]
+    ids: list[str] = []
+    for pack in sorted(p for p in rr.BUILTIN_PACKS_DIR.iterdir() if (p / "pack.toml").is_file()):
+        ids += [r.id for r in rr.load_recipes(pack)]
+    assert len(ids) == len(set(ids))                  # records et ligue : un identifiant = un parcours
+
+
+def test_all_off_road_waypoints_are_listed_with_nearest_road() -> None:
+    """Lot PC2b : chaque point hors route est signalé d'un coup, avec la position de la route permise la plus
+    proche, pour que la finition y déplace le point sans nouveau passage sur le PC."""
+    graph = rr.build_graph([two_roads()])
+    with pytest.raises(CompileError) as err:
+        rr.route_through(graph, [at(0, -800), at(1000), at(2000, -900)])
+    msg = str(err.value)
+    assert msg.count("hors de toute route permise") == 2
+    lat, lon = at(0)
+    assert f"en ({lat:.4f}, {lon:.4f})" in msg
+
+
+def test_world_routes_measured_on_pc_have_references() -> None:
+    """PC2b (3/12) : Corniche basque et Tour de Madère est mesurées sur le PC, références recopiées."""
+    recipes = {r.id: r for r in rr.load_recipes(rr.pack_dir("routes_du_monde"))}
+    assert (recipes["corniche-basque"].ref_length_m, recipes["corniche-basque"].ref_gain_m) == (29200, 370)
+    assert (recipes["tour-de-madere-est"].ref_length_m, recipes["tour-de-madere-est"].ref_gain_m) == (32500, 880)
+
+
+def test_held_recipe_stays_out_of_the_pack_unless_asked(tmp_path: Path) -> None:
+    """Route refusée au contrôle final (3/12) : `hors_paquet = "raison"` la garde hors du paquet jusqu'à sa
+    correction ; `--only` la construit encore, pour la corriger."""
+    path = recipe(tmp_path)
+    src = path.parent
+    (src / "pack.toml").write_text('name = "Essai"\nlicense = "ODbL 1.0"\n', encoding="utf-8")
+    recipe(tmp_path, name="refusee")
+    held = src / "refusee.toml"
+    held.write_text(held.read_text(encoding="utf-8") + 'hors_paquet = "sol refusé au contrôle final"\n',
+                    encoding="utf-8")
+    assert rr.load_recipe(held).held == "sol refusé au contrôle final"
+    logs: list[str] = []
+    _, done, _ = rr.build_pack(src, tmp_path / "travail", fetcher(two_roads()), PROVIDER, log=logs.append)
+    assert done == ["col-test"] and any("refusee : hors du paquet" in m for m in logs)
+    _, done, _ = rr.build_pack(src, tmp_path / "travail2", fetcher(two_roads()), PROVIDER, only=["refusee"],
+                               log=lambda _m: None)
+    assert done == ["refusee"]
+    held.write_text(held.read_text(encoding="utf-8").replace("sol refusé au contrôle final", " "), encoding="utf-8")
+    with pytest.raises(CompileError, match="hors_paquet : raison écrite"):
+        rr.load_recipe(held)
+
+
+def test_world_routes_refused_at_final_check_are_held() -> None:
+    """Contrôle final rPLANC (3/12) : Corniche basque et Madère refusées, hors du paquet jusqu'à leur correction ;
+    PC2d : le refus venait du délai global du contrôle du sol, pas des routes, elles reviennent dans le paquet."""
+    recipes = {r.id: r for r in rr.load_recipes(rr.pack_dir("routes_du_monde"))}
+    assert {i for i, r in recipes.items() if r.held} == set()
+    assert {"corniche-basque", "tour-de-madere-est"} <= set(recipes)
+
+
+def test_irohazaka_ends_before_the_tunnel() -> None:
+    """PC2d : arrivée au plateau d'Akechidaira, avant le tunnel qui faisait prendre le MNT pour toute la route."""
+    r = {r.id: r for r in rr.load_recipes(rr.pack_dir("cols_celebres"))}["irohazaka"]
+    assert r.waypoints[-1] == (36.7355, 139.5144) and (r.ref_length_m, r.ref_gain_m) == (7600, 440)

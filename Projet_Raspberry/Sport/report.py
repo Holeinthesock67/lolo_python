@@ -31,7 +31,7 @@ def _f(x, nd=0, unit=""):
     return "n/d" if x is None else f"{x:.{nd}f}{unit}"
 
 
-# ---------- Sortie longue du dimanche : meilleur créneau météo (règle de Laurent) ----------
+# ---------- Sortie longue du dimanche : meilleur créneau météo (règle du propriétaire) ----------
 # Home trainer si brouillard, bruine, pluie > 1 mm, neige/orage ou température < 9 °C sur le créneau ;
 # entre 9 et 13 °C, dehors seulement par grand soleil (nuages ≤ 25 % en moyenne) ; à 13 °C et plus, dehors.
 FOG, DRIZZLE = {45, 48}, {51, 53, 55, 56, 57}

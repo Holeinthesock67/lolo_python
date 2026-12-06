@@ -41,6 +41,7 @@ const SurvivorHudModel := preload("res://scripts/survivor/survivor_hud_model.gd"
 const SurvivorView := preload("res://scripts/survivor/survivor_view.gd")
 const GpHudModel := preload("res://scripts/grandprix/gp_hud_model.gd")
 const GpView := preload("res://scripts/grandprix/gp_view.gd")
+const StripWatch := preload("res://scripts/strip_watch.gd")
 const TrackHudModel := preload("res://scripts/track/track_hud_model.gd")
 const TrackView := preload("res://scripts/track/track_view.gd")
 ## Retours et consignes communs à tous les modes (lot RT1).
@@ -88,7 +89,6 @@ const EventSoundsModel := preload("res://scripts/event_sounds_model.gd")
 const BotMovesModel := preload("res://scripts/bot_moves_model.gd")
 const PhotoMomentsModel := preload("res://scripts/photo_moments_model.gd")
 const WtfSoundModel := preload("res://scripts/wtf/wtf_sound_model.gd")
-const LiveWorld := preload("res://scripts/live_world.gd")
 const WorldMenuView := preload("res://scripts/world_menu_view.gd")
 const BgTasks := preload("res://scripts/bg_tasks.gd")
 const ShaderWarm := preload("res://scripts/shader_warm.gd")
@@ -96,7 +96,6 @@ const GraphicsCatalog := preload("res://scripts/graphics_catalog.gd")
 const GraphicsPrep := preload("res://scripts/graphics_prep.gd")
 
 const DEMO_ROUTE_ID := "demo"
-const OW_PREFIX := "ow:"
 ## Colonnes du profil d'altitude de la carte de détail des menus (parcours entier).
 const ROUTE_PROFILE_COLUMNS := 120
 ## Points du profil d'un segment dans la carte des records (lot N20).
@@ -135,7 +134,6 @@ var _menu_dirty := false   # contenu du menu à redessiner à la prochaine image
 ## Mises à jour du menu depuis la dernière ligne [perf-menu] (toutes les 30 s, avec [perf-rendu]).
 var _menu_perf := {"n": 0, "total_ms": 0.0, "max_ms": 0.0, "screen": ""}
 ## Monde ouvert (lot W10) : suit les révisions du monde que le générateur prolonge ; inactif hors monde ouvert.
-var live_world = LiveWorld.new()
 ## Panneau du carrefour et attributions (lot W12) ; null avant _ready.
 ## Menu « Monde ouvert » (lot W11) : globe, carte, préchargement ; caché hors de ce menu.
 var world_menu_view = null
@@ -176,6 +174,7 @@ var survivor_view = null
 ## Grand Prix des objets (lot GP8) : modèle du HUD (case d'objet, place, bande de course, voies, avertissements) et sa vue.
 var gp_hud = GpHudModel.new()
 var gp_view = null
+var strip_watch = StripWatch.new()   # lot BG1 : ligne « [bande] » quand la bande de course perd des lignes
 var track_hud = TrackHudModel.new()
 var track_view = null
 var feedback = FeedbackModel.new()
@@ -692,21 +691,26 @@ static func _quality_from_cli() -> bool:
 ## Style graphique (lot CS1) par-dessus le préréglage : la saturation que RenderQuality vient de poser (essais
 ## de rendu compris) est gardée en réaliste et remplacée en dessin animé. À rappeler après chaque apply_preset.
 func _apply_style() -> void:
-	GraphicStyle.apply(_style_name, world_env.environment, RenderQuality.look_saturation())
-	# Contours d'écran et anticrénelage du style (lot CS3) ; les essais du lot CS0 gardent leur propre quad
+	# Pendant une run Cyber-Rogue, l'environnement en place est le sien : le style va à celui du monde classique,
+	# retrouvé à la sortie (lot CS5, rogue_host.classic_environment)
+	var env: Environment = rogue_host.classic_environment(world_env)
+	GraphicStyle.apply(_style_name, env, RenderQuality.look_saturation())
+	# Contours d'écran et anticrénelage du style (lot CS3) ; les essais du lot CS0 gardent leur propre quad.
+	# Cyber-Rogue garde l'image réaliste de son préréglage : ni quad, ni SMAA, ni ombres nettes (lot CS5).
 	var essai := not ToonEssai.wanted().is_empty()
-	StyleOutline.apply(GraphicStyle.REALISTIC if essai else _style_name, _quality_name, camera, get_viewport(),
+	var view := StyleOutline.view_style(_style_name, rogue_host.is_active())
+	StyleOutline.apply(GraphicStyle.REALISTIC if essai else view, _quality_name, camera, get_viewport(),
 		_forward_plus(), essai)
 	# Occlusion ambiante coupée et ombres à bord net en dessin animé (lot CS4) ; en réaliste, celles du préréglage
 	if not essai:
-		RenderQuality.apply_ao_shadows(RenderQuality.diagnostic_image(_style_image()), world_env.environment,
-			_forward_plus())
+		RenderQuality.apply_ao_shadows(RenderQuality.diagnostic_image(_style_image()), env, _forward_plus())
 
 
 ## Qualité d'image du préréglage en cours, vue par le style (en dessin animé : SMAA à la place du MSAA, sans
-## occlusion ambiante, ombres nettes).
+## occlusion ambiante, ombres nettes ; celle du préréglage pendant une run Cyber-Rogue, lot CS5).
 func _style_image() -> Dictionary:
-	return StyleOutline.image(_style_name, QualityPresets.image(_quality_name))
+	return StyleOutline.image(StyleOutline.view_style(_style_name, rogue_host.is_active()),
+		QualityPresets.image(_quality_name))
 
 
 ## Ombrage à paliers (lot CS2) : au changement du style, tous les matériaux de la scène passent dans le nouveau
@@ -1018,6 +1022,10 @@ func _run_menu_action(act: Dictionary) -> void:
 			ipc.league_status()
 		"league_new":
 			ipc.league_new()
+		"league_classic":   # lot CH5 : date de la classique (null : retirée)
+			ipc.league_classic(act.get("day"))
+		"league_pause":   # lot CH8 : saison mise en pause (vrai) ou reprise (faux)
+			ipc.league_pause(bool(act.get("paused", false)))
 		"collection_seen":
 			ipc.collection_seen(act.get("keys", []))
 		"list_wtf_rules":
@@ -1357,7 +1365,6 @@ func _process_frame(delta: float) -> void:
 	StallWatch.step("chargement et préchauffage")
 	_step_loading()
 	StallWatch.step("monde ouvert : révision de la route")
-	_poll_live_world()
 	StallWatch.step("mesures de l'image")
 	_record_frame_perf(delta)
 	fps_counter.add_frame(delta)
@@ -1511,6 +1518,7 @@ func _step_living(delta: float, s_route: float, v: float) -> void:
 	if living_world != null and living_world.neon != null and (living_world.neon.active() or atmosphere_view.neon_level > 0.0):
 		atmosphere_view.set_neon(living_world.neon.neon_level, living_world.neon.night, living_world.neon.palette)
 	atmosphere_view.step(now_s, s_route, camera, living_decor.weather_eval if living_decor != null else {})
+	StyleOutline.follow_fog(camera, world_env.environment)   # lot CS5 : trait effacé dans le brouillard (sous l'eau)
 	if moon_view != null:
 		moon_view.update(camera.global_position, atmosphere_view.cycle)
 	if fireflies != null and living_world != null:
@@ -1585,44 +1593,6 @@ func _test_log_camera(now: int, s_disp: float) -> void:
 
 # --- parcours ----------------------------------------------------------------------------
 
-## Monde ouvert : applique la dernière révision lue (route prolongée, carrefours) et tient les amorces
-## des branches à jour. Les tronçons de ruban touchés sont reconstruits, les autres gardés.
-func _poll_live_world() -> void:
-	if live_world.route == null:
-		return
-	var upd: Dictionary = live_world.poll()
-	if upd.has("route"):
-		route = upd["route"]
-		StallWatch.step("monde ouvert : nouvelle route dans les tuiles et l'OSM")
-		streamer.swap_route(route, int(upd["from_part"]))
-		StallWatch.step("monde ouvert : nouvelle route dans le monde vivant")
-		if living_world != null:
-			living_world.set_route(route, float(streamer.get("_road_width_m")))
-		StallWatch.step("monde ouvert : décor du bord de route prolongé")
-		if living_decor != null:   # bornes, panneaux, spectateurs, véhicules… sur toute la route connue
-			living_decor.extend_route(route)
-		StallWatch.step("monde ouvert : portiques et segments")
-		_refresh_live_markers(float(int(upd["from_part"])) * 1000.0)
-		StallWatch.step("monde ouvert : révision de la route")
-		ipc.test_log("world_revision rev=%d length_m=%.1f from_part=%d" % [upd["revision"], route.length_m, upd["from_part"]])
-	elif upd.has("segments"):
-		_refresh_live_markers()
-	elif upd.has("error"):
-		print("Monde ouvert : révision %d illisible : %s" % [upd["revision"], upd["error"]])
-		ipc.test_log("world_revision_error rev=%d" % upd["revision"])
-	if follow.has_frame():
-		streamer.set_previews(live_world.previews(float(follow.last_frame["s"])))
-
-## Monde ouvert (lot W21) : portiques et panneaux des montées et sprints trouvés en roulant, arches de bonus
-## jusqu'au bout de la route connue, jingles des lignes ; `from_s` : début de la route réécrite (nœuds refaits).
-func _refresh_live_markers(from_s: float = INF) -> void:
-	var arch_every_m := SegmentMarkersModel.arch_every_m_from_file()
-	segment_markers.refresh(route, arch_every_m, from_s)
-	event_sounds.set_route(arch_every_m, route.length_m, false, SegmentMarkersModel.gate_jingles(segment_markers.marks), false)
-	segment_hud.merge_segments(route.segments)
-	ipc.test_log("world_segments n=%d marks=%d" % [route.segments.size(), segment_markers.marks.size()])
-
-
 ## Dossier du parcours : <routes>/<route_id>.world, repli sur la démo embarquée pour « demo ».
 ## Carte du parcours de l'écran d'attente du départ (StartWaitModel.route_card) : entrée de la liste des
 ## parcours du core et profil du parcours chargé ; {} sans parcours (run Cyber-Rogue : `route_id` nul).
@@ -1637,11 +1607,6 @@ func _start_route_card(route_id) -> Dictionary:
 
 
 func _route_path(route_id: String) -> String:
-	if route_id.begins_with(OW_PREFIX):
-		# Monde ouvert : « ow:<id> » désigne <open_world_dir>/<id>.world (contrat IPC 1.5, hello_ack.config).
-		var ow_dir := str(ipc.core_config.get("open_world_dir", ""))
-		var ow_path := ow_dir.path_join(route_id.trim_prefix(OW_PREFIX) + ".world")
-		return ow_path if ow_dir != "" and DirAccess.dir_exists_absolute(ow_path) else ""
 	var path := routes_dir.path_join(route_id + ".world")
 	if DirAccess.dir_exists_absolute(path):
 		return path
@@ -1673,7 +1638,7 @@ func _request_route(route_id) -> void:
 
 ## Exécuté dans un fil de WorkerThreadPool : lecture des fichiers et contrôles, sans toucher à la scène.
 func _load_route_job(job: Dictionary) -> void:
-	job["ok"] = job["route"].load_world_dir(job["path"])      # un monde vivant (manifeste `live`) est reconnu par le manifeste
+	job["ok"] = job["route"].load_world_dir(job["path"])
 
 
 ## Étapes du préchauffage d'un parcours (lot PI2), jouées une par image par warmup_plan.gd : premier dessin des
@@ -1781,11 +1746,6 @@ func _load_streamer(job: Dictionary) -> void:
 	route = job["route"]
 	_route_loaded_id = job["id"]
 	_random_season = ""   # saisons « au hasard » (lot U13b) : nouveau tirage pour ce parcours
-	if route.live:
-		live_world.adopt(job["path"], route)
-	else:
-		live_world.close()
-		streamer.set_previews([])
 	follow.loop_length_m = route.length_m if route.is_loop() else 0.0
 	bots_model.loop_length_m = follow.loop_length_m
 	follow.reset()
@@ -1825,12 +1785,12 @@ func _load_decor(job: Dictionary) -> void:
 ## la fin du plan ; il ne commence qu'après la dernière étape du chargement (_step_loading).
 func _load_markers() -> void:
 	var arch_every_m := SegmentMarkersModel.arch_every_m_from_file()
-	segment_markers.set_route(route, arch_every_m, float(streamer.get("_road_width_m")), not route.live)
+	segment_markers.set_route(route, arch_every_m, float(streamer.get("_road_width_m")), true)
 	gp_scene.set_route(route)
 	_warmup.start(_warmup_steps())
 	_wtf_warm_queued = false
 	event_sounds.set_route(arch_every_m, route.length_m, route.is_loop(), SegmentMarkersModel.gate_jingles(segment_markers.marks),
-		not route.live)
+		true)
 
 
 func _load_segments(job: Dictionary) -> void:
@@ -1839,7 +1799,7 @@ func _load_segments(job: Dictionary) -> void:
 	for seg in route.segments:
 		seg_profiles[str(seg["id"])] = hud.vm.profile(route, float(seg["s_start"]), 0.0,
 			float(seg["s_end"]) - float(seg["s_start"]), SEGMENT_PROFILE_COLUMNS)
-	menu_flow.records.set_segments(route.segments, seg_profiles)
+	menu_flow.set_record_segments(route.segments, seg_profiles)   # écran des records rafraîchi s'il est ouvert
 	# Fichier des records de remplacement (tests visuels) ; vide : celui du profil en cours (lot EC9).
 	menu_flow.records_path = OS.get_environment("OPENRIDE_RECORDS_FILE")
 	_route_profile = {"id": job["id"], "profile": hud.vm.profile(route, 0.0, 0.0, route.length_m, ROUTE_PROFILE_COLUMNS)}
@@ -2150,6 +2110,7 @@ func _test_screenshot(path: String, tag: String) -> void:
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"triangles": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 		"streaming_pending": streamer.pending_count(),   # tuiles voulues pas encore affichées (tour visuel, X21)
+		"streaming_pending_keys": streamer.pending_keys(),   # lesquelles (plan C, rPLANC du 3/12)
 		"decor_pending": _decor_pending(),   # herbe du bord et forêts lointaines pas encore posées (lot Y22)
 		"camera": [camera.global_position.x, camera.global_position.y, camera.global_position.z],
 		"camera_clock_s": _camera_clock_us / 1000000.0,
@@ -2308,8 +2269,10 @@ func _on_progression(msg: Dictionary) -> void:
 	_configure_avatar()
 	_apply_equipment()
 	menu_flow.on_progression(msg)
-	# Toujours redemandé : la réponse donne aussi l'apparence (`look`) des pièces équipées. Le core n'envoie
-	# `progression` qu'hors séance (Garage, bilan) ; au bilan (`FINISHED`), il accepte le Garage (lot GB1).
+	# Toujours redemandé : la réponse donne aussi l'apparence (`look`) des pièces équipées. Au bilan (`FINISHED`),
+	# le core accepte le Garage (lot GB1) ; en séance (`progression` reçu au départ automatique), il le refuse et ce
+	# refus est tu (lot GA1).
+	menu_flow.mark_auto_garage()
 	ipc.request_garage()
 	_refresh_menu()
 
@@ -2330,7 +2293,7 @@ func _on_hello_ack(_ack: Dictionary) -> void:
 	var eq = prog.get("equipped") if prog is Dictionary else null
 	_equipped_ids = eq if eq is Dictionary else {}
 	_apply_equipment()
-	if menu_flow.garage_listable():
+	if menu_flow.want_auto_garage():
 		# Garage refusé en séance (`busy`) : nouvelle poignée de main en roulant (core gelé puis revenu), le core
 		# répondait « Garage impossible pendant une séance » (lot ME2) ; l'écran Garage le redemande à l'ouverture.
 		ipc.request_garage()
@@ -2478,6 +2441,9 @@ func _step_cycle(now_s: float, force: bool = false) -> void:
 
 
 func _on_core_error(code: String, message: String) -> void:
+	if menu_flow.swallows_auto_garage_error(code, message):   # séance partie avant la réponse (lot GA1)
+		print("Catalogue du Garage refusé en séance (redemandé à l'ouverture du Garage) : ", message)
+		return
 	var explained: bool = menu_flow.explains_error(code)   # départ refusé, expliqué sur l'écran Prêt (lot RT4)
 	menu_flow.on_error(code, message)
 	_refresh_menu()
@@ -2535,7 +2501,8 @@ func _on_state_received(state: Dictionary) -> void:
 		if not _was_start_waiting:
 			start_screen.set_route(_start_route_card(state.get("route_id", null)))
 		start_screen.set_goal(_start_goal(state))   # lot RT2 : objectif écrit avant le départ
-		start_screen.show_wait(menu_flow.start_wait, float(state.get("cadence", 0.0)))
+		start_screen.show_wait(menu_flow.start_wait, float(state.get("cadence", 0.0)),
+			state.get("power_3s", state.get("power", null)))   # puissance mesurée sous la cible d'échauffement
 		# Préchauffage des gags WTF sous l'écran d'attente, pas à RUNNING (lot Y20) ; Cyber-Rogue : rogue_host.gd.
 		if menu_flow.menu.mode == "wtf" and not wtf_scene.warmed() and not _wtf_warm_queued:
 			_wtf_warm_queued = true   # étape du préchauffage unique (lot PI2) : une image à elle, avant le départ
@@ -2579,8 +2546,6 @@ func _on_state_received(state: Dictionary) -> void:
 		if banner.has_message("error"):
 			banner.set_sticky("error", session_state == "ERROR")
 	var route_id = state.get("route_id", null)
-	if live_world.route != null:
-		live_world.on_open_world(ipc.open_world)
 	# Aucun parcours choisi : la démo tourne en fond des menus (lot N6). Pendant une run Cyber-Rogue, pause
 	# comprise, le monde classique reste gelé et vide (lot R-gel) : la pause demandait la démo, construite en
 	# entier sous la scène du mode (images de 140 ms vers 104 s, passes PC r842b et r842c du 12 novembre).
@@ -2662,6 +2627,10 @@ func _on_state_received(state: Dictionary) -> void:
 		_release_route_world()
 	elif rogue_before and not rogue_host.is_active():
 		ipc.test_log("rogue_scene_left")
+	if rogue_host.is_active() != rogue_before and _style_name != GraphicStyle.REALISTIC:
+		_apply_style()   # lot CS5 : image réaliste pendant la run, dessin animé retrouvé à la sortie
+		if load_guard != null:
+			load_guard.reset(_style_image(), _forward_plus())
 	if menu_view != null:
 		_sync_hud(_full_screen_menu())   # entrée et sortie de la run dans la même trame
 
@@ -2764,6 +2733,8 @@ func _update_grandprix(state: Dictionary, in_session: bool) -> void:
 	if gp == null:
 		if gp_view.visible:
 			gp_view.update_view({"visible": false})
+			if in_session:
+				_watch_strip({"visible": false}, state)
 		if not in_session:
 			gp_hud.reset()
 			gp_sounds.reset()
@@ -2775,8 +2746,19 @@ func _update_grandprix(state: Dictionary, in_session: bool) -> void:
 		_play_event(snd)
 		gp_sounds.me_played(Time.get_ticks_msec() / 1000.0)
 	gp_view.right_top = hud.free_right_top()
-	gp_view.update_view(gp_hud.view(state, Time.get_ticks_msec() / 1000.0))
+	var gp_v: Dictionary = gp_hud.view(state, Time.get_ticks_msec() / 1000.0)
+	gp_view.update_view(gp_v)
+	_watch_strip(gp_v, state)
 	PerfProbe.mark_since("grand_prix", "", t_step)   # banc : une image lente nomme le mode
+
+
+## Lot BG1 : bande de course qui perd des lignes en pleine course (clignotement au bandeau « attaque ») : une ligne
+## « [bande] » au journal avec ce que portait la trame.
+func _watch_strip(view: Dictionary, state: Dictionary) -> void:
+	var line: String = strip_watch.on_frame(view, state, banner.keys(), Time.get_ticks_msec() / 1000.0)
+	if line != "":
+		print(line)
+		ipc.test_log(line)
 
 
 ## Épreuves de piste (lot VD9), à chaque trame : bandeau, tours, liste et blocs du HUD, tableau d'affichage de la

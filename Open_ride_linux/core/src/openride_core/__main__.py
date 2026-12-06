@@ -708,6 +708,9 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(2)   # code d'argparse pour une ligne de commande refusée
     logging.basicConfig(level=logging.INFO, force=True,
                         format="%(asctime)s %(levelname)-7s %(name)s %(message)s")
+    from . import log_privacy
+
+    log_privacy.install()   # lot A1 : adresses Bluetooth courtes et noms d'appareils masqués dans le journal
     from . import profiles
 
     try:

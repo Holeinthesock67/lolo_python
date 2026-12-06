@@ -34,7 +34,7 @@ SEEN_NAME = "collection_vue.json"
 SEEN_VERSION = 1
 
 FAMILIES = ("distance", "seance", "denivele", "regularite", "heure", "entrainement", "modes",
-            "saison", "anniversaire", "puissance")
+            "saison", "anniversaire", "puissance", "ligue")
 RARITIES = ("commune", "rare", "epique", "legendaire")   # ordre croissant de rareté
 TITLE_MAX = 24
 TEXT_MAX = 70
@@ -58,7 +58,11 @@ _RULES: dict[str, dict[str, tuple[type, bool]]] = {
                "easter_to": (int, False), "count": (int, False), "min_minutes": (float, False)},
     "anniversaire": {"years": (int, True)},
     "puissance": {"seconds": (int, True), "watts": (float, True)},
+    "ligue": {"trophy": (str, True)},
 }
+# Trophées de fin de saison de la ligue d'hiver (league.TROPHIES et league.REGULARITY, lot CH4b) : seuls
+# trophées connus d'une règle `ligue` ; test_collection vérifie qu'ils restent les mêmes.
+LEAGUE_TROPHIES = ("or", "argent", "bronze", "regularite")
 # Durées de la courbe de puissance (tools/power_curve.py, DURATIONS_S, lot PP1) : seules durées connues
 # d'une règle `puissance` (lot PP7b) ; test_collection vérifie qu'elles restent les mêmes.
 POWER_DURATIONS_S = (5, 15, 30, 60, 120, 180, 300, 480, 720, 1200, 1800, 2700, 3600)
@@ -157,6 +161,8 @@ def _check_rule(raw: Any, where: str, table: Table | None) -> dict[str, Any]:
     if kind == "puissance" and (rule["seconds"] not in POWER_DURATIONS_S or rule["watts"] <= 0):
         raise CollectionError(f"{where}.rule : `seconds` parmi les durées de la courbe "
                               f"({', '.join(map(str, POWER_DURATIONS_S))}), `watts` positif")
+    if kind == "ligue" and rule["trophy"] not in LEAGUE_TROPHIES:
+        raise CollectionError(f"{where}.rule.trophy : trophée parmi {', '.join(LEAGUE_TROPHIES)} attendu")
     if kind == "anniversaire" and rule["years"] < 1:
         raise CollectionError(f"{where}.rule.years : 1 ou plus")
     return rule
@@ -195,7 +201,7 @@ def parse_catalogue(data: dict, source: str = "collection.toml",
         if unknown:
             raise CollectionError(f"{where} : clé inconnue {sorted(unknown)[0]}")
         rule = _check_rule(raw.get("rule"), where, table)
-        for paired in ("saison", "puissance"):   # l'album lit l'unité et l'édition dans la famille
+        for paired in ("saison", "puissance", "ligue"):   # l'album lit l'unité et l'édition dans la famille
             if (rule["kind"] == paired) != (raw["family"] == paired):
                 raise CollectionError(f"{where} : la famille « {paired} » va avec la règle « {paired} »")
         cards.append(Card(id=cid, family=raw["family"], rarity=raw["rarity"], rule=rule, **values))
@@ -308,14 +314,17 @@ def _matches(card: Card, facts: SessionFacts, when: datetime | None) -> int:
 
 def evaluate(progress: Progress, cards: Iterable[Card], table: Table,
              tz: tzinfo | None = None, now: float | None = None,
-             powers: Mapping[str, Mapping[int, float]] | None = None) -> Collection:
+             powers: Mapping[str, Mapping[int, float]] | None = None,
+             league: Iterable[tuple[int, date, str]] = ()) -> Collection:
     """Cartes gagnées par les séances comptées de `progress`, dans l'ordre chronologique.
 
     `table` donne le seuil des défis de la série V ; `tz` le fuseau des heures et des dates
     (défaut : celui de la machine) ; `now` l'heure de l'appel (défaut : maintenant) ;
     `powers` les meilleurs efforts de chaque séance, nom du journal -> {durée en s: watts}, libres
     ou ERG (courbe de la séance, `tools/power_curve.session_powers`, lot PP7b) : sans lui, aucune
-    carte de puissance n'est gagnée.
+    carte de puissance n'est gagnée ; `league` les trophées des saisons closes de la ligue d'hiver,
+    (numéro de saison, dernier jour, trophée) (`league.trophies`, lot CH4b) : une édition par saison,
+    numéro de la saison, datée de son dernier jour à 23 h 59 (heure locale).
     """
     powers = powers or {}
     cards = tuple(cards)
@@ -406,10 +415,25 @@ def evaluate(progress: Progress, cards: Iterable[Card], table: Table,
                 if first_day is not None and day >= add_years(first_day, rule["years"]):
                     win(card, facts)
 
+    for number, last, trophy in league:
+        for card in cards:
+            if card.kind == "ligue" and card.rule["trophy"] == trophy:
+                end = datetime.combine(last, datetime.max.time().replace(microsecond=0))
+                ts = (end.replace(tzinfo=tz) if tz is not None else end.astimezone()).timestamp()
+                if ts > limit:
+                    continue
+                e = Earned(card, int(number), "", ts)   # pas de séance : la saison entière
+                if e.key not in done:
+                    done.add(e.key)
+                    # rangée à sa date parmi les cartes des séances (ordre d'obtention)
+                    at = next((i for i, x in enumerate(earned) if x.start_ts is not None and x.start_ts > ts),
+                              len(earned))
+                    earned.insert(at, e)
+
     progress_of: dict[str, tuple[float, float]] = {}
     today = _local(limit - FUTURE_TOLERANCE_S, tz).date()
     for card in cards:
-        if card.id in done or card.kind == "saison":
+        if card.id in done or card.kind in ("saison", "ligue"):
             continue
         rule = card.rule
         if card.kind == "cumul":

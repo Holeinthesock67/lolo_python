@@ -226,14 +226,6 @@ func _test_layer_reading() -> void:
 	_check(res["ok"] and (res["items"] as Array).size() == 1 and int(res["ignored"]) == 2,
 		"couche tunnels : un tunnel valide, deux ignorés (%s)" % str(res.get("error", "")))
 	_check(OsmLayers.layers_present({"layers": {"tunnels": {"present": true}}}).has("tunnels"), "couche tunnels reconnue au manifeste")
-	DirAccess.make_dir_recursive_absolute(dir.path_join("live/tunnels"))
-	f = FileAccess.open(dir.path_join("live/tunnels/tile_2_-1.json"), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"version": "1.0", "tunnels": [_tunnel()]}))
-	f.close()
-	var one := OsmLayers._load_file(dir.path_join("live/tunnels/tile_2_-1.json"), "tunnels", Vector2(2000.0, -1000.0))
-	var t: Dictionary = one["items"][0]
-	_check(is_equal_approx(float(t["points"][1][0]), 2000.0) and is_equal_approx(float(t["points"][1][1]), -1010.0)
-		and is_equal_approx(float(t["points"][1][2]), 100.0), "monde vivant : axe ramené au repère de la séance")
 
 
 func _test_performance() -> void:
@@ -247,9 +239,37 @@ func _test_performance() -> void:
 	_check(tris < 10 * 120 * 8, "10 tunnels de 120 m : %d triangles (moins de 8 par mètre, portails compris), %.1f ms" % [tris, ms])
 
 
+
+## Tunnel en virage (rPLANC3 du 3/12, Madère à 19,2 km) : le bord extérieur de la chaussée aux jointures des tronçons
+## reste dans le volume de découpe (le terrain y était dessiné, 9,5 m au-dessus de la route).
+func _test_cut_in_bend() -> void:
+	var pts := []
+	var p := Vector2.ZERO
+	var h := 0.0
+	for i in range(18):
+		pts.append([p.x, p.y, 100.0])
+		p += Vector2(cos(h), sin(h)) * 10.0
+		h += deg_to_rad(6.0)
+	var cut: PackedFloat32Array = TunnelMesh.build([{"id": "t1", "kind": "tunnel", "half_width_m": 3.0, "points": pts}])["cut"]
+	var miss := 0
+	for i in range(1, pts.size() - 1):
+		var a := Vector2(pts[i - 1][0], pts[i - 1][1])
+		var b := Vector2(pts[i][0], pts[i][1])
+		var c := Vector2(pts[i + 1][0], pts[i + 1][1])
+		var n := ((b - a).normalized() + (c - b).normalized()).normalized().orthogonal()
+		for side in [-3.0, 3.0]:
+			var q: Vector2 = b + n * side
+			if not TunnelMesh.cut_contains(cut, Vector3(q.x, 100.5, q.y)):
+				miss += 1
+	_check(miss == 0, "virage de 6° tous les 10 m : bords de la chaussée aux jointures dans le volume de découpe (%d manqués)" % miss)
+	var end := Vector2(pts[pts.size() - 1][0], pts[pts.size() - 1][1])
+	_check(not TunnelMesh.cut_contains(cut, Vector3(end.x, 102.0, end.y) + Vector3(cos(h), 0.0, sin(h)) * 15.0),
+		"au-delà de l'approche du portail : gardé")
+
 func _init() -> void:
 	_test_geometry()
 	_test_cut()
+	_test_cut_in_bend()
 	_test_registry()
 	_test_variant()
 	_test_streamer_tiles()
