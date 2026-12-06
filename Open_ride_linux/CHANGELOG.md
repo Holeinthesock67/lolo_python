@@ -4,9 +4,82 @@ Toutes les évolutions notables, version par version, au format [Keep a Changelo
 Le numéro unique se trouve dans le fichier `VERSION` ; `scripts/bump-version.sh X.Y.Z` le change partout (lot O2).
 Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses lignes dans `docs/changements/<LOT>.md`, recopiées par la passe de doc (`docs/changements/README.md`).
 
-## Non publié
+## 6.0.0 – 2026-12-08
 
-> Passe de doc du 3 décembre (lots fusionnés du 27 novembre au 3 décembre, `main` 5939704d) : notes recopiées de `docs/changements/` (fichiers retirés, sauf `CS4.md`, gardé tant que la PR #1261 le porte aussi) et lots fusionnés sans note, relevés d'après leurs PR. **Pas encore dans `main` au 3 décembre, à recopier après leur fusion :** relief perçu à 150 % pour tous et caméra (RP1 à RP4, #1250), style dessin animé CS5 (#1255), CS6 (#1253) et CS7 (#1261), plan C des « Routes du monde » (#1248, #1267, clé `hors_paquet`), épingle de l'Avenue de la Lagune (SP1b, #1270), spectateurs des sommets (SPS1, #1269), pré-contrôle des routes et tenue au réseau (NR1, NR2, #1273), icône « Construire les routes » et pack local « Mes routes » (MR1, #1271), cahier de l'installateur J9 (#1272).
+> **Pourquoi 6.0.0 après 2.0.0.** Les numéros 3.0, 4.0 et 5.0 nommaient des étapes du plan (cahiers `docs/3.0/` à `docs/5.0/`) et n'ont jamais été publiés seuls ; seule une préversion `v2.1.0-beta.1` est sortie entre-temps. Tout ce qui est entré sur `main` depuis la 2.0.0 du 4 novembre est publié d'un coup sous le numéro 6.0.0, celui de la dernière étape du plan (issue #1312). Il n'y aura pas de 5.0.
+>
+> Passe de doc du 5 décembre, complétée le 6 décembre (lots fusionnés du 3 au 6 décembre, `main` 97b98e8d ; le 6 décembre : #1301, #1325 à #1328, #1330, #1332) : les 37 notes de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md` puis retirées (`CS4.md` retiré sans recopie : ses lignes étaient déjà là depuis le 3 décembre), et les lots fusionnés sans note (#1310, #1315, #1319, #1320) relevés d'après leurs PR. Passes précédentes : 3 décembre (lots du 27 novembre au 3 décembre) et 27 novembre (lots du 22 au 27 novembre), plus bas dans cette section.
+
+### Retours de l'essai du 5 décembre et confidentialité (lots BR6, GA1, GR1, IN1, MN1, #1325)
+- Dernier survivant : les bots attaquent avant les arches (toujours s'ils sont menacés) et vident leur réserve au fil de la course, au lieu de rouler à l'économie jusqu'au bout ; le bandeau écrit « X attaque » (lot BR6, #1332).
+- Dernier survivant : le bandeau « À FAIRE · Ne sois pas dernier à l'arche » ne s'affiche plus toute la course, seulement sur les 500 premiers mètres, puis quand tu es dernier à 500 m de l'arche ou moins (« Passe X avant l'arche : N s ») (#1325).
+- Plus de bandeau « Erreur du core [busy] : Garage impossible pendant une séance » au départ automatique d'une partie ; le Garage ouvert par le joueur ne change pas (lot GA1, #1326).
+- Ambiance sonore : les grillons et les cigales se taisent l'hiver, au-dessus de 1 500 m (atténués dès 1 200 m) et dans les biomes froids (alpin, polaire, toundra, hauts plateaux) (lot GR1, #1327).
+- Le journal n'écrit plus d'adresse Bluetooth complète (messages de bleak compris) ni le nom annoncé par le trainer ou la ceinture : adresse courte `…:XX:XX:XX` et « nom masqué » ; pour garder une ceinture : `openride-core devices --save`. L'export de l'engine passe le contrôle de confidentialité sur `openride.pck` (lot IN1, #1328).
+- Réglages › Avancé : « Télécharger les cartes » et « Cache du monde » ne sont plus au menu (sans effet depuis le retrait du monde ouvert ; clés gardées dans `config.toml`, `~/OpenRide/Cache/monde` pas touché). Écran du départ : « Routes et décor : © contributeurs OpenStreetMap, licence ODbL ». Classement de la ligue : l'équipe de chaque rival est écrite à côté de sa pastille (lot MN1, #1330).
+
+### Monde ouvert et code mort retirés (lots CM1, CM2, CM3, MO3, BD1 ; #1301)
+- Monde ouvert retiré du code (décision du 4 décembre) : générateur `openride_compiler.worldgen` et ses commandes (`world-measure`, `world-prefetch`, `openride-worldgen*`), lecture du format « monde vivant », commandes IPC `world_map`, `world_regions`, `world_pin`, champ `open_world` de `state` et `world_status` ; clés du générateur dans `[open_world]` ignorées si présentes. Gardés : globe et sélecteur de parcours, recherche de lieux, réglages `[open_world] cache_dir`, `network`, `cache_max_gb`, et toute la chaîne des parcours compilés (MO3, CM3).
+- Code mort retiré : 17 fonctions Python et 14 fonctions GDScript jamais appelées, restes du lot IM1 dans `session.py` (CM2) ; 18 scénarios du banc des menus et recettes de la file des bancs du monde ouvert ou d'un seul lot déjà passé (CM1).
+- Banc des menus : le scénario `qualite` garde la qualité haute de son en-tête malgré `--qualite` (BD1).
+
+### Ligue d'hiver : podium, classique, pause et calendrier (lots CH4b, CH5, CH8)
+- À la fin d'une saison, l'écran de la ligue montre le podium des trois premiers (marches « Or », « Argent », « Bronze », « Toi » écrit sur la tienne) et le trophée gagné en titre ; « Classement complet » garde les 12 coureurs à côté. Sans trophée, la raison est écrite. Le trophée (or, argent, bronze ou régularité) rejoint la Collection, famille « Ligue d'hiver », une édition par saison (lot CH4b, #1298).
+- La **classique** de 1 h 30, à la date que tu choisis (un samedi ou un dimanche de la saison), contre tes 11 rivaux : points × 1,5 en plus de tes 6 meilleures manches ; la date s'inscrit dans « Prochaine course » de la séance conseillée (lot CH5, #1293).
+- « Mettre la saison en pause » (maladie, voyage : le calendrier gèle, 4 semaines au plus) et « Reprendre la saison » ; « Calendrier » des 8 manches avec leur date et ton résultat écrit (lot CH8, #1299).
+- Séance conseillée : « Lancer la manche N » quand la manche de la semaine reste à courir, et « Prochaine course » la nomme quand aucune course n'est annoncée (lot CH8, #1299).
+- Écran de la ligue : le classement est redemandé s'il ne revient pas (manche faite affichée après la course) (lot TI2, #1288).
+
+### Trainer, échauffement et HUD (#1320, #1310, TI2)
+- Échauffement avant une course : l'écran écrit « Cible 202 W » en grand et « Ta puissance : X W » dessous (« — W » sans mesure) ; le journal note toutes les 5 s le temps, la cible et la puissance (#1320).
+- Trainer : à la fin de l'échauffement en ERG, OpenRide reprend le contrôle du trainer avant la première pente ; si le frein ne répond pas (consigne ferme, cadence de 60 tr/min ou plus et moins de 50 W pendant 5 s), il reprend le contrôle et renvoie la consigne, au plus toutes les 10 s. Corrige les 31 s sans résistance au départ de la manche du 5 décembre ; validé sur le vélo le jour même (#1320).
+- Classement du Grand Prix et de la Course dans le thème sombre des panneaux du HUD au lieu du fond crème ; la ligne « Toi » reste écrite, sur fond or (#1310).
+- Écran Appareils : la recherche ne reste plus bloquée sur « Recherche en cours… » quand sa réponse se perd pendant un ralentissement du jeu ; elle est relancée, puis un message dit de la relancer (lot TI2, #1288).
+
+### Relief affiché à 150 % pour tous (lots RP1 à RP4, #1250)
+- Le relief affiché passe de 250 % à 150 %, valeur gardée après l'essai du 2 décembre sur l'Alpe d'Huez ; la physique, la résistance du trainer et la pente du HUD ne changent pas (RP1).
+- Le réglage « Relief exagéré » quitte Options › Graphismes : une valeur choisie avant est mise en commentaire dans `config.toml` au lancement (copie `.bak`), comme les autres réglages retirés (RP4).
+- En montée, la route paraît un peu plus raide : le regard suit moins la pente et le champ de vision se resserre dès 7 % environ (RP3).
+- Maisons des parcours réels jugées au relief de 150 % : moins de maisons retirées dans les villages en pente, seules celles dont le socle dépasse 1,5 m à l'écran disparaissent (RP2).
+
+### Style « dessin animé », fin de la série (lots CS5 à CS7)
+- La chaussée passe en aplat (grain de l'enrobé et du gravier retiré, marquage inchangé), la croûte de la lave prend l'ombrage à paliers, les contours s'effacent dans le brouillard (fond marin du récif, brume). Cyber-Rogue garde entièrement son image pendant une run (lot CS5, #1255).
+- Qualités moyenne et haute : le feuillage des arbres, l'herbe et les forêts lointaines ne sont plus hachurés de traits ; silhouettes et troncs gardent leur trait, qui s'efface plus tôt sur le feuillage (150 m). Image plus calme en forêt et moins de travail pour la carte graphique (lot CS7, #1261).
+- Guide du style (`docs/STYLE_DESSIN_ANIME.md`) : comment le choisir, ce qu'il change, son coût dans les trois qualités, les planches de référence et les règles pour un nouvel objet ; texte d'aide du réglage « Style graphique » mis à jour (lot CS6, #1253).
+- Écran des records : la liste des montées et des sprints se remplit quand le parcours finit de charger, même si l'écran est déjà ouvert (avec CS5).
+
+### Parcours réels et « Routes du monde » (lots PC1 à PC5, RL4, SPS1, SP1b ; #1248, #1267, #1277, #1302)
+- Les cols célèbres, le Tour du lac d'Annecy et les routes du monde portent l'étiquette « monde » dans la liste des parcours : un filtre les rassemble ; dossiers installés, records et ligue inchangés (lot PC3).
+- Les routes du pack « Routes du monde » se compilent sur le relief au sol (IGN RGE ALTI en France, FABDEM ailleurs, Copernicus en repli) : plus de route qui « monte » sur les toits et les arbres en ville ; l'horizon garde Copernicus ; crédits IGN et FABDEM sur les fiches et le manifeste du pack ; `openride-compiler build --relief copernicus|fabdem|ign` (lot RL4).
+- Irohazaka finit au plateau d'Akechidaira (7,6 km, 440 m), sans le tunnel vers le lac Chūzenji (lot PC2d).
+- La mer découpée d'îles se construit 15 fois plus vite (tuiles du terrain plus jamais bloquées derrière elle) ; le terrain ne traverse plus le tube d'un tunnel en virage (lot PC2e, #1277).
+- Les spectateurs des derniers lacets des cols ne flottent plus en l'air et ne sont plus enfouis (jusqu'à 5 m en l'air au sommet du Stelvio) ; plus de spectateurs au creux des épingles les plus serrées (lot SPS1, #1269).
+- L'Avenue de la Lagune a son épingle sur le globe (ville néon inventée) (lot SP1b, #1270).
+- Outils du compilateur : `pack-check` (contrôle d'un pack construit, un rapport par route, clé `hors_paquet`), `route-pack-build --mesurer`, procédure de finition des routes du monde (`docs/6.0/PROCEDURE_FINITION_ROUTES_DU_MONDE.md`) (lots PC1, PC2a, PC5).
+
+### Créer de nouvelles routes (lots NR1 à NR3, MR1, MR2 ; outils, rien ne change dans le jeu)
+- `openride-compiler route-precheck` : en 1 à 3 minutes et sans Godot, dit si une recette de route est acceptée, acceptée avec alertes ou refusée, avec les raisons en mots (point hors route, altitude, longueur ou dénivelé, pente, marches, tunnels, voies rapides, détour, zone privée, route qui repasse sur elle-même, relief lu) (lots NR1, NR3, #1273).
+- OpenStreetMap demandé à trois serveurs Overpass à tour de rôle (`OPENRIDE_OVERPASS_URLS` pour une autre liste) : une erreur 502 d'un serveur ne fait plus perdre une route ; état RÉSEAU distinct d'un refus ; `route-prefetch` précharge la nuit en `--offline` et mesure la densité du décor (lots NR2, NR3).
+- Icône « Construire les routes » : construit, contrôle et capture les nouvelles routes du pack local « Mes routes », puis prévient par une notification, un son et une fenêtre de bilan ; refuse de démarrer pendant le jeu, un banc ou le samedi de 9 h à 12 h ; nettoyage du pack à chaque clic, pas de démarrage sous 20 Go libres (lot MR1, #1271).
+- « Construire les routes » distingue un échec du PC, d'un outil ou du réseau d'un défaut de la route (colonne « Cause » du bilan), attend la dernière image au lieu d'une durée fixe, règle ses délais sur les durées mesurées et ne démarre pas si OpenStreetMap est injoignable (lot MR2, #1318).
+
+### Sauvegarder et réinstaller (lots J9-R1 à J9-R3, J9-R6 ; #1276, #1279)
+- Programme « Réinstaller OpenRide » (icône du bureau, racine du disque externe, pièce jointe des versions GitHub) : réinstalle le jeu depuis GitHub, le disque externe ou l'archive du PC, à la version choisie (retour en arrière possible), avec Python, les bibliothèques et Godot aux versions figées (`versions.toml`, `requirements-figees.txt`), remet les profils, fait une vérification courte et dit en mots « Tout est bon, vous pouvez rouler » ou quoi faire. Rien n'est effacé, `Cache/monde` n'est jamais touché.
+- « Sauvegarder tout sur le disque externe » (icône, et Réglages › Sauvegarde et réinstallation) : copie complète datée de tout OpenRide sur un disque ext4, incrémentale, taille montrée avant, bilan en mots ; proposée avant chaque mise à jour quand le disque est branché.
+- Sauvegarde rapide des données du joueur à chaque lancement par l'icône, à chaque mise à jour et avant une réinstallation (10 gardées, les 5 dernières restaurables depuis le menu) ; copies de profils « avant la mise à jour » portées de 3 à 10.
+- LISEZMOI complet en 11 chapitres (`docs/INSTALLATION.md`, copié en `LISEZMOI.txt` sur le disque) ; « Aide : sauvegarder et réinstaller » l'affiche dans le jeu, chapitre par chapitre.
+- `scripts/bump-version.sh` met aussi à jour `versions.toml` et la ligne « Version du jeu décrite » du LISEZMOI (audit des écarts du 5 décembre).
+
+### Outils de test, CI et bancs (lots CI1, CI1b, TI2, BM5, REP2, BG1, RC18, #1315, #1319)
+- CI dosée selon le risque : une PR ordinaire passe des contrôles rapides ; la suite complète tourne sur chaque train et avant chaque fusion ; le banc PC est réclamé d'office quand l'engine, le pilote du trainer ou la physique sont touchés (lot CI1, #1286) ; niveau calculé sur les vrais changements de la PR (lot CI1b, #1300).
+- Tests instables triés selon l'usage, relevé dans `docs/TESTS_INSTABLES.md` (lot TI2, #1288).
+- Banc des menus : attente du décor du départ alignée sur `end_session` (120 s) (BM5) ; répétition de l'essai fiable (échauffement du vrai profil, Collection, Ligue quel que soit le jour, relief à 150 % sur l'Alpe d'Huez), recette `rogue_tunnels`, Ligue jouée sur les trois voies (lot REP2, #1297) ; classique choisie au dernier jour de la saison, le banc ne dépend plus du jour (#1315).
+- Délais des bancs fondés sur les durées mesurées : un départ attend la fin du décor (120 s au plus), un banc des menus jamais joué reçoit au moins 1,5 fois la somme de ses passages mesurés (#1319).
+- Cyber-Rogue : la run lit enfin la surcharge facultative `~/OpenRide/rogue_balance.toml` (lot R7), comme `rogue_sim` ; sans ce fichier, rien ne change (REP2).
+- Diagnostic : ligne « [bande] » au journal quand la bande de course perd des lignes en pleine course (lot BG1, #1237).
+- Scanner de confidentialité plus strict : commits de fusion contrôlés, coordonnées vues sur deux lignes et dans l'ordre GeoJSON, adresses Bluetooth à tirets, plus aucune valeur dans les constats, liste des mots interdits obligatoire en CI et au PC (lot RC18, #1309).
+
+> Passe de doc du 3 décembre (lots fusionnés du 27 novembre au 3 décembre, `main` 5939704d) : notes recopiées de `docs/changements/` et lots fusionnés sans note, relevés d'après leurs PR.
 
 ### Style graphique « dessin animé » (série CS, lots CS0 à CS4)
 - Nouveau réglage **Style graphique** dans Réglages › Graphisme : « réaliste » (par défaut, l'image ne change pas) ou « dessin animé », appliqué sans relancer ; Cyber-Rogue garde son propre style (lot CS1, #1023 ; outillage de mesure CS0).
@@ -41,7 +114,7 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 - Couches OSM : grand lac découpé par carré de 1 km (Annecy), lacs, rivières et forêts longés gardés, contrôle des contours bien plus rapide (lot RC27, #1120) ; niveau des rivières borné, carré sur une île sans eau (lot RC26, #1119, `WORLDGEN_VERSION` 12) ; compilations coupées sans temporaires oubliés ni route vide (lot RC25, #1116).
 - Vent du décor stable sur toute la durée de la séance (EC10, #1127) ; même décor à chaque tour d'une boucle, forêts qui reviennent, plus d'arbres sur l'eau (EC12, #1134).
 - Route qui repasse au même endroit posée sur le sol, pas d'herbe ni de rochers sur les amorces du départ et de l'arrivée (lots SR1, #1106 ; AM1, #1104).
-- Relief au sol nu FABDEM, IGN RGE ALTI (pas de 5 m) en France, Copernicus en dernier repli ; écrit pour le monde ouvert, à reprendre pour les parcours générés (lots RL1, RL2, #1073 ; RL4 à faire).
+- Relief au sol nu FABDEM, IGN RGE ALTI (pas de 5 m) en France, Copernicus en dernier repli ; écrit pour le monde ouvert, repris pour les routes du monde par RL4 (lots RL1, RL2, #1073).
 
 ### Menus, son et retours au menu (lots EC1, EC3 à EC9, EC11, CN1, GB1, ME1, ME2, PA1, RC28, LS1, PE1b)
 - Retour au menu après une séance sans bandeau d'erreur, Cyber-Rogue sur les vraies trames du core, piste, Grand Prix et WTF corrigés, prochaine montée gardée d'une trame à l'autre, décor vivant (voitures retenues, bots en pause, cyclistes proches), records du parcours lus dans le profil, plus de photo d'arrivée prise depuis la pause (lots EC1, #1123 ; EC3, #1126 ; EC4, #1125 ; EC5, #1124 ; EC6, #1128 ; EC7, #1130 ; EC8, #1132 ; EC9, #1131).
