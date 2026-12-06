@@ -628,11 +628,6 @@ func progress_text() -> String:
 	return " | ".join(parts)
 
 
-## Position affichée de la barre, 0 à 1 (tests).
-func bar_position() -> float:
-	return _bar_pos
-
-
 ## Bloc « Progression » de progress_view_model.gd view() ; {} : bloc caché, bilan de N4 seul.
 func update_progress(view: Dictionary) -> void:
 	progress_box.visible = not view.is_empty()

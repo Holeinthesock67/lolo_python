@@ -47,14 +47,6 @@ func has_message(key: String) -> bool:
 	return _messages.has(key)
 
 
-## Vrai si le message de la clé a dépassé son échéance (ou n'existe pas).
-func is_expired(key: String) -> bool:
-	if not _messages.has(key):
-		return true
-	var until: int = _messages[key]["until_us"]
-	return until > 0 and Time.get_ticks_usec() >= until
-
-
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var expired: Array[String] = []
@@ -113,9 +105,3 @@ static func layout_for(hud: Rect2, viewport_width: float) -> Dictionary:
 	if viewport_width - MARGIN - left >= MIN_WIDTH:
 		return {"left": left, "top": MARGIN}
 	return {"left": MARGIN, "top": hud.end.y + MARGIN / 2.0}
-
-
-func place_beside(hud: Rect2) -> void:
-	var pos := layout_for(hud, get_viewport_rect().size.x)
-	offset_left = pos["left"]
-	offset_top = pos["top"]

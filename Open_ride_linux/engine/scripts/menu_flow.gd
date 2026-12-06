@@ -128,7 +128,6 @@ const DiagnosticViewModel := preload("res://scripts/diagnostic_view_model.gd")  
 const SauvegardeViewModel := preload("res://scripts/sauvegarde_view_model.gd")   # lot J9-R6
 const LisezmoiHelp := preload("res://scripts/lisezmoi_help.gd")   # lot J9-R6
 
-const OW_PREFIX := "ow:"   # balade du monde ouvert : pas un parcours du catalogue
 const SUMMARY := "summary"
 const CONNECT := "connect"
 const PAIRING := PairingViewModel.SCREEN
@@ -272,8 +271,8 @@ var _workouts_raw: Array = []
 ## Résultat du test de FTP du bilan (summary.ftp_test) tant qu'il reste à accepter ou garder ({} sinon).
 var ftp_offer: Dictionary = {}
 var summary_message := ""
-## Commande qui a lancé la dernière séance (20 novembre) : « start » (écran Prêt), « start_run » (Cyber-Rogue)
-## ou « start_open_world » (monde ouvert, note_launch depuis main.gd). Seule source de « Rejouer » : la fin de
+## Commande qui a lancé la dernière séance (20 novembre) : « start » (écran Prêt) ou « start_run »
+## (Cyber-Rogue). Seule source de « Rejouer » : la fin de
 ## séance rouvre l'écran par lequel ce lancement était passé, avec les mêmes choix, quel que soit le mode.
 var last_launch := ""
 ## Ligne d'état de l'écran Prêt (départ refusé par le core : lots O7 et RT4, refusal_model.gd).
@@ -513,9 +512,7 @@ func on_state(state: Dictionary, now_s := -1.0) -> Array:
 	if not connect_done and menu.current_screen() == CONNECT:
 		_update_connect(with_devices(state), now_s)
 	var rid = state.get("route_id", null)
-	# Balade du monde ouvert (`ow:<id>`) : ce n'est pas un parcours du catalogue, le menu garde le sien
-	# (revue de code E2-01 : « Menu principal » demandait ensuite au core un parcours introuvable).
-	if rid != null and str(rid) != "" and str(rid) != menu.world_id and not str(rid).begins_with(OW_PREFIX):
+	if rid != null and str(rid) != "" and str(rid) != menu.world_id:
 		menu.set_world(str(rid), str(route_names.get(str(rid), rid)))
 	# Séance finie par une erreur (contrôle du trainer refusé) : le core l'a enregistrée, son bilan est dans la trame.
 	var failed_ride: bool = st == "ERROR" and (session_state in ["RUNNING", "PAUSED"] or _error_summary)
@@ -1429,7 +1426,7 @@ func _restore_route_after_run(act: Dictionary) -> Dictionary:
 			return act
 	if menu.mode == "rogue" or menu.current_screen() in [RogueMenuModel.SCREEN, RogueMenuModel.LOADING, MenuModel.CONFIRM]:
 		return act   # la run est encore celle que le joueur prépare
-	if menu.world_id == "" or menu.world_id.begins_with(OW_PREFIX):
+	if menu.world_id == "":
 		return act
 	_run_prepared = false
 	var route_act := {"action": "select_route", "route_id": menu.world_id}
@@ -1770,15 +1767,13 @@ func _handle_event(event: String) -> Dictionary:
 			menu.push_screen(GarageViewModel.SCREEN)
 			return {"action": "list_garage"}
 		var item_id := str(act["id"])
-		if item_id == "replay" and last_launch in ["start_run", "start_open_world"]:
+		if item_id == "replay" and last_launch == "start_run":
 			menu.reset()   # l'accueil derrière l'écran de départ du mode, comme pour un lancement depuis l'accueil
 			_leave_summary()
-			if last_launch == "start_run":   # écran de départ du Cyber-Rogue, mêmes choix ; « Lancer » refait la run
-				_refresh_rogue()
-				menu.push_screen(RogueMenuModel.SCREEN)
-				return _reload_world()
-			# route du monde ouvert générée à la volée : pas de select_route, le globe en relance une
-			return {"action": "sequence", "list": [{"action": "list"}, {"action": "open_world_menu"}]}
+			# écran de départ du Cyber-Rogue, mêmes choix ; « Lancer » refait la run
+			_refresh_rogue()
+			menu.push_screen(RogueMenuModel.SCREEN)
+			return _reload_world()
 		act = summary_model.handle_action(item_id, menu)
 		match act.get("action", ""):
 			"new_session":
@@ -1808,7 +1803,7 @@ func _leave_summary() -> void:
 
 ## Le core reste en FINISHED jusqu'au prochain select_route : listes redemandées, monde choisi rechargé.
 func _reload_world() -> Dictionary:
-	if menu.world_id != "" and not menu.world_id.begins_with(OW_PREFIX):
+	if menu.world_id != "":
 		return {"action": "list", "route_id": menu.world_id}
 	return {"action": "list"}
 
@@ -2861,12 +2856,12 @@ static func ride_mode_of(state: Dictionary) -> String:
 
 
 ## Demi-tour possible depuis la pause (lot N17, commande u_turn de la révision 1.9) : séance sur un parcours, hors
-## run Cyber-Rogue, monde ouvert (`ow:…`), Dernier survivant et Grand Prix des objets, mêmes refus que le core.
+## run Cyber-Rogue, Dernier survivant et Grand Prix des objets, mêmes refus que le core.
 static func u_turn_allowed_of(state: Dictionary) -> bool:
 	var rid = state.get("route_id", null)
-	if rid == null or str(rid) == "" or str(rid).begins_with("ow:"):
+	if rid == null or str(rid) == "":
 		return false
-	if str(state.get("mode", "")) == "ROGUE" or state.get("open_world") is Dictionary:
+	if str(state.get("mode", "")) == "ROGUE":
 		return false
 	return not (state.get("survivor") is Dictionary or state.get("gp") is Dictionary)
 

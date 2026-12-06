@@ -61,8 +61,8 @@ Paquets, matrice et cloud (plan du 20 novembre, file PC trop lente) :
 
 - `categorie` (« rendu » par défaut, « logique ») et `matrice` génèrent une étape par qualité : low, high, medium en
   rendu ; medium seul en logique, fumée obligatoire. Un paquet est rendu dès qu'un de ses membres l'est.
-- Un paquet est REFUSÉ, sans rien lancer, si deux membres changent la même constante de VERSIONS (WORLDGEN_VERSION,
-  SCHEMA_VERSION, révision IPC) ou si leurs branches ne s'assemblent pas (git merge-tree, à blanc).
+- Un paquet est REFUSÉ, sans rien lancer, si deux membres changent la même constante de VERSIONS (SCHEMA_VERSION, révision IPC)
+  ou si leurs branches ne s'assemblent pas (git merge-tree, à blanc).
 - Une étape du paquet en ÉCHEC ou DÉLAI passe SCINDÉ ; la file la rejoue aussitôt PR par PR (« p1.r930 »…), fumée
   comprise, sur la branche seule ; les étapes OK du paquet restent acquises.
 - `--lieu cloud` : seulement les étapes `lieu = "cloud"`, sans portail ni fumée du PC (conteneur préparé par
@@ -258,10 +258,6 @@ class File:
     attente_s: float = 60.0
     temoin_main: bool = True                   # étape de branche en ÉCHEC rejouée sur main (garde-fou 2)
     autocontrole: str = ""                     # commande de l'auto-contrôle de l'outil (garde-fou 3), vide : coupé
-
-    def par_risque(self) -> list[PR]:
-        return sorted(self.prs, key=lambda p: (p.risque, p.rang))
-
 
 def _etapes(nom: str, d: dict[str, Any], categorie: str) -> list[Etape]:
     """Étapes d'une entrée [[pr]] ou [[paquet]] : fumée, matrice de la catégorie, puis étapes écrites à la main."""
@@ -650,8 +646,6 @@ def schema_cache(texte: str | None) -> str | None:
 # Constantes qu'une seule PR d'un paquet peut changer : deux changements dans un même banc ne se démêlent pas
 # (format des carrés du monde ouvert, schéma du cache, révision du contrat IPC).
 VERSIONS = {
-    "WORLDGEN_VERSION": ("Open_ride_linux/compiler/src/openride_compiler/worldgen/squares.py",
-                         re.compile(r"^WORLDGEN_VERSION\s*=\s*(\d+)", re.M)),
     "SCHEMA_VERSION": (SCHEMA_SRC, SCHEMA_RE),
     "révision IPC": ("Open_ride_linux/core/src/openride_core/ipc_server.py",
                      re.compile(r"^CONTRACT_REV\s*=\s*[\"']([^\"']+)[\"']", re.M)),

@@ -18,10 +18,6 @@ from openride_compiler import constants as C
 from openride_compiler.elevation import SyntheticProvider
 from openride_compiler.terrain import load_terrain_tiles
 from openride_compiler.verify import verify_world
-from openride_compiler.worldgen import squares
-from openride_compiler.worldgen.osmdb import OsmDb, OsmDbWriter
-from openride_compiler.worldgen.squares import SquareKey, generate_square
-from openride_compiler.worldgen.store import WorldCache
 
 VALLEY_Z = (-1700.0, -1300.0)   # vallée de 30 m de fond, 400 m de large, sous le pont de 1 300 à 1 700 m
 
@@ -167,53 +163,3 @@ def test_add_layer_bridges_gives_the_same_world_as_build(tmp_path: Path, monkeyp
     again, ref = _json(later / "route.json"), _json(full / "route.json")
     assert np.allclose(again["alt_m"], ref["alt_m"], atol=0.011)
     assert _json(later / "manifest.json")["layers"]["bridges"]["spans"] == _json(full / "manifest.json")["layers"]["bridges"]["spans"]
-
-
-# --- monde ouvert ------------------------------------------------------------------------------------
-
-ZONE = "31T"
-FRAME = squares.zone_frame(ZONE)
-IX, IN = 682, 4892
-
-
-def lonlat(e, n):
-    lat, lon = FRAME.to_latlon(np.array([e]), np.array([-n]))
-    return float(lon[0]), float(lat[0])
-
-
-class GorgeProvider:
-    """Plateau à 300 m, gorge de 40 m de fond entre E = IX·1000 + 400 et + 600."""
-
-    name = "gorge"
-    native_resolution_m = 30.0
-
-    def elevations(self, lat, lon):
-        x, _ = FRAME.to_xz(np.asarray(lat, float), np.asarray(lon, float))
-        e = np.asarray(x) - IX * 1000.0
-        d = np.minimum(np.clip(e - 400.0, 0.0, None), np.clip(600.0 - e, 0.0, None))
-        return 300.0 - np.clip(d / 30.0, 0.0, 1.0) * 40.0
-
-
-def test_open_world_bridge_in_the_square_of_its_middle(tmp_path: Path) -> None:
-    w = OsmDbWriter(tmp_path / "osm.sqlite", "test", "test/pont")
-    n = IN * 1000 + 500
-    e = IX * 1000
-    w.add_road(1, {"highway": "tertiary"}, [1, 2], [lonlat(e + 100, n), lonlat(e + 400, n)])
-    w.add_road(2, {"highway": "tertiary", "bridge": "yes", "layer": "1"}, [2, 3], [lonlat(e + 400, n), lonlat(e + 600, n)])
-    w.add_road(3, {"highway": "tertiary"}, [3, 4], [lonlat(e + 600, n), lonlat(e + 1400, n)])
-    w.finish(osm_date="2026-11-16T00:00:00Z")
-    db = OsmDb(tmp_path / "osm.sqlite")
-    cache = WorldCache(tmp_path / "cache", 10**9, log=lambda _m: None)
-    a = generate_square(SquareKey(ZONE, IX, IN), db, GorgeProvider(), cache)
-    b = generate_square(SquareKey(ZONE, IX + 1, IN), db, GorgeProvider(), cache)
-    da, db_ = _json(a / "bridges.json"), _json(b / "bridges.json")
-    assert da["version"] == BR.BRIDGES_VERSION and db_["bridges"] == []
-    (item,) = da["bridges"]
-    xs = [p[0] for p in item["points"]]
-    assert min(xs) == pytest.approx(400.0, abs=1.0) and max(xs) == pytest.approx(600.0, abs=1.0)   # relatives au coin
-    assert all(p[2] == pytest.approx(300.0, abs=0.5) for p in item["points"])                      # tablier à plat
-    assert item["piers"] and all(p[2] - p[3] > 30.0 for p in item["piers"])
-    jsonschema.validate(da, _json(WORLD_CONTRACTS / "bridges.schema.json"))
-    near = np.frombuffer((a / "near.f32").read_bytes(), dtype="<f4").reshape(101, 101)
-    assert float(near.min()) < 270.0                       # la gorge n'est pas comblée sous le pont
-    assert _json(a / "meta.json")["counts"]["bridges"] == 1

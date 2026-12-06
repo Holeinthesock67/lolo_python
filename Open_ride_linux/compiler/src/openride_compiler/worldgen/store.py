@@ -41,12 +41,9 @@ KINDS = ("square", "far", "biome", "dem", "tile", "osm")
 EVICTION_RANK = {"square": 0, "biome": 0, "far": 1, "dem": 2, "tile": 2, "osm": 2}
 LAYER_FILES = ("buildings", "vegetation", "water", "poi", "bridges", "tunnels", "coast")   # bridges : EA4 ; tunnels : EA5 ; coast : W23
 
-# Valeurs par défaut de la section [open_world] (mêmes que `openride_core.config.OpenWorldConfig`).
-OPEN_WORLD_DEFAULTS: dict[str, Any] = {
-    "cache_dir": "~/OpenRide/Cache/monde", "cache_max_gb": 5.0, "horizon_m": 3000.0, "offer_m": 300.0,
-    "lock_m": 30.0, "preview_m": 500.0, "recenter_m": 10000.0, "network": True,
-    "prefetch_history": True, "prefetch_radius_km": 10.0,
-}
+# Valeurs par défaut de la section [open_world] (mêmes que `openride_core.config.OpenWorldConfig` ; clés du
+# générateur du monde ouvert retirées au lot MO3).
+OPEN_WORLD_DEFAULTS: dict[str, Any] = {"cache_dir": "~/OpenRide/Cache/monde", "cache_max_gb": 5.0, "network": True}
 
 
 def default_config_path() -> Path:
