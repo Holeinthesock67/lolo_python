@@ -2,7 +2,7 @@
 
 > Depuis le 22 novembre 2026, les PR n'écrivent plus dans ce fichier : chaque lot laisse sa ligne dans `docs/changements/<LOT>.md`, recopiée ici par la passe de doc (`docs/changements/README.md`).
 
-Mise à jour : 5 décembre 2026 (version 6.0.0 : notes de `docs/changements/` rassemblées, lots fusionnés du 3 au 5 décembre au §1, recompte des cases au §3) ; précédente : 3 décembre 2026 (passe de doc : notes de `docs/changements/` rassemblées, lots fusionnés du 27 novembre au 3 décembre au §1, PR encore ouvertes notées) ; précédente : 27 novembre 2026 (passe de doc : notes de `docs/changements/` rassemblées, lots fusionnés du 22 au 27 novembre au §1) ; précédente : 19 novembre 2026 (relevé des statuts sur `main` après les fusions du 8 au 19 novembre : cases cochées et numéros de PR, §1 « Fusions du 13 au 19 novembre » ; aucun nombre de tests écrit, voir `scripts/recompte_tests.py`) ; précédente : 27 octobre 2026 (fusions du jour : séries O, P, Q, X, modules purs des séries T et V, contrat 1.4, W0, Y1 ; statuts remis à l'état de `main` et essais restants rassemblés au §3) ; précédente : 24 octobre (cahiers de la série N ; fusions E1, K1 à K5, K8, braquets réactifs et deux boîtiers du Click)
+Mise à jour : 6 décembre 2026 (version 6.0.0 : notes de `docs/changements/` rassemblées, lots fusionnés du 3 au 6 décembre au §1, recompte des cases au §3) ; précédente : 3 décembre 2026 (passe de doc : notes de `docs/changements/` rassemblées, lots fusionnés du 27 novembre au 3 décembre au §1, PR encore ouvertes notées) ; précédente : 27 novembre 2026 (passe de doc : notes de `docs/changements/` rassemblées, lots fusionnés du 22 au 27 novembre au §1) ; précédente : 19 novembre 2026 (relevé des statuts sur `main` après les fusions du 8 au 19 novembre : cases cochées et numéros de PR, §1 « Fusions du 13 au 19 novembre » ; aucun nombre de tests écrit, voir `scripts/recompte_tests.py`) ; précédente : 27 octobre 2026 (fusions du jour : séries O, P, Q, X, modules purs des séries T et V, contrat 1.4, W0, Y1 ; statuts remis à l'état de `main` et essais restants rassemblés au §3) ; précédente : 24 octobre (cahiers de la série N ; fusions E1, K1 à K5, K8, braquets réactifs et deux boîtiers du Click)
 Références : SRS v1.1, Contrat IPC v1, Format `.world` v1, audit du 23 octobre (`docs/AUDIT_2026-10-23.md`)
 Vérification du 24 octobre (`docs/VERIFICATION_2026-10-24.md`) : constats R1, R2 et S1 corrigés.
 Revue de code du 24 octobre (`docs/REVUE_CODE_2026-10-24.md`) : diagnostic du Click à deux boîtiers, message du lanceur, pente NaN et lint corrigés.
@@ -454,6 +454,19 @@ Notes de `docs/changements/` recopiées (case vide : recette, banc PC ou capture
 - [x] Délais des bancs fondés sur les durées mesurées : attente du décor du départ (`DECOR_DEPART_S`) dans `menu_bench.py`, délai d'un banc des menus jamais joué tiré de `scripts/file_bancs/durees_menus.json` ; tests `test_file_bancs.py`, `test_menu_bench_decor_depart.py` (fusionné le 5 décembre, #1319).
 - [x] Version 6.0.0 : `bump-version.sh` met aussi à jour `versions.toml` et la ligne « Version du jeu décrite » de `docs/INSTALLATION.md` (test `test_bump_script_also_writes_versions_toml_and_the_lisezmoi`) ; saut 2.0.0 → 6.0.0 expliqué dans le CHANGELOG et le README (issue #1312).
 
+**Fusionnés le 5 au soir et le 6 décembre** (complément du 6 décembre, `main` 97b98e8d) :
+
+- [ ] BD1 : banc des menus, `qualite` en high sous `--qualite medium` (fusionné le 6 décembre, #1301).
+- [ ] BR6 : occasion d'attaque de chaque bot entre 1 200 et 600 m de chaque arche (tempérament ; toujours si menacé), puissance dosée pour dépenser sa part de réserve (toute à la dernière arche) ; un bot à l'abri ne se tait plus à l'approche de l'arche. Essai du 5/12 : 0 attaque, réserve intacte. À recetter : banc PC dernier_survivant, puis vélo (fusionné le 6 décembre, #1332).
+- [x] Nettoyage du code mort, outillage (CM1) (fusionné le 6 décembre, #1301).
+- [x] Nettoyage du code mort, fonctions jamais appelées (CM2) (fusionné le 6 décembre, #1301).
+- [ ] GR1 : `ambience_model.gd` `insect_cut` (altitude 1 200 à 1 500 m, `COLD_BIOMES`) appliqué aux fonds `field_insects` et `cicadas` ; cigales aussi pondérées par le facteur `insects` de la saison en cours (avant : seulement par la saison du thème, toujours « summer »). Test `_test_insects_winter_altitude` (fusionné le 6 décembre, #1327).
+- [ ] IN1 : filtre unique du journal (`log_privacy.py`, posé par `openride-core`) et contrôle de confidentialité du paquet exporté (job « Export de l'engine ») (fusionné le 5 décembre, #1328).
+- [ ] MN1 : réglages du monde ouvert cachés, attribution OSM au départ, équipe écrite au classement ; banc des menus et captures validées (fusionné le 6 décembre, #1330).
+- [x] Monde ouvert retiré, globe et recherche de lieux gardés (CM3, MO3) (fusionné le 6 décembre, #1301).
+- [ ] Dernier survivant : bandeau « À FAIRE » au départ (500 m) ou quand on est dernier à 500 m de l'arche ou moins (`survivor_hud_model.gd`, `consigne()`), tests `test_survivor_hud.gd` et cas `ds_consigne_*` de `hud_galerie.py` ; captures et banc PC (fusionné le 6 décembre, #1325).
+- [ ] GA1 : catalogue du Garage redemandé hors séance seulement, refus `busy` d'une demande automatique tu (`menu_flow.want_auto_garage`, `swallows_auto_garage_error`), test `test_garage_auto_seance.gd` ; banc PC du départ automatique (fusionné le 6 décembre, #1326).
+
 ## 2. Ce qui a été testé
 
 ### Tests automatiques
@@ -509,18 +522,18 @@ Reste ouvert : la stabilité du Click (interne). Détail dans l'[audit](AUDIT_20
 
 ## 3. Ce qui reste à tester (matériel, en interne)
 
-### Recompte des cases au 5 décembre (version 6.0.0)
+### Recompte des cases au 6 décembre (version 6.0.0)
 
-Compte des cases de ce fichier après la passe de doc du 5 décembre (`main` 0b60498e) : **436 cochées, 217 non cochées** (165 avant la passe, plus 52 lignes des lots fusionnés du 3 au 5 décembre encore en attente de recette). Aucune case ancienne n'a été cochée ou retirée sans preuve : le tri reste à valider par le propriétaire (audit des écarts du 5 décembre, point D3, prévu en 6.0.1).
+Compte des cases de ce fichier après la passe de doc du 5 décembre, complétée le 6 (`main` 97b98e8d) : **439 cochées, 224 non cochées** (165 avant la passe, plus 59 lignes des lots fusionnés du 3 au 6 décembre encore en attente de recette). Aucune case ancienne n'a été cochée ou retirée sans preuve : le tri reste à valider par le propriétaire (audit des écarts du 5 décembre, point D3, prévu en 6.0.1).
 
 | Où | Non cochées | Ce que c'est |
 | --- | ---: | --- |
-| §1, lots fusionnés du 3 au 5 décembre | 52 | lots dans `main` ; reste la recette sur le PC, un banc ou des captures à valider |
+| §1, lots fusionnés du 3 au 6 décembre | 59 | lots dans `main` ; reste la recette sur le PC, un banc ou des captures à valider |
 | §1, lots fusionnés du 22 novembre au 3 décembre | 28 | idem (24 du 27 novembre au 3 décembre, 4 du 22 au 27 novembre) |
 | §1, outils, core et engine (avant le 22 novembre) | 21 | outils de test et deux constats anciens, essais du PC jamais notés |
 | §3, essais à faire sur le PC | 49 | 19 du tri du 22 novembre, 20 outils de la série X, 10 lots des 26 et 27 octobre |
 | §4, ce qui reste à faire | 67 | cahiers rédigés en octobre (sprints 1 à 4, séries O, P, Q, S, T, V, AS, MJ, N) : beaucoup sont livrés autrement ou abandonnés (monde ouvert) |
-| **Total** | **217** | |
+| **Total** | **224** | |
 
 Proposition pour la 6.0.1 : cocher au §1 les lots dont le banc ou l'essai a déjà réussi (preuve : résultat de la file des bancs ou essai noté), et passer les 67 cases du §4 en « livré », « abandonné » ou « après 6.0 » avec le propriétaire.
 
