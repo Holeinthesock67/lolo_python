@@ -85,7 +85,6 @@ def frozen_world(root: Path) -> Iterator[list[float]]:
     `random.Random()` sans graine fixé (`SEED_WITHOUT_SEED`), numéro du jeu figé (`VERSION_BANC`), profil de joueur neuf sous `root`, fichiers du joueur sous `root`. Rend la liste `[t]` de l'horloge."""
     import os
 
-    import openride_core
     from openride_core import classic, config, fit_export, ipc_server, powerups, profile, profiles, records, session
 
     wall = [T0_WALL]
@@ -104,8 +103,10 @@ def frozen_world(root: Path) -> Iterator[list[float]]:
         (session, "datetime", _FrozenDatetime), (session, "date", _FrozenDate),
         (classic, "datetime", _FrozenDatetime),
         (config, "DEPART_MODE_DEFAULT", "immediat"),
-        (openride_core, "__version__", VERSION_BANC), (session, "__version__", VERSION_BANC),
-        (ipc_server, "__version__", VERSION_BANC),
+        # pas `openride_core.__version__` : un module importé pendant le banc (`from . import __version__`) le
+        # garderait après (test_version) ; seuls les lecteurs des relevés sont figés
+        (session, "__version__", VERSION_BANC), (ipc_server, "__version__", VERSION_BANC),
+        (fit_export, "_software_version", lambda: float(VERSION_BANC.rsplit(".", 1)[0])),
         (fit_export, "ACTIVITIES_DIR", root / "act"),
         (profile, "PROFILE_PATH", root / "profile.json"),
         (records, "RECORDS_FILE", root / "records.json"),
