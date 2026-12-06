@@ -7,9 +7,9 @@
     "render.quality": "low",
     "survivor.opponents": 2,
     "survivor.spacing_km": 1,
-    "bots.level_pct": 82,
+    "bots.level_pct": 75,
     "bots.objective": "tempo",
-    "survivor.spread": "normal"
+    "survivor.spread": "wide"
   },
   "etapes": [
     {

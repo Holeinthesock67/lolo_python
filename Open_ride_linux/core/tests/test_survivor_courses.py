@@ -168,11 +168,12 @@ def test_full_race_with_eleven_opponents(course, caplog):
 
 @pytest.mark.parametrize("quality_port", [6890])
 def test_capture_scenario_is_decided_and_without_contacts(course, quality_port):
-    """Scénario des captures (captures_ds) : ~195 W contre 2 bots à 74 % ± 8 % d'une FTP de 250 W (205 et
-    165 W ; lot BT1 : niveau 82 en Tempo pour la même allure), une arche par km : le Rouleur sort à l'arche 1, le cycliste à l'arche 2, sans aucun contact depuis
-    le départ ; le Grimpeur reste assez près pour être à l'écran avant la première arche."""
-    # Lot BT1 : 2 km de course (≈ 5 min, 120 % de la courbe) en Tempo (80 %) : niveau 82, bots à ≈ 79 % ± 8 % de la FTP
-    c = course(quality_port, power_w=195.0, opponents=2, spacing_km=1, level_pct=82, spread="normal",
+    """Scénario des captures (captures_ds) : ~195 W contre 2 bots, une arche par km : le Rouleur sort à l'arche 1,
+    le cycliste à l'arche 2, sans aucun contact depuis le départ ; le Grimpeur reste assez près pour être à l'écran
+    avant la première arche. Lot BT1 : 2 km de course (≈ 5 min, 120 % de la courbe) en Tempo (80 %). Lot BR6
+    (attaque avant l'arche, 5 décembre) : le Rouleur menacé attaque toujours avant l'arche 1 et passait le cycliste
+    à 74 % ± 8 % (niveau 82, écart normal) ; écart large au niveau 75 : Grimpeur inchangé (90 %), Rouleur à 60 %."""
+    c = course(quality_port, power_w=195.0, opponents=2, spacing_km=1, level_pct=75, spread="wide",
                objective="tempo")
     grimpeur = next(b for b in c.s.bots if b.id == "bot1")
     c.until(lambda s: s._t_session >= 8.0)   # capture « peloton » : Grimpeur juste devant, à droite du cycliste
@@ -323,16 +324,19 @@ def test_ahead_gap_and_watts_to_catch(course):
     c = course(6900, power_w=195.0, opponents=2, spacing_km=1, level_pct=74, spread="normal")
     c.until(lambda s: s._t_session >= 60.0)
     ahead = c.frames[-1]["ahead"]
-    assert ahead is not None and ahead["id"] == "bot1" and ahead["gap_s"] > 0
+    # lot BR6 : le coureur juste devant peut être l'un ou l'autre bot (attaques avant l'arche)
+    assert ahead is not None and ahead["id"] in ("bot1", "bot2") and ahead["gap_s"] > 0
     need = ahead["catch_w"]
     assert need is not None and 195 < need < 600, need
-    # à cette puissance, le cycliste reprend l'essentiel de l'écart avant l'arche ; pas tout, le calcul suppose
-    # que le bot garde son allure du moment, et il accélère à l'approche de l'arche (sprint, lot DS3)
+    # à cette puissance, le cycliste reprend de l'écart avant l'arche ; pas tout, le calcul suppose que le bot
+    # garde son allure du moment, et il accélère à l'approche de l'arche (attaque, lot BR6 ; sprint, lot DS3)
     c.s.driver.base_power_w = float(need)
     arch = c.s.survivor.arches[0]
-    bot = next(b for b in c.s.bots if b.id == "bot1")
+    bot = next(b for b in c.s.bots if b.id == ahead["id"])
     gap0 = bot.s - c.s.physics.s
     c.until(lambda s: bot.s >= arch)
-    assert bot.s - c.s.physics.s < 0.4 * gap0, (bot.s - c.s.physics.s, gap0)
+    # lot BR6 : le bot menacé attaque avant l'arche (au-dessus de son allure du moment) : le cycliste reprend du
+    # terrain, mais plus forcément 60 % de l'écart
+    assert bot.s - c.s.physics.s < gap0, (bot.s - c.s.physics.s, gap0)
     c.until(lambda s: s.survivor.winner is not None)
     assert c.frames[-1]["ahead"] is None or c.s.survivor.winner is not None
