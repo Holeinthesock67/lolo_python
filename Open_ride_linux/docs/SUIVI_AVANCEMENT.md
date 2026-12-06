@@ -454,7 +454,7 @@ Notes de `docs/changements/` recopiées (case vide : recette, banc PC ou capture
 - [x] Délais des bancs fondés sur les durées mesurées : attente du décor du départ (`DECOR_DEPART_S`) dans `menu_bench.py`, délai d'un banc des menus jamais joué tiré de `scripts/file_bancs/durees_menus.json` ; tests `test_file_bancs.py`, `test_menu_bench_decor_depart.py` (fusionné le 5 décembre, #1319).
 - [x] Version 6.0.0 : `bump-version.sh` met aussi à jour `versions.toml` et la ligne « Version du jeu décrite » de `docs/INSTALLATION.md` (test `test_bump_script_also_writes_versions_toml_and_the_lisezmoi`) ; saut 2.0.0 → 6.0.0 expliqué dans le CHANGELOG et le README (issue #1312).
 
-**Fusionnés le 5 au soir et le 6 décembre** (complément du 6 décembre, `main` 97b98e8d) :
+**Fusionnés le 5 au soir et le 6 décembre** (complément du 6 décembre, `main` 26eb8cc6) :
 
 - [ ] BD1 : banc des menus, `qualite` en high sous `--qualite medium` (fusionné le 6 décembre, #1301).
 - [ ] BR6 : occasion d'attaque de chaque bot entre 1 200 et 600 m de chaque arche (tempérament ; toujours si menacé), puissance dosée pour dépenser sa part de réserve (toute à la dernière arche) ; un bot à l'abri ne se tait plus à l'approche de l'arche. Essai du 5/12 : 0 attaque, réserve intacte. À recetter : banc PC dernier_survivant, puis vélo (fusionné le 6 décembre, #1332).
@@ -466,6 +466,10 @@ Notes de `docs/changements/` recopiées (case vide : recette, banc PC ou capture
 - [x] Monde ouvert retiré, globe et recherche de lieux gardés (CM3, MO3) (fusionné le 6 décembre, #1301).
 - [ ] Dernier survivant : bandeau « À FAIRE » au départ (500 m) ou quand on est dernier à 500 m de l'arche ou moins (`survivor_hud_model.gd`, `consigne()`), tests `test_survivor_hud.gd` et cas `ds_consigne_*` de `hud_galerie.py` ; captures et banc PC (fusionné le 6 décembre, #1325).
 - [ ] GA1 : catalogue du Garage redemandé hors séance seulement, refus `busy` d'une demande automatique tu (`menu_flow.want_auto_garage`, `swallows_auto_garage_error`), test `test_garage_auto_seance.gd` ; banc PC du départ automatique (fusionné le 6 décembre, #1326).
+- [ ] J9-D : désinstallation (`scripts/desinstaller.sh`) et dépôt privé préparé (jeton en lecture seule dans `Reinstaller-OpenRide` et `update.sh`, procédure `docs/PASSAGE_EN_PRIVE.md`) ; reste : jour J du passage en privé par le propriétaire, choix de la voie de CI (fusionné le 6 décembre, #1331).
+- [ ] EN1c : critères de l'essai court (mémoire depuis la manche 5, saccades de transition à part) (fusionné le 6 décembre, #1339).
+- [ ] 6.0.1, mémoire en Course : la mémoire statique de Godot monte de ~2,5 Mo/min pendant une Course de 25 min (essai complet du 29/11, ~60 Mo par course, rendus à la fermeture du jeu) ; cause à mesurer (compteurs d'objets, de ressources et de nœuds orphelins de Godot pendant une Course longue) (relevé de #1339).
+- [ ] 6.0.1, vélodrome : gel de 3,5 à 5,8 s à la première épreuve de piste (31 puis 10 pipelines de rendu compilés) ; préchauffer les pipelines de la salle pendant le chargement, comme les portiques du Grand Prix (relevé de #1339).
 
 ## 2. Ce qui a été testé
 
@@ -524,16 +528,16 @@ Reste ouvert : la stabilité du Click (interne). Détail dans l'[audit](AUDIT_20
 
 ### Recompte des cases au 6 décembre (version 6.0.0)
 
-Compte des cases de ce fichier après la passe de doc du 5 décembre, complétée le 6 (`main` 97b98e8d) : **439 cochées, 224 non cochées** (165 avant la passe, plus 59 lignes des lots fusionnés du 3 au 6 décembre encore en attente de recette). Aucune case ancienne n'a été cochée ou retirée sans preuve : le tri reste à valider par le propriétaire (audit des écarts du 5 décembre, point D3, prévu en 6.0.1).
+Compte des cases de ce fichier après la passe de doc du 5 décembre, complétée le 6 (`main` 26eb8cc6) : **439 cochées, 228 non cochées** (165 avant la passe, plus 63 lignes des lots fusionnés du 3 au 6 décembre encore en attente de recette). Aucune case ancienne n'a été cochée ou retirée sans preuve : le tri reste à valider par le propriétaire (audit des écarts du 5 décembre, point D3, prévu en 6.0.1).
 
 | Où | Non cochées | Ce que c'est |
 | --- | ---: | --- |
-| §1, lots fusionnés du 3 au 6 décembre | 59 | lots dans `main` ; reste la recette sur le PC, un banc ou des captures à valider |
+| §1, lots fusionnés du 3 au 6 décembre | 63 | lots dans `main` ; reste la recette sur le PC, un banc ou des captures à valider |
 | §1, lots fusionnés du 22 novembre au 3 décembre | 28 | idem (24 du 27 novembre au 3 décembre, 4 du 22 au 27 novembre) |
 | §1, outils, core et engine (avant le 22 novembre) | 21 | outils de test et deux constats anciens, essais du PC jamais notés |
 | §3, essais à faire sur le PC | 49 | 19 du tri du 22 novembre, 20 outils de la série X, 10 lots des 26 et 27 octobre |
 | §4, ce qui reste à faire | 67 | cahiers rédigés en octobre (sprints 1 à 4, séries O, P, Q, S, T, V, AS, MJ, N) : beaucoup sont livrés autrement ou abandonnés (monde ouvert) |
-| **Total** | **224** | |
+| **Total** | **228** | |
 
 Proposition pour la 6.0.1 : cocher au §1 les lots dont le banc ou l'essai a déjà réussi (preuve : résultat de la file des bancs ou essai noté), et passer les 67 cases du §4 en « livré », « abandonné » ou « après 6.0 » avec le propriétaire.
 
