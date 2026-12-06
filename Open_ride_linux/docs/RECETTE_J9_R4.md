@@ -8,7 +8,7 @@ But : faire **une fois, sur le vrai PC**, le déménagement que le jeu fera seul
 
 1. **Accord écrit du propriétaire**, dans le fil de fusion, pour toucher à `~/OpenRide` sur la tête de #1287 du moment.
 2. **Créneau** : jamais pendant la mise à jour du vendredi 20 h ni la manche du samedi 9 h-12 h ; samedi après-midi ou dimanche.
-3. **Disque externe ext4 branché** par le propriétaire, et une **grosse sauvegarde réussie** juste avant (étape 2).
+3. **Disque externe NTFS branché** (formaté par le propriétaire ; il sert aussi à autre chose : la sauvegarde n'écrit que dans son dossier `OpenRide/`, créé s'il manque), et une **grosse sauvegarde réussie** juste avant (étape 2).
 4. Jeu fermé, aucune séance ni banc en cours : `pgrep -af 'openride|Godot'` ne renvoie rien.
 5. Personne ne touche le PC pendant la recette (environ 10 minutes, plus la durée de la grosse sauvegarde).
 
@@ -27,10 +27,16 @@ Attendu : `git worktree list` montre `/tmp/recette-j9r4` ; `git -C ~/Games/lolo_
 ## 2. Grosse sauvegarde sur le disque externe
 
 ```bash
-findmnt -rno TARGET,FSTYPE | grep -E '^/(media|run/media|mnt)/'     # une ligne en ext4
-python3 ~/OpenRide/Outils/Reinstaller-OpenRide --sauvegarder
-cat /media/$USER/*/OpenRide-Sauvegarde/derniere-sauvegarde.txt       # date du jour et « Tout est sauvegardé »
+findmnt -rno SOURCE,TARGET,FSTYPE | grep -E ' /(media|run/media|mnt)/'   # une ligne en ntfs3 ou fuseblk
+lsblk -no FSTYPE /dev/sdX1                                            # si fuseblk : « ntfs » (sdX1 = la SOURCE ci-dessus)
+python3 /tmp/recette-j9r4/Open_ride_linux/scripts/Reinstaller-OpenRide --sauvegarder
+D=$(findmnt -rno TARGET,FSTYPE | grep -E '^/(media|run/media|mnt)/' | grep -E 'ntfs3|fuseblk' | cut -d' ' -f1)
+cat "$D/OpenRide/derniere-sauvegarde.txt"                             # date du jour et « Tout est sauvegardé »
+ls "$D"                                                               # le dossier OpenRide et ce qui était déjà sur le disque, rien d'autre
+cat "$D/OpenRide/Donnees/derniere.txt"; ls "$D/OpenRide/Donnees/$(cat "$D/OpenRide/Donnees/derniere.txt")/manifeste.json"
 ```
+
+La sauvegarde est lancée depuis le dossier de travail de la branche (et non `~/OpenRide/Outils/`, encore à la version de main) : c'est elle qui sait écrire sur NTFS. Une ligne « N nom(s) de fichier ne seront pas lisibles sous Windows » n'est pas un échec (fichiers copiés, relus sans problème sous Linux).
 
 Si le bilan n'est pas « Tout est sauvegardé » : **arrêter la recette**. Ne jamais accepter d'effacer d'anciennes copies sans l'accord du propriétaire.
 

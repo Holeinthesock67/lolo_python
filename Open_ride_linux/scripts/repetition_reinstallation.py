@@ -9,7 +9,7 @@ versions étiquetées (v9.0.0 = HEAD, v9.0.1 = HEAD + un fichier témoin) :
   1. première installation « jeu de base depuis GitHub » (v9.0.0) ;
   2. données du joueur : un profil, une séance factice, une saison de ligue, un Cache/monde factice ;
   3. mise à jour par scripts/update.sh (v9.0.1), puis archive datée de la version ;
-  4. grosse sauvegarde sur un « disque externe » (dossier donné par OPENRIDE_DISQUES, type ext4 déclaré) ;
+  4. grosse sauvegarde sur un « disque externe » (dossier donné par OPENRIDE_DISQUES, type NTFS « ntfs3 » déclaré) ;
   5. crash : dossier du jeu, Godot, ~/OpenRide (sauf Cache/monde), parcours et caches effacés ;
   6. « Tout remettre depuis le disque externe », sans réseau, avec la copie du programme rangée sur le disque ;
   7. retour à la version précédente depuis le disque, sans réseau.
@@ -17,7 +17,7 @@ versions étiquetées (v9.0.0 = HEAD, v9.0.1 = HEAD + un fichier témoin) :
 Critères vérifiés (§5.5) : 2 (bilan « Tout est bon »), 3 (profils identiques à la sauvegarde), 4 (versions
 installées = versions.toml), 5 (Cache/monde inchangé), 7 (tout remis depuis le disque), 8 (version précédente,
 sans réseau). Restent au PC, par la file des bancs : 1 (lancement par l'icône, en suivant le LISEZMOI seul),
-6 (séance courte depuis l'icône) et le vrai disque ext4.
+6 (séance courte depuis l'icône) et le vrai disque NTFS.
 
     scripts/repetition_reinstallation.py [--python python3.14] [--godot-zip FICHIER.zip] [--garder]
 
@@ -87,7 +87,7 @@ def main() -> int:
     disque.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("OPENRIDE_")}
     env.update(HOME=str(home), OPENRIDE_NO_GUI="1", OPENRIDE_PYTHON_FIGE=args.python,
-               OPENRIDE_DISQUES=f"{disque}=ext4", PATH=f"{home}/.local/bin:{env.get('PATH', '/usr/bin:/bin')}")
+               OPENRIDE_DISQUES=f"{disque}=ntfs3", PATH=f"{home}/.local/bin:{env.get('PATH', '/usr/bin:/bin')}")
     if args.godot_zip:
         env["OPENRIDE_GODOT_URL"] = args.godot_zip.resolve().as_uri()
     print(f"Répétition de réinstallation dans {tmp} (HOME temporaire, disque simulé {disque})")
@@ -184,7 +184,7 @@ def main() -> int:
     r = lancer([str(home / "OpenRide" / "Outils" / "Reinstaller-OpenRide"), "--sauvegarder"], {})
     check(r.returncode == 0 and "Tout est sauvegardé" in r.stdout, "bilan « Tout est sauvegardé »",
           f"code {r.returncode} en {r.duree:.0f} s")
-    racine = disque / "OpenRide-Sauvegarde"
+    racine = disque / "OpenRide"
     jeux = sorted(p.name for p in (racine / "Jeu").iterdir()) if (racine / "Jeu").is_dir() else []
     check(len(jeux) == 2, "deux versions du jeu sur le disque", ", ".join(jeux))
     check(all((racine / "Jeu" / j / "roues").is_dir() and (racine / "Jeu" / j / "godot").is_dir() for j in jeux),
