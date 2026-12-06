@@ -108,7 +108,7 @@ MAX_STEP_S = 0.1         # un pas plus long (gel du processus) est borné
 # Biais ERG par appui de + ou − (§7.1) : petit pas ± 2 %, grand pas ± 10 % (cinq pas de BIAS_STEP_PCT).
 # Commandes de l'import d'entraînements (lot N16), retirées en révision 1.15 : refusées par `workout_invalid`.
 RETIRED_IMPORT_COMMANDS = ("list_imports", "import_workout")
-WARMUP_LOG_EVERY_S = 5.0   # ligne « Échauffement : … » du journal pendant l'échauffement d'une course
+WARMUP_LOG_EVERY_S = 5.0   # ligne « Échauffement : … » du journal (moyennes de puissance et de cadence sur 5 s)
 BIAS_STEPS = {InputEvent.PLUS_SHORT: +1, InputEvent.MINUS_SHORT: -1, InputEvent.PLUS_LONG: +5, InputEvent.MINUS_LONG: -5}
 WIND_FRAME_EVERY = 15    # champ `wind` 2 fois par seconde (contrat IPC révision 1.3)
 ROAD_PART_MAX = 8          # lot AS11 (révision 1.20) : usagers de la route par partie de `vehicles` ou `riders`, une partie
@@ -502,6 +502,7 @@ class CoreSession:
         # et parcours dont l'engine a dit le décor du départ prêt (`scene_ready`).
         self._start_gate: StartGate | None = None
         self._start_mode: str | None = None
+        self._warmup_sums = [0.0, 0.0, 0.0]   # puissance × s, cadence × s, s depuis la dernière ligne « Échauffement : … »
         self._scene_route: str | None = None
         # Enchaînement de parcours en session libre (série PE, lot PE1b) : parcours roulés de la séance, mode du
         # départ ; pendant l'hyperespace, temps de séance du choix et parcours choisi déjà mis à la place de
@@ -729,6 +730,7 @@ class CoreSession:
             self._begin_session(game_mode)
             return
         self._start_gate, self._start_mode = gate, game_mode
+        self._warmup_sums = [0.0, 0.0, 0.0]
         self.state.start_wait = gate.to_dict()
         log.info("Départ au pédalage : attente du décor, du trainer puis de %d s à %d tr/min.",
                  dep.duree_s, dep.cadence_rpm)
@@ -793,11 +795,18 @@ class CoreSession:
                      gate.waited_s)
         if gate.phase == "echauffement":
             self.driver.set_target_power(gate.warmup.target_w)
-            # Toutes les 5 s : cible et puissance mesurée, pour juger l'ERG de l'échauffement au journal (5/12).
+            # Toutes les 5 s : cible, puissance et cadence moyennes des 5 dernières secondes, pour juger l'ERG de
+            # l'échauffement au journal (5/12 ; moyenne et cadence en 6.0.1, lot B3 de l'audit de l'instrumentation).
+            sums = self._warmup_sums
+            sums[0] += m.power_w * dt
+            sums[1] += (m.cadence_rpm or 0.0) * dt
+            sums[2] += dt
             done_s = gate.warmup.elapsed_s
             if int(done_s // WARMUP_LOG_EVERY_S) != int((done_s - dt) // WARMUP_LOG_EVERY_S):
-                log.info("Échauffement : %.0f s, cible %d W, puissance %.0f W", done_s, gate.warmup.target_w,
-                         m.power_w)
+                span = sums[2] or 1.0
+                log.info("Échauffement : %.0f s, cible %d W, puissance %.0f W, cadence %.0f tr/min (moyennes sur %.0f s)",
+                         done_s, gate.warmup.target_w, sums[0] / span, sums[1] / span, sums[2])
+                self._warmup_sums = [0.0, 0.0, 0.0]
         if was == "echauffement" and gate.phase != "echauffement":
             log.info("Échauffement %s (%.0f s).", "passé" if gate.warmup.skipped else "fini", gate.warmup.elapsed_s)
             self.driver.set_sim_grade(0.0)
