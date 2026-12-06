@@ -153,6 +153,13 @@ var _pending_coach: Dictionary = {}
 ## des menus, scénario `ligue_hiver`, écran de la ligue resté sur la saison d'avant la manche). Lecture seule :
 ## renvoyée comme le conseil, toutes les COACH_RETRY_S, LIST_MAX_RETRIES fois au plus. {cmd_ids, retries, timer}.
 var _pending_league: Dictionary = {}
+## Demande `list_history` en attente de son message `history` (6.0.1) : grande trame UDP envoyée une seule fois, perdue
+## pendant un gel de l'engine (banc des menus du 6/12, scénario `historique_ftp`, écran resté vide 107 s). Renvoyée
+## toutes les HISTORY_RETRY_S, HISTORY_MAX_RETRIES fois au plus ; le core attend son calcul en cours au lieu d'en
+## lancer un second (lot HL1). Sans réponse au bout du compte, l'écran reste « Chargement… », comme avant.
+const HISTORY_RETRY_S := 10.0
+const HISTORY_MAX_RETRIES := 6
+var _pending_history: Dictionary = {}
 ## Identifiants des messages de test déjà joués (lot TI2), les 256 derniers.
 var _test_ids_seen: Array[int] = []
 const SCAN_GRACE_S := 6.0
@@ -315,6 +322,7 @@ func _process(delta: float) -> void:
 		"Aucune réponse pour les traces à importer après 3 tentatives", delta)
 	_tick_coach(delta)
 	_tick_league(delta)
+	_tick_history(delta)
 	_tick_scan(now)
 
 	_resend_pending(now)
@@ -375,7 +383,7 @@ func _poll_incoming() -> void:
 			"plans":
 				plans_received.emit(json_obj)
 			"history":
-				history_received.emit(json_obj)
+				_on_history(json_obj)
 			"bots_preview":
 				bots_preview_received.emit(json_obj)
 			"history_session":
@@ -788,7 +796,32 @@ func list_plans() -> int:
 
 ## Historique du profil en cours (lot O28, contrat 1.5). Réponse : signal history_received.
 func list_history() -> int:
-	return send_command("list_history", {})
+	var cmd_id := send_command("list_history", {})
+	_pending_history.clear()
+	_pending_history.merge({"cmd_ids": [cmd_id], "retries": 0, "timer": 0.0})
+	return cmd_id
+
+
+## Message `history` reçu : plus de relance, écran servi.
+func _on_history(msg: Dictionary) -> void:
+	_pending_history.clear()
+	history_received.emit(msg)
+
+
+## `list_history` sans réponse (6.0.1) : renvoyé toutes les HISTORY_RETRY_S, HISTORY_MAX_RETRIES fois au plus.
+func _tick_history(delta: float) -> void:
+	if _pending_history.is_empty():
+		return
+	_pending_history["timer"] = float(_pending_history["timer"]) + delta
+	if _pending_history["timer"] < HISTORY_RETRY_S:
+		return
+	_pending_history["timer"] = 0.0
+	_pending_history["retries"] = int(_pending_history["retries"]) + 1
+	if _pending_history["retries"] > HISTORY_MAX_RETRIES:
+		_pending_history.clear()
+		return
+	test_log("history_retry retries=%d" % _pending_history["retries"])
+	_pending_history["cmd_ids"].append(send_command("list_history", {}))
 
 
 ## Courbe de puissance et FTP estimée du profil en cours (lot PP3). Réponse : power_curve_received.
