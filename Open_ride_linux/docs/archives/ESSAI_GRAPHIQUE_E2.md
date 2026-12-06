@@ -1,6 +1,6 @@
 # Essai graphique du lot E2 sur le PC cible (GTX 1060)
 
-Procédure des critères 5 à 7 du cahier [LOT_E2_shader_triplanaire_theme.md](lots/LOT_E2_shader_triplanaire_theme.md) : shader compilé sans erreur, images par seconde avec et sans textures, limite du terrain lointain, changement de thème. Elle reprend aussi l'essai d'E1 resté ouvert (à-coups, trous). Environ 30 minutes, sans le vélo.
+Procédure des critères 5 à 7 du cahier [LOT_E2_shader_triplanaire_theme.md](../lots/LOT_E2_shader_triplanaire_theme.md) : shader compilé sans erreur, images par seconde avec et sans textures, limite du terrain lointain, changement de thème. Elle reprend aussi l'essai d'E1 resté ouvert (à-coups, trous). Environ 30 minutes, sans le vélo.
 
 Ce qui n'existe pas encore et ne doit pas être noté comme défaut : ciel physique, arbres, HUD final avec profil d'altitude, grain de l'herbe et facettes de la roche (lot E3) ; bâtiments, forêts, eau et sons (lot E4).
 

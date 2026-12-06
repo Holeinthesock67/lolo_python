@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, validé par le propriétaire) : la recherche d'un lieu du monde ouvert ne se faisait qu'au clavier. Avec le Click seul, impossible de chercher un lieu ni de choisir une destination. Seul le nom d'un profil (lot MJ8) avait une grille de lettres pensée pour le Click. Ce lot en fait un composant unique, partagé par tous les champs de texte.
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, validé par le propriétaire) : la recherche d'un lieu du monde ouvert ne se faisait qu'au clavier. Avec le Click seul, impossible de chercher un lieu ni de choisir une destination. Seul le nom d'un profil (lot MJ8) avait une grille de lettres pensée pour le Click. Ce lot en fait un composant unique, partagé par tous les champs de texte.
 
 ## 2. Spécification
 

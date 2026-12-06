@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §7), accepté par le propriétaire le 31 octobre. Relire ses séances demandait le terminal : `openride-core history`, `summary` et `ftp-test --history`. Seul le bilan de la séance qui vient de finir s'affichait à l'écran.
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §7), accepté par le propriétaire le 31 octobre. Relire ses séances demandait le terminal : `openride-core history`, `summary` et `ftp-test --history`. Seul le bilan de la séance qui vient de finir s'affichait à l'écran.
 
 ## 2. Spécification
 

@@ -5,7 +5,7 @@
 | --- | --- | --- | --- | --- |
 | Chaussée réaliste (normales, rugosité variable, deux échelles, décalques, route mouillée) et faux relief de l'herbe | Shader + GDScript | Y2, P20, P14/P17, Y1 | Moyenne à grande | En partie ; issue #385. Prototype procédural (grain de la chaussée, rapiéçages, bandes de roulement, bas-côtés, relief et plaques de l'herbe, vagues de vent, touffes en brins) en essai le 27 octobre, en attente de l'accord du propriétaire et de la mesure sur la GTX 1060 |
 
-**Statut : validé par le propriétaire le 27 octobre** (« OK pour tout » aux neuf questions de `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §10) ; issue #385. Fin de projet, comme toute la série Y : rien n'est codé avant Y2 (Godot 4.7.x), et chaque étape est soumise aux budgets X2, X13 et X16.
+**Statut : validé par le propriétaire le 27 octobre** (« OK pour tout » aux neuf questions de `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §10) ; issue #385. Fin de projet, comme toute la série Y : rien n'est codé avant Y2 (Godot 4.7.x), et chaque étape est soumise aux budgets X2, X13 et X16.
 
 ## 1. Objectif
 
@@ -35,7 +35,7 @@ Une seule forme de « couche de surface » pour toutes les surfaces du thème (`
 
 ## 3. Chaussée : techniques chiffrées
 
-Coûts : **estimations** pour la GTX 1060 en 1080p, préréglage `medium`, caméra basse qui regarde la route (la chaussée couvre 20 à 35 % de l'écran) ; à confirmer par l'essai de rendu (`docs/ESSAI_RENDU_Y11_Y12.md`). Le temps d'image actuel en `medium` est à relever par cet essai (référence connue : 16,8 ms en moyenne et p99 22 ms en `low`, le 25 octobre).
+Coûts : **estimations** pour la GTX 1060 en 1080p, préréglage `medium`, caméra basse qui regarde la route (la chaussée couvre 20 à 35 % de l'écran) ; à confirmer par l'essai de rendu (`docs/archives/ESSAI_RENDU_Y11_Y12.md`). Le temps d'image actuel en `medium` est à relever par cet essai (référence connue : 16,8 ms en moyenne et p99 22 ms en `low`, le 25 octobre).
 
 | # | Technique | Gain visuel | Coût GPU estimé | `low` | `medium` | `high` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ Le vent des touffes et des vagues d'herbe vient du même calcul (P4 `wind_model`
 3. Shader de chaussée : A1 à A4, puis A6 et A7 ; retrait de `road_builder.make_material` et de `road_image` si P17 les a remplacés.
 4. Terrain et touffes : H1 à H5 ; H6 en essai mesuré en `high`.
 5. Préréglages : clés de §3 et §4 dans `PRESETS` (`road_parallax`, `grass_shells`, `road_decals`, `ssr`), budgets de touffes dans `LIVING` ; tests unitaires.
-6. Mesure après, captures, rapport dans `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §8.
+6. Mesure après, captures, rapport dans `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §8.
 
 ## 7. Dépendances
 

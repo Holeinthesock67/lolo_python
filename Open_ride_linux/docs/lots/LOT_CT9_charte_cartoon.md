@@ -14,7 +14,7 @@ Décision du propriétaire du 29 octobre : effets **flashy et exagérés, façon
 ## 2. À lire
 
 1. `docs/5.0/PLAN_SERIE_CT.md` (décisions du propriétaire du 29 octobre), `docs/SPECIFICATION_GENERALE.md` §6.1 et §7.1, `docs/contracts/ipc_v1.md`.
-2. Cahier `LOT_R17_direction_artistique.md` (modèle) ; cahier `LOT_Y16_avatar_detaille.md` ; `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` ; maquettes de la jauge d'abri (choix C du 29 octobre).
+2. Cahier `LOT_R17_direction_artistique.md` (modèle) ; cahier `LOT_Y16_avatar_detaille.md` ; `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` ; maquettes de la jauge d'abri (choix C du 29 octobre).
 
 ## 3. Prérequis
 

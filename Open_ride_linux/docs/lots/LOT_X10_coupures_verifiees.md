@@ -23,7 +23,7 @@
 ## 4. Fichiers
 
 - **Nouveaux :** `core/src/openride_core/tools/coupures.py`, `core/tests/test_coupures.py`.
-- **Modifiés :** `tools/guide.py`, `docs/OUTILS_DE_TEST.md`, `docs/PROTOCOLE_TEST_2026-10-26.md`, ce cahier, `00_INDEX.md`, `SUIVI_AVANCEMENT.md`.
+- **Modifiés :** `tools/guide.py`, `docs/OUTILS_DE_TEST.md`, `docs/archives/PROTOCOLE_TEST_2026-10-26.md`, ce cahier, `00_INDEX.md`, `SUIVI_AVANCEMENT.md`.
 
 ## 5. Critères d'acceptation
 

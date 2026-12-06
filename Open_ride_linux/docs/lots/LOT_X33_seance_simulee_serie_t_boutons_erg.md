@@ -11,7 +11,7 @@ La recette T11 (série T : montée, sprint, arches, bonus Z, records, jingles) e
 
 ## 2. À lire
 
-1. `docs/RECETTE_SERIE_T.md` (T11), `docs/PROTOCOLE_TEST_2026-10-26.md` §J7, `plans/SEANCE_VELO_T11_J7_P27.md` du dossier du projet.
+1. `docs/archives/RECETTE_SERIE_T.md` (T11), `docs/archives/PROTOCOLE_TEST_2026-10-26.md` §J7, `plans/SEANCE_VELO_T11_J7_P27.md` du dossier du projet.
 2. `engine/tests/sim_bench.py` (scénarios du banc, `_capture_loop`, `_scenario_checks`), `core/src/openride_core/sim_scenarios.py` (événements `press`).
 3. `engine/scripts/key_map.gd` (clavier = Click), `main.gd` (`_on_test_message`, `_unhandled_input`), `core/tests/test_session_serie_t.py` (lignes `powerup` et `segment` du journal).
 
@@ -32,7 +32,7 @@ PR du banc des menus (messages `key` et `control_file` du Click simulé). T11 et
 
 ## 5. Fichiers concernés
 
-- **Modifiés :** `engine/tests/sim_bench.py`, `engine/tests/README.md`, `docs/OUTILS_DE_TEST.md`, `docs/RECETTE_SERIE_T.md` et `docs/PROTOCOLE_TEST_2026-10-26.md` (ce que la séance simulée couvre), ce cahier, `00_INDEX.md`, `SUIVI_AVANCEMENT.md`.
+- **Modifiés :** `engine/tests/sim_bench.py`, `engine/tests/README.md`, `docs/OUTILS_DE_TEST.md`, `docs/archives/RECETTE_SERIE_T.md` et `docs/archives/PROTOCOLE_TEST_2026-10-26.md` (ce que la séance simulée couvre), ce cahier, `00_INDEX.md`, `SUIVI_AVANCEMENT.md`.
 - **Nouveaux :** `engine/tests/sim_bench_scenarios/serie_t.json`, `erg_boutons.json`, `course_bots.json` ; `core/tests/test_sim_bench_scenarios.py` (scénarios lisibles, clés connues, vérifications tirées des scénarios sur des journaux fabriqués, cas négatifs).
 
 ## 6. Critères d'acceptation

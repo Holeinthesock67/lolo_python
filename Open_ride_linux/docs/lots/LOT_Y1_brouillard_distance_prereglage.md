@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Décision du propriétaire du 27 octobre (réponses aux questions de `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md`, question 3 : lot avancé, à faire tout de suite). Aujourd'hui, quel que soit le préréglage, la caméra voit à 12 km (`camera.far`), le brouillard de profondeur ne devient opaque qu'à 12 km et les tuiles lointaines du terrain sont chargées sur 12 km (`WorldStreamer.FAR_RADIUS_M`). Le propriétaire trouve le brouillard trop lointain (essai du 25 octobre) et tout ce qui est au-delà du brouillard opaque est du travail perdu.
+Décision du propriétaire du 27 octobre (réponses aux questions de `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md`, question 3 : lot avancé, à faire tout de suite). Aujourd'hui, quel que soit le préréglage, la caméra voit à 12 km (`camera.far`), le brouillard de profondeur ne devient opaque qu'à 12 km et les tuiles lointaines du terrain sont chargées sur 12 km (`WorldStreamer.FAR_RADIUS_M`). Le propriétaire trouve le brouillard trop lointain (essai du 25 octobre) et tout ce qui est au-delà du brouillard opaque est du travail perdu.
 
 Valeurs décidées (question 4) : brouillard opaque à **4 km en `low`, 6 km en `medium`, 9 km en `high`**. Le préréglage utilisé au quotidien par le propriétaire est `medium` (question 6) : c'est la mesure de référence de ce lot.
 
@@ -15,7 +15,7 @@ Ce lot reprend la piste 1 du lot S1 (« au-delà du brouillard ») ; S1 garde le
 
 ## 2. À lire
 
-1. `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` (§2, §4 T1, §8) ; `docs/lots/LOT_S1_rendu_invisible.md` ; `docs/OUTILS_DE_TEST.md` (banc simulé, sonde X13).
+1. `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` (§2, §4 T1, §8) ; `docs/lots/LOT_S1_rendu_invisible.md` ; `docs/OUTILS_DE_TEST.md` (banc simulé, sonde X13).
 2. Code : `engine/scripts/quality_presets.gd`, `render_quality.gd` (`CAMERA_FAR_M`, `FOG_TERRAIN`, `FOG_FLAT`, `apply_preset`, `apply_fog`), `world_streamer.gd` (`FAR_RADIUS_M`, sélection des tuiles lointaines, plan d'eau de `2 × FAR_RADIUS_M`), `main.gd` (appels d'`apply_fog`), `perf_probe.gd`.
 3. Tests : `engine/tests/unit/test_quality_presets.gd`, `test_render_quality.gd`.
 
@@ -36,7 +36,7 @@ Aucun lot à attendre : la sonde X13 (`perf_probe.gd`) est sur `main`. Ne pas tr
 
 ## 5. Fichiers concernés
 
-- **Modifiés :** `engine/scripts/quality_presets.gd`, `render_quality.gd`, `world_streamer.gd`, `main.gd` (si l'appel d'`apply_fog` doit recevoir le préréglage) ; `engine/tests/unit/test_quality_presets.gd`, `test_render_quality.gd` ; `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` (résultats, §8), `docs/SUIVI_AVANCEMENT.md` (une ligne).
+- **Modifiés :** `engine/scripts/quality_presets.gd`, `render_quality.gd`, `world_streamer.gd`, `main.gd` (si l'appel d'`apply_fog` doit recevoir le préréglage) ; `engine/tests/unit/test_quality_presets.gd`, `test_render_quality.gd` ; `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` (résultats, §8), `docs/SUIVI_AVANCEMENT.md` (une ligne).
 - **Interdits :** le core, le contrat IPC, le format `.world`, les shaders du terrain et de la route, les données des thèmes.
 
 ## 6. Modifications de contrat autorisées

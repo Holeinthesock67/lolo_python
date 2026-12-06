@@ -31,7 +31,7 @@ P27 livré (scénario `decor_vivant_2`, scène `decor_vivant`).
 
 ## 5. Fichiers concernés
 
-- **Modifiés :** `engine/scripts/living_decor.gd`, `sound_player.gd` (`kind_of`), `fauna_renderer.gd` (`set_preset`) ; `engine/tests/sim_bench.py`, `visual_check.py`, `sim_bench_scenarios/decor_vivant_2.json` ; tests `test_living_decor.gd`, `test_sound_player.gd`, `test_fauna_behaviour.gd` ; `docs/OUTILS_DE_TEST.md`, `engine/tests/README.md`, `docs/RECETTE_P27.md`, `docs/GUIDE_UTILISATION.md` (la pause fige les véhicules, les cyclistes, le ciel et les bateaux, pas les animaux), index.
+- **Modifiés :** `engine/scripts/living_decor.gd`, `sound_player.gd` (`kind_of`), `fauna_renderer.gd` (`set_preset`) ; `engine/tests/sim_bench.py`, `visual_check.py`, `sim_bench_scenarios/decor_vivant_2.json` ; tests `test_living_decor.gd`, `test_sound_player.gd`, `test_fauna_behaviour.gd` ; `docs/OUTILS_DE_TEST.md`, `engine/tests/README.md`, `docs/archives/RECETTE_P27.md`, `docs/GUIDE_UTILISATION.md` (la pause fige les véhicules, les cyclistes, le ciel et les bateaux, pas les animaux), index.
 - **Interdits :** le comportement des lots P23 à P29, les contrats.
 
 ## 6. Modifications de contrat autorisées

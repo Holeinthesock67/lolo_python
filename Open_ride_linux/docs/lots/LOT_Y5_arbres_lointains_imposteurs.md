@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Série Y (fin de projet, `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4, techniques T5 et T10). Aujourd'hui (`tree_renderer.gd`), un arbre est un modèle bas poly avec ombre jusqu'à 450 m (LOD 0), deux quadrilatères croisés sans ombre jusqu'à 1 500 m (LOD 1), puis plus rien : au-delà de 1,5 km, les forêts disparaissent alors que le brouillard ne se ferme qu'à 4, 6 ou 9 km (Y1). Ce lot ajoute un troisième niveau :
+Série Y (fin de projet, `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4, techniques T5 et T10). Aujourd'hui (`tree_renderer.gd`), un arbre est un modèle bas poly avec ombre jusqu'à 450 m (LOD 0), deux quadrilatères croisés sans ombre jusqu'à 1 500 m (LOD 1), puis plus rien : au-delà de 1,5 km, les forêts disparaissent alors que le brouillard ne se ferme qu'à 4, 6 ou 9 km (Y1). Ce lot ajoute un troisième niveau :
 
 - un **imposteur** par arbre au-delà de 1 500 m : un seul quadrilatère tourné vers la caméra, dont l'image est choisie dans un atlas capturé sous plusieurs angles ;
 - des forêts visibles jusqu'au brouillard, pour quelques sommets par arbre ;
@@ -17,7 +17,7 @@ Décision du propriétaire du 27 octobre (§0, question 9) : **notre propre vers
 
 ## 2. À lire
 
-1. `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T5, T10) ; documentation de Godot « Using MultiMesh », « MultiMesh » (`visible_instance_count`, `custom_aabb`), « Mesh LOD ».
+1. `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T5, T10) ; documentation de Godot « Using MultiMesh », « MultiMesh » (`visible_instance_count`, `custom_aabb`), « Mesh LOD ».
 2. `docs/lots/LOT_O1_preparation_arbres.md`, `LOT_E3_ciel_arbres_hud.md`, `LOT_P5_vent_vegetation.md` (shader `tree_sway`).
 3. Code : `engine/scripts/tree_renderer.gd` (`build_lod0_mesh`, `build_lod1_mesh`, cases de 250 m, budget), `vegetation_placer.gd`, `quality_presets.gd` (`tree_budget`, `fog_end_m`), `engine/shaders/tree_sway.gdshader`.
 

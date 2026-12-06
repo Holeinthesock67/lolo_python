@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Ne pas dessiner ce que le cycliste ne voit pas : étude mesurée au banc simulé, puis réductions sans changement visible | GDScript | O1, Q2 (mêmes fichiers) | Moyenne | Oui (essai sur la GTX 1060 par le propriétaire) ; issue #190. S1a (tuiles proches et arbres hors du champ, 28 octobre) mesuré sans gain, livré coupé par défaut (`--culling=on` pour l'essayer) ; S1b (occlusion) et S1c (décor hors vue) à suivre ; étude : `docs/ETUDE_RENDU_INVISIBLE.md` |
+| Ne pas dessiner ce que le cycliste ne voit pas : étude mesurée au banc simulé, puis réductions sans changement visible | GDScript | O1, Q2 (mêmes fichiers) | Moyenne | Oui (essai sur la GTX 1060 par le propriétaire) ; issue #190. S1a (tuiles proches et arbres hors du champ, 28 octobre) mesuré sans gain, livré coupé par défaut (`--culling=on` pour l'essayer) ; S1b (occlusion) et S1c (décor hors vue) à suivre ; étude : `docs/archives/ETUDE_RENDU_INVISIBLE.md` |
 
 ## 1. Objectif
 
@@ -11,7 +11,7 @@ Demande du propriétaire (25 octobre) : explorer l'optimisation du moteur graphi
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md`, `docs/RECETTE_E3_E4.md`, `docs/OUTILS_DE_TEST.md` §3 (banc simulé), `docs/lots/LOT_O1_preparation_arbres.md` (budget de préparation des arbres), `docs/lots/LOT_P20_packs_textures_performance.md` (budget de la 2.0).
+1. `docs/lots/00_INDEX.md`, `docs/archives/RECETTE_E3_E4.md`, `docs/OUTILS_DE_TEST.md` §3 (banc simulé), `docs/lots/LOT_O1_preparation_arbres.md` (budget de préparation des arbres), `docs/lots/LOT_P20_packs_textures_performance.md` (budget de la 2.0).
 2. Code : `engine/scripts/world_streamer.gd` (fenêtre de tronçons, tuiles proches à 1 500 m, tuiles lointaines à 12 km), `terrain_tiles.gd`, `tree_renderer.gd` (`visibility_range` des niveaux de détail), `osm_streamer.gd`, `quality_presets.gd` et `render_quality.gd` (distance de vue, brouillard, ombres), `main.gd` (ligne `[perf-rendu]`) ; `engine/project.godot` (rendu `forward_plus`, indication `mobile` pour le préréglage `low`).
 3. Banc : `engine/tests/sim_bench.py` (courbe des images par seconde, appels de dessin par capture), `make_sim_world.py` (village simulé).
 
@@ -24,7 +24,7 @@ Aucun lot. Ne pas faire en même temps que O1 (`tree_renderer.gd`) ni que Q2 (`t
 **Étape 1 – Mesure de référence (avant toute modification).**
 - Ajouter au banc simulé un scénario `rendu_invisible` (parcours `village` puis `demo`, vitesse constante, 5 min, préréglages `low` et `medium`).
 - Enrichir `[perf-rendu]` (mode test seulement, ou au niveau existant si le coût est nul) : objets dessinés, sommets dessinés, nombre de tuiles proches et lointaines chargées, nombre d'instances d'arbres actives, mémoire vidéo.
-- Rapport `docs/ETUDE_RENDU_INVISIBLE.md` : pour chaque catégorie (tuiles lointaines, tuiles proches derrière la caméra, tronçons de route derrière, arbres, bâtiments, eau, ombres), ce qui est chargé, ce qui est dessiné, et la part qui est hors champ, au-delà du brouillard ou masquée par le relief.
+- Rapport `docs/archives/ETUDE_RENDU_INVISIBLE.md` : pour chaque catégorie (tuiles lointaines, tuiles proches derrière la caméra, tronçons de route derrière, arbres, bâtiments, eau, ombres), ce qui est chargé, ce qui est dessiné, et la part qui est hors champ, au-delà du brouillard ou masquée par le relief.
 
 **Étape 2 – Pistes à essayer, chacune mesurée seule (avant / après sur le banc) :**
 1. **Au-delà du brouillard :** ne plus charger ni dessiner les tuiles lointaines au-delà de la distance où le brouillard est opaque (aujourd'hui 12 km chargés pour 3 km de vue en `low`), avec une marge pour l'horizon.
@@ -39,7 +39,7 @@ Aucun lot. Ne pas faire en même temps que O1 (`tree_renderer.gd`) ni que Q2 (`t
 ## 5. Fichiers concernés
 
 - **Modifiés :** `engine/scripts/world_streamer.gd`, `terrain_tiles.gd`, `osm_streamer.gd`, `tree_renderer.gd` (après O1), `quality_presets.gd`, `render_quality.gd`, `main.gd` (ligne `[perf-rendu]` seulement) ; `engine/tests/sim_bench.py` ; `engine/tests/README.md`, `docs/OUTILS_DE_TEST.md`, `docs/SUIVI_AVANCEMENT.md`.
-- **Nouveaux :** `engine/tests/sim_bench_scenarios/rendu_invisible.json`, `engine/tests/unit/test_culling.gd` (choix de ce qui est chargé ou dessiné selon la position et le cap de la caméra, sans affichage), `docs/ETUDE_RENDU_INVISIBLE.md`.
+- **Nouveaux :** `engine/tests/sim_bench_scenarios/rendu_invisible.json`, `engine/tests/unit/test_culling.gd` (choix de ce qui est chargé ou dessiné selon la position et le cap de la caméra, sans affichage), `docs/archives/ETUDE_RENDU_INVISIBLE.md`.
 - **Interdits :** le core, le contrat IPC, le format `.world`, les shaders du terrain et de la route (E2), les données des thèmes.
 
 ## 6. Modifications de contrat autorisées
@@ -50,7 +50,7 @@ Aucune.
 
 1. `run_engine_tests.sh` passe (hors échec connu `test_tree_renderer`, #119) ; `pytest` du core inchangé.
 2. `test_culling.gd` : la fonction de tri reçoit la caméra active en paramètre ; avec la vue subjective puis avec une caméra placée 6 m derrière et 3 m au-dessus, une tuile entièrement hors du cône de la caméra donnée, ou au-delà de la distance de brouillard opaque plus la marge, n'est ni construite ni dessinée ; une tuile qui entre dans le champ (virage serré, épingle d'`essai-69`) l'est assez tôt pour être prête avant d'être visible (vérifié sur la trajectoire de la route, pas seulement sur la position).
-3. Banc simulé, préréglages `low` et `medium`, avant et après : tableau des images par seconde (moyenne, p99), des objets et sommets dessinés et de la mémoire vidéo dans `docs/ETUDE_RENDU_INVISIBLE.md`, pour chaque piste essayée, retenue ou non.
+3. Banc simulé, préréglages `low` et `medium`, avant et après : tableau des images par seconde (moyenne, p99), des objets et sommets dessinés et de la mémoire vidéo dans `docs/archives/ETUDE_RENDU_INVISIBLE.md`, pour chaque piste essayée, retenue ou non.
 4. Captures du banc avant et après à la même position : aucune différence visible (comparaison automatique avec un seuil, plus la planche dans le rapport).
 5. Aucune apparition soudaine d'objet (« pop ») : le banc vérifie qu'aucun objet ne devient visible à moins de la distance de fondu.
 

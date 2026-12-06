@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, validé par le propriétaire) : le gravel et la ceinture cardio étaient lus par le code sans être réglables dans un menu, et rien ne l'a signalé. Principe du propriétaire : à la fin, le jeu s'utilise sans ligne de commande ni fichier à modifier à la main. Ce lot ajoute un test qui échoue dès qu'une option arrive sans menu ni raison écrite.
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, validé par le propriétaire) : le gravel et la ceinture cardio étaient lus par le code sans être réglables dans un menu, et rien ne l'a signalé. Principe du propriétaire : à la fin, le jeu s'utilise sans ligne de commande ni fichier à modifier à la main. Ce lot ajoute un test qui échoue dès qu'une option arrive sans menu ni raison écrite.
 
 ## 2. Règles vérifiées par `core/tests/test_options_menus.py`
 

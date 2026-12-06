@@ -7,14 +7,14 @@
 
 ## 1. Objectif
 
-Corriger dans `openride-core` les écarts au contrat relevés par l'audit du 23 octobre 2026 (`docs/AUDIT_2026-10-23.md`) : E1, E2, M1, M2, M4, M5, la partie IPC de M6, M7 et F7. Ajouter les tests de contrat qui empêcheront ces écarts de revenir.
+Corriger dans `openride-core` les écarts au contrat relevés par l'audit du 23 octobre 2026 (`docs/archives/AUDIT_2026-10-23.md`) : E1, E2, M1, M2, M4, M5, la partie IPC de M6, M7 et F7. Ajouter les tests de contrat qui empêcheront ces écarts de revenir.
 
 C'est un lot de **petite taille** et sans dépendance : un bon premier lot à confier.
 
 ## 2. À lire
 
 1. `docs/lots/00_INDEX.md`.
-2. `docs/AUDIT_2026-10-23.md` §3.
+2. `docs/archives/AUDIT_2026-10-23.md` §3.
 3. `docs/contracts/ipc_v1.md` en entier, et les schémas `docs/contracts/ipc/*.schema.json`.
 4. Code :
    - `core/src/openride_core/ipc_server.py`, `session.py`, `ftms_driver.py`, `ftms.py`, `config.py` ;

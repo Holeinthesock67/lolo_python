@@ -11,7 +11,7 @@ Essai du 25 octobre : les deux boîtiers du Zwift Click V2 sont restés connect�
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md`, `docs/lots/LOT_K8_diagnostic_click.md` (diagnostic du Click), `docs/AUDIT_FTMS_2026-10-24.md`.
+1. `docs/lots/00_INDEX.md`, `docs/lots/LOT_K8_diagnostic_click.md` (diagnostic du Click), `docs/archives/AUDIT_FTMS_2026-10-24.md`.
 2. Code : `core/src/openride_core/zwift_click.py` (protocole, `RIDE_ON`, décodage protobuf, `ClickButtons`), `input_providers.py` (`ZwiftClickProvider._connected_session` : abonnements puis écriture de `RIDE_ON` ; `_on_async` ; `ClickPair`), `tools/ble_diag.py`, `ble_sim.py`, `sim_scenarios.py`.
 3. Documentation publique du protocole Zwift Click / Zwift Play (projets libres qui le décodent), à citer dans le rapport.
 

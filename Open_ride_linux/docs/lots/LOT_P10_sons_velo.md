@@ -15,7 +15,7 @@ Ce lot les rend crédibles : le vent suit la **vitesse dans l'air** (vitesse du 
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md`, `docs/lots/LOT_L5_modele_sonore.md`, `docs/lots/LOT_E4_osm_eau_sons.md`, `docs/lots/LOT_P4_modele_vent_engine.md`, `docs/RECETTE_E3_E4.md` (sons à vérifier).
+1. `docs/lots/00_INDEX.md`, `docs/lots/LOT_L5_modele_sonore.md`, `docs/lots/LOT_E4_osm_eau_sons.md`, `docs/lots/LOT_P4_modele_vent_engine.md`, `docs/archives/RECETTE_E3_E4.md` (sons à vérifier).
 2. Code : `engine/scripts/sound_model.gd` (`on_state`, `_target_wind_db`, `_target_wind_pitch`, roue libre), `engine/scripts/sound_player.gd` (`_synthesize_stream`), `engine/tests/unit/test_sound_model.gd`, `engine/tests/unit/test_sound_player.gd`.
 
 ## 3. Prérequis
