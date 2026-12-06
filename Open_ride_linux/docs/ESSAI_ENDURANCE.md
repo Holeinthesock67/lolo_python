@@ -50,6 +50,9 @@ Options utiles :
   medium d'abord (qualité habituelle) ;
 - `--phase seance|saison` : une seule des deux parties ;
 - `--seance-min 60` : séance plus courte ;
+- `--phase saison --manches 1` : saison arrêtée après la première manche (une Course d'environ 27 min), fin de
+  saison non jugée ; mesure de la mémoire en Course (6.0.1) : colonnes `obj_total`, `resources` et `orphans` de la
+  sonde (objets, ressources et nœuds orphelins de Godot), dérive dans `sonde/sonde.txt` ;
 - `--debut AAAA-MM-JJ` : lundi de la semaine 1 de la saison simulée (défaut : lundi prochain) ;
 - `--sans-engine` : core seul (cloud, sans Godot ni mesures de rendu) ;
 - `--garder` : garde le HOME temporaire, pour lire le profil produit (`ligue.json`, journaux, FIT).

@@ -65,6 +65,8 @@ SUMMARY = (
     ("draw_calls", "appels de dessin", ""), ("objects", "objets dessinés", ""),
     ("primitives", "primitives dessinées", ""), ("vram_mb", "mémoire vidéo (Godot)", "Mo"),
     ("static_mb", "mémoire statique (Godot)", "Mo"), ("nodes", "nœuds", ""),
+    ("obj_total", "objets de Godot", ""), ("resources", "ressources de Godot", ""),
+    ("orphans", "nœuds orphelins", ""),
     ("near_tiles", "tuiles proches", ""), ("far_tiles", "tuiles lointaines", ""),
     ("osm_chunks", "tronçons OSM", ""), ("trees", "arbres", ""),
     ("culled_near", "tuiles proches écartées (S1)", ""),
@@ -74,7 +76,7 @@ SUMMARY = (
     ("godot_rss_mb", "mémoire de Godot", "Mo"),
 )
 # Dérive mesurée entre la première et la dernière minute (fuites, échauffement).
-DRIFT = ("vram_mb", "static_mb", "nodes", "gpu_mem_mb", "godot_rss_mb", "core_rss_mb", "frame_p99_ms", "gpu_temp_c")
+DRIFT = ("vram_mb", "static_mb", "nodes", "obj_total", "resources", "orphans", "gpu_mem_mb", "godot_rss_mb", "core_rss_mb", "frame_p99_ms", "gpu_temp_c")
 CHARTS = (
     ("Temps d'image (ms)", (("frame_p50_ms", "p50", "#2980b9"), ("frame_p99_ms", "p99", "#c0392b"))),
     ("Temps de la vue (ms)", (("cpu_ms", "CPU", "#8e44ad"), ("gpu_ms", "GPU", "#16a085"))),
