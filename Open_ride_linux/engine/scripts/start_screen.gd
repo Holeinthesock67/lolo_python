@@ -8,7 +8,8 @@ extends Control
 ## - portique de cinq boîtiers à deux lampes (allumés selon start_wait_model.gd), halo qui respire ;
 ## - pastilles des trois étapes (décor, trainer, pédalage), texte de l'étape en cours ;
 ## - carte du parcours qui va être roulé (nom, distance, dénivelé, profil), absente sans parcours ;
-## - anneau de cadence qui se remplit pendant le pédalage, cadence lissée au centre ; touche « Y annuler ».
+## - anneau de cadence qui se remplit pendant le pédalage, cadence lissée au centre ; touche « Y annuler » ;
+## - avec une carte de parcours, attribution OpenStreetMap écrite en bas (lot MN1).
 ## Pendant le chargement du décor et la connexion du trainer, l'écran est figé (aucune animation, redessiné
 ## seulement à chaque trame du core) pour laisser toute l'image au chargement ; les animations ne tournent
 ## qu'au pédalage et au « GO ! ». Formes dessinées d'abord, textes ensuite regroupés par police et taille
@@ -56,6 +57,8 @@ const RING_W := 14.0
 const CADENCE_SMOOTH := 8.0   # 1/s : la cadence affichée rejoint la mesure en ~0,3 s
 const GO_SIZE := 132
 const GO_FLASH_S := 0.2
+const ATTRIBUTION_Y := 708.0   # ligne de crédits sous les touches (lot MN1)
+const ATTRIBUTION_SIZE := 14
 
 var _wait = null          # objet start_wait de la dernière trame, null hors attente
 var _phase := ""          # étape de l'attente en cours, et depuis quand (aide du lot RT4)
@@ -171,7 +174,8 @@ func test_info() -> Dictionary:
 	return {"visible": visible, "lights": StartWaitModel.lights(_wait), "go": _go_left_s > 0.0,
 		"text": StartWaitModel.text(_wait), "steps": StartWaitModel.steps(_wait),
 		"route": str(_route.get("name", "")), "route_line": str(_route.get("line", "")), "goal": goal_text(), "animated": _animated(),
-		"warmup": StartWaitModel.warmup_view(_wait, _power_w), "hint": _hint()}
+		"warmup": StartWaitModel.warmup_view(_wait, _power_w), "hint": _hint(),
+		"attribution": StartWaitModel.ATTRIBUTION if not _route.is_empty() and _go_left_s <= 0.0 else ""}
 
 
 ## Aide d'une attente qui dure (lot RT4) : trainer muet, décor long à charger.
@@ -204,6 +208,8 @@ func _draw() -> void:
 		else:
 			_draw_warmup(wv)
 		_draw_route_card()
+		if not _route.is_empty():   # lot MN1 : attribution OpenStreetMap au départ de chaque parcours
+			_centered(_font, StartWaitModel.ATTRIBUTION, ATTRIBUTION_Y, ATTRIBUTION_SIZE, UiTheme.DIM)
 		_draw_cadence_ring(pedalling)
 		if wv.is_empty():
 			_draw_keycap(Vector2(560.0, 642.0), "Y", "annuler")

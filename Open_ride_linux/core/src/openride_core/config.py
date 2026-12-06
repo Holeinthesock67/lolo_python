@@ -566,6 +566,8 @@ EXPERT_KEYS: dict[tuple[str, str], str] = {
     ("rogue", "grade_rate_down_pct_per_s"): "rampe de pente du Cyber-Rogue",
     ("depart", "duree_s"): "durée de pédalage du départ (lot O36)",
     ("depart", "attente_decor_s"): "attente maximale du décor du départ (lot O36)",
+    ("open_world", "network"): "recherche des lieux en ligne, retirée du menu au lot MN1 (monde ouvert retiré)",
+    ("open_world", "cache_max_gb"): "plafond du cache des lieux, retiré du menu au lot MN1 (monde ouvert retiré)",
 }
 # Outils de développement et d'essai, ou valeurs posées par le lanceur et l'installation.
 DEV_KEYS: dict[tuple[str, str], str] = {
