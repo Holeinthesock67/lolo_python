@@ -5,7 +5,7 @@
 # vérifie que ce fichier, VERSION, constraints.txt et requirements-figees.txt vont ensemble.
 
 [jeu]
-version = "2.0.0"
+version = "6.0.0"
 
 [godot]
 version = "4.7.2-stable"
