@@ -79,6 +79,7 @@ func _test_screen() -> void:
 	var info: Dictionary = sc.test_info()
 	_check(info["visible"] and info["lights"] == 1 and not info["go"], "écran affiché pendant le chargement (%s)" % str(info))
 	_check(not info["animated"], "chargement du décor : écran figé, sans animation")
+	_check(info["attribution"] == "", "sans carte de parcours : pas de ligne d'attribution")
 	sc._text(ThemeDB.fallback_font, Vector2.ZERO, "b", -1, 20, Color.TRANSPARENT)
 	sc._text(ThemeDB.fallback_font, Vector2.ZERO, "a", -1, 18, Color.TRANSPARENT)
 	sc._text(ThemeDB.fallback_font, Vector2.ZERO, "c", -1, 20, Color.TRANSPARENT, 4)
@@ -100,6 +101,8 @@ func _test_screen() -> void:
 	sc.show_wait({"phase": "pedalage", "hold_s": 3.0, "held_s": 1.0, "cadence_rpm": 30}, 55.0)
 	info = sc.test_info()
 	_check(info["route"] == "Démo" and info["route_line"] == "4,0 km · 62 m D+", "carte du parcours (%s)" % str(info))
+	_check(str(info["attribution"]).contains("OpenStreetMap") and str(info["attribution"]).contains("ODbL"),
+		"lot MN1 : attribution OpenStreetMap écrite au départ d'un parcours (%s)" % str(info["attribution"]))
 	_check(info["steps"][2]["state"] == "current", "pastille du pédalage en cours")
 	_check(info["animated"], "pédalage : écran animé")
 	sc._process(0.016)
