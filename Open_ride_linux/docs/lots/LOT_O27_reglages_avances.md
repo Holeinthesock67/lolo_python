@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, décision 2 validée par le propriétaire) : quatre clés utiles à un joueur sans terminal n'existaient que dans `config.toml`. Ce sont le monde ouvert hors ligne, les deux plafonds de disque et la progression. La liste `settings` arrivait au plafond de 32 éléments d'un seul datagramme. Elle part maintenant en parties, comme `routes`.
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, décision 2 validée par le propriétaire) : quatre clés utiles à un joueur sans terminal n'existaient que dans `config.toml`. Ce sont le monde ouvert hors ligne, les deux plafonds de disque et la progression. La liste `settings` arrivait au plafond de 32 éléments d'un seul datagramme. Elle part maintenant en parties, comme `routes`.
 
 ## 2. Spécification
 

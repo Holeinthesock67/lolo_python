@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §3.4 et §5), accepté par le propriétaire le 31 octobre : plus de `theme-install`, `theme-list`, `route-pack-install` ni `route-pack-build` à taper. Le lot complète l'écran « Réglages › Contenus » du lot O25 : même message `contents`, mêmes règles (jamais d'écrasement, une installation à la fois, hors séance).
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §3.4 et §5), accepté par le propriétaire le 31 octobre : plus de `theme-install`, `theme-list`, `route-pack-install` ni `route-pack-build` à taper. Le lot complète l'écran « Réglages › Contenus » du lot O25 : même message `contents`, mêmes règles (jamais d'écrasement, une installation à la fois, hors séance).
 
 ## 2. Spécification
 

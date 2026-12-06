@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Série Y (fin de projet, `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4, techniques T3 et T9). Aujourd'hui chaque bâtiment OSM d'un tronçon est dessiné de près comme de loin jusqu'à `visibility_range_end` (1,5 / 2,5 / 4 km selon le préréglage), puis disparaît d'un coup ; un village lointain coûte autant d'objets que de près. Ce lot :
+Série Y (fin de projet, `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4, techniques T3 et T9). Aujourd'hui chaque bâtiment OSM d'un tronçon est dessiné de près comme de loin jusqu'à `visibility_range_end` (1,5 / 2,5 / 4 km selon le préréglage), puis disparaît d'un coup ; un village lointain coûte autant d'objets que de près. Ce lot :
 
 - regroupe les bâtiments de chaque village en un **bloc simplifié** affiché au loin, à la place des maisons séparées (`visibility_parent`, exemple même de la documentation de Godot) ;
 - fait passer d'un niveau à l'autre **sans transparence** (mode de fondu « Disabled » avec une marge, plutôt que « Self ») ;
@@ -17,8 +17,8 @@ Règle de la série : une piste n'est gardée que si elle gagne au moins 3 % d'i
 
 ## 2. À lire
 
-1. `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T3, T9) ; documentation de Godot « Visibility ranges (HLOD) » et « Mesh LOD ».
-2. `docs/lots/LOT_S1_rendu_invisible.md` (piste 3, distances de visibilité : S1 fait d'abord les réglages simples) et son rapport `docs/ETUDE_RENDU_INVISIBLE.md` s'il existe ; `docs/lots/LOT_E4_osm_eau_sons.md`, `LOT_L1_maillage_batiments.md`.
+1. `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T3, T9) ; documentation de Godot « Visibility ranges (HLOD) » et « Mesh LOD ».
+2. `docs/lots/LOT_S1_rendu_invisible.md` (piste 3, distances de visibilité : S1 fait d'abord les réglages simples) et son rapport `docs/archives/ETUDE_RENDU_INVISIBLE.md` s'il existe ; `docs/lots/LOT_E4_osm_eau_sons.md`, `LOT_L1_maillage_batiments.md`.
 3. Code : `engine/scripts/osm_streamer.gd` (`_build_chunk_job`, `visibility_range_end`, ombres), `building_mesh.gd`, `quality_presets.gd`, `perf_probe.gd` ; `engine/tests/sim_bench.py`.
 
 ## 3. Prérequis
@@ -35,7 +35,7 @@ Y2 (Godot 4.7, LOD générés plus propres en 4.6) et S1 livrés.
 
 ## 5. Fichiers concernés
 
-- **Modifiés :** `engine/scripts/building_mesh.gd`, `osm_streamer.gd`, `quality_presets.gd` (`HLOD_NEAR_M`, distance des bâtiments) ; `engine/tests/unit/test_building_mesh.gd`, `test_quality_presets.gd`, `engine/tests/test_osm_streamer.gd`, `engine/tests/perf_budgets.json` ; ce cahier (mesures), `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` (résultat), `docs/lots/00_INDEX.md`, `docs/SUIVI_AVANCEMENT.md`.
+- **Modifiés :** `engine/scripts/building_mesh.gd`, `osm_streamer.gd`, `quality_presets.gd` (`HLOD_NEAR_M`, distance des bâtiments) ; `engine/tests/unit/test_building_mesh.gd`, `test_quality_presets.gd`, `engine/tests/test_osm_streamer.gd`, `engine/tests/perf_budgets.json` ; ce cahier (mesures), `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` (résultat), `docs/lots/00_INDEX.md`, `docs/SUIVI_AVANCEMENT.md`.
 - **Interdits :** toits et façades (Y8), arbres (Y5), le compilateur, le core, les contrats.
 
 ## 6. Modifications de contrat autorisées

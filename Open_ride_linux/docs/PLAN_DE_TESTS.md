@@ -1,6 +1,6 @@
 # OpenRide Linux – Plan de tests
 
-Version du 29 octobre 2026 au soir. Ce document dit **quoi tester, où, comment le lancer et ce qu'on doit obtenir**. Le catalogue des commandes et de leurs options reste [OUTILS_DE_TEST.md](OUTILS_DE_TEST.md) ; le pas à pas des essais sur le PC et sur le vélo reste [PROTOCOLE_TEST_2026-10-26.md](PROTOCOLE_TEST_2026-10-26.md) ; la liste de ce qui reste à essayer sur le matériel est le §3 de [SUIVI_AVANCEMENT.md](SUIVI_AVANCEMENT.md). Toutes les commandes se lancent depuis `Open_ride_linux/`, `GODOT` désigne l'exécutable Godot 4.3.
+Version du 29 octobre 2026 au soir. Ce document dit **quoi tester, où, comment le lancer et ce qu'on doit obtenir**. Le catalogue des commandes et de leurs options reste [OUTILS_DE_TEST.md](OUTILS_DE_TEST.md) ; le pas à pas des essais sur le PC et sur le vélo reste [archives/PROTOCOLE_TEST_2026-10-26.md](archives/PROTOCOLE_TEST_2026-10-26.md) ; la liste de ce qui reste à essayer sur le matériel est le §3 de [SUIVI_AVANCEMENT.md](SUIVI_AVANCEMENT.md). Toutes les commandes se lancent depuis `Open_ride_linux/`, `GODOT` désigne l'exécutable Godot 4.3.
 
 ## 1. Règles communes
 

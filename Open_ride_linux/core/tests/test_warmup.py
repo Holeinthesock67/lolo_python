@@ -155,5 +155,20 @@ def test_warmup_logs_target_and_power_every_5_s(tmp_path, caplog):
         _steps(s, 12.0)
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Échauffement : ")]
     assert len(lines) == 2, lines                                          # à 5 s et à 10 s
-    assert lines[0].startswith("Échauffement : 5 s, cible ") and lines[0].endswith(" W")
-    assert ", puissance " in lines[0]
+    assert lines[0].startswith("Échauffement : 5 s, cible ")
+    assert ", puissance " in lines[0] and " W, cadence " in lines[0] and " tr/min (moyennes sur 5 s)" in lines[0]
+
+
+def test_warmup_log_line_averages_power_and_cadence_over_5_s(tmp_path, caplog):
+    """6.0.1 (lot B3) : la ligne donne la moyenne des 5 dernières secondes, pas la valeur de l'instant, et la cadence."""
+    import re
+    s = _session(tmp_path)
+    s._on_command("start", {"mode": "survivor"}, 3)
+    with caplog.at_level("INFO"):
+        _steps(s, 6.0)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Échauffement : ")]
+    assert len(lines) == 1, lines
+    got = re.search(r"puissance (\d+) W, cadence (\d+) tr/min \(moyennes sur (\d+) s\)", lines[0])
+    assert got, lines[0]
+    assert int(got.group(2)) > 0                                           # le cycliste simulé pédale
+    assert 4 <= int(got.group(3)) <= 5

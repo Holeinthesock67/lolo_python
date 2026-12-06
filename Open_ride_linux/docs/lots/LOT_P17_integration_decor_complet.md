@@ -35,12 +35,12 @@ P16 livré et recetté ; P3, P8, P11 à P15 et P21 livrés ; O7 (bots à l'écra
 - Véhicules (P13) : un nœud suivi par `main.gd`, figé en pause.
 - HUD : « Abri 30 % » sous l'indicateur du vent.
 - `visual_check.py` : scènes `pluie`, `col` (panneau lisible, spectateurs) ; références mises à jour.
-- Nouveau `docs/RECETTE_P17.md`.
+- Nouveau `docs/archives/RECETTE_P17.md`.
 
 ## 5. Fichiers concernés
 
 - **Modifiés :** `engine/scripts/main.gd`, `engine/scripts/hud_view.gd`, `engine/scripts/osm_streamer.gd`, `engine/scripts/world_streamer.gd`, `engine/scripts/road_builder.gd`, `engine/scripts/render_quality.gd`, `engine/tests/visual_check.py`, `engine/tests/README.md`, `docs/SUIVI_AVANCEMENT.md`.
-- **Nouveaux :** `docs/RECETTE_P17.md`.
+- **Nouveaux :** `docs/archives/RECETTE_P17.md`.
 
 ## 6. Modifications de contrat autorisées
 
@@ -94,7 +94,7 @@ Livré sur la branche `lot-p17-integration-decor`, qui part de P16 (PR #320) et 
 - **Tests** :
   - `test_living_decor.gd` : 28 vérifications sur un parcours OSM de synthèse avec col, village, troupeau, forêt, éolienne, drapeau et lac. Coût de 0,23 ms par image ici en `high`.
   - `test_render_quality.gd` : brume.
-- **Reste sur le PC cible (le propriétaire)** : [`docs/RECETTE_P17.md`](../RECETTE_P17.md).
+- **Reste sur le PC cible (le propriétaire)** : [`docs/archives/RECETTE_P17.md`](../archives/RECETTE_P17.md).
   - Performance sur 30 min en `low` avec tout le décor, et budgets `low` à réduire si besoin.
   - Abri derrière un bot.
   - Décor sur le vélo.

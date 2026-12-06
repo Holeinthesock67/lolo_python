@@ -2,7 +2,7 @@
 
 27 octobre 2026. Lecture seule de `main` (commit `8817bc8`, après la fusion de P1, PR #283), des 50 pull requests ouvertes ce matin et des issues GitHub. Aucun code n'est modifié ; ce rapport ne corrige aucun document, il dit quoi corriger et ce qu'il faut trancher.
 
-Documents relus : [SPECIFICATION_GENERALE.md](SPECIFICATION_GENERALE.md), [SRS_v1.1.md](SRS_v1.1.md), [contracts/ipc_v1.md](contracts/ipc_v1.md) et ses schémas, [lots/00_INDEX.md](lots/00_INDEX.md), [SUIVI_AVANCEMENT.md](SUIVI_AVANCEMENT.md), les plans [R](2.0/PLAN_SERIE_R.md), [T](2.0/PLAN_SERIE_T.md), [V](2.0/PLAN_SERIE_V.md), [W](2.0/PLAN_SERIE_W.md), [U](3.0/PLAN_SERIE_U.md), le [README de la 2.0](2.0/README.md), le GDD du Cyber-Rogue et les cahiers des séries N, O, P, Q, R, S, T, V et W. La série X n'a pas de plan dans le dépôt (cahiers écrits au démarrage de chaque lot, issues #199 à #229).
+Documents relus : [SPECIFICATION_GENERALE.md](../SPECIFICATION_GENERALE.md), [SRS_v1.1.md](../SRS_v1.1.md), [contracts/ipc_v1.md](../contracts/ipc_v1.md) et ses schémas, [lots/00_INDEX.md](../lots/00_INDEX.md), [SUIVI_AVANCEMENT.md](../SUIVI_AVANCEMENT.md), les plans [R](../2.0/PLAN_SERIE_R.md), [T](../2.0/PLAN_SERIE_T.md), [V](../2.0/PLAN_SERIE_V.md), [W](../2.0/PLAN_SERIE_W.md), [U](../3.0/PLAN_SERIE_U.md), le [README de la 2.0](../2.0/README.md), le GDD du Cyber-Rogue et les cahiers des séries N, O, P, Q, R, S, T, V et W. La série X n'a pas de plan dans le dépôt (cahiers écrits au démarrage de chaque lot, issues #199 à #229).
 
 ## 1. En bref
 
@@ -38,15 +38,15 @@ Principe donné par le propriétaire : **on évite les exceptions ; on préfère
 | --- | --- | --- | --- |
 | 1 | « Au plus propre » | Révisions dans l'ordre des fusions : la 1.2 (Q1, N13) est fermée ; la 1.3 (P1) reste ouverte jusqu'à l'étiquette `v1.0.0` et reçoit tous les ajouts de la 1.0 (spécification générale §6.1, contrat §8) | Les PR #248, #249, #288 et #287 renomment leurs lignes « 1.2 » en « 1.3 » ; X25, fusionné entre-temps, est corrigé dans cette PR |
 | 2 | Mettre au propre l'affectation des boutons, notamment Z | Tableau unique du §7.1 réécrit sans exception, menus compris : ± déplacent, A court passe à l'option suivante et A long valide, Y revient en arrière, Z ne fait que l'action du mode (rien dans un menu). Les événements de tous les boutons entrent une seule fois dans la 1.3. SRS §4.2, §4.4, §4.5 et §6, plans R et T, cahiers R8, T6, W1 et W9 (et R1, fondu depuis dans T1) renvoient à ce tableau | La PR #287 réécrit les menus selon le tableau (A = valider, Z = retour y sont remplacés) et ajoute les événements ; la PR #282 (W1) retire de son schéma les événements déjà en 1.3 |
-| 3 | Mettre à jour | Cahier [O17](lots/LOT_O17_boutons_erg.md), exigence 1.0-ERG-5, notes dans la SRS | Issue du lot O17 ; développement après la PR #287 |
-| 4 | OK | Cahier [T1](lots/LOT_T1_contrat_1_4.md) : un seul contrat 1.4 pour les séries R, T et V ; cahiers R1 et V1 retirés, leurs renvois (plans R, T et V, cahiers R3 à R17, V2 à V11, index, suivi) pointent vers T1 | Issue #378 mise à jour ; #370 (V1) fermée en double de #378 |
-| 5 | Lot dédié avec les vues | Cahier [V12](lots/LOT_V12_vues_camera.md) (quatre vues, A et flèches haut et bas, A long = vue par défaut, `[render] camera`) ; V6 réécrit sans caméra ; S1 trie selon la caméra active ; V-Q11 réglée ; exigences 2.0-CAM-1 à 2.0-CAM-5 rattachées à V12 et S1 | Issue #387 |
+| 3 | Mettre à jour | Cahier [O17](../lots/LOT_O17_boutons_erg.md), exigence 1.0-ERG-5, notes dans la SRS | Issue du lot O17 ; développement après la PR #287 |
+| 4 | OK | Cahier [T1](../lots/LOT_T1_contrat_1_4.md) : un seul contrat 1.4 pour les séries R, T et V ; cahiers R1 et V1 retirés, leurs renvois (plans R, T et V, cahiers R3 à R17, V2 à V11, index, suivi) pointent vers T1 | Issue #378 mise à jour ; #370 (V1) fermée en double de #378 |
+| 5 | Lot dédié avec les vues | Cahier [V12](../lots/LOT_V12_vues_camera.md) (quatre vues, A et flèches haut et bas, A long = vue par défaut, `[render] camera`) ; V6 réécrit sans caméra ; S1 trie selon la caméra active ; V-Q11 réglée ; exigences 2.0-CAM-1 à 2.0-CAM-5 rattachées à V12 et S1 | Issue #387 |
 | 6 | OK | Tableau du clavier dans la spécification générale §7.1 (touche pour touche, mêmes seuils, synonymes Page haut et bas, Maj+A, Entrée, Maj+Z, Échap ; plus de P ni d'Espace) ; SRS §4.2 et §4.5 ; lot O17 étendu au clavier (module `key_map.gd`) | Issue #367 mise à jour ; la PR #287 n'ajoute pas de touches propres aux menus |
 | 7 | Sans objet | — | Q2, Q4, Q5 et Q6 corrigées et fusionnées le 27 octobre, Q1 terminée (PR #388) : la série Q est entièrement sur `main` |
 | 8 | Sans objet | Ligne X25 du journal du contrat en révision 1.3 | — |
 | 9 | OK | — | Issues de V1, V5 à V11, T1, O17, N17 et N18 |
 | 10 | OK | Exigence 1.0-UI-2 (« Parcours », modes annoncés) | La PR #230 (N15) renomme l'entrée et filtre l'accueil par `modes` |
-| 11 | « Prévois ça dans les menus » | Lots [N17](lots/LOT_N17_demi_tour_menu.md) (demi-tour depuis l'écran de pause) et [N18](lots/LOT_N18_bots_menu.md) (bots réglés au menu), version 1.x ; exigences 1.x-UI-1 et 1.x-UI-2 ; SRS §4.4 et §14 | Issues de N17 et N18 |
+| 11 | « Prévois ça dans les menus » | Lots [N17](../lots/LOT_N17_demi_tour_menu.md) (demi-tour depuis l'écran de pause) et [N18](../lots/LOT_N18_bots_menu.md) (bots réglés au menu), version 1.x ; exigences 1.x-UI-1 et 1.x-UI-2 ; SRS §4.4 et §14 | Issues de N17 et N18 |
 
 Toutes les décisions sont réglées.
 

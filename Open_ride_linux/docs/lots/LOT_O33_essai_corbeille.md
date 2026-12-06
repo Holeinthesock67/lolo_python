@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §7), accepté par le propriétaire le 31 octobre. Deux gestes des profils demandaient encore le terminal ou le gestionnaire de fichiers :
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §7), accepté par le propriétaire le 31 octobre. Deux gestes des profils demandaient encore le terminal ou le gestionnaire de fichiers :
 
 - vider le profil d'essai : `openride-core profil essai --vider` ;
 - récupérer un profil supprimé : déplacer son dossier hors de `Profils/.corbeille/` à la main.

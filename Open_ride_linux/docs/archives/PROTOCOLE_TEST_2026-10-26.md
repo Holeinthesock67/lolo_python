@@ -4,9 +4,9 @@ Un seul protocole, pas à pas, pour valider sur le PC cible et sur le vélo l'é
 
 - [RECETTE_E3_E4.md](RECETTE_E3_E4.md) : ciel, brouillard, arbres, bâtiments, eau, sons (rendu) ;
 - [RECETTE_P16.md](RECETTE_P16.md), [RECETTE_P17.md](RECETTE_P17.md) et [RECETTE_P27.md](RECETTE_P27.md) : vent, nuages, sons d'ambiance, décor complet, puis deuxième vague du décor vivant (mises à jour 1.x, bloc J) ;
-- [lots/LOT_O8_recette_1_0.md](lots/LOT_O8_recette_1_0.md) §4 : les 25 lignes de la recette 1.0 (cité « O8 ligne n ») ;
+- [lots/LOT_O8_recette_1_0.md](../lots/LOT_O8_recette_1_0.md) §4 : les 25 lignes de la recette 1.0 (cité « O8 ligne n ») ;
 - l'essai de 1 h 09 du 25 octobre (circuit `essai-69`, coupures provoquées) : à refaire tel quel s'il faut revalider les coupures ;
-- [OUTILS_DE_TEST.md](OUTILS_DE_TEST.md) : la liste de tous les outils et de leurs options.
+- [OUTILS_DE_TEST.md](../OUTILS_DE_TEST.md) : la liste de tous les outils et de leurs options.
 
 Version à cocher en ligne : la page « Protocole de test OpenRide » publiée avec ce document (les cases restent cochées dans le navigateur). Ici, cocher en remplaçant `[ ]` par `[x]`.
 
@@ -488,7 +488,7 @@ Ces essais s'ajoutent aux blocs A à H ; chacun dit s'il se fait sur le vélo. L
 
 ### J9. Mesures du monde ouvert (W0), avec réseau, sans pédaler
 
-- **Étapes :** les deux commandes `openride-compiler world-measure` du cahier [W0](lots/LOT_W0_mesures_monde_ouvert.md) §7.
+- **Étapes :** les deux commandes `openride-compiler world-measure` du cahier [W0](../lots/LOT_W0_mesures_monde_ouvert.md) §7.
 - **Attendu :** `rapport.md` et `rapport.json` écrits ; leurs chiffres servent au lot W1.
 - [ ] Deux mesures faites, dossier donné
 

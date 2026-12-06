@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §7), accepté par le propriétaire le 31 octobre. Deux cas obligeaient à ouvrir un terminal ou un fichier :
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §7), accepté par le propriétaire le 31 octobre. Deux cas obligeaient à ouvrir un terminal ou un fichier :
 
 - après un arrêt brutal du PC, la séance restait dans un journal sans FIT, et il fallait lancer `openride-core recover` ;
 - une valeur invalide dans `config.toml` ou `profil.toml` bloquait le lancement, avec un message qui demandait de corriger le fichier à la main.

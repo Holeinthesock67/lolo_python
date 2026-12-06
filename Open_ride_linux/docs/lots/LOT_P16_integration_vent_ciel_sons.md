@@ -17,7 +17,7 @@ Puis faire la recette sur le matériel. Lot interne : il modifie `main.gd` et `h
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md` (paragraphe « Série P », budget de rendu), cahiers P1, P2, P4, P5, P6, P9 et P10, `docs/RECETTE_E3_E4.md` (forme d'une recette).
+1. `docs/lots/00_INDEX.md` (paragraphe « Série P », budget de rendu), cahiers P1, P2, P4, P5, P6, P9 et P10, `docs/archives/RECETTE_E3_E4.md` (forme d'une recette).
 2. Code : `engine/scripts/main.gd`, `engine/scripts/hud_view.gd`, `engine/scripts/render_quality.gd`, `engine/scripts/world_streamer.gd`, `engine/scripts/osm_streamer.gd`, `engine/tests/visual_check.py`.
 
 ## 3. Prérequis
@@ -31,12 +31,12 @@ P2, P4, P5, P6, P9 et P10 livrés ; O4 (section « Réglages » du menu). Versio
 - Section « Réglages » du menu (O4) : mode du vent (coupé, fixe, rafales, thème), force, direction et plafond du supplément de pente (4 points par défaut, de 0 à 8), décisions du propriétaire du 25 octobre (P1).
 - Réglage `[render] living` (oui par défaut) relayé par le lanceur comme le préréglage de qualité (L4), pour tout couper en cas de souci de performance.
 - `visual_check.py` : une scène `vent` (trame avec `wind`, indicateur visible et dans l'écran) et une scène `nuages` (pixels clairs au-dessus de l'horizon) ; références mises à jour.
-- Nouveau `docs/RECETTE_P16.md` : liste d'essais du §7, à cocher par le propriétaire.
+- Nouveau `docs/archives/RECETTE_P16.md` : liste d'essais du §7, à cocher par le propriétaire.
 
 ## 5. Fichiers concernés
 
 - **Modifiés :** `engine/scripts/main.gd`, `engine/scripts/hud_view.gd`, `engine/scripts/engine_args.gd`, `core/src/openride_core/launcher.py` (option `living`), `engine/tests/visual_check.py`, `engine/tests/README.md`, `docs/SUIVI_AVANCEMENT.md`.
-- **Nouveaux :** `docs/RECETTE_P16.md`.
+- **Nouveaux :** `docs/archives/RECETTE_P16.md`.
 
 ## 6. Modifications de contrat autorisées
 
@@ -71,11 +71,11 @@ Livré sur la branche `lot-p16-integration-vent`, qui réunit P10 (et donc P1, P
 - **`[render] living`** (vrai par défaut) dans `config.py`, relayé par le lanceur en `--living=on|off` et lu par `engine_args.gd`. Faux : arbres immobiles, ni herbe, ni nuages, ni fonds d'ambiance, comme en 1.0. Le vent du core reste ressenti et affiché.
 - **`visual_check.py`** : scènes `nuages` (pixels de nuage au-dessus de l'horizon) et `vent` (indicateur, textes, pastille rouge, place sous la colonne de gauche). Un pixel de nuage compte comme du ciel dans les vérifications existantes. Les images de référence sont à refaire (`--update-golden`) : le ciel a maintenant des nuages.
 - **Tests** : `test_living_world.gd` (18 vérifications ; 0,09 ms par image ici en `low`, voisinage compris), `test_quality_presets.gd` (`--living`), `core/tests/test_settings.py` et `test_launcher.py`.
-- **Reste sur le PC cible (le propriétaire)** : [`docs/RECETTE_P16.md`](../RECETTE_P16.md) (performance sur 20 min, vent sur le vélo, ambiance, `living = false`).
+- **Reste sur le PC cible (le propriétaire)** : [`docs/archives/RECETTE_P16.md`](../archives/RECETTE_P16.md) (performance sur 20 min, vent sur le vélo, ambiance, `living = false`).
 
 ## 10. Retours de la première recette (27 octobre 2026)
 
-Retours du propriétaire après la séance sur essai-69 ([RECETTE_P16.md](../RECETTE_P16.md)) : indicateur du vent conforme, nuages invisibles, vent trop fort, sons du vent et de la roue libre désagréables.
+Retours du propriétaire après la séance sur essai-69 ([RECETTE_P16.md](../archives/RECETTE_P16.md)) : indicateur du vent conforme, nuages invisibles, vent trop fort, sons du vent et de la roue libre désagréables.
 
 - **Nuages invisibles** : en Forward+ (le moteur du PC cible), Godot 4.3 mélange tout le ciel à la couleur du brouillard selon `fog_sky_affect`, qui vaut 1 par défaut ; le ciel entier prenait donc la couleur du brouillard. Le moteur Compatibility des tests ne le fait pas, d'où des tests verts. `RenderQuality.apply_fog` pose maintenant `fog_sky_affect` et `volumetric_fog_sky_affect` à `FOG_SKY_AFFECT` = 0 : le brouillard s'arrête au relief, comme le voulait le lot Y1 (« le ciel ne doit pas changer »). Pour que le relief qui disparaît dans le brouillard raccorde au ciel, `living_world.gd` passe la couleur du brouillard à `SkyClouds.build_material` comme couleur de l'horizon du ciel nuageux.
 - **Volume** : vent `WIND_MAX_DB + 20 × 2 × log10(va / 60 km/h)` avec `WIND_MAX_DB` = −12 dB (au lieu de 0) : −43 dB à 10 km/h, −24 dB à 30 km/h, −15 dB à 50 km/h. Hauteur de 0,85 à 1,15 (au lieu de 0,8 à 1,3). Roue libre de −24 à −16 dB (au lieu de −10 à −4), « clac » à −12 dB (au lieu de −6).

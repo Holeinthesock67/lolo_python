@@ -3,7 +3,7 @@
 Date : 27 octobre 2026  
 Code : `main` (PR #321, fusionnée le 27 octobre)  
 Machine cible : PC du propriétaire (GTX 1060, écran 1 920 × 1 080), HomeTrainer et Click  
-Cahier : [LOT_P17_integration_decor_complet.md](lots/LOT_P17_integration_decor_complet.md)  
+Cahier : [LOT_P17_integration_decor_complet.md](../lots/LOT_P17_integration_decor_complet.md)  
 Recette précédente : [RECETTE_P16.md](RECETTE_P16.md) (vent, nuages, sons), à faire d'abord.
 
 À cocher par le propriétaire. Les valeurs réelles (FTP, poids, appareils) restent dans `~/OpenRide/config.toml`, jamais dans le dépôt.

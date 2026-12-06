@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Décision du propriétaire du 27 octobre (`docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §0, question 12) : **bots réalistes**, avec attaques dans les montées, fatigue et abri, calculés dans le core, qui reste le maître de l'état. Le lot T12 donne déjà à chaque bot du mode classique un profil (CP, W′, masse, pic), une stratégie par segment et une réserve W′bal ; T13 les met à l'échelle de la FTP du cycliste. Il manque ce qui fait une course :
+Décision du propriétaire du 27 octobre (`docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §0, question 12) : **bots réalistes**, avec attaques dans les montées, fatigue et abri, calculés dans le core, qui reste le maître de l'état. Le lot T12 donne déjà à chaque bot du mode classique un profil (CP, W′, masse, pic), une stratégie par segment et une réserve W′bal ; T13 les met à l'échelle de la FTP du cycliste. Il manque ce qui fait une course :
 
 - les bots **s'abritent** les uns derrière les autres et derrière le cycliste (l'aspiration de P3 ne profite aujourd'hui qu'au cycliste) ;
 - un groupe de bots **prend des relais** sur le plat ;
@@ -16,7 +16,7 @@ Décision du propriétaire du 27 octobre (`docs/RECHERCHE_GODOT_PERFORMANCE_GRAP
 
 ## 2. À lire
 
-1. `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §7 ; `docs/2.0/PLAN_SERIE_T.md` §3.4 et §6 ; cahiers `LOT_T12_bots_profil.md`, `LOT_T13_equilibrage_bots.md`, `LOT_P3_aspiration_bots.md`, `LOT_N9_bots_core.md`, `LOT_R2_wbal_postures.md`.
+1. `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §7 ; `docs/2.0/PLAN_SERIE_T.md` §3.4 et §6 ; cahiers `LOT_T12_bots_profil.md`, `LOT_T13_equilibrage_bots.md`, `LOT_P3_aspiration_bots.md`, `LOT_N9_bots_core.md`, `LOT_R2_wbal_postures.md`.
 2. Code : `core/src/openride_core/bots.py` (`ConstantPowerBot`, `ProfileBot` de T12), `draft.py` (aspiration), `classic.py`, `segments.py`, `rogue/wbal.py`, `physics.py`, `session.py`.
 
 ## 3. Prérequis

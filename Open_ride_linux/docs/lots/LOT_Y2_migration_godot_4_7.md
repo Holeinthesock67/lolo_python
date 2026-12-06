@@ -7,14 +7,14 @@
 
 ## 1. Objectif
 
-Décision du propriétaire du 27 octobre (`docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §0, question 5) : migrer directement vers Godot 4.7.x au début de la phase finale, **avant** les autres optimisations de la série Y, pour que leurs mesures partent de la bonne base. La migration apporte sans travail les ubershaders et la précompilation des pipelines (moins de saccades à la première apparition d'un objet, 4.4), l'interpolation physique en 3D (4.4), des LOD générés plus propres et un SSR plus rapide (4.6), un tampon de constantes par passe (4.7), et rend possibles le SMAA (4.5) et la tonalité AgX (4.4).
+Décision du propriétaire du 27 octobre (`docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §0, question 5) : migrer directement vers Godot 4.7.x au début de la phase finale, **avant** les autres optimisations de la série Y, pour que leurs mesures partent de la bonne base. La migration apporte sans travail les ubershaders et la précompilation des pipelines (moins de saccades à la première apparition d'un objet, 4.4), l'interpolation physique en 3D (4.4), des LOD générés plus propres et un SSR plus rapide (4.6), un tampon de constantes par passe (4.7), et rend possibles le SMAA (4.5) et la tonalité AgX (4.4).
 
 Le lot change de version, il n'ajoute aucune fonction : à la fin, le jeu fait la même chose qu'avant, au moins aussi vite, avec une image recettée par le propriétaire.
 
 ## 2. À lire
 
-1. `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §3 (apports et points de vigilance) et §5 (saccades) ; notes de version de Godot 4.4 à 4.7 et guides de mise à jour (« Upgrading from Godot 4.3 to 4.4 », puis 4.5, 4.6 et 4.7) de la documentation officielle.
-2. `docs/OUTILS_DE_TEST.md` (banc simulé, sonde X13, seuils X2), `docs/ESSAI_GRAPHIQUE_E2.md` (recette visuelle), le cahier Y13 de la PR #446 (qualité d'image par préréglage, §7.3 : réglages à recaler après la migration).
+1. `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §3 (apports et points de vigilance) et §5 (saccades) ; notes de version de Godot 4.4 à 4.7 et guides de mise à jour (« Upgrading from Godot 4.3 to 4.4 », puis 4.5, 4.6 et 4.7) de la documentation officielle.
+2. `docs/OUTILS_DE_TEST.md` (banc simulé, sonde X13, seuils X2), `docs/archives/ESSAI_GRAPHIQUE_E2.md` (recette visuelle), le cahier Y13 de la PR #446 (qualité d'image par préréglage, §7.3 : réglages à recaler après la migration).
 3. Fichiers qui nomment la version : `engine/project.godot` (`config/features`), `scripts/install.sh`, `scripts/config.example.toml`, `scripts/recette_pc.py`, `scripts/recette_install.py`, `scripts/recette_install/check_install.sh`, `core/src/openride_core/config.py` (`[engine] godot`), `engine/tests/run_engine_tests.sh`, `run_visual_tests.sh`, `run_e2e.sh`, `e2e_check.py`, `.github/workflows/openride.yml` (à la racine du dépôt), `core/tests/test_recette_install.py`, `core/tests/test_launch_no_terminal.py`, `README.md`, `CLAUDE.md`, `docs/GUIDE_UTILISATION.md`.
 
 ## 3. Prérequis

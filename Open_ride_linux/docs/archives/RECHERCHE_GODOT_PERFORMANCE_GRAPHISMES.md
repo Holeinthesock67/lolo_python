@@ -162,11 +162,11 @@ Validée par le propriétaire le 27 octobre (§0). Toute la série vient **aprè
 
 Aucun gain ni perte mesurable : la synchronisation verticale plafonne à 60 images/s et les mondes de test (village, demo) n'ont que 12 tuiles lointaines de 5 km, toutes dans le nouveau rayon ; le gain du rayon réduit n'apparaîtra que sur un grand parcours réel. Captures avant et après au même instant quasi identiques (écart RGB ≤ 0,4), aucune tuile ne surgit au bord du brouillard. `recette_pc` sur la branche : core et compilateur OK (seul échec, `test_require_denylist`, connu et présent aussi sur `main`), engine OK avec un budget de temps X2 dépassé, bout en bout en échec à cause d'un ancien script de suivi qui écrivait dans `~/OpenRide` (sans lien avec Y1). Reste à faire par le propriétaire : `essai-69` en `medium` puis en `low` pour valider l'horizon plus proche.
 
-Ordre conseillé : Y1, Y2, puis Y4, Y6 et Y3 (les plus rentables), Y5, Y7, et enfin Y8, Y11, Y12, Y9, Y10 (Y11 et Y12 validés le 27 octobre : les gains de performance d'abord, ils paient l'habillage). Essai de rendu mesuré avec les outils de la série X : `docs/ESSAI_RENDU_Y11_Y12.md`. Ce qui relève de « ne pas dessiner l'invisible » (tuiles derrière, construction inutile, occlusion par le relief) reste dans S1, pour ne pas faire deux fois le même travail.
+Ordre conseillé : Y1, Y2, puis Y4, Y6 et Y3 (les plus rentables), Y5, Y7, et enfin Y8, Y11, Y12, Y9, Y10 (Y11 et Y12 validés le 27 octobre : les gains de performance d'abord, ils paient l'habillage). Essai de rendu mesuré avec les outils de la série X : `docs/archives/ESSAI_RENDU_Y11_Y12.md`. Ce qui relève de « ne pas dessiner l'invisible » (tuiles derrière, construction inutile, occlusion par le relief) reste dans S1, pour ne pas faire deux fois le même travail.
 
 ## 10. Chaussée, herbe, lumière et particules : décisions du propriétaire (27 octobre)
 
-Cahiers `LOT_Y11_chaussee_herbe_relief.md` (issue #385), `LOT_Y12_lumieres_particules.md` (issue #386), essai `docs/ESSAI_RENDU_Y11_Y12.md`. Réponse du propriétaire : « OK pour tout » (recommandations retenues).
+Cahiers `LOT_Y11_chaussee_herbe_relief.md` (issue #385), `LOT_Y12_lumieres_particules.md` (issue #386), essai `docs/archives/ESSAI_RENDU_Y11_Y12.md`. Réponse du propriétaire : « OK pour tout » (recommandations retenues).
 
 | Question | Décision |
 | --- | --- |

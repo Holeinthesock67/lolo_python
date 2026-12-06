@@ -13,7 +13,7 @@ Recette du sprint 5 (SRS §13) : traverser un village sans trous ni artefacts, �
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md`, `docs/REVUE_E2_2026-10-24.md`, `docs/lots/LOT_E3_ciel_arbres_hud.md` (le gestionnaire d'arbres et le budget d'instances viennent de là).
+1. `docs/lots/00_INDEX.md`, `docs/archives/REVUE_E2_2026-10-24.md`, `docs/lots/LOT_E3_ciel_arbres_hud.md` (le gestionnaire d'arbres et le budget d'instances viennent de là).
 2. `docs/SRS_v1.1.md` §8 (bâtiments, audio, performance), §10 (couches), §13 (sprints 5 et 6).
 3. `docs/contracts/world_format_v1.md` §2 (manifeste), §3 (repère), §6 (bâtiments), §7 (végétation), §8 (points d'intérêt et eau), §9 (palettes du thème), §10 (couche absente, fichier invalide).
 4. Cahiers livrés : `LOT_I3_osm_batiments_forets.md`, `LOT_I4_osm_poi_eau.md`, `LOT_K3_placement_vegetation.md`, `LOT_K4_lecture_couches_osm_godot.md`, `LOT_L1_maillage_batiments.md`, `LOT_L2_maillage_eau.md`, `LOT_L5_modele_sonore.md`.

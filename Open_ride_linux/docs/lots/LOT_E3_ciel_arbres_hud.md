@@ -13,7 +13,7 @@ Terminer le MVP visuel du sprint 3 (SRS §8 « MVP visuel », §13 sprint 3) : c
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md`, `docs/REVUE_E2_2026-10-24.md` (constats R2, R7, R8, R11 et R12, repris ici).
+1. `docs/lots/00_INDEX.md`, `docs/archives/REVUE_E2_2026-10-24.md` (constats R2, R7, R8, R11 et R12, repris ici).
 2. `docs/SRS_v1.1.md` §8 (MVP visuel, performance), §8.1 (shader), §11 (`[render]`), §12 et §13 (sprint 3 : 30 images/s, 1 h sans plantage).
 3. `docs/contracts/world_format_v1.md` §3 (repère), §5 (terrain), §7 (végétation « sans polygones »), §9 (thème : `vegetation`, `sky`), §10 (couche absente).
 4. Cahiers livrés : `LOT_E1_rendu_route_terrain.md`, `LOT_K2_modele_hud_profil.md`, `LOT_K3_placement_vegetation.md`, `LOT_L3_parametres_rendu_theme.md`, `LOT_L4_prereglages_qualite.md`, et le cahier E2 de la PR #75.

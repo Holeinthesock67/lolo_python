@@ -3,7 +3,7 @@
 Date de préparation : 8 novembre 2026  
 Code : branche du lot P19 (après P7 et P18, PR #781)  
 Machine cible : PC du propriétaire (GTX 1060, écran 1 920 × 1 080), **sans le vélo**  
-Cahier : [LOT_P19_integration_jour_nuit_saisons.md](lots/LOT_P19_integration_jour_nuit_saisons.md)
+Cahier : [LOT_P19_integration_jour_nuit_saisons.md](../lots/LOT_P19_integration_jour_nuit_saisons.md)
 
 Deux réglages séparés de **Réglages › Graphisme**, coupés par défaut : **Jour et nuit** (`render.day_night` : `off`, `theme`, `real`, `accelerated`) et **Saisons** (`render.seasons` : `off`, `theme`, `date`, `spring`, `summer`, `autumn`, `winter`). Coupés, l'image et le coût GPU sont ceux d'avant. Le défaut ne change qu'après les bancs aux trois qualités et la validation des captures. À cocher : « fait », ou « à corriger » avec une remarque.
 

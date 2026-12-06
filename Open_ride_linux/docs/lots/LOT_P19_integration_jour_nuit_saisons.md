@@ -25,7 +25,7 @@ P7, P17 et P18 livrés. Version 2.0.
 - Saisons (P18) : paramètres appliqués au chargement de la séance, puis suivis si l'heure accélérée change de jour.
 - Choix de l'heure et de la saison au menu (section « Réglages » de O4), si le contrat de menu le permet ; sinon par le thème.
 - `visual_check.py` : scènes `crépuscule`, `nuit`, `automne`, `hiver` ; références mises à jour.
-- Nouveau `docs/RECETTE_P19.md`.
+- Nouveau `docs/archives/RECETTE_P19.md`.
 
 ## 4 bis. Deux réglages séparés au menu (décision du propriétaire, 8 novembre)
 
@@ -41,7 +41,7 @@ Défauts sûrs : `off` rend exactement l'image d'aujourd'hui, au même coût GPU
 ## 5. Fichiers concernés
 
 - **Modifiés :** `core/src/openride_core/config.py`, `core/src/openride_core/settings.py`, `docs/SRS_v1.1.md` (exemple du §11), `engine/scripts/settings_view_model.gd`, `engine/scripts/main.gd`, `engine/scripts/atmosphere_view.gd`, `engine/shaders/sky_clouds.gdshader`, `engine/scripts/living_decor.gd`, `engine/scripts/ambience_model.gd`, `engine/tests/visual_check.py`, `engine/tests/README.md`, `docs/GUIDE_UTILISATION.md`, `docs/SUIVI_AVANCEMENT.md`.
-- **Nouveaux :** `engine/scripts/sky_cycle.gd`, `engine/tests/unit/test_sky_cycle.gd`, `docs/RECETTE_P19.md`.
+- **Nouveaux :** `engine/scripts/sky_cycle.gd`, `engine/tests/unit/test_sky_cycle.gd`, `docs/archives/RECETTE_P19.md`.
 
 ## 6. Modifications de contrat autorisées
 
@@ -61,7 +61,7 @@ Aucune, sauf l'ajout éventuel des réglages d'heure et de saison au contrat du 
 - Nuit : la lune remplace le soleil quand elle éclaire plus ; lumière ambiante plancher (`min_ambient` du thème) : route lisible ; étoiles en 4 niveaux sur le ciel physique (texture `night_sky`), procédurales sur le ciel à nuages.
 - Saisons : paramètres globaux des shaders `season_*`, arbres d'hiver avec charpente (`tree_renderer.set_winter`), feuilles qui tombent près des forêts, oiseaux et insectes des sons d'ambiance.
 - Message de test `{"type": "_test", "action": "sky_cycle", "day_night", "seasons", "hour", "date"}` : réglages, heure solaire et date imposées pour les captures ; `visual_check.py --jour-nuit` : midi, crépuscule, heure bleue, nuit, automne, hiver, printemps, puis retour aux réglages coupés.
-- Reste : brume du matin (P8) et cloches (P9) pas encore liées à l'heure, floraison des vergers non branchée, altitude des nuages selon la saison non appliquée, l'heure accélérée ne fait pas avancer la date. Recette : `docs/RECETTE_P19.md`.
+- Reste : brume du matin (P8) et cloches (P9) pas encore liées à l'heure, floraison des vergers non branchée, altitude des nuages selon la saison non appliquée, l'heure accélérée ne fait pas avancer la date. Recette : `docs/archives/RECETTE_P19.md`.
 
 ## 7 ter. Banc du 8 novembre (PC cible, r781, low / medium / high)
 

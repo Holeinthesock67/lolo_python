@@ -23,7 +23,7 @@ La ceinture du propriétaire est ANT+ seule : sa fréquence arrive par le traine
 ## 4. Fichiers
 
 - **Nouveaux :** `core/src/openride_core/tools/fc_recette.py`, `core/tests/test_fc_recette.py`.
-- **Modifiés :** `tools/guide.py` (essai `fc_recette` dans `guide materiel`), `docs/OUTILS_DE_TEST.md`, `docs/PROTOCOLE_TEST_2026-10-26.md` (bloc B), ce cahier, `00_INDEX.md`, `SUIVI_AVANCEMENT.md`.
+- **Modifiés :** `tools/guide.py` (essai `fc_recette` dans `guide materiel`), `docs/OUTILS_DE_TEST.md`, `docs/archives/PROTOCOLE_TEST_2026-10-26.md` (bloc B), ce cahier, `00_INDEX.md`, `SUIVI_AVANCEMENT.md`.
 
 ## 5. Critères d'acceptation
 

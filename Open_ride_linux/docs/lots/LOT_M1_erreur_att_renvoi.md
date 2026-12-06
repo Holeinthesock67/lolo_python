@@ -11,7 +11,7 @@ Le 24 octobre, une écriture du Control Point FTMS a échoué sur le HomeTrainer
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md` (règles communes), `docs/AUDIT_FTMS_2026-10-24.md` (écarts 1 et 2 : une procédure à la fois, erreurs 0xFE et 0xFD).
+1. `docs/lots/00_INDEX.md` (règles communes), `docs/archives/AUDIT_FTMS_2026-10-24.md` (écarts 1 et 2 : une procédure à la fois, erreurs 0xFE et 0xFD).
 2. `docs/SIMULATION_BLE.md` (scénario `erreur_0x80`, événement `att_error` avec `count`).
 3. Code : `core/src/openride_core/ftms_driver.py` (`ControlPoint.call`, `_flush_command`, `_take_control`, `run`, `_forget_sent`), `core/src/openride_core/ftms.py` (codes `ATT_PROCEDURE_IN_PROGRESS`, `ATT_CCCD_IMPROPERLY_CONFIGURED`), `core/src/openride_core/ble_sim.py` (`att_error`, `pending_att_errors`).
 4. Tests : `core/tests/test_ble_sim.py` (`test_att_error_0x80_then_recovery`), `core/tests/test_drivers_session.py`.

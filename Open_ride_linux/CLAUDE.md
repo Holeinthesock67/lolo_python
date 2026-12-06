@@ -22,8 +22,8 @@ Propriétaire : Holeinthesock67 (francophone). **Réponds toujours en français*
 - `docs/contracts/world_format_v1.md` et `docs/contracts/world/` : format des parcours `.world`, schémas et vecteurs de test de la route.
 - `docs/SUIVI_AVANCEMENT.md` : état, tests faits, reste à faire.
 - `docs/lots/00_INDEX.md` : règles communes des lots de travail (cahiers des charges autonomes) ; le tableau des lots et de leur statut se calcule avec `python3 scripts/index_lots.py` (lot X54) ; les séries H, I, J et K sont faites pour être confiées à une autre IA.
-- `docs/AUDIT_2026-10-23.md` : audit et suivi des constats (complété le soir du 23 octobre, §8 et §9).
-- `docs/VERIFICATION_2026-10-24.md`, `docs/AUDIT_FTMS_2026-10-24.md`, `docs/REVUE_CODE_2026-10-24.md` : vérification, audit FTMS et revue de code du 24 octobre (constats ouverts : §5 de la revue).
+- `docs/archives/AUDIT_2026-10-23.md` : audit et suivi des constats (complété le soir du 23 octobre, §8 et §9).
+- `docs/archives/VERIFICATION_2026-10-24.md`, `docs/archives/AUDIT_FTMS_2026-10-24.md`, `docs/archives/REVUE_CODE_2026-10-24.md` : vérification, audit FTMS et revue de code du 24 octobre (constats ouverts : §5 de la revue).
 - `docs/spikes.md` : faits mesurés sur le matériel.
 - `docs/OUTILS_DE_TEST.md` : liste des outils de test (suites, matériel simulé, banc d'essai simulé, parcours d'essai, diagnostic).
 - `docs/PROCEDURE_NOUVELLES_ROUTES.md` : procédure de création des nouvelles routes (lot MR1), pour Claude Code et tout autre agent (`AGENTS.md`) : pack local `~/OpenRide/MesRoutes/`, skills « nouvelle-route » et « revue-captures », icône « Construire les routes » (`python3 scripts/mes_routes.py construire`) ; ses commandes sont vérifiées par `core/tests/test_procedure_nouvelles_routes.py`.

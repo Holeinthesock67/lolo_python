@@ -7,13 +7,13 @@
 
 ## 1. Objectif
 
-Série Y (fin de projet, `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4, technique T13). Tous les préréglages tournent avec le moteur Forward+. Le moteur Mobile de Godot n'a pas de pré-passe de profondeur et peut être plus rapide sur une scène simple, mais il n'a ni SSAO, ni SSIL, ni brouillard volumétrique, ni TAA, ni FSR, et certains shaders peuvent s'y rendre autrement. Décision du propriétaire du 27 octobre (§0, question 8) : **essai mesuré maintenu, décision après la mesure**.
+Série Y (fin de projet, `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4, technique T13). Tous les préréglages tournent avec le moteur Forward+. Le moteur Mobile de Godot n'a pas de pré-passe de profondeur et peut être plus rapide sur une scène simple, mais il n'a ni SSAO, ni SSIL, ni brouillard volumétrique, ni TAA, ni FSR, et certains shaders peuvent s'y rendre autrement. Décision du propriétaire du 27 octobre (§0, question 8) : **essai mesuré maintenu, décision après la mesure**.
 
 Ce lot ne change rien par défaut : il mesure `low` en Mobile contre `low` en Forward+, compare les images, et rend un rapport avec une recommandation.
 
 ## 2. À lire
 
-1. `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T13) ; documentation de Godot « Renderers » (tableau des fonctions par moteur) et « Occlusion culling ».
+1. `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T13) ; documentation de Godot « Renderers » (tableau des fonctions par moteur) et « Occlusion culling ».
 2. `docs/OUTILS_DE_TEST.md` (banc simulé, sonde X13) ; cahier Y13 (PR #446) §5 (effets de `low`).
 3. Code : `engine/tests/sim_bench.py`, `engine/tests/visual_check.py`, `engine/scripts/engine_args.gd`, `render_quality.gd`, les shaders de `engine/shaders/` ; `core/src/openride_core/launcher.py` (lancement de l'engine).
 

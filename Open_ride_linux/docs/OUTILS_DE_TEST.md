@@ -52,7 +52,7 @@ Détail des tests de l'engine : [engine/tests/README.md](../engine/tests/README.
 
 **Index des lots (lot X54) :** `python3 scripts/index_lots.py` calcule le tableau des lots à partir de la ligne écrite sous le titre de chaque cahier ; `--stats` donne le nombre de lots et de lots livrés par série, `--resume F` l'ajoute à un fichier Markdown (résumé de la CI), `--verifier` rend 1 si un cahier n'a pas sa ligne, `--migrer` range dans leur cahier les seules lignes qu'une PR d'avant X54 a changées dans `00_INDEX.md` (après `git checkout --ours` de ce fichier au conflit), et garde le texte venu de `main`.
 
-Protocole pas à pas sur le PC et le vélo (tout sur `main` depuis le 27 octobre, sauf deux essais qui attendent leur PR) : [PROTOCOLE_TEST_2026-10-26.md](PROTOCOLE_TEST_2026-10-26.md).
+Protocole pas à pas sur le PC et le vélo (tout sur `main` depuis le 27 octobre, sauf deux essais qui attendent leur PR) : [archives/PROTOCOLE_TEST_2026-10-26.md](archives/PROTOCOLE_TEST_2026-10-26.md).
 
 **Cycliste virtuel et course des bots (lot X27) :** la section `rider` d'un scénario du Bluetooth simulé choisit la stratégie du cycliste qui pédale sur le trainer simulé (`constante`, `pente`, `cadence` avec appuis du Click, `rampe` jusqu'à l'échec, `sprint`, `fatigue` avec W′bal, `vitesse` ; `docs/SIMULATION_BLE.md`). `python -m openride_core.tools.bots_race --route demo|plat|col|FICHIER.world --rider-pct 85 --bots climber,rouleur,sprinter,diesel [--niveau 85] [--json]` fait tourner la vraie séance (calibrage T13, segments, maillots) au pas de 20 ms sans trainer ni engine (parcours `demo` en 8 s au cloud) et donne pour chaque bot : temps d'arrivée, écart avec le cycliste, W′ le plus bas, maillots. Elle vérifie aussi la plus grande trame `state`. Code 1 si un bot calibré au niveau du cycliste finit à plus de 2 % de lui, ou si une trame dépasse 4 096 octets. Le journal, le FIT et les records restent dans un dossier temporaire. Depuis le lot Y10, les bots y courent avec leur tactique (relais, attaques, réponses, fatigue) en mode `essai`, sans la forme du jour, avec une graine fixe : même course d'un essai à l'autre.
 
@@ -124,7 +124,7 @@ python3 engine/tests/sim_bench.py --list                                    # sc
 python3 engine/tests/sim_bench.py --scenario coupures_village --native     # fenêtre visible
 python3 engine/tests/sim_bench.py --scenario difficulte --difficulty 50 --out ~/OpenRide/sim_bench/d50
 python3 engine/tests/sim_bench.py --native --probe --scenario erg_village --display fullscreen   # mode d'affichage (protocole J10)
-python3 engine/tests/sim_bench.py --native --probe --scenario rendu_invisible --culling on    # essai du tri du visible, coupé par défaut (lot S1, docs/ETUDE_RENDU_INVISIBLE.md)
+python3 engine/tests/sim_bench.py --native --probe --scenario rendu_invisible --culling on    # essai du tri du visible, coupé par défaut (lot S1, docs/archives/ETUDE_RENDU_INVISIBLE.md)
 python3 engine/tests/sim_bench.py --native --probe --scenario biome_temperate_forest --forest off   # banc avant/après des forêts lointaines en imposteurs (lot Y5, actives par défaut)
 python3 engine/tests/compare_captures.py AVANT_DOSSIER APRES_DOSSIER --out ECARTS   # captures de deux bancs comparées image par image (lot S1)
 python3 engine/tests/sim_bench.py --native --probe --scenario rendu_invisible --world ~/.local/share/openride/routes/essai-69.world --every-m 200   # --world l'emporte sur le monde du scénario ; captures tous les 200 m
