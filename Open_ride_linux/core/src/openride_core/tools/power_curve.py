@@ -42,14 +42,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from .. import profiles
+from .. import install_paths, profiles
 from .history import MATCH_TOLERANCE_S, _discover_files, _header_of, _route_from_path
 from .session_summary import SummaryError, load_session
 
 DURATIONS_S = (5, 15, 30, 60, 120, 180, 300, 480, 720, 1200, 1800, 2700, 3600)
 WINDOWS = {"months6": 183, "weeks6": 42}
 CACHE_VERSION = 2
-CACHE_PATH = Path.home() / ".cache" / "openride" / "mmp.json"   # contexte historique (sans profil)
+CACHE_PATH = install_paths.cache_dir() / "mmp.json"   # contexte historique (sans profil)
 MAX_GAP_S = 2.0
 MAX_POWER_W = 2000.0
 SPIKE_MIN_W = 1000.0

@@ -16,3 +16,15 @@ Règles qui ne se discutent pas : points publics seulement, deux tours de correc
 à 12 h ni pendant que le jeu ou un banc tourne, jamais `~/OpenRide/Cache/monde`, aucune donnée personnelle dans le
 dépôt (domicile, traces réelles, noms, poids, FTP, Wi-Fi, adresses Bluetooth, trainer). Aucune fusion sans le go
 écrit du propriétaire.
+
+## Sauvegarder, réinstaller, réparer
+
+Pour toute demande de sauvegarde, de réinstallation, de retour à une version précédente, de restauration d'un profil ou de remise des skills, suis **`docs/PROCEDURE_IA_REINSTALLATION.md`** pas à pas (lot J9-R5). Ses interdits passent avant tout le reste :
+
+- ne jamais modifier, déplacer ni effacer `~/OpenRide/Cache/monde` ;
+- ne jamais effacer une sauvegarde sans l'accord écrit du propriétaire ;
+- ne rien supprimer avant que la sauvegarde soit vérifiée ;
+- ne jamais mettre de données du joueur en ligne ni dans le dépôt (nom, domicile, Wi-Fi, matériel, poids, FTP, fichiers FIT ou GPX réels) ;
+- en cas de doute, s'arrêter et demander.
+
+Toutes les données du jeu sont dans `~/OpenRide` (dossier unique, lot J9-R4) ; le seul module qui dit où elles sont est `core/src/openride_core/install_paths.py`.

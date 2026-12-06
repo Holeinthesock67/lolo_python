@@ -2,7 +2,7 @@
 
 - Découpe la route en boîtes englobantes par tronçon de 1 km élargies de 400 m,
   regroupées par paquets pour limiter le nombre d'appels HTTP.
-- Cache brut : ``~/.cache/openride/osm/<sha256_de_la_requete>.json`` (ou ``OPENRIDE_OSM_CACHE``).
+- Cache brut : ``~/OpenRide/Cache/compilateur/osm/<sha256_de_la_requete>.json`` (ou ``OPENRIDE_OSM_CACHE``).
 - Une requête présente en cache n'appelle jamais le réseau ; ``--offline`` interdit tout appel.
 - Revue de code K1-03 et K4-04 (24 novembre) : une réponse servie en 200 mais incomplète côté serveur
   (« runtime error » ou « timed out » dans ``remark``) n'entre pas dans le cache et est redemandée ; une
@@ -32,6 +32,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from . import install_paths
 from . import constants as C
 from .cache import RETRIES, RETRY_DELAYS_S, TIMEOUT_S, Log, stderr_log
 from .errors import CacheMissError, CompileError, NetworkError
@@ -88,7 +89,7 @@ def _note_used(path: Path) -> None:
 
 def osm_cache_dir() -> Path:
     env = os.environ.get(OSM_CACHE_ENV)
-    return Path(env) if env else Path.home() / ".cache" / "openride" / "osm"
+    return Path(env) if env else install_paths.cache_dir() / "osm"
 
 
 def chunk_bboxes(

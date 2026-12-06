@@ -196,7 +196,7 @@ def run(godot: Path, engine_routes_dir: Path | None, keep: bool, exported: bool 
     cfg = tmp / "config.toml"
     cfg.write_text(f"[gearing]\nstart_gear = {START_GEAR}\n\n[ipc]\nport_state = {state_port}\n"
                    f"port_commands = {cmd_port}\n", encoding="utf-8")
-    core_routes = home / ".local" / "share" / "openride" / "routes"
+    core_routes = home / "OpenRide" / "Parcours"   # dossier unique (lot J9-R4), choisi par le core dans un HOME neuf
     env = {**os.environ, "HOME": str(home), "PYTHONUNBUFFERED": "1"}
     env.pop("XDG_DATA_HOME", None)
     env.pop("XDG_CONFIG_HOME", None)

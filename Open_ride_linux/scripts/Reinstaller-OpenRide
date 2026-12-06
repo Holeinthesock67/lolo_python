@@ -58,7 +58,8 @@ from typing import Any, Callable, Iterator
 PROGRAMME = "Réinstaller OpenRide"
 NOM_FICHIER = "Reinstaller-OpenRide"
 DEPOT = "Holeinthesock67/lolo_python"
-DOSSIER_DISQUE = "OpenRide-Sauvegarde"
+DOSSIER_DISQUE = "OpenRide"   # seul dossier du programme sur le disque externe, créé s'il manque (le disque sert
+                              # aussi à autre chose : rien n'est lu, écrit ni effacé hors de ce dossier)
 # Règle de sauvegarde unique (cahier §5.7) : tout ~/OpenRide sauf ces dossiers. Écrite ici seulement.
 EXCLUS = ("Sauvegardes", "Logs", "Journaux")
 IGNORES = (".update.lock", ".sauvegarde.lock")      # verrous de ce programme et de update.sh
@@ -68,7 +69,15 @@ RAPIDES = ("Profils", "GPX", "Workouts", "Plans", "config.toml")   # sauvegardes
 RAPIDES_GARDEES = 10                                  # la plus ancienne est effacée à la onzième (cahier §5.3)
 RAPIDE_RE = re.compile(r"^(\d{8}-\d{6})_(lancement|mise-a-jour|reinstallation)$")
 COPIES_GARDEES_DISQUE = 10                            # au-delà, proposé à l'effacement (avec accord)
-FS_ACCEPTES = ("ext4",)
+FS_ACCEPTES = ("ext4", "ntfs", "ntfs3")             # NTFS : lisible sous Windows (ntfs3 du noyau ou ntfs-3g)
+FS_FUSE = ("fuseblk",)                               # ntfs-3g ou exfat-fuse : le vrai format est lu par lsblk
+FICHIER_MANIFESTE = "manifeste.json"                 # liens symboliques et droits, que NTFS ne garde pas
+FICHIER_DERNIERE = "derniere.txt"                    # nom de la copie la plus récente (pas de lien : NTFS)
+MTIME_TOLERANCE_NS = 1000                            # NTFS garde les dates au dixième de microseconde
+NOMS_RESERVES_WINDOWS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                         *(f"LPT{i}" for i in range(1, 10))}
+CARACTERES_WINDOWS = set('<>:"\\|?*') | {chr(i) for i in range(32)}
+CHEMIN_MAX_WINDOWS = 259                             # « E:\\ » compris
 MONTAGES = ("/media/", "/run/media/", "/mnt/")
 FICHIER_EMPLACEMENTS = "emplacements.json"
 FICHIER_ARCHIVE = "archive.json"
@@ -118,13 +127,59 @@ def depot_url() -> str:
     return os.environ.get("OPENRIDE_DEPOT_URL") or f"https://github.com/{DEPOT}.git"
 
 
+# Anciens emplacements des données, regroupés sous ~/OpenRide par le lot J9-R4 (`install_paths.py` du core) :
+# (nom dans ~/OpenRide et dans la copie, ancien chemin avec « ~ » et « {projet} »).
+ANCIENS = (("Parcours", "~/.local/share/openride/routes"), ("Cache/compilateur", "~/.cache/openride"),
+           ("Paquet", "{projet}/paquet"))
+
+
 def emplacements(proj: Path | None = None) -> list[tuple[str, str]]:
-    """Emplacements actuels des données (avant le dossier unique du lot J9-R4) : (nom dans la copie, chemin
-    sur le PC, avec « ~ » pour le dossier personnel et « {projet} » pour Open_ride_linux). La racine « »
-    est `~/OpenRide` ; les autres sont rangés sous le nom prévu par le cahier §5.7."""
-    paquet = os.environ.get("OPENRIDE_PAQUET") or "{projet}/paquet"
-    return [("", "~/OpenRide"), ("Parcours", "~/.local/share/openride/routes"),
-            ("Cache/compilateur", "~/.cache/openride"), ("Paquet", paquet)]
+    """Emplacements actuels des données : (nom dans la copie, chemin sur le PC, avec « ~ » pour le dossier
+    personnel et « {projet} » pour Open_ride_linux). La racine « » est `~/OpenRide`. Un ancien emplacement
+    (avant le dossier unique du lot J9-R4) n'est ajouté que s'il est encore un vrai dossier et que son nouvel
+    emplacement sous ~/OpenRide n'existe pas : après le déménagement, tout est sous la racine (l'ancien
+    chemin n'est plus qu'un lien)."""
+    out = [("", "~/OpenRide")]
+    for nom, chemin in ANCIENS:
+        if nom == "Paquet" and os.environ.get("OPENRIDE_PAQUET"):
+            chemin = os.environ["OPENRIDE_PAQUET"]
+        ancien, nouveau = resoudre(chemin, proj), openride_dir() / nom
+        if ancien.is_dir() and not ancien.is_symlink() and not nouveau.exists() and not nouveau.is_symlink():
+            out.append((nom, chemin))
+    return out
+
+
+def destination(nom: str, chemin: str, proj: Path | None = None) -> Path:
+    """Où remettre une partie d'une copie : toujours le dossier unique ~/OpenRide (lot J9-R4), même pour une
+    copie faite avant le déménagement ; la racine « » est ~/OpenRide."""
+    if nom in {n for n, _ in ANCIENS}:
+        return openride_dir() / nom
+    return resoudre(chemin, proj)
+
+
+def liens_compatibilite(proj: Path, de_cote: Path, journal: "Journal") -> None:
+    """Après une remise : à chaque ancien emplacement, un lien vers ~/OpenRide/<nom> (une version plus ancienne
+    du jeu et les outils du dépôt y retrouvent leurs fichiers). Un vrai dossier resté à l'ancien emplacement est
+    d'abord mis de côté (jamais effacé)."""
+    for nom, chemin in ANCIENS:
+        nouveau, ancien = openride_dir() / nom, resoudre(chemin, proj)
+        if not nouveau.is_dir():
+            continue
+        try:
+            if ancien.is_symlink():
+                if ancien.resolve() == nouveau.resolve():
+                    continue
+                ancien.unlink()
+            elif ancien.exists():
+                cible = de_cote / "anciens-emplacements" / nom
+                cible.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(ancien), str(cible))
+                journal.ecrire(f"ancien emplacement mis de côté : {ancien} → {cible}")
+            ancien.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(nouveau, ancien, target_is_directory=True)
+            journal.ecrire(f"lien {ancien} → {nouveau}")
+        except OSError as exc:
+            journal.ecrire(f"lien {ancien} → {nouveau} impossible : {exc}")
 
 
 def resoudre(chemin: str, proj: Path | None = None) -> Path:
@@ -429,12 +484,93 @@ def _montages() -> list[tuple[Path, str]]:
     return sorted(out, key=lambda x: len(str(x[0])), reverse=True)
 
 
+def _peripherique(point: Path) -> str | None:
+    """Périphérique monté sur `point` (lu dans /proc/self/mounts)."""
+    try:
+        for ligne in Path("/proc/self/mounts").read_text().splitlines():
+            parts = ligne.split()
+            if len(parts) >= 3 and Path(re.sub(r"\\(\d{3})", lambda m: chr(int(m[1], 8)), parts[1])) == point:
+                return parts[0]
+    except OSError:
+        pass
+    return None
+
+
 def type_fs(chemin: Path) -> str:
+    """Format du disque qui porte `chemin` : « ext4 », « ntfs3 » (pilote du noyau), « ntfs » (ntfs-3g, monté
+    en « fuseblk »), « exfat », « vfat »… ; « ? » si inconnu."""
     chemin = chemin.resolve()
     for pt, fs in sorted(_montages(), key=lambda x: len(str(x[0])), reverse=True):
         if chemin == pt or pt in chemin.parents:
+            if fs in FS_FUSE:
+                dev = _peripherique(pt)
+                if dev and shutil.which("lsblk"):
+                    try:
+                        r = subprocess.run(["lsblk", "-no", "FSTYPE", dev], capture_output=True, text=True,
+                                           timeout=10)
+                        vrai = r.stdout.strip().splitlines()[0].strip() if r.stdout.strip() else ""
+                    except (OSError, subprocess.SubprocessError):
+                        vrai = ""
+                    if vrai:
+                        return vrai
             return fs
     return "?"
+
+
+def liens_durs_ok(racine: Path) -> bool:
+    """Essai réel, dans `racine` seulement : le disque garde-t-il un lien dur (deux noms, un seul fichier) ?
+    Sans lien dur, chaque copie datée prend la taille entière."""
+    a = racine / ".essai-lien-dur.tmp"
+    b = racine / ".essai-lien-dur-2.tmp"
+    try:
+        for f in (a, b):
+            f.unlink(missing_ok=True)
+        a.write_bytes(b"OpenRide")
+        os.link(a, b)
+        return os.stat(a).st_nlink >= 2 and os.path.samefile(a, b) and b.read_bytes() == b"OpenRide"
+    except OSError:
+        return False
+    finally:
+        for f in (a, b):
+            try:
+                f.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def noms_windows(plan: "Plan", prefixe: int = len("E:\\OpenRide\\Donnees\\2026-12-07_18h30_2\\")) -> list[str]:
+    """Chemins de la copie que Windows ne saurait pas ouvrir (caractère interdit, nom réservé, point ou espace
+    final, deux noms qui ne diffèrent que par la casse, chemin trop long). Ils sont copiés quand même : Linux
+    les relit sans problème ; la liste est seulement dite."""
+    out: list[str] = []
+    vus: dict[str, str] = {}
+    for el in plan.elements:
+        nom = el.rel.rsplit("/", 1)[-1]
+        raison = ""
+        if set(nom) & CARACTERES_WINDOWS:
+            raison = "caractère interdit"
+        elif nom.split(".")[0].upper() in NOMS_RESERVES_WINDOWS:
+            raison = "nom réservé"
+        elif nom.endswith((".", " ")):
+            raison = "point ou espace final"
+        elif prefixe + len(el.rel) > CHEMIN_MAX_WINDOWS:
+            raison = "chemin trop long"
+        cle = el.rel.casefold()
+        if not raison and cle in vus and vus[cle] != el.rel:
+            raison = f"même nom que {vus[cle]} à la casse près"
+        vus.setdefault(cle, el.rel)
+        if raison:
+            out.append(f"{el.rel} ({raison})")
+    return out
+
+
+def dans_dossier(chemin: Path, racine: Path) -> bool:
+    """Vrai si `chemin` est dans `racine` (garde avant tout effacement sur le disque externe)."""
+    try:
+        chemin.resolve().relative_to(racine.resolve())
+        return chemin.resolve() != racine.resolve()
+    except ValueError:
+        return False
 
 
 def disques_externes() -> list[Path]:
@@ -445,10 +581,11 @@ def disques_externes() -> list[Path]:
 
 
 def sauvegardes_branchees() -> list[Path]:
-    """Dossiers OpenRide-Sauvegarde/ trouvés : celui d'où ce programme est lancé, puis les disques branchés."""
+    """Dossiers OpenRide/ trouvés à la racine des disques externes : celui d'où ce programme est lancé, puis les
+    disques branchés (jamais ~/OpenRide du PC)."""
     out: list[Path] = []
     ici = Path(__file__).resolve().parent
-    if ici.name == DOSSIER_DISQUE:
+    if ici.name == DOSSIER_DISQUE and ici != openride_dir().resolve():
         out.append(ici)
     for d in disques_externes():
         racine = d / DOSSIER_DISQUE
@@ -458,11 +595,12 @@ def sauvegardes_branchees() -> list[Path]:
 
 
 def explication_format(fs: str) -> str:
-    return (f"Ce disque est formaté en « {fs} ». La grosse sauvegarde a besoin d'un disque au format Linux ext4 "
-            "(pour que les copies datées ne prennent pas plus de place que les fichiers changés). "
+    return (f"Ce disque est formaté en « {fs} ». La grosse sauvegarde a besoin d'un disque au format NTFS "
+            "(lisible sous Linux et sous Windows) ou ext4 (Linux seul) : les formats FAT et exFAT ne gardent pas "
+            "les liens durs, et chaque copie datée prendrait toute la place. "
             "Le programme ne reformate jamais un disque seul. Pour le reformater (cela EFFACE tout ce qu'il "
-            "contient) : ouvrez l'application « Disques », choisissez le disque externe, menu ⋮ « Formater "
-            "le disque », puis « + » pour créer une partition, type « Ext4 », nom « OpenRide ». "
+            "contient, y compris ce qui n'est pas à OpenRide) : ouvrez l'application « Disques », choisissez le "
+            "disque externe, menu ⋮ « Formater le disque », puis « + » pour créer une partition, type « NTFS ». "
             "Ensuite, rebranchez-le et relancez « Sauvegarder tout sur le disque externe ».")
 
 
@@ -536,7 +674,8 @@ def planifier(precedente: Path | None, proj: Path | None = None) -> Plan:
                     st = anc.stat() if anc is not None and not anc.is_symlink() else None
                 except OSError:
                     st = None
-                if st is not None and st.st_size == el.taille and st.st_mtime_ns == el.mtime_ns:
+                if st is not None and st.st_size == el.taille \
+                        and abs(st.st_mtime_ns - el.mtime_ns) < MTIME_TOLERANCE_NS:
                     el.lien_dur = True
                 else:
                     plan.a_copier += el.taille
@@ -551,10 +690,32 @@ class DisqueEnErreur(Exception):
     pass
 
 
+def copier_fichier(src: str | Path, dst: str | Path) -> None:
+    """`shutil.copy2`, mais un disque qui refuse les droits Linux (NTFS) n'empêche pas la copie : le contenu et
+    la date suffisent, les droits sont gardés dans le manifeste."""
+    try:
+        shutil.copy2(src, dst, follow_symlinks=False)
+    except PermissionError:
+        shutil.copyfile(src, dst, follow_symlinks=False)
+        st = os.stat(src, follow_symlinks=False)
+        try:
+            os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+        except OSError:
+            pass
+
+
+def manifeste_vide() -> dict[str, Any]:
+    return {"format": 1, "liens": {}, "droits": {}}
+
+
 def copier_plan(plan: Plan, dest: Path, precedente: Path | None,
-                progres: Callable[[int], None] | None = None) -> list[tuple[str, str]]:
+                progres: Callable[[int], None] | None = None,
+                manifeste: dict[str, Any] | None = None) -> list[tuple[str, str]]:
     """Écrit la copie dans `dest`. Renvoie les fichiers illisibles (chemin, raison) ; lève `DisqueEnErreur`
-    si le disque de destination refuse (plein, débranché, en lecture seule)."""
+    si le disque de destination refuse (plein, débranché, en lecture seule). Aucun lien symbolique n'est écrit
+    sur le disque (NTFS ne les garde pas pour Windows) : ils vont dans `manifeste["liens"]`, avec les droits
+    des fichiers autres que 644 (`manifeste["droits"]`), et sont refaits à la remise."""
+    manifeste = manifeste if manifeste is not None else manifeste_vide()
     rates: list[tuple[str, str]] = []
     fait = 0
     dernier = time.monotonic()
@@ -565,17 +726,21 @@ def copier_plan(plan: Plan, dest: Path, precedente: Path | None,
             if el.genre == "dossier":
                 cible.mkdir(parents=True, exist_ok=True)
             elif el.genre == "lien":
-                os.symlink(os.readlink(el.source), cible)
-            elif el.lien_dur and precedente is not None:
-                try:
-                    os.link(precedente / el.rel, cible)
-                except OSError as exc:
-                    if exc.errno in ERREURS_DISQUE:
-                        raise
-                    shutil.copy2(el.source, cible)
+                manifeste["liens"][el.rel] = os.readlink(el.source)
             else:
-                shutil.copy2(el.source, cible)
-                fait += el.taille
+                mode = os.stat(el.source, follow_symlinks=False).st_mode & 0o7777
+                if mode != 0o644:
+                    manifeste["droits"][el.rel] = f"{mode:o}"
+                if el.lien_dur and precedente is not None:
+                    try:
+                        os.link(precedente / el.rel, cible)
+                    except OSError as exc:
+                        if exc.errno in ERREURS_DISQUE:
+                            raise
+                        copier_fichier(el.source, cible)
+                else:
+                    copier_fichier(el.source, cible)
+                    fait += el.taille
         except OSError as exc:
             if exc.errno in ERREURS_DISQUE or not dest.is_dir():
                 raise DisqueEnErreur(f"{exc.strerror or exc}") from None
@@ -1097,7 +1262,50 @@ def installer_programme(proj: Path, journal: Journal) -> Path:
             f.write_text(f"[Desktop Entry]\nType=Application\nName={titre}\nComment={aide}\nExec={dest}{opt}\n"
                          "Icon=openride\nTerminal=false\nCategories=Game;Sports;\n", encoding="utf-8")
             journal.ecrire(f"icône ajoutée : {f}")
+    try:
+        n = copier_skills(proj, openride_dir() / "Outils" / "skills")
+        journal.ecrire(f"skills copiées dans ~/OpenRide/Outils/skills : {n}")
+    except OSError as exc:
+        journal.ecrire(f"copie des skills impossible : {exc}")
     return dest
+
+
+# --- skills et fiche IA (lot J9-R5, cahier §5.7 et §5.9) --------------------------------------------------
+
+SKILLS = ("nouvelle-route", "revue-captures")
+
+
+def sources_skills(proj: Path) -> dict[str, Path]:
+    """Dossier de chaque skill de création de parcours : la copie du compte Claude synchronisée sur ce PC si
+    elle existe (`~/.claude/skills/…`, la plus à jour), sinon celle du dépôt (`docs/skills/`)."""
+    out: dict[str, Path] = {}
+    racine_claude = maison() / ".claude" / "skills"
+    for nom in SKILLS:
+        candidats = [racine_claude / nom] + sorted(racine_claude.glob(f"*/*/{nom}")) if racine_claude.is_dir() \
+            else []
+        candidats.append(proj / "docs" / "skills" / nom)
+        for c in candidats:
+            if (c / "SKILL.md").is_file():
+                out[nom] = c
+                break
+    return out
+
+
+def copier_skills(proj: Path, dest: Path) -> int:
+    """Copie les skills dans `dest/<nom>/` (remplacées d'un coup : dossier temporaire puis renommage).
+    Renvoie le nombre de skills copiées."""
+    n = 0
+    for nom, src in sources_skills(proj).items():
+        cible = dest / nom
+        tmp = cible.with_name(nom + ".sauvegarde-tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, tmp, symlinks=False, copy_function=copier_fichier)
+        if cible.exists():
+            shutil.rmtree(cible)
+        os.replace(tmp, cible)
+        n += 1
+    return n
 
 
 def _version_programme(chemin: Path) -> int:
@@ -1108,7 +1316,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 2   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 3   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
@@ -1155,6 +1363,7 @@ def remettre_donnees(copie: Path, proj: Path, stamp: str, journal: Journal, ui: 
     écrasé : seuls les fichiers absents y sont remis (Cache/monde gardé tel quel). Renvoie (fichiers remis,
     dossier de côté)."""
     de_cote = openride_dir() / "Sauvegardes" / f"avant-reinstallation-{stamp}"
+    manifeste = lire_manifeste(copie)
     lieux = lire_emplacements(copie)
     noms = [n for n, _ in lieux if n]
     n = 0
@@ -1162,20 +1371,22 @@ def remettre_donnees(copie: Path, proj: Path, stamp: str, journal: Journal, ui: 
         src = copie / nom if nom else copie
         if not src.is_dir():
             continue
-        dest = resoudre(chemin, proj)
+        dest = destination(nom, chemin, proj)
         ui.etape(f"Remise des données : {nom or '~/OpenRide'}")
         if nom:
             entrees = [(src, dest, nom)]
         else:
             entrees = [(e, dest / e.name, e.name) for e in sorted(src.iterdir())
-                       if e.name not in (FICHIER_EMPLACEMENTS, "copie.json") and e.name not in EXCLUS
+                       if e.name not in (FICHIER_EMPLACEMENTS, FICHIER_MANIFESTE, "copie.json")
+                       and e.name not in EXCLUS
                        and not any(x == e.name or x.startswith(e.name + "/") for x in noms if x != e.name)]
             # « Cache » contient aussi Cache/compilateur : traité comme le reste du Cache (fusion)
             if (src / CACHE_PROTEGE).is_dir() and all(e[2] != CACHE_PROTEGE for e in entrees):
                 entrees.append((src / CACHE_PROTEGE, dest / CACHE_PROTEGE, CACHE_PROTEGE))
         for s, d, rel in entrees:
             if rel == CACHE_PROTEGE or rel.startswith(CACHE_PROTEGE + "/"):
-                n += _fusionner(s, d, sauter={"compilateur"} if rel == CACHE_PROTEGE else set())
+                n += _fusionner(s, d, sauter={"compilateur"} if rel == CACHE_PROTEGE and "Cache/compilateur" in noms
+                               else set())
                 continue
             if d.exists() or d.is_symlink():
                 (de_cote / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -1183,12 +1394,59 @@ def remettre_donnees(copie: Path, proj: Path, stamp: str, journal: Journal, ui: 
                 journal.ecrire(f"mis de côté : {d} → {de_cote / rel}")
             d.parent.mkdir(parents=True, exist_ok=True)
             if s.is_dir():
-                shutil.copytree(s, d, symlinks=True)
+                shutil.copytree(s, d, symlinks=True, copy_function=copier_fichier)
                 n += sum(1 for p in d.rglob("*") if p.is_file())
             else:
-                shutil.copy2(s, d, follow_symlinks=False)
+                copier_fichier(s, d)
                 n += 1
+            appliquer_manifeste(manifeste, rel, d, journal)
+    liens_compatibilite(proj, de_cote, journal)
     return n, de_cote
+
+
+def lire_manifeste(copie: Path) -> dict[str, Any]:
+    """Manifeste d'une copie datée (liens symboliques et droits) ; vide pour une copie d'avant le manifeste,
+    dont les liens sont restés de vrais liens sur un disque ext4."""
+    try:
+        data = json.loads((copie / FICHIER_MANIFESTE).read_text(encoding="utf-8"))
+        return {"present": True, "liens": dict(data.get("liens", {})), "droits": dict(data.get("droits", {}))}
+    except (OSError, ValueError, AttributeError):
+        return {"present": False, "liens": {}, "droits": {}}
+
+
+def appliquer_manifeste(manifeste: dict[str, Any], rel: str, dest: Path, journal: Journal | None = None) -> None:
+    """Après la remise de `rel` (chemin dans la copie) dans `dest` : droits Linux remis (644 sauf ceux notés),
+    liens symboliques refaits. Rien n'est écrasé : un lien n'est refait que si rien n'est à sa place."""
+    pre = rel + "/"
+    if not manifeste.get("present", True):
+        return   # copie d'avant le manifeste (disque ext4) : droits et liens déjà gardés tels quels
+    if dest.is_dir() and not dest.is_symlink():
+        for racine, _, fichiers in os.walk(dest):
+            for f in fichiers:
+                p = Path(racine) / f
+                r = rel + "/" + p.relative_to(dest).as_posix()
+                try:
+                    if not p.is_symlink():
+                        p.chmod(int(manifeste["droits"].get(r, "644"), 8))
+                except (OSError, ValueError):
+                    pass
+    elif dest.is_file() and not dest.is_symlink():
+        try:
+            dest.chmod(int(manifeste["droits"].get(rel, "644"), 8))
+        except (OSError, ValueError):
+            pass
+    for r, cible in sorted(manifeste["liens"].items()):
+        if r != rel and not r.startswith(pre):
+            continue
+        lien = dest if r == rel else dest / r[len(pre):]
+        if lien.exists() or lien.is_symlink():
+            continue
+        try:
+            lien.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(cible, lien)
+        except OSError as exc:
+            if journal is not None:
+                journal.ecrire(f"lien {lien} → {cible} non refait : {exc}")
 
 
 def _fusionner(src: Path, dest: Path, sauter: set[str]) -> int:
@@ -1201,7 +1459,7 @@ def _fusionner(src: Path, dest: Path, sauter: set[str]) -> int:
         (dest / r).mkdir(parents=True, exist_ok=True)
         for f in fichiers:
             if not (dest / r / f).exists() and not (dest / r / f).is_symlink():
-                shutil.copy2(Path(racine) / f, dest / r / f, follow_symlinks=False)
+                copier_fichier(Path(racine) / f, dest / r / f)
                 n += 1
     return n
 
@@ -1214,8 +1472,8 @@ def comparer_copie(copie: Path, proj: Path) -> list[str]:
         if nom.startswith(CACHE_PROTEGE):
             continue
         src = copie / nom if nom else copie
-        dest = resoudre(chemin, proj)
-        sauter = {CACHE_PROTEGE, FICHIER_EMPLACEMENTS, "copie.json"} | {n for n, _ in lire_emplacements(copie) if n}
+        dest = destination(nom, chemin, proj)
+        sauter = {CACHE_PROTEGE, FICHIER_EMPLACEMENTS, FICHIER_MANIFESTE, "copie.json"} | {n for n, _ in lire_emplacements(copie) if n}
         for el in _parcourir(src, "", sauter if not nom else set()):
             if el.genre != "fichier":
                 continue
@@ -1278,7 +1536,10 @@ def verification_courte(proj: Path, godot: Path | None, journal: Journal, ui: Fe
         ok = "Core démarré" in sortie and "Traceback" not in sortie
         out.append(("Le core démarre", ok, "" if ok else "le core ne démarre pas (voir le journal)"))
         ui.etape("Vérification : le compilateur lit la route de démo")
-        demo = Path(tmp) / ".local" / "share" / "openride" / "routes" / "demo.world"
+        # ~/OpenRide/Parcours depuis le dossier unique (lot J9-R4) ; l'ancien emplacement pour une version d'avant
+        demo = next((d for d in (Path(tmp) / "OpenRide" / "Parcours" / "demo.world",
+                                 Path(tmp) / ".local" / "share" / "openride" / "routes" / "demo.world")
+                     if d.is_dir()), Path(tmp) / "OpenRide" / "Parcours" / "demo.world")
         r = journal.lancer([venv / "openride-compiler", "verify", demo], timeout=60, env=env)
         ok = r.returncode == 0
         out.append(("Le compilateur lit une route de démo", ok, "" if ok else "route de démo illisible"))
@@ -1361,6 +1622,8 @@ def reinstaller(ui: Fenetres) -> int:
                                                            if de_cote.exists() else ""))
         else:
             faites.append(remettre_profils_rapides(journal).capitalize())
+        # dossier unique (lot J9-R4) : liens des anciens emplacements vers ~/OpenRide, pour toute version
+        liens_compatibilite(proj, openride_dir() / "Sauvegardes" / f"avant-reinstallation-{stamp}", journal)
         ecrire_version_json(proj, choix, figees, godot, journal)
         etape = "archive datée de la version"
         try:
@@ -1534,7 +1797,12 @@ def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
     ui.etape("Calcul de la taille de la sauvegarde")
     copies = _copies_disque(racine)
     precedente = copies[0] if copies else None
-    plan = planifier(precedente, proj)
+    partage = liens_durs_ok(racine)
+    journal.ecrire(f"disque {type_fs(racine)}, liens durs " + ("acceptés" if partage else "REFUSÉS (essai réel)"))
+    plan = planifier(precedente if partage else None, proj)
+    illisibles_windows = noms_windows(plan)
+    for r in illisibles_windows:
+        journal.ecrire(f"nom illisible sous Windows (copié quand même) : {r}")
     jeu_a_copier = [(d, m) for d, m in archives(archives_pc())
                     if not (racine / "Jeu" / d.name / FICHIER_ARCHIVE).is_file()]
     taille_jeu = sum(f.stat().st_size for d, _ in jeu_a_copier for f in d.rglob("*") if f.is_file())
@@ -1546,7 +1814,10 @@ def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
              + (f" ; le reste n'a pas changé depuis la sauvegarde du {_date_copie(precedente)} et ne prend pas "
                 "de place en plus" if precedente else "")
              + f".\nJeu : {len(jeu_a_copier)} version(s) à recopier ({taille_lisible(taille_jeu)}).\n"
-             f"Place libre sur le disque : {taille_lisible(libre)}.\n\n"
+             f"Place libre sur le disque : {taille_lisible(libre)}.\n"
+             + ("" if partage else "Attention : ce disque n'accepte pas les liens durs ; cette copie datée prend "
+                "toute la place, sans partage avec la précédente.\n")
+             + f"Tout est écrit dans le dossier {racine} ; rien d'autre sur le disque n'est touché.\n\n"
              "Ne débranchez pas le disque pendant la sauvegarde.")
     if besoin > libre:
         vieilles = copies[1:]
@@ -1568,6 +1839,8 @@ def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
             raise Echec("pas assez de place sur le disque, et les anciennes copies sont gardées (votre choix). "
                         "Rien n'a été effacé.")
         for c in a_effacer:
+            if not dans_dossier(c, racine / "Donnees"):
+                raise Echec(f"{c} n'est pas une copie du dossier {racine} : rien n'est effacé.")
             shutil.rmtree(c)
             journal.ecrire(f"ancienne copie effacée (accord donné) : {c}")
     elif not ui.question("lancer", texte, True, oui="Lancer la sauvegarde", non="Annuler"):
@@ -1583,37 +1856,52 @@ def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
     shutil.rmtree(tmp, ignore_errors=True)
     total = max(plan.a_copier, 1)
     ui.etape("Sauvegarde des données : début")
+    manifeste = manifeste_vide()
     try:
-        rates = copier_plan(plan, tmp, precedente, lambda fait: ui.etape(
+        rates = copier_plan(plan, tmp, precedente if partage else None, lambda fait: ui.etape(
             f"Sauvegarde des données : {taille_lisible(fait)} sur {taille_lisible(total)} recopiés "
-            f"({100 * fait // total} %)"))
+            f"({100 * fait // total} %)"), manifeste)
         (tmp / FICHIER_EMPLACEMENTS).write_text(json.dumps({"emplacements": plan.emplacements}, ensure_ascii=False,
                                                            indent=2) + "\n", encoding="utf-8")
+        manifeste.update({"disque": type_fs(racine), "liens_durs": partage, "noms_windows": illisibles_windows})
+        (tmp / FICHIER_MANIFESTE).write_text(json.dumps(manifeste, ensure_ascii=False, indent=2) + "\n",
+                                             encoding="utf-8")
         os.replace(tmp, dest)
-        lien = racine / "Donnees" / "derniere"
-        lien_tmp = lien.with_name("derniere.sauvegarde-tmp")
-        if lien_tmp.is_symlink() or lien_tmp.exists():
-            lien_tmp.unlink()
-        os.symlink(dest.name, lien_tmp)
-        os.replace(lien_tmp, lien)
+        derniere = racine / "Donnees" / FICHIER_DERNIERE
+        derniere_tmp = derniere.with_name(FICHIER_DERNIERE + ".sauvegarde-tmp")
+        derniere_tmp.write_text(dest.name + "\n", encoding="utf-8")
+        os.replace(derniere_tmp, derniere)
         for d, m in jeu_a_copier:
             ui.etape(f"Copie du jeu, version {m.get('version')}")
             cible = racine / "Jeu" / d.name
             t = cible.with_name(cible.name + ".sauvegarde-tmp")
             shutil.rmtree(t, ignore_errors=True)
             t.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(d, t)
+            shutil.copytree(d, t, copy_function=copier_fichier)
             os.replace(t, cible)
         ui.etape("Copie du programme « Réinstaller OpenRide » et du LISEZMOI")
         moi = Path(__file__).resolve()
         if moi != (racine / NOM_FICHIER).resolve():
-            shutil.copy2(moi, racine / NOM_FICHIER)
-        (racine / NOM_FICHIER).chmod(0o755)
+            copier_fichier(moi, racine / NOM_FICHIER)
+        try:
+            (racine / NOM_FICHIER).chmod(0o755)
+        except OSError:   # NTFS : pas de droits Linux ; lancer avec « python3 Reinstaller-OpenRide »
+            pass
         lisezmoi = proj / "docs" / "INSTALLATION.md"
         if not lisezmoi.is_file():   # programme lancé depuis scripts/ d'un autre dossier du jeu
             lisezmoi = Path(__file__).resolve().parent.parent / "docs" / "INSTALLATION.md"
         if lisezmoi.is_file():
-            shutil.copy2(lisezmoi, racine / "LISEZMOI.txt")
+            copier_fichier(lisezmoi, racine / "LISEZMOI.txt")
+            fiche_ia = lisezmoi.with_name("PROCEDURE_IA_REINSTALLATION.md")
+            if fiche_ia.is_file():
+                copier_fichier(fiche_ia, racine / "PROCEDURE_IA.md")
+        ui.etape("Copie des skills de création de parcours")
+        projet_skills = lisezmoi.parent.parent if lisezmoi.is_file() else proj
+        try:
+            journal.ecrire(f"skills copiées dans {racine / 'Outils' / 'skills'} : "
+                           f"{copier_skills(projet_skills, racine / 'Outils' / 'skills')}")
+        except OSError as exc:   # les données sont déjà sauvegardées : dit au journal, sans faire échouer
+            journal.ecrire(f"copie des skills sur le disque impossible : {exc}")
     except DisqueEnErreur as exc:
         shutil.rmtree(tmp, ignore_errors=True)
         _ecrire_derniere(racine, date, plan, f"ÉCHEC : disque en erreur ({exc})")
@@ -1630,6 +1918,9 @@ def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
                             "(Elles ne prennent de la place que pour les fichiers qui ont changé.)", False,
                             oui="Effacer", non="Tout garder"):
         for c in trop:
+            if not dans_dossier(c, racine / "Donnees"):
+                journal.ecrire(f"{c} n'est pas dans {racine / 'Donnees'} : pas effacé")
+                continue
             shutil.rmtree(c)
             journal.ecrire(f"ancienne copie effacée (accord donné) : {c}")
     duree = int(time.monotonic() - debut)
@@ -1642,10 +1933,12 @@ def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
         ui.erreur(f"{resultat} (premier : {rates[0][0]}, {rates[0][1]}). Tout le reste est sauvegardé dans "
                   f"{dest}.\nJournal : {journal.chemin}")
         return 1
-    _ecrire_derniere(racine, date, plan, "Tout est sauvegardé")
+    note_windows = (f"\n{len(illisibles_windows)} nom(s) de fichier ne seront pas lisibles sous Windows (Linux "
+                    f"les relit sans problème), par exemple {illisibles_windows[0]}." if illisibles_windows else "")
+    _ecrire_derniere(racine, date, plan, "Tout est sauvegardé" + note_windows.replace("\n", " "))
     journal.ecrire(f"RÉSULTAT : tout est sauvegardé dans {dest} ({duree} s)")
     ui.fin_etape()
-    ui.info(f"Tout est sauvegardé.\n\n{plan.fichiers} fichiers ({taille_lisible(plan.total)}) dans {dest}, "
+    ui.info(f"Tout est sauvegardé.{note_windows}\n\n{plan.fichiers} fichiers ({taille_lisible(plan.total)}) dans {dest}, "
             f"dont {taille_lisible(plan.a_copier)} recopiés, en {duree // 60} min {duree % 60} s.\n"
             f"Jeu : {len(jeu_a_copier)} version(s) ajoutée(s) dans {racine / 'Jeu'}.\n"
             f"Copies datées sur le disque : {len(_copies_disque(racine))}.\n"

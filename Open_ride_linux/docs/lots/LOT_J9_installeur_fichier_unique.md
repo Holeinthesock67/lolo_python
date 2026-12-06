@@ -117,6 +117,7 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 | `Sauvegardes/` | les sauvegardes elles-mêmes (lot SV1, déjà dans `main`), portées à 10 versions (§5.3) | — (c'est la destination) |
 | `Logs/`, `Journaux/` | journaux | Non |
 
+- **Dossier `Themes/` (jusqu'à 5 Go), décision du propriétaire du 4 décembre 2026 :** sauvegardé seulement par la grosse sauvegarde sur disque externe, jamais dans les 10 sauvegardes rapides du PC (place et durée du lancement).
 - **Règle de sauvegarde unique :** copier **tout** `~/OpenRide`, sauf `Sauvegardes/`, `Logs/` et `Journaux/`. La liste d'exclusion est écrite à un seul endroit du code et affichée dans la notice.
 - **Sauvegarde incrémentale** : chaque version ne recopie que les fichiers changés ; les autres sont des liens durs vers la version précédente (comme SV1). Dix versions ne coûtent donc guère plus qu'une.
 - **Deux niveaux, aucun service en ligne** (décision du propriétaire du 3 décembre 2026, 21 h 40 : « une grosse sauvegarde sur disque externe, on oublie Google Drive ») :
@@ -125,7 +126,7 @@ Constat du 3 décembre : les données du jeu sont éparpillées (`~/OpenRide`, `
 - **Contenu du disque externe** (proposé le 3 décembre 2026) : un seul dossier lisible à l'œil, sans format propriétaire (les fichiers restent des fichiers ordinaires, ouvrables sans le jeu) :
 
 ```
-OpenRide-Sauvegarde/
+OpenRide/                          seul dossier du programme, à la racine du disque (créé s'il manque)
 ├── Reinstaller-OpenRide          le programme, à double-cliquer
 ├── LISEZMOI.txt                  le mode d'emploi complet (§5.8)
 ├── PROCEDURE_IA.md               la même tâche, écrite pour une IA (§5.9)
@@ -139,13 +140,14 @@ OpenRide-Sauvegarde/
 └── Donnees/
     ├── 2026-12-14_21h00/          copie complète de ~/OpenRide à cette date
     ├── 2026-12-20_08h30/          les fichiers inchangés ne prennent pas de place en plus (liens durs)
-    └── derniere -> 2026-12-20_08h30
+    ├── 2026-12-20_08h30/manifeste.json   liens symboliques et droits Linux (NTFS ne les garde pas)
+    └── derniere.txt               « 2026-12-20_08h30 »
 ```
 
   **Skills et outils de parcours :** les skills `nouvelle-route` et `revue-captures` vivent dans le compte Claude du propriétaire, pas dans le dépôt. Pour ne pas les perdre : (a) une copie de leurs fichiers est versée dans le dépôt (`docs/skills/`, avec la fiche de procédure prévue au chantier A8 des routes automatiques), donc gardée par GitHub ; (b) une copie va dans `Outils/skills/` à chaque grosse sauvegarde. Le pack local « Mes routes » est dans `~/OpenRide`, donc dans `Donnees/`. « Réinstaller OpenRide » remet `Outils/depot/` quand la case « Remettre aussi les outils de développement » est cochée (§5.6), et rappelle en mots comment réimporter les skills dans Claude si le compte les a perdus.
 
   Dans chaque copie de `Donnees/` on retrouve exactement les dossiers de `~/OpenRide` (`Profils/`, `GPX/`, `Parcours/`, `Themes/`, `Paquet/`, `Cache/`…). Les plus anciennes copies datées sont effacées seulement quand le disque manque de place, jamais la dernière ; le programme le dit avant.
-- **Format du disque externe** : ext4 (système de fichiers Linux), nécessaire aux liens durs des copies datées et aux droits des fichiers. Le programme vérifie le format au premier choix du disque et, si c'est exFAT ou NTFS, explique en mots comment le reformater (sans jamais le faire seul). Conseillé : deux disques en alternance, dont un rangé hors de la pièce du PC.
+- **Format du disque externe** : ~~ext4~~ **NTFS** (décision du propriétaire du 6 décembre 2026 : lisible sous Linux et sous Windows ; il le formate lui-même), ext4 toujours accepté. Liens durs essayés pour de vrai sur le disque à chaque sauvegarde ; droits Linux et liens symboliques gardés dans `manifeste.json` de chaque copie et refaits à la remise ; noms illisibles sous Windows (caractères interdits, noms réservés, casse, longueur) copiés quand même et dits. FAT et exFAT refusés, avec l'explication en mots (sans jamais reformater). **Le disque sert aussi à autre chose** (même jour) : tout est dans le dossier `OpenRide/` de sa racine, créé s'il manque ; rien n'est lu, écrit ni effacé en dehors. Conseillé : deux disques en alternance, dont un rangé hors de la pièce du PC.
 - `Cache/monde` est copié **en lecture seule** : jamais modifié, jamais déplacé ; remis seulement s'il est absent.
 - « Réinstaller OpenRide » sait tout remettre depuis le disque externe, **sans réseau** (le jeu, ses dépendances figées et toutes les données).
 - Inventaire des tailles réelles sur le PC (lecture seule) au début de J9, montré au propriétaire, pour choisir un disque assez grand.
@@ -160,7 +162,7 @@ Un seul mode d'emploi **complet**, en français, en phrases simples, qui expliqu
 
 Chapitres obligatoires :
 
-1. **Ce qui est où** : le dossier `~/OpenRide` et chacun de ses sous-dossiers, le disque externe (`OpenRide-Sauvegarde/` et chacun de ses dossiers), GitHub ; ce qui est sauvegardé et ce qui ne l'est pas (journaux).
+1. **Ce qui est où** : le dossier `~/OpenRide` et chacun de ses sous-dossiers, le disque externe (`OpenRide/` et chacun de ses dossiers), GitHub ; ce qui est sauvegardé et ce qui ne l'est pas (journaux).
 2. **Installer le jeu pour la première fois.**
 3. **Mettre à jour** : dans le jeu ; revenir à une version précédente.
 4. **Sauvegarder** : sauvegardes rapides automatiques sur le PC ; grosse sauvegarde sur disque externe (choisir le disque, lancer, lire le bilan, place disque).
@@ -197,7 +199,7 @@ Chaque lot = une PR à part, sans fusion sans go du propriétaire ; aucun banc P
 | Lot | Contenu | Dépend de |
 | --- | --- | --- |
 | **J9-R1** | Programme « Réinstaller OpenRide » (§5.1, §5.2) : choix de la source (GitHub ou disque externe) et de la version, dépendances, vérification courte, bilan en mots, journal ; fichier de versions figées `versions.toml` (§5.4) ; icône et entrée de menu | — |
-| **J9-R2** | Sauvegardes (§5.3, §5.7) : sauvegardes rapides portées à 10 versions (extension de SV1) ; grosse sauvegarde sur disque externe (`OpenRide-Sauvegarde/`, incrémentale, contrôle ext4, taille avant, bilan, `LISEZMOI.txt` et programme recopiés) ; bouton dans le jeu ; proposition avant mise à jour. Lit les emplacements actuels (pas de déménagement) | — |
+| **J9-R2** | Sauvegardes (§5.3, §5.7) : sauvegardes rapides portées à 10 versions (extension de SV1) ; grosse sauvegarde sur disque externe (`OpenRide/`, incrémentale, contrôle ext4, taille avant, bilan, `LISEZMOI.txt` et programme recopiés) ; bouton dans le jeu ; proposition avant mise à jour. Lit les emplacements actuels (pas de déménagement) | — |
 | **J9-R3** | LISEZMOI complet (§5.8) en trois copies ; recette de la répétition sur dossier vierge (§5.5) : partie GitHub en cloud, partie disque externe sur le PC (file des bancs) | R1, R2 |
 
 **Temps 2, juste après la 6.0.0**
