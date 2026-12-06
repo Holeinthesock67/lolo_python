@@ -14,7 +14,7 @@ Vérifier sur le HomeTrainer et le Click que le mode est jouable, sûr et amusan
 ## 2. À lire
 
 1. `docs/5.0/PLAN_SERIE_CT.md` (décisions du propriétaire du 29 octobre), `docs/SPECIFICATION_GENERALE.md` §6.1 et §7.1, `docs/contracts/ipc_v1.md`.
-2. `docs/PROTOCOLE_TEST_2026-10-26.md` (format des recettes), plan `docs/5.0/PLAN_SERIE_CT.md` §5 (sécurité).
+2. `docs/archives/PROTOCOLE_TEST_2026-10-26.md` (format des recettes), plan `docs/5.0/PLAN_SERIE_CT.md` §5 (sécurité).
 
 ## 3. Prérequis
 

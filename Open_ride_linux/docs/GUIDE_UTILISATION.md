@@ -255,10 +255,10 @@ Vos séances vous font gagner des cartes à collectionner : distance cumulée, l
 
 ## 10. Crédits des données
 
-Les packs « Cols célèbres » et « Tours célèbres » livrés avec le jeu, le monde ouvert et les parcours que vous compilez utilisent :
+Les packs « Cols célèbres » et « Tours célèbres » livrés avec le jeu, le pack « Routes du monde » et les parcours que vous compilez utilisent :
 
 - **OpenStreetMap** : données routières et cartographiques © contributeurs OpenStreetMap, disponibles sous la licence Open Database License (ODbL 1.0), <https://www.openstreetmap.org/copyright>. Les traces du pack sont une base de données dérivée, sous la même licence.
 - **Copernicus GLO-30** (relief) : © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni dans le cadre du programme Copernicus de l'Union européenne.
-- **FABDEM V1-2** (relief au sol nu du monde ouvert, sans bâtiments ni arbres) : Hawker L., Uhe P., Paulo L. et al. (2022), *A 30 m global map of elevation with forests and buildings removed*, Environmental Research Letters 17, 024016 ; université de Bristol, licence CC BY-NC-SA 4.0 (usage non commercial).
-- **IGN RGE ALTI** (relief du monde ouvert en France) : © IGN, Géoplateforme, licence ouverte Etalab 2.0.
+- **FABDEM V1-2** (relief au sol nu, sans bâtiments ni arbres) : Hawker L., Uhe P., Paulo L. et al. (2022), *A 30 m global map of elevation with forests and buildings removed*, Environmental Research Letters 17, 024016 ; université de Bristol, licence CC BY-NC-SA 4.0 (usage non commercial).
+- **IGN RGE ALTI** (relief au sol nu en France) : © IGN, Géoplateforme, licence ouverte Etalab 2.0.
 - **ESA WorldCover 2021** (couches de biome) : © ESA WorldCover project 2021, contenu sous licence CC BY 4.0.

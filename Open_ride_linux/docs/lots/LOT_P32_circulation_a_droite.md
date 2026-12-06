@@ -32,7 +32,7 @@ P25 et P28 livrés.
 
 ## 5. Fichiers concernés
 
-- **Modifiés :** `engine/scripts/road_builder.gd`, `main.gd`, `bots_view.gd`, `traffic_model.gd`, `road_cyclists_model.gd`, `living_decor.gd` ; `engine/tests/visual_check.py` (scène `voies`, contacts), `sim_bench.py` (contacts) ; tests `test_traffic_model.gd`, `test_road_cyclists_model.gd`, `test_bots_view_model.gd`, `test_living_decor.gd` ; `engine/tests/README.md`, `docs/OUTILS_DE_TEST.md`, `docs/RECETTE_P27.md`, index.
+- **Modifiés :** `engine/scripts/road_builder.gd`, `main.gd`, `bots_view.gd`, `traffic_model.gd`, `road_cyclists_model.gd`, `living_decor.gd` ; `engine/tests/visual_check.py` (scène `voies`, contacts), `sim_bench.py` (contacts) ; tests `test_traffic_model.gd`, `test_road_cyclists_model.gd`, `test_bots_view_model.gd`, `test_living_decor.gd` ; `engine/tests/README.md`, `docs/OUTILS_DE_TEST.md`, `docs/archives/RECETTE_P27.md`, index.
 - **Interdits :** le core, les contrats, la position des bots dans le core (seul leur affichage bouge).
 
 ## 6. Modifications de contrat autorisées

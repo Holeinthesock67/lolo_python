@@ -11,7 +11,7 @@ Essai du 25 octobre, marches de pente 0 / 7 % : environ 22 s ressenties avant qu
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md`, `docs/lots/LOT_M8_journal_lanceur.md` (journal du lanceur et `log_report`), `docs/AUDIT_FTMS_2026-10-24.md`.
+1. `docs/lots/00_INDEX.md`, `docs/lots/LOT_M8_journal_lanceur.md` (journal du lanceur et `log_report`), `docs/archives/AUDIT_FTMS_2026-10-24.md`.
 2. Code : `core/src/openride_core/ftms_driver.py` (`ControlPoint.call`, `on_indication`, `_flush_command`, `_on_status`, `_release`), `ftms.py` (codes d'opération, `parse_control_response`, `parse_machine_status`), `config.py`, `tools/log_report.py`, `ble_sim.py` (trainer simulé).
 
 ## 3. Prérequis

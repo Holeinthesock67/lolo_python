@@ -188,7 +188,7 @@ Réalisée pendant la recette visuelle d'Y2, qui renvoie ici. Rien de cette éta
 
 ## 8. Fichiers concernés
 
-- **Modifiés (étape 1) :** `engine/scripts/quality_presets.gd`, `render_quality.gd`, `engine/project.godot`, `engine/tests/unit/test_quality_presets.gd`, `test_render_quality.gd`, ce cahier, `docs/lots/00_INDEX.md`, `docs/SUIVI_AVANCEMENT.md`, `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md`.
+- **Modifiés (étape 1) :** `engine/scripts/quality_presets.gd`, `render_quality.gd`, `engine/project.godot`, `engine/tests/unit/test_quality_presets.gd`, `test_render_quality.gd`, ce cahier, `docs/lots/00_INDEX.md`, `docs/SUIVI_AVANCEMENT.md`, `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md`.
 - **Étapes 2 à 4 :** les mêmes fichiers (`quality_presets.gd`, `render_quality.gd`, leurs tests) ; la brume de la météo de l'étape 3 passe par `RenderQuality.apply_weather_fog`, déjà appelée par `living_decor.gd`, sans toucher ce dernier.
 - **Hors lot :** les clés `LIVING` (décor vivant, fils P22 à P27 et herbe), `crowd_renderer.gd`, `grass_tufts.gd`, `fauna_*.gd`, `traffic_*.gd`, les shaders de la route et du terrain (Y11), les menus.
 

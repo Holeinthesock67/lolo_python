@@ -3,7 +3,7 @@
 Date de préparation : 27 octobre 2026  
 Code : `main` après T8, T9 et T10 (PR #408, #409, #414) ; l'étape 8 attend T12, T13 et T15.  
 Machine cible : PC du propriétaire (GTX 1060, écran 1 920 × 1 080), home trainer et Click  
-Cahier : [LOT_T11_recette.md](lots/LOT_T11_recette.md)
+Cahier : [LOT_T11_recette.md](../lots/LOT_T11_recette.md)
 
 **Règle de la recette : aucune étape ne dépasse 10 minutes sur le vélo.** Chaque étape dit quand s'arrêter. Entre deux étapes, pause libre : on peut en faire une seule par jour. À cocher par le propriétaire : « fait », ou « à corriger » avec une remarque. Les valeurs réelles (FTP, poids, appareils) restent dans `~/OpenRide/config.toml`, jamais dans le dépôt ; tes traces GPS restent sur ton PC.
 

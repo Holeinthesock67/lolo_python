@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Série Y (fin de projet, `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4, technique T4). Avec PSSM, un objet présent dans plusieurs cascades est dessiné une fois par cascade pour les ombres, plus une fois pour l'image. La **qualité** des ombres (atlas, filtre, nombre de cascades) est réglée par l'étape 1 du cahier Y13 (PR #446) ; ce lot s'occupe du **coût** :
+Série Y (fin de projet, `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4, technique T4). Avec PSSM, un objet présent dans plusieurs cascades est dessiné une fois par cascade pour les ombres, plus une fois pour l'image. La **qualité** des ombres (atlas, filtre, nombre de cascades) est réglée par l'étape 1 du cahier Y13 (PR #446) ; ce lot s'occupe du **coût** :
 
 - quels objets portent une ombre (petits objets, objets lointains, objets en mouvement) ;
 - jusqu'où le soleil projette des ombres dans chaque préréglage, et comment les cascades se partagent cette distance.
@@ -16,7 +16,7 @@ Règle de la série : une piste n'est gardée que si elle gagne au moins 3 % d'i
 
 ## 2. À lire
 
-1. `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T4) ; documentation de Godot « Lights and shadows » ; cahier Y13 (PR #446) §5 et §8 ; `docs/lots/LOT_S1_rendu_invisible.md` (piste 5).
+1. `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T4) ; documentation de Godot « Lights and shadows » ; cahier Y13 (PR #446) §5 et §8 ; `docs/lots/LOT_S1_rendu_invisible.md` (piste 5).
 2. Code : `engine/scripts/render_quality.gd` (soleil, distance des ombres), `quality_presets.gd`, et chaque script qui crée des objets 3D : `tree_renderer.gd`, `osm_streamer.gd`, `roadside_props.gd`, `fauna_renderer.gd`, `traffic_renderer.gd`, `crowd_renderer.gd`, `wind_turbines.gd`, `flags.gd`, `bots_view.gd`, `segment_markers.gd`, `grass_tufts.gd` ; `engine/scripts/perf_probe.gd`.
 
 ## 3. Prérequis
@@ -36,7 +36,7 @@ Y2 livré ; étape 1 de Y13 fusionnée (sinon, faire d'abord sa partie ombres).
 
 ## 5. Fichiers concernés
 
-- **Modifiés :** `engine/scripts/quality_presets.gd`, `render_quality.gd` et les scripts de rendu du §2.2 (une ligne `cast_shadow` chacun au plus) ; `engine/tests/unit/test_quality_presets.gd`, `test_render_quality.gd` ; ce cahier, `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` (résultats), `docs/lots/00_INDEX.md`, `docs/SUIVI_AVANCEMENT.md`.
+- **Modifiés :** `engine/scripts/quality_presets.gd`, `render_quality.gd` et les scripts de rendu du §2.2 (une ligne `cast_shadow` chacun au plus) ; `engine/tests/unit/test_quality_presets.gd`, `test_render_quality.gd` ; ce cahier, `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` (résultats), `docs/lots/00_INDEX.md`, `docs/SUIVI_AVANCEMENT.md`.
 - **Interdits :** atlas, filtre et nombre de cascades (Y13), le compilateur, le core, les contrats.
 
 ## 6. Modifications de contrat autorisées

@@ -3,7 +3,7 @@
 Date : 28 octobre 2026  
 Code : `main` après la PR du lot P27  
 Machine cible : PC du propriétaire (GTX 1060, écran 1 920 × 1 080), HomeTrainer et Click  
-Cahier : [LOT_P27_integration_recette_decor_vivant_2.md](lots/LOT_P27_integration_recette_decor_vivant_2.md)  
+Cahier : [LOT_P27_integration_recette_decor_vivant_2.md](../lots/LOT_P27_integration_recette_decor_vivant_2.md)  
 Recette précédente : [RECETTE_P17.md](RECETTE_P17.md) (première vague : météo, éoliennes, panneaux, foule).
 
 Trois blocs de moins de 10 minutes chacun, puis la mesure en `low` au banc. À cocher par le propriétaire. Les valeurs réelles (FTP, poids, appareils) restent dans `~/OpenRide/config.toml`, jamais dans le dépôt.

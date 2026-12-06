@@ -21,7 +21,7 @@ T3 à T10 et T12 à T15 livrés. Le PC doit être libre (aucun autre essai en co
 
 ## 4. Travail demandé
 
-Une fiche de recette `docs/RECETTE_SERIE_T.md`, remplie pendant l'essai, avec pour chaque point « fait », « à corriger » et la remarque :
+Une fiche de recette `docs/archives/RECETTE_SERIE_T.md`, remplie pendant l'essai, avec pour chaque point « fait », « à corriger » et la remarque :
 
 1. **Préparation :** `pytest -q` dans `core/` et `compiler/`, tests Godot sans écran ; compilation d'une trace réelle avec une montée (`openride-compiler build`), fichier `<trace>.segments.toml` avec un sprint manuel, `openride-compiler info`.
 2. **Sprint :** panneaux d'approche, portiques, chrono, résultat, record écrit, points du maillot vert.
@@ -35,7 +35,7 @@ Une fiche de recette `docs/RECETTE_SERIE_T.md`, remplie pendant l'essai, avec po
 
 ## 5. Fichiers concernés
 
-- **Nouveau :** `docs/RECETTE_SERIE_T.md`, préparée le 27 octobre en étapes de 10 minutes au plus sur le vélo (règle du propriétaire), à remplir pendant l'essai.
+- **Nouveau :** `docs/archives/RECETTE_SERIE_T.md`, préparée le 27 octobre en étapes de 10 minutes au plus sur le vélo (règle du propriétaire), à remplir pendant l'essai.
 - Corrections éventuelles : issues séparées, un lot de correction chacune.
 
 ## 6. Modifications de contrat autorisées

@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, validé par le propriétaire le 31 octobre) : la ceinture cardio choisie dans l'écran **Appareils** était enregistrée (`drivers.hr_address`, `drivers.hr_name`) sans être activée. `drivers.hr` restait à `none`, le lanceur ne passe pas `--hr` : la ceinture n'était jamais lue, sauf en éditant `config.toml` à la main. Aucun appareil ne pouvait non plus être retiré depuis le menu.
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, validé par le propriétaire le 31 octobre) : la ceinture cardio choisie dans l'écran **Appareils** était enregistrée (`drivers.hr_address`, `drivers.hr_name`) sans être activée. `drivers.hr` restait à `none`, le lanceur ne passe pas `--hr` : la ceinture n'était jamais lue, sauf en éditant `config.toml` à la main. Aucun appareil ne pouvait non plus être retiré depuis le menu.
 
 ## 2. Spécification
 
@@ -37,4 +37,4 @@ Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, valid
 
 ## Livraison
 
-PR #643, fusionnée le 31 octobre 2026. Statut remis à jour par la passe documentaire du 1er novembre, d'après les PR fusionnées ; statut précédent : « Audit des options du 31 octobre (docs/AUDIT_OPTIONS_MENUS_2026-10-31.md), validé par le propriétaire ; en PR ».
+PR #643, fusionnée le 31 octobre 2026. Statut remis à jour par la passe documentaire du 1er novembre, d'après les PR fusionnées ; statut précédent : « Audit des options du 31 octobre (docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md), validé par le propriétaire ; en PR ».

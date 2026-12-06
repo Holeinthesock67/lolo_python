@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Série Y (fin de projet, `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §7). Le core calcule les bots à 50 Hz et envoie l'état à 30 Hz ; l'engine (`bots_view_model.gd`, lot O7) les affiche en extrapolant la dernière trame (`s + v × âge`, borné à 1 s), toujours à 1,5 m à droite de la route. D'où de petits sauts à chaque trame quand la vitesse change, et des bots qui se superposent quand ils se doublent. Décision du propriétaire du 27 octobre (§0, question 11) : **un retard d'affichage d'environ 0,1 s est accepté**.
+Série Y (fin de projet, `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §7). Le core calcule les bots à 50 Hz et envoie l'état à 30 Hz ; l'engine (`bots_view_model.gd`, lot O7) les affiche en extrapolant la dernière trame (`s + v × âge`, borné à 1 s), toujours à 1,5 m à droite de la route. D'où de petits sauts à chaque trame quand la vitesse change, et des bots qui se superposent quand ils se doublent. Décision du propriétaire du 27 octobre (§0, question 11) : **un retard d'affichage d'environ 0,1 s est accepté**.
 
 Ce lot, entièrement dans l'engine et sans changement de contrat :
 
@@ -17,7 +17,7 @@ Ce lot, entièrement dans l'engine et sans changement de contrat :
 
 ## 2. À lire
 
-1. `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §7 ; « Snapshot interpolation » de Glenn Fiedler ; Reynolds, « Steering Behaviors » (liens au §9 de la recherche).
+1. `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §7 ; « Snapshot interpolation » de Glenn Fiedler ; Reynolds, « Steering Behaviors » (liens au §9 de la recherche).
 2. `docs/lots/LOT_O7_affichage_bots.md`, `LOT_T15_hud_bots_voisins.md`, `LOT_V6_avatar_engine.md` (modèle du cycliste construit par code), `docs/contracts/ipc_v1.md` (liste `bots` : `id`, `name`, `s`, `v`, `kind`, `gap_s`).
 3. Code : `engine/scripts/bots_view_model.gd`, `bots_view.gd`, `camera_follow.gd` (extrapolation bornée de la caméra), `people_mesh.gd` (`build_bike`, `build_person`), `route_data.gd`.
 

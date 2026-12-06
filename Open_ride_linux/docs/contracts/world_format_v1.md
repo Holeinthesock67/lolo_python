@@ -585,6 +585,8 @@ Une tuile de 101 × 101 échantillons `float32` pèse 40 804 octets.
 
 ## 13. Monde vivant (monde ouvert, série W)
 
+> **Retiré.** Le monde vivant n'est plus produit ni lu depuis le lot MO3 (4 décembre 2026, monde ouvert retiré). Cette section est gardée comme historique ; le reste du format (parcours compilés) est en vigueur.
+
 Ajout compatible (lot W1, mineur 1.4 de `format_version`, le premier libre après la 1.3 de T1). Un monde vivant est un `.world` que le générateur `openride-worldgen` prolonge pendant la séance (`docs/2.0/PLAN_SERIE_W.md`, `docs/contracts/worldgen_v1.md`). Il se lit comme un parcours compilé, avec les différences ci-dessous ; un lecteur qui ne connaît pas `live` ne doit pas l'ouvrir (il n'est jamais rangé dans `~/.local/share/openride/routes/`).
 
 **Dossier.** `<cache_dir>/seances/<id>.world/`, avec `<id>` = `ow-<AAAAMMJJ-HHMMSS>` et `cache_dir` = `~/OpenRide/Cache/monde` par défaut.

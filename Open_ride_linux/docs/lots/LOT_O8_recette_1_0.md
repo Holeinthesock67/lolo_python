@@ -13,7 +13,7 @@ Déclarer la 1.0 quand OpenRide a été installé, utilisé et validé de bout e
 
 ## 2. À lire
 
-`docs/SUIVI_AVANCEMENT.md` §3, `docs/RECETTE_E3_E4.md`, `docs/SRS_v1.1.md` §13, `docs/GUIDE_UTILISATION.md` (O6), `CHANGELOG.md` (O2).
+`docs/SUIVI_AVANCEMENT.md` §3, `docs/archives/RECETTE_E3_E4.md`, `docs/SRS_v1.1.md` §13, `docs/GUIDE_UTILISATION.md` (O6), `CHANGELOG.md` (O2).
 
 ## 3. Prérequis
 
@@ -21,7 +21,7 @@ Série N fusionnée, O1 à O6 et O9 à O15 fusionnés ; O7 selon le choix du pro
 
 ## 4. Liste de recette
 
-Chaque ligne se coche dans ce cahier (section « Livraison ») avec la date et, si besoin, le numéro de la PR qui a corrigé un défaut. Les lignes **en gras** sont bloquantes pour la 1.0 ; les autres peuvent glisser en 1.0.x. Le pas à pas de chaque ligne (commandes, attendus, journaux) est dans [PROTOCOLE_TEST_2026-10-26.md](../PROTOCOLE_TEST_2026-10-26.md), qui cite ces lignes « O8 ligne n » ; les autres essais encore à faire sur le PC sont au §3 de [SUIVI_AVANCEMENT.md](../SUIVI_AVANCEMENT.md).
+Chaque ligne se coche dans ce cahier (section « Livraison ») avec la date et, si besoin, le numéro de la PR qui a corrigé un défaut. Les lignes **en gras** sont bloquantes pour la 1.0 ; les autres peuvent glisser en 1.0.x. Le pas à pas de chaque ligne (commandes, attendus, journaux) est dans [PROTOCOLE_TEST_2026-10-26.md](../archives/PROTOCOLE_TEST_2026-10-26.md), qui cite ces lignes « O8 ligne n » ; les autres essais encore à faire sur le PC sont au §3 de [SUIVI_AVANCEMENT.md](../SUIVI_AVANCEMENT.md).
 
 **Installation (session Ubuntu vierge ou second compte)**
 1. **Installation en une commande (N14), icône présente, premier démarrage guidé.**
@@ -45,7 +45,7 @@ Chaque ligne se coche dans ce cahier (section « Livraison ») avec la date et, 
 15. Un `.erg` exporté de GoldenCheetah roulé en entier (O9) ; un parcours choisi par la bibliothèque avec ses filtres (O15) ; le pack « Cols célèbres » construit sur le PC et un col roulé (O16).
 
 **Rendu (GTX 1060, 1 920 × 1 080)**
-16. **Recette E3/E4 (`docs/RECETTE_E3_E4.md`) : ciel, brouillard, arbres, bâtiments, eau, sons.**
+16. **Recette E3/E4 (`docs/archives/RECETTE_E3_E4.md`) : ciel, brouillard, arbres, bâtiments, eau, sons.**
 17. **30 images/s en qualité basse sur un parcours avec village (SRS sprints 3 et 5), relevé `[perf-rendu]`.**
 18. **1 h de séance sans plantage ni saccade visible.** Outil : `engine/tests/sim_bench.py --native --scenario endurance --size 1920x1080` (lot X16) vérifie aussi la ligne 17 et la croissance de la mémoire.
 19. Préparation des arbres sous 150 ms sur le PC cible (`UNIT=test_tree_renderer`, O1 : 87 ms relevés le 27 octobre, seuil de CI 170 ms) et une séance en qualité `high` sans à-coup.

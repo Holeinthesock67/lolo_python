@@ -18,7 +18,7 @@ Vérifier automatiquement les exigences de durée de la SRS §12 sans pédaler 3
 1. `docs/lots/00_INDEX.md`.
 2. `docs/SRS_v1.1.md` §5 (physique), §9 (journal, FIT), §12 (exigences).
 3. `docs/contracts/ipc_v1.md` (taille maximale d'une trame).
-4. `docs/AUDIT_2026-10-23.md`, constat F7.
+4. `docs/archives/AUDIT_2026-10-23.md`, constat F7.
 5. Code : `core/src/openride_core/session.py` (`CoreSession._step`) ; `core/tests/test_workout.py` (fonctions `make_session` et `run`, qui font avancer la séance en temps accéléré sans boucle asyncio).
 
 ## 3. Prérequis
@@ -45,7 +45,7 @@ Nouveau fichier `core/tests/test_endurance.py`. Tests marqués `@pytest.mark.slo
 ## 5. Fichiers concernés
 
 - **Nouveau :** `core/tests/test_endurance.py`.
-- **Modifiés :** `core/pyproject.toml` (marqueur `slow` uniquement), `docs/AUDIT_2026-10-23.md` (suivi de F7), `docs/SUIVI_AVANCEMENT.md` (une ligne).
+- **Modifiés :** `core/pyproject.toml` (marqueur `slow` uniquement), `docs/archives/AUDIT_2026-10-23.md` (suivi de F7), `docs/SUIVI_AVANCEMENT.md` (une ligne).
 
 Si un défaut est trouvé dans le code de production (dérive, fuite), **s'arrêter et le signaler** au lieu de corriger.
 

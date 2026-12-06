@@ -28,7 +28,7 @@ Règle du propriétaire (28 octobre) : une séance vélo tient en 20 minutes de 
 ## 4. Fichiers
 
 - **Nouveaux :** `scripts/pre_vol.py`, `scripts/pre_vol_seances.toml`, `core/tests/test_pre_vol.py`.
-- **Modifiés :** `core/pyproject.toml` (marque `recette_sans_velo`), tests marqués, `docs/OUTILS_DE_TEST.md`, `docs/PROTOCOLE_TEST_2026-10-26.md` (§0), ce cahier, `00_INDEX.md`, `SUIVI_AVANCEMENT.md`.
+- **Modifiés :** `core/pyproject.toml` (marque `recette_sans_velo`), tests marqués, `docs/OUTILS_DE_TEST.md`, `docs/archives/PROTOCOLE_TEST_2026-10-26.md` (§0), ce cahier, `00_INDEX.md`, `SUIVI_AVANCEMENT.md`.
 
 ## 5. Critères d'acceptation
 
