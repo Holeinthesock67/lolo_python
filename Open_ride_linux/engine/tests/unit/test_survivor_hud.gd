@@ -70,6 +70,26 @@ func _run() -> void:
 	var safe := sv.duplicate(true)
 	safe["last"] = "bot3"
 	_check(m.consigne(_state(safe))["action"] == "Ne sois pas dernier à l'arche · arche dans 650 m", "consigne hors danger")
+	# Consigne pas en permanence (retour du 5 décembre) : départ (500 premiers mètres), puis seulement dernier près de l'arche
+	var cs = Model.new()
+	cs.remember_names(BOTS)
+	var far := safe.duplicate(true)
+	far["d_m"] = 1820.0
+	_check(cs.consigne(_state(far, 100.0))["action"] == "Ne sois pas dernier à l'arche · arche dans 1,82 km",
+		"consigne au départ, même loin de l'arche")
+	_check(not cs.consigne(_state(far, 590.0)).is_empty(), "consigne encore à 490 m du départ")
+	_check(cs.consigne(_state(far, 700.0)).is_empty(), "plus de consigne après le départ, pas dernier, loin de l'arche")
+	var near := far.duplicate(true)
+	near["d_m"] = 300.0
+	_check(cs.consigne(_state(near, 2000.0)).is_empty(), "pas dernier près de l'arche : pas de consigne")
+	var last_far := sv.duplicate(true)
+	last_far["d_m"] = 1500.0
+	_check(cs.consigne(_state(last_far, 2000.0)).is_empty(), "dernier loin de l'arche : pas de consigne (bloc « DERNIER » suffit)")
+	last_far["d_m"] = 500.0
+	_check(cs.consigne(_state(last_far, 3000.0))["action"] == "Passe Rouleur avant l'arche : 1,2 s",
+		"dernier à 500 m de l'arche : consigne")
+	cs.reset()
+	_check(not cs.consigne(_state(far, 4000.0)).is_empty(), "après reset : nouveau départ, consigne à nouveau")
 	_check(m.moments(_state(safe)).is_empty() and m.moments(_state(sv)).size() == 1, "redevenu dernier : ATTENTION à nouveau")
 	_check(m.goal(_state(sv)) == "être le dernier en course" and m.goal({"session_state": "RUNNING"}) == "", "objectif du départ")
 	sv["d_m"] = 320.0
