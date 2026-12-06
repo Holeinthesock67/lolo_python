@@ -20,6 +20,10 @@ extends RefCounted
 ##   fondus de BIRD_EDGE_S ; `birds_gate(t)` est déterministe (même tirage d'une partie à l'autre).
 ## - Saisons (lot P18) : `set_season(p)` (`season_model.params`) multiplie oiseaux et insectes par `birds` et
 ##   `insects` de la saison (insectes l'été seulement, oiseaux plus rares l'hiver) ; été ou sans appel : 1.
+## - Grillons et cigales (essai du 5 décembre : « des grillons en hiver ou en haute montagne, ce n'est pas
+##   cohérent ») : `field_insects` et `cicadas` se taisent en montant de INSECTS_ALT_FROM_M à INSECTS_ALT_TO_M,
+##   dans les biomes froids (`COLD_BIOMES`, au prorata de leur poids) et, pour les cigales aussi, selon le facteur
+##   `insects` de la saison en cours (`set_season`, nul l'hiver), comme les insectes des champs. `insect_cut(neigh)`.
 ## - `bell_strikes(prev_hour, hour)` : coups de cloche quand l'heure pleine est franchie.
 ##
 ## Lot U11 (version 3.0) : dix fonds propres aux biomes (`BIOME_BEDS`), joués comme ceux de P9. `neigh` porte
@@ -101,6 +105,10 @@ const HOUR_PROFILE := {
 	"gulls": "light", "frogs": "dusk", "singing_sand": "always", "ice_cracks": "always", "fumaroles": "always",
 	"underwater": "always",
 }
+## Grillons et cigales coupés en altitude (pleins jusqu'à 1 200 m, muets dès 1 500 m) et dans les biomes froids.
+const INSECTS_ALT_FROM_M := 1200.0
+const INSECTS_ALT_TO_M := 1500.0
+const COLD_BIOMES := ["alpine", "polar", "tundra", "high_plateau"]
 const WATER_KIND_GAIN := {"river": 1.0, "stream": 0.8, "canal": 0.4, "lake": 0.35, "pond": 0.25}
 
 var volume := 0.6
@@ -236,7 +244,7 @@ func biome_gains(neigh: Dictionary, settings: Dictionary = {}) -> Dictionary:
 	var sea := float(neigh.get("sea_dist_m", INF))
 	var shore := clampf(1.0 - (sea - SEA_FULL_M) / (SEA_REACH_M - SEA_FULL_M), 0.0, 1.0)
 	var weather := {
-		"cicadas": 1.0 - rain,
+		"cicadas": (1.0 - rain) * season_insects * insect_cut(neigh),
 		"conifer_wind": 0.35 + 0.65 * wind,
 		"cowbells": 1.0 - 0.5 * rain,
 		"waves": shore * (0.7 + 0.3 * wind),
@@ -254,6 +262,19 @@ func biome_gains(neigh: Dictionary, settings: Dictionary = {}) -> Dictionary:
 func set_season(p: Dictionary) -> void:
 	season_birds = clampf(float(p.get("birds", 1.0)), 0.0, 1.0)
 	season_insects = clampf(float(p.get("insects", 1.0)), 0.0, 1.0)
+
+
+## Part (0 à 1) des grillons et des cigales laissée par l'altitude (`alt_m`) et les biomes froids (`biomes`).
+static func insect_cut(neigh: Dictionary) -> float:
+	var alt := float(neigh.get("alt_m", 0.0))
+	var k := 1.0 - clampf((alt - INSECTS_ALT_FROM_M) / (INSECTS_ALT_TO_M - INSECTS_ALT_FROM_M), 0.0, 1.0)
+	var biomes: Variant = neigh.get("biomes", {})
+	if typeof(biomes) == TYPE_DICTIONARY:
+		var cold := 0.0
+		for id in COLD_BIOMES:
+			cold += float((biomes as Dictionary).get(id, 0.0))
+		k *= 1.0 - clampf(cold, 0.0, 1.0)
+	return k
 
 
 ## Heure locale du PC (heures décimales), quand l'heure solaire n'est pas simulée.
@@ -314,7 +335,7 @@ func targets(neigh: Dictionary) -> Dictionary:
 	var gains := {
 		"forest_birds": pow(forest, 0.7) * birds_k / 0.6 * season_birds * birds_day_factor(hour) * (1.0 - 0.8 * rain),
 		"field_insects": (1.0 - forest) * (1.0 - built) * insects_k / 0.4 * season_insects * insects_day_factor(hour)
-			* (1.0 - rain) * (1.0 - 0.5 * wind) * (1.0 - clampf((alt - 1800.0) / 600.0, 0.0, 1.0)),
+			* (1.0 - rain) * (1.0 - 0.5 * wind) * insect_cut(neigh),
 		"water_flow": clampf(1.0 - (water_dist - 15.0) / 85.0, 0.0, 1.0) * float(WATER_KIND_GAIN.get(water_kind, 0.5)),
 		"village_murmur": pow(built, 0.6) * (1.0 if birds_day_factor(hour) > 0.5 else 0.3),
 		"high_wind": clampf((alt - 1200.0) / 1300.0, 0.0, 1.0) * (0.4 + 0.6 * wind),
