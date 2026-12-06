@@ -227,18 +227,6 @@ def test_nodata_pixels_use_fallback(tmp_path):
         srv.close()
 
 
-def test_open_world_uses_fabdem_by_default():
-    """Le monde ouvert prend FABDEM par défaut ; le nom du relief entre dans les versions des carrés (refaits)."""
-    import inspect
-
-    from openride_compiler.worldgen import process, squares
-
-    src = inspect.getsource(process.main)
-    assert "FabdemProvider(" in src and '"fabdem", "ign"' in src
-    v = squares.far_versions(FabdemProvider(fallback=Flat(), offline=True, log=lambda m: None))
-    assert v["relief"] == "fabdem_v1_2"
-
-
 def test_remote_zip_zip64(tmp_path, monkeypatch):
     """Archives de plus de 4 Go (ZIP64) : seuil abaissé pour écrire les champs ZIP64 sur une petite archive."""
     monkeypatch.setattr(zipfile, "ZIP64_LIMIT", 16)

@@ -7,6 +7,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from openride_core.game_modes import registry as game_modes
 from openride_core import fit_export, profile
 from openride_core.bots import ConstantPowerBot
 from openride_core.config import Config
@@ -62,7 +63,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             wall[0] += DT
             s._step(DT, wall[0])
             if i % 15 == 0:
-                s._fill_wtf_frame()
+                game_modes.BY_ID["wtf"].fill_frame(s._mode_ctx)
                 if check:
                     check(s)
 
@@ -137,10 +138,10 @@ def test_rules_commands_write_file_and_apply_live(env):
     assert errors[-1][0] == "bad_args"
     s._on_command("start", {"mode": "wtf"}, 6)
     run(s, 1)
-    s._fill_wtf_frame()
+    game_modes.BY_ID["wtf"].fill_frame(s._mode_ctx)
     assert "clock_h" not in s.state.wtf and "kata" in s.state.wtf
     s._on_command("set_wtf_rule", {"id": "katamari", "on": False}, 7)   # pendant la séance
-    s._fill_wtf_frame()
+    game_modes.BY_ID["wtf"].fill_frame(s._mode_ctx)
     assert "kata" not in s.state.wtf
 
 

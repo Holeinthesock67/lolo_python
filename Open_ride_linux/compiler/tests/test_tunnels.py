@@ -20,10 +20,7 @@ from openride_compiler import tunnels as TU
 from openride_compiler.elevation import SyntheticProvider
 from openride_compiler.terrain import load_terrain_tiles
 from openride_compiler.verify import verify_world
-from openride_compiler.worldgen.osmdb import OsmDb, OsmDbWriter
-from openride_compiler.worldgen.squares import SquareKey, generate_square
-from openride_compiler.worldgen.store import WorldCache
-from test_bridges import IN, IX, ZONE, FakeClient, lonlat, way
+from test_bridges import FakeClient, way
 
 HILL_Z = -1500.0                 # sommet de la colline de 40 m, sous le tunnel de 1 350 à 1 650 m
 
@@ -154,41 +151,3 @@ def test_add_layer_tunnels_gives_the_same_world_as_build(tmp_path: Path, monkeyp
 
 
 # --- monde ouvert ------------------------------------------------------------------------------------
-
-class HillProvider:
-    """Plateau à 300 m, colline de 40 m centrée en E = IX·1000 + 500 (écart type 60 m)."""
-
-    name = "colline"
-    native_resolution_m = 30.0
-
-    def elevations(self, lat, lon):
-        from test_bridges import FRAME
-        x, _ = FRAME.to_xz(np.asarray(lat, float), np.asarray(lon, float))
-        e = np.asarray(x) - IX * 1000.0
-        return 300.0 + 40.0 * np.exp(-((e - 500.0) ** 2) / (2 * 60.0 ** 2))
-
-
-def test_open_world_tunnel_in_the_square_of_its_middle(tmp_path: Path) -> None:
-    w = OsmDbWriter(tmp_path / "osm.sqlite", "test", "test/tunnel")
-    n = IN * 1000 + 500
-    e = IX * 1000
-    w.add_road(1, {"highway": "tertiary"}, [1, 2], [lonlat(e + 100, n), lonlat(e + 350, n)])
-    w.add_road(2, {"highway": "tertiary", "tunnel": "yes", "layer": "-1"}, [2, 3],
-               [lonlat(e + 350, n), lonlat(e + 650, n)])
-    w.add_road(3, {"highway": "tertiary"}, [3, 4], [lonlat(e + 650, n), lonlat(e + 1400, n)])
-    w.finish(osm_date="2026-11-20T00:00:00Z")
-    db = OsmDb(tmp_path / "osm.sqlite")
-    cache = WorldCache(tmp_path / "cache", 10**9, log=lambda _m: None)
-    a = generate_square(SquareKey(ZONE, IX, IN), db, HillProvider(), cache)
-    b = generate_square(SquareKey(ZONE, IX + 1, IN), db, HillProvider(), cache)
-    da, db_ = _json(a / "tunnels.json"), _json(b / "tunnels.json")
-    assert da["version"] == TU.TUNNELS_VERSION and db_["tunnels"] == []
-    (item,) = da["tunnels"]
-    xs = [p[0] for p in item["points"]]
-    assert min(xs) == pytest.approx(350.0, abs=1.0) and max(xs) == pytest.approx(650.0, abs=1.0)   # relatives au coin
-    assert all(p[2] < 305.0 for p in item["points"])                     # route à plat sous la colline
-    jsonschema.validate(da, _json(WORLD_CONTRACTS / "tunnels.schema.json"))
-    near = np.frombuffer((a / "near.f32").read_bytes(), dtype="<f4").reshape(101, 101)
-    assert float(near[50, 50]) > 330.0                    # la colline reste au-dessus du tunnel
-    meta = _json(a / "meta.json")
-    assert meta["counts"]["tunnels"] == 1 and meta["versions"]["worldgen"] >= 10   # tunnels depuis 10 (EA5)

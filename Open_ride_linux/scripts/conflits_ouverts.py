@@ -8,7 +8,7 @@ par le fil de fusion **juste après chaque fusion** : en moins d'une minute, il 
 Pour chaque PR ouverte, sur main *actuelle* et à blanc (`git merge-tree`, rien n'est écrit, aucune branche n'est
 touchée) :
   - CONFLIT : la fusion avec main ne passe pas ; fichiers en conflit listés ;
-  - NUMÉRO : la branche monte la révision IPC, `WORLDGEN_VERSION` ou `SCHEMA_VERSION` (règle de
+  - NUMÉRO : la branche monte la révision IPC ou `SCHEMA_VERSION` (règle de
     `avant_poussee.py`), mais main a déjà cette valeur ou plus : renuméroter (renumérotation seule = go gardé) ;
   - OK : rien à faire.
 

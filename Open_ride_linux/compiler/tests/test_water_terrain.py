@@ -8,10 +8,6 @@ import pytest
 from openride_compiler import constants as C
 from openride_compiler import water_terrain as WT
 from openride_compiler.terrain import NEAR, tile_coords
-from openride_compiler.worldgen import squares
-from openride_compiler.worldgen.osmdb import OsmDb, OsmDbWriter
-from openride_compiler.worldgen.squares import SquareKey, generate_square
-from openride_compiler.worldgen.store import WorldCache
 
 
 def rect(x0, z0, x1, z1):
@@ -139,58 +135,6 @@ def test_route_tiles_sunk_identically_on_shared_border() -> None:
     a, b = tiles["near"][(0, 0)], tiles["near"][(1, 0)]
     assert n > 0 and np.array_equal(a[:, -1], b[:, 0])
     assert a[50, -1] == 100.0 - C.WATER_SINK_M and a[50, 0] == 101.0
-
-
-# --- monde ouvert ------------------------------------------------------------------------------------
-
-ZONE = "31T"
-FRAME = squares.zone_frame(ZONE)
-IX, IN = 682, 4892
-
-
-def lonlat(e, n):
-    lat, lon = FRAME.to_latlon(np.array([e]), np.array([-n]))
-    return float(lon[0]), float(lat[0])
-
-
-class BowlProvider:
-    """MNT d'un lac de 600 m de rayon centré sur le coin commun des carrés (IX, IN) et (IX + 1, IN)."""
-
-    name = "bol"
-    native_resolution_m = 30.0
-
-    def __init__(self) -> None:
-        self.h = lake_bowl(level=200.0, cx=(IX + 1) * 1000.0, cz=-(IN * 1000.0 + 500.0), r=600.0)
-
-    def elevations(self, lat, lon):
-        x, z = FRAME.to_xz(np.asarray(lat, float), np.asarray(lon, float))
-        return self.h(x, z)
-
-
-def test_open_world_lake_cut_in_two_pieces_has_one_level_and_sunk_ground(tmp_path) -> None:
-    w = OsmDbWriter(tmp_path / "osm.sqlite", "test", "test/lac")
-    e_mid, n_mid = (IX + 1) * 1000, IN * 1000 + 500
-    # deux morceaux du même lac, coupés au bord d'une tuile vectorielle (E = e_mid + 120)
-    for k, (e0, e1) in enumerate(((e_mid - 550, e_mid + 120), (e_mid + 120, e_mid + 550))):
-        w.add_area(f"v{k}", "water", {"natural": "water", "water": "lake"},
-                   [lonlat(e0, n_mid - 380), lonlat(e1, n_mid - 380), lonlat(e1, n_mid + 380),
-                    lonlat(e0, n_mid + 380), lonlat(e0, n_mid - 380)])
-    w.finish(osm_date="2026-11-14T00:00:00Z")
-    db = OsmDb(tmp_path / "osm.sqlite")
-    c = WorldCache(tmp_path / "cache", 10**9, log=lambda _m: None)
-    pv = BowlProvider()
-    a = generate_square(SquareKey(ZONE, IX, IN), db, pv, c)
-    b = generate_square(SquareKey(ZONE, IX + 1, IN), db, pv, c)
-    import json
-    areas = [x for f in (a, b) for x in json.loads((f / "water.json").read_text())["areas"]]
-    assert sorted(x["id"] for x in areas) == ["v0", "v1"]
-    assert {x["level_y"] for x in areas} == {200.0}
-    na = np.frombuffer((a / "near.f32").read_bytes(), dtype="<f4").reshape(101, 101)
-    nb = np.frombuffer((b / "near.f32").read_bytes(), dtype="<f4").reshape(101, 101)
-    assert np.array_equal(na[:, -1], nb[:, 0])                    # bord commun identique
-    assert na[50, -1] == pytest.approx(200.0 - C.WATER_SINK_M)    # sous le lac, au bord commun
-    assert nb[50, 30] == pytest.approx(200.0 - C.WATER_SINK_M)    # sous le second morceau
-    assert na[50, 0] > 200.0                                       # berge, hors du lac
 
 
 def _brute_contain(px, pz, rings):

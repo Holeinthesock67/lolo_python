@@ -2,7 +2,7 @@
 """Banc d'essai simulé : vrai core sur Bluetooth simulé, vrai engine, captures et rapport.
 
 Usage :
-    sim_bench.py --godot CHEMIN [--scenario NOM|FICHIER.json]... [--world demo|demo_long|circuit|village|osm|pont|tunnel|ouvert|DOSSIER.world]
+    sim_bench.py --godot CHEMIN [--scenario NOM|FICHIER.json]... [--world demo|demo_long|circuit|village|osm|pont|tunnel|DOSSIER.world]
                  [--workout erg_court|FICHIER.zwo] [--duration S] [--every S] [--difficulty PCT]
                  [--size 1280x720] [--quality low] [--native] [--display windowed|borderless|fullscreen] [--camera subjective|follow_near|follow_far|side] [--camera-height M]
                  [--culling on|off] [--forest on|off] [--crowd climbs|all] [--load-guard on|off] [--probe] [--speed-kmh V] [--biome ID] [--at-m M1,M2…] [--out DOSSIER] [--list]
@@ -312,18 +312,6 @@ def prepare_world(kind: str, routes: Path, tmp: Path) -> str:
                         "--length", str(DEMO_LONG_M), "--terrain", "--out", str(routes)],
                        check=True, env=env, stdout=subprocess.DEVNULL)
         return DEMO_LONG_NAME
-    if kind == "ouvert":
-        # Monde vivant synthétique de 20 km (W15) : même rendu que le monde ouvert, sans générateur ni réseau.
-        problem = compiler_problem(())
-        if problem:
-            print(f"ÉCHEC monde ouvert : {problem}", file=sys.stderr)
-            raise SystemExit(2)
-        work = tmp / "world-ouvert"
-        subprocess.run([sys.executable, str(TESTS_DIR / "make_sim_world.py"), "--out", str(work), "--live"],
-                       check=True, stdout=subprocess.DEVNULL)
-        world = next(work.glob("*.world"))
-        shutil.copytree(world, routes / world.name, dirs_exist_ok=True)
-        return world.stem
     if kind == "circuit":
         problem = compiler_problem(())
         if problem:
@@ -350,8 +338,8 @@ def prepare_world(kind: str, routes: Path, tmp: Path) -> str:
     src = Path(kind).expanduser()
     if not (src / "manifest.json").is_file():
         # Code 2 (environnement) et non 1 : le banc n'a rien mesuré, la PR n'est pas en cause (27 novembre).
-        print(f"ENVIRONNEMENT parcours introuvable : {kind} (demo, demo_long, circuit, village, osm, pont, tunnel, "
-              "ouvert ou dossier .world)", file=sys.stderr)
+        print(f"ENVIRONNEMENT parcours introuvable : {kind} (demo, demo_long, circuit, village, osm, pont, tunnel "
+              "ou dossier .world)", file=sys.stderr)
         raise SystemExit(2)
     shutil.copytree(src, routes / src.name, dirs_exist_ok=True)
     return src.stem
@@ -1373,7 +1361,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--godot", type=Path, default=Path(os.environ.get(
         "GODOT", Path.home() / "Applications/godot/Godot_v4.7.2-stable_linux.x86_64")))
     ap.add_argument("--scenario", action="append", help="scénario (répétable ; défaut : demo)")
-    ap.add_argument("--world", help="demo (défaut), demo_long (la démonstration étirée à 12 km, lot DS8), circuit (Circuit des Prés, boucle de 3 km du Grand Prix, lot GPL1), village (bâtiments, montée et descente), osm, pont (ponts dessinés, lot EA4), tunnel (tunnel sous une crête, lot EA5), ouvert (monde vivant synthétique de 20 km, lot W16a), ou dossier .world ; "
+    ap.add_argument("--world", help="demo (défaut), demo_long (la démonstration étirée à 12 km, lot DS8), circuit (Circuit des Prés, boucle de 3 km du Grand Prix, lot GPL1), village (bâtiments, montée et descente), osm, pont (ponts dessinés, lot EA4), tunnel (tunnel sous une crête, lot EA5) ou dossier .world ; "
                     "l'emporte sur le monde du scénario")
     ap.add_argument("--biome", help="biome forcé sur tout le parcours (lot U17, ex. sand_desert) ; "
                     "l'emporte sur le biome du scénario (scénarios biome_*)")

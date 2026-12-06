@@ -19,7 +19,7 @@ def test_file_round_trip_and_refused_values(tmp_path):
     last_choices.remember(path, "route_id", "col_du_test")
     last_choices.remember(path, "bots", [{"kind": "ghost"}])
     assert last_choices.remember(path, "route_id", "ow:balade") == {"route_id": "col_du_test", "bots": [{"kind": "ghost"}]}
-    assert last_choices.remember(path, "open_world", {"lat": 95, "lon": 0}).get("open_world") is None
+    assert last_choices.remember(path, "open_world", {"lat": 45, "lon": 6}).get("open_world") is None   # lot MO3
     data = json.loads(path.read_text(encoding="utf-8"))
     data.update(workout_id=12, bots="x", inconnu=1)   # fichier modifié à la main : valeurs refusées oubliées
     path.write_text(json.dumps(data), encoding="utf-8")

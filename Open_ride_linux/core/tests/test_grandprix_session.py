@@ -13,6 +13,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from openride_core.game_modes import registry as game_modes
 from openride_core import fit_export, profile, settings
 from openride_core.bots import ProfileBot
 from openride_core.config import Config
@@ -85,7 +86,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     def frame(s: CoreSession) -> dict:
         s.state.bots = [b.to_dict() for b in s.bots] or None
         s._fill_race_frame()
-        s._fill_grandprix_frame()
+        game_modes.BY_ID["grandprix"].fill_frame(s._mode_ctx)
         s._lighten_bots_frame()
         return s.state.to_dict()
 

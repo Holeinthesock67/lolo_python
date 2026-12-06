@@ -128,53 +128,27 @@ func _test_layer_reading() -> void:
 	_check(res["ok"] and (res["items"] as Array).size() == 1 and int(res["ignored"]) == 2,
 		"couche bridges : un pont valide, deux ignorés (%s)" % str(res.get("error", "")))
 	_check(OsmLayers.layers_present({"layers": {"bridges": {"present": true}}}).has("bridges"), "couche bridges reconnue au manifeste")
-	# Monde vivant : carré (2, -1), coordonnées relatives au coin rendues absolues (piles comprises)
-	DirAccess.make_dir_recursive_absolute(dir.path_join("live/bridges"))
-	f = FileAccess.open(dir.path_join("live/bridges/tile_2_-1.json"), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"version": "1.0", "bridges": [_bridge()]}))
-	f.close()
-	var one := OsmLayers._load_file(dir.path_join("live/bridges/tile_2_-1.json"), "bridges", Vector2(2000.0, -1000.0))
-	var b: Dictionary = one["items"][0]
-	_check(is_equal_approx(float(b["points"][1][0]), 2000.0) and is_equal_approx(float(b["points"][1][1]), -1010.0)
-		and is_equal_approx(float(b["piers"][0][1]), -1040.0) and is_equal_approx(float(b["piers"][0][3]), 68.5),
-		"monde vivant : axe et piles ramenés au repère de la séance, altitudes gardées")
 
 
-## Route vivante réduite (`chunk_bounds` : n, ds_m, x, z) : 200 m vers le nord depuis (2 000, −1 000).
-class FakeLiveRoute:
-	var live := true
+## Route réduite (n suffit à `route_bridges`).
+class FakeCompiledRoute:
 	var n := 21
-	var ds_m := 10.0
-	var x := PackedFloat64Array()
-	var z := PackedFloat64Array()
-
-	func _init() -> void:
-		for i in range(n):
-			x.append(2000.0)
-			z.append(-1000.0 - 10.0 * i)
 
 
-## Ponts de la route d'un tronçon (22 novembre 2026, talus retirés sur un tablier) : monde vivant, tous les carrés
-## autour du tronçon ; parcours compilé, tronçons voisins compris.
+## Ponts de la route d'un tronçon (22 novembre 2026, talus retirés sur un tablier) : tronçons voisins compris.
 func _test_route_bridges() -> void:
 	var dir := OS.get_temp_dir().path_join("openride_pont_sol_%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(dir.path_join("bridges"))
-	var f := FileAccess.open(dir.path_join("bridges/tile_2_-1.json"), FileAccess.WRITE)
+	var f := FileAccess.open(dir.path_join("bridges/chunk_1.json"), FileAccess.WRITE)
 	f.store_string(JSON.stringify({"version": "1.0", "bridges": [_bridge()]}))
 	f.close()
-	var live := OsmLayers.route_bridges(dir, FakeLiveRoute.new(), 0)
-	_check(live.size() == 1 and is_equal_approx(float(live[0]["points"][2][1]), -1020.0),
-		"monde vivant : pont du carré lu en coordonnées de la séance (%d)" % live.size())
-	_check(absf(BridgeMesh.deck_axis_alt(live, 2001.0, -1050.0) - 100.0) < 1e-3
-		and is_nan(BridgeMesh.deck_axis_alt(live, 2004.0, -1050.0)) and is_nan(BridgeMesh.deck_axis_alt(live, 2000.0, -1130.0)),
-		"axe du tablier : à 1 m de l'axe oui ; à 4 m (demi-largeur 3 m) ou après le bout non")
-	f = FileAccess.open(dir.path_join("bridges/chunk_1.json"), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"version": "1.0", "bridges": [_bridge()]}))
-	f.close()
-	var compiled := FakeLiveRoute.new()
-	compiled.live = false
-	_check(OsmLayers.route_bridges(dir, compiled, 0).size() == 1 and OsmLayers.route_bridges(dir, compiled, 3).is_empty(),
+	var compiled := FakeCompiledRoute.new()
+	var near := OsmLayers.route_bridges(dir, compiled, 0)
+	_check(near.size() == 1 and OsmLayers.route_bridges(dir, compiled, 3).is_empty(),
 		"parcours compilé : pont du tronçon voisin lu, rien au loin")
+	_check(absf(BridgeMesh.deck_axis_alt(near, 1.0, -50.0) - 100.0) < 1e-3
+		and is_nan(BridgeMesh.deck_axis_alt(near, 4.0, -50.0)) and is_nan(BridgeMesh.deck_axis_alt(near, 0.0, -130.0)),
+		"axe du tablier : à 1 m de l'axe oui ; à 4 m (demi-largeur 3 m) ou après le bout non")
 
 
 class FakeRoute:
