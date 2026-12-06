@@ -9,6 +9,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from openride_core.game_modes import registry as game_modes
 from openride_core import fit_export, ipc_budget, profile, velodrome
 from openride_core.config import Config
 from openride_core.input_providers import NullProvider
@@ -58,7 +59,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             s._step(DT, wall[0])
             if i % 25 == 0:
                 s.state.bots = [b.to_dict() for b in s.bots] or None
-                s._fill_track_frame()
+                game_modes.BY_ID["track"].fill_frame(s._mode_ctx)
                 if check:
                     check(s)
 
@@ -234,7 +235,7 @@ def test_elimination_win_is_marked_and_frames_carry_gaps(env):
     assert all(f["ahead"] is None or f["ahead"]["gap_s"] >= 0 for f in frames)
     assert all(f["behind"] is None or f["behind"]["gap_s"] <= 0 for f in frames)
     run(s, 30.0)
-    s._fill_track_frame()
+    game_modes.BY_ID["track"].fill_frame(s._mode_ctx)
     assert s.state.session_state == "RUNNING" and s.state.track["finished"] and s.state.track["ranking"][0] == "me"
     assert s.state.track["ahead"] is None and s.state.track["behind"] is None
 
@@ -264,7 +265,7 @@ def test_published_track_height_stays_inside_the_schema(env):
     # trame comme la boucle d'envoi (`_run`) : bots en hauteur sur la piste
     s.state.bots = [{**b, "lane_m": round(s._lane_out(b["lane_m"]), 2)} if b.get("lane_m") is not None else b
                     for b in (x.to_dict() for x in s.bots)] or None
-    s._fill_track_frame()
+    game_modes.BY_ID["track"].fill_frame(s._mode_ctx)
     frame = s.state.to_dict()
     validator().validate(frame)
     heights = [frame.get("lane_m")] + [b.get("lane_m") for b in frame.get("bots") or []]

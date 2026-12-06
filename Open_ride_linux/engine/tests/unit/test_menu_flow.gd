@@ -140,7 +140,6 @@ func _test_pause_after_workout_done() -> void:
 func _test_u_turn_entry() -> void:
 	_check(MenuFlow.u_turn_allowed_of({"route_id": "vosges", "mode": "SIM"}), "demi-tour : parcours en SIM")
 	_check(MenuFlow.u_turn_allowed_of({"route_id": "vosges", "mode": "ERG"}), "demi-tour : parcours en ERG")
-	_check(not MenuFlow.u_turn_allowed_of({"route_id": "ow:abc", "mode": "SIM"}), "pas de demi-tour en monde ouvert")
 	_check(not MenuFlow.u_turn_allowed_of({"route_id": null, "mode": "ROGUE"}), "pas de demi-tour en run Cyber-Rogue")
 	_check(not MenuFlow.u_turn_allowed_of({"route_id": "vosges", "survivor": {}}), "pas de demi-tour en Dernier survivant")
 	_check(not MenuFlow.u_turn_allowed_of({"route_id": "vosges", "gp": {}}), "pas de demi-tour en Grand Prix")
@@ -257,11 +256,6 @@ func _test_summary_same_for_all_modes() -> void:
 		"Rejouer après une run : écran de départ du Cyber-Rogue (%s)" % f.state()["screen"])
 	f.handle("Y_SHORT")
 	_check(f.state()["screen"] == "home", "Retour depuis le départ du Rogue rejoué : l'accueil")
-	# Monde ouvert : lancé depuis le globe (main.gd) ; « Rejouer » rouvre le globe.
-	f.note_launch("start_open_world")
-	_finish_session(f)
-	_check(f.handle("A_LONG") == {"action": "sequence", "list": [{"action": "list"}, {"action": "open_world_menu"}]}
-		and f.state()["screen"] == "home", "Rejouer après le monde ouvert : le globe, l'accueil derrière")
 	# Séance du jour d'un plan : rejouée comme entraînement, sans plan_day (séance du jour suivante sinon).
 	f.menu.prepare_start("Séance du jour", {"plan_day": true})
 	f._note_launch_of(f.handle("A_LONG"))

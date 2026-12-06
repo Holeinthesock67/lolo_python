@@ -136,7 +136,9 @@ def test_survivor_bots_attack_and_answer_then_one_elimination_per_arch(env) -> N
     bots, surv = list(s.bots), s.survivor
     assert {b.tactics.mode for b in bots} == {"survivor"}
     _surge(run, s, 1500.0, 90.0, 40.0, 480.0)
-    assert sum(b.tactics.responses for b in bots) >= 1 and sum(b.tactics.attacks for b in bots) >= 1
+    # lot BR6 (essai du 5 décembre) : une attaque par arche au moins ; les réponses (départs dans un groupe à
+    # moins de 2 s) se jouent dans `test_threatened_far_from_the_arch_answers_an_attack` et au Grand Prix
+    assert sum(b.tactics.attacks for b in bots) >= len(surv.arches)
     assert surv.winner is not None
     outs = sorted(r.out_arch for r in surv.racers.values() if r.out_arch is not None)
     assert outs == [1, 2, 3, 4]                                     # une élimination par arche

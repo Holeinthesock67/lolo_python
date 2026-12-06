@@ -6,12 +6,9 @@ copie abîmée déjà en cache doit être redemandée au lieu d'être refusée �
 
 from __future__ import annotations
 
-import gzip
 import http.client
 import io
 import json
-import os
-import time
 
 import numpy as np
 import pytest
@@ -21,8 +18,6 @@ from openride_compiler.cache import Downloader
 from openride_compiler.elevation import (CopernicusGlo30Provider, check_tile_list, check_tiff,
                                          copernicus_tile_name)
 from openride_compiler.errors import CompileError
-from openride_compiler.worldgen import mvt, vector_tiles as vt
-from openride_compiler.worldgen.store import WorldCache
 
 from test_elevation import write_fake_tile
 
@@ -205,41 +200,4 @@ def test_overpass_answer_cut_while_reading_is_retried(tmp_path):
 
 # --- K1-06 : TileJSON --------------------------------------------------------------------------
 
-class TileJsonNet:
-    def __init__(self, answers) -> None:
-        self.answers = list(answers)
-
-    def get(self, url):
-        return self.answers.pop(0)
-
-
-def test_invalid_tilejson_never_overwrites_good_copy(tmp_path):
-    c = WorldCache(tmp_path / "cache", 10**9, log=QUIET)
-    good = json.dumps({"tiles": ["https://t.invalid/{z}/{x}/{y}.pbf"]}).encode()
-    cached = c.root / "brut" / "tuiles" / "tilejson.json"
-    cached.parent.mkdir(parents=True)
-    cached.write_bytes(good)
-    old = time.time() - 2 * vt.TILEJSON_MAX_AGE_S
-    os.utime(cached, (old, old))                        # copie trop vieille : redemandée
-    src = vt.TileSource(c, TileJsonNet([b"<html>portail</html>"]), log=QUIET)
-    assert src.template() == "https://t.invalid/{z}/{x}/{y}.pbf"
-    assert cached.read_bytes() == good
-
-
-def test_invalid_fresh_tilejson_in_cache_is_asked_again(tmp_path):
-    c = WorldCache(tmp_path / "cache", 10**9, log=QUIET)
-    cached = c.root / "brut" / "tuiles" / "tilejson.json"
-    cached.parent.mkdir(parents=True)
-    cached.write_bytes(b"<html>")
-    good = json.dumps({"tiles": ["https://t.invalid/{z}/{x}/{y}.pbf"]}).encode()
-    src = vt.TileSource(c, TileJsonNet([good]), log=QUIET)
-    assert src.template().startswith("https://t.invalid/")
-    assert cached.read_bytes() == good
-
-
 # --- K1-02 : tuile gzip coupée -----------------------------------------------------------------
-
-def test_truncated_gzip_tile_is_an_mvt_error():
-    data = gzip.compress(mvt.encode_tile({"transportation": []}) + b"x" * 200)
-    with pytest.raises(mvt.MvtError):
-        mvt.decode_tile(data[:len(data) // 2])

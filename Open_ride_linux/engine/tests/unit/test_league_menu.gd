@@ -90,8 +90,11 @@ func _test_model() -> void:
 	_check(m.title() == "Ligue d'hiver · saison 1 · semaine 1 sur 8", "titre (%s)" % m.title())
 	var rows: Array = League.table_rows(_msg()["season"]["standings"], 250.0)
 	_check(rows.size() == 12 and rows[8]["name"] == "Toi" and rows[8]["me"] and rows[8]["style"] == "FTP 250 W"
-		and rows[0]["style"] == "grimpeur" and rows[0]["points"] == "0 pts" and rows[0]["ran"] == "0/8",
-		"tableau : « Toi » et la FTP, caractère et équipe écrits")
+		and rows[0]["style"] == "0" and rows[0]["points"] == "0 pts" and rows[0]["ran"] == "0/8",
+		"tableau : « Toi » et la FTP, équipe écrite (« Équipe 0 » → « 0 ») (%s)" % str(rows[0]))
+	_check(League.team_label({"team": "Équipe Coquelicot", "style": "sprinter"}) == "Coquelicot"
+		and League.team_label({"team": null, "style": "climber"}) == "grimpeur",
+		"lot MN1 : équipe écrite sans « Équipe », caractère si le core n'envoie pas d'équipe")
 	_check(m.ready({"route_type": "loop"})["enabled"] and m.ready({"route_type": "loop"})["detail"].begins_with("manche 1 sur 8"),
 		"Prêt : boucle acceptée")
 	_check(not m.ready({"route_type": "open"})["enabled"] and "boucle" in m.ready({"route_type": "open"})["detail"],
@@ -244,8 +247,8 @@ func _test_card() -> void:
 	m.on_league(_msg())
 	c.update_display(m.sheet(250.0))
 	var t: String = c.text()
-	_check(c.table_box.visible and c.table_box.get_child_count() == 12 and "9 Toi FTP 250 W 0 pts 0/8 (toi)" in t and "1 Fabien Lacroix grimpeur 0 pts 0/8" in t,
-		"carte : tableau des 12, ligne du cycliste écrite")
+	_check(c.table_box.visible and c.table_box.get_child_count() == 12 and "9 Toi FTP 250 W 0 pts 0/8 (toi)" in t and "1 Fabien Lacroix 0 0 pts 0/8" in t,
+		"carte : tableau des 12, ligne du cycliste écrite, équipe des rivaux écrite (lot MN1)")
 	c.update_display({"title": "Autre"})
 	_check(not c.table_box.visible, "carte sans tableau : rien")
 	c.free()

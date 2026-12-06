@@ -17,7 +17,6 @@ from openride_compiler import river_surface as RS
 from openride_compiler.elevation import SyntheticProvider
 from openride_compiler.terrain import NEAR, read_tile, tile_coords
 from openride_compiler.water_terrain import rings_contain
-from openride_compiler.worldgen.squares import WORLDGEN_VERSION
 
 
 def area(poly) -> float:
@@ -253,83 +252,3 @@ def test_add_layer_water_gives_the_same_world(river_world) -> None:
 
 
 # --- monde ouvert ----------------------------------------------------------------------------------
-
-def test_open_world_river_cut_by_squares_matches_on_the_border(tmp_path) -> None:
-    from openride_compiler.worldgen import squares
-    from openride_compiler.worldgen.osmdb import OsmDb, OsmDbWriter
-    from openride_compiler.worldgen.squares import SquareKey, generate_square
-    from openride_compiler.worldgen.store import WorldCache
-
-    zone, ix, i_n = "31T", 682, 4892
-    frame = squares.zone_frame(zone)
-
-    def lonlat(e, n):
-        lat, lon = frame.to_latlon(np.array([e]), np.array([-n]))
-        return float(lon[0]), float(lat[0])
-
-    n0, n1 = i_n * 1000 + 400, i_n * 1000 + 520          # rivière est-ouest de 120 m, sur deux carrés et plus
-    e0, e1 = ix * 1000 - 800, (ix + 2) * 1000 + 800
-
-    class Provider:
-        name = "vallee"
-        native_resolution_m = 30.0
-
-        def elevations(self, lat, lon):
-            x, z = frame.to_xz(np.asarray(lat, float), np.asarray(lon, float))
-            water = np.floor(400.0 - 0.003 * (x - ix * 1000))
-            return np.where((-z >= n0) & (-z <= n1), water, water + 8.0)
-
-    w = OsmDbWriter(tmp_path / "osm.sqlite", "test", "test/riviere")
-    w.add_area("r1", "river", {"natural": "water", "water": "river"},
-               [lonlat(e0, n0), lonlat(e1, n0), lonlat(e1, n1), lonlat(e0, n1), lonlat(e0, n0)])
-    w.add_line("l1", "river", {}, [lonlat(e, (n0 + n1) / 2) for e in range(e0 - 400, e1 + 1, 100)])
-    w.finish(osm_date="2026-11-16T00:00:00Z")
-    db = OsmDb(tmp_path / "osm.sqlite")
-    c = WorldCache(tmp_path / "cache", 10**9, log=lambda _m: None)
-    a = generate_square(SquareKey(zone, ix, i_n), db, Provider(), c)
-    b = generate_square(SquareKey(zone, ix + 1, i_n), db, Provider(), c)
-    wa = json.loads((a / "water.json").read_text())
-    wb = json.loads((b / "water.json").read_text())
-    ra = [x for x in wa["areas"] if x["kind"] == "river"]
-    rb = [x for x in wb["areas"] if x["kind"] == "river"]
-    assert len(ra) == 1 and len(rb) == 1 and ra[0]["id"] != rb[0]["id"]
-    # sommets du bord commun (E = 1000 (ix + 1)) : mêmes points, même altitude
-    edge_a = sorted((round(p[1], 2), y) for p, y in zip(ra[0]["outer"], ra[0]["outer_y"]) if p[0] == 1000.0)
-    edge_b = sorted((round(p[1], 2), y) for p, y in zip(rb[0]["outer"], rb[0]["outer_y"]) if p[0] == 0.0)
-    assert len(edge_a) >= 2 and edge_a == edge_b
-    assert ra[0]["level_y"] > rb[0]["level_y"]                          # descend vers l'est
-    na = np.frombuffer((a / "near.f32").read_bytes(), dtype="<f4").reshape(101, 101)
-    nb = np.frombuffer((b / "near.f32").read_bytes(), dtype="<f4").reshape(101, 101)
-    assert np.array_equal(na[:, -1], nb[:, 0])
-    row = 54                                                             # N = 1000 (IN + 1) − 10 j = 1000 IN + 460
-    assert na[row, 50] <= 400.0 - 0.003 * 500 - C.WATER_SINK_M + 1.0
-    # ruban : rien dans la surface
-    for ln in wa["lines"] + wb["lines"]:
-        inside = [(n0 + 15 < 1000 * (i_n + 1) - p[1] < n1 - 15) for p in ln["points"]]
-        assert not any(inside[1:-1])
-    assert json.loads((a / "meta.json").read_text())["versions"]["worldgen"] == WORLDGEN_VERSION
-
-
-def test_vector_tile_river_class_is_kept_and_old_tile_base_is_refilled(tmp_path) -> None:
-    import sqlite3
-
-    from openride_compiler.worldgen import mvt, vector_tiles as vt
-    from openride_compiler.worldgen.osmdb import OsmDb
-
-    tx, ty = mvt.lonlat_to_tile(14, 4.6, 43.0)
-    data = mvt.encode_tile({"water": [{"id": 1, "type": 3, "tags": {"class": "river"},
-                                       "paths": [([(100, 1000), (4000, 1000), (4000, 1300), (100, 1300)], True)]}]})
-    db = vt.TileDb(tmp_path / "t.sqlite")
-    assert db.load(tx, ty, data) == {"roads": 0, "areas": 1, "lines": 0, "points": 0}
-    db.close()
-    with OsmDb(tmp_path / "t.sqlite") as r:
-        (a,) = r.areas_in((-180.0, -85.0, 180.0, 85.0))
-        assert a.kind == "river" and a.tags.get("water") == "river"
-    con = sqlite3.connect(tmp_path / "t.sqlite")
-    con.execute("UPDATE meta SET value = '1' WHERE key = 'convert_version'")
-    con.commit()
-    con.close()
-    db = vt.TileDb(tmp_path / "t.sqlite")                   # base d'avant EA3 : vidée, tuiles à reverser
-    assert not db.loaded(tx, ty) and db.counts()["areas"] == 0
-    assert db.load(tx, ty, data)["areas"] == 1
-    db.close()

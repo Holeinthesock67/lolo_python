@@ -32,7 +32,7 @@ cache = "separe"                 # obligatoire si un membre change SCHEMA_VERSIO
 fumee = """python engine/tests/menu_bench.py --native --scenario sessions --voies clavier --qualite low --out {sortie}"""
 fumee_delai_min = 8
 # {qualite} vaut low, high puis medium (rendu) ou medium seul (logique) ; une étape par qualité.
-matrice = "python engine/tests/menu_bench.py --native --scenario sessions --scenario depart_monde_ouvert --qualite {qualite} --captures ecrans --out {sortie}"
+matrice = "python engine/tests/menu_bench.py --native --scenario sessions --qualite {qualite} --captures ecrans --out {sortie}"
 matrice_delai_min = 40
 
 [[paquet.etape]]                 # contrôle sans GPU, joué par `lancer --lieu cloud`

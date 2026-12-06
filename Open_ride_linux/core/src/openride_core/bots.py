@@ -395,8 +395,10 @@ class ProfileBot(ConstantPowerBot):
         self.level_pct = level_pct
         # lot BT1 : (% de la FTP visé, durée estimée de la course en s) du calibrage ; None sans effort
         self.effort_target: tuple[float, float] | None = None
-        # lot DS3 : (distance à l'arche en m, menacé, à l'abri, distance de début du sprint) ; None hors mode
-        self.survival: tuple[float, bool, bool, float] | None = None
+        # lot DS3 : (distance à l'arche en m, menacé, à l'abri, distance de début du sprint[, index de l'arche,
+        # arches restantes]) ; les deux derniers champs (attaque avant l'arche, essai du 5 décembre) manquent au
+        # vélodrome ; None hors mode
+        self.survival: tuple | None = None
         # lot BR5 : le mode tient le bot ce pas (voie d'esquive du Grand Prix), posé par la séance
         self.mode_hold = False
         # lot Y10 : tactique (mode « none » jusqu'au départ de séance, `bot_tactics.start_race`)
@@ -468,7 +470,7 @@ class ProfileBot(ConstantPowerBot):
         """Lot DS3 : menacé, assez près de l'arche et avec de la réserve : sprint de survie."""
         if self.survival is None:
             return False
-        d_m, danger, _, sprint_from_m = self.survival
+        d_m, danger, _, sprint_from_m = self.survival[:4]
         return danger and d_m <= sprint_from_m and reserve > SURVIVAL_MIN_WBAL_PCT
 
     def mode_speaks(self) -> bool:
@@ -476,7 +478,13 @@ class ProfileBot(ConstantPowerBot):
         survie ou économie du Dernier survivant) : les gestes de base de `bot_tactics` se taisent alors."""
         if self.mode_hold:
             return True
-        return self.survival is not None and (self.survival[2] or self._survival_sprint(self.wbal_pct))
+        if self.survival is None:
+            return False
+        if self._survival_sprint(self.wbal_pct):
+            return True
+        # à l'abri : économie, sauf à l'approche de l'arche où il peut attaquer (essai du 5 décembre : « les bots
+        # attaquent pas, réserve à fond » ; tout le monde était à l'abri du dernier, donc muet)
+        return self.survival[2] and not self.tactics.arch_window(self.survival)
 
     def _course_strategy(self, s: float, length_m: float, is_loop: bool,
                          wbal_pct: float | None = None) -> tuple[float, bool]:

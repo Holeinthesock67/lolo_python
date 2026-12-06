@@ -51,10 +51,6 @@ func needed_weeks() -> int:
 	return ceili(float(workouts.size()) / days.size())
 
 
-func week_count() -> int:
-	return weeks if weeks > 0 else needed_weeks()
-
-
 func session_count() -> int:
 	return weeks * days.size() if weeks > 0 else workouts.size()
 

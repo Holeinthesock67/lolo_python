@@ -1,4 +1,4 @@
-"""Menu du monde ouvert côté core (lot W11) : recherche, carte, régions, épinglage, taille des données embarquées."""
+"""Recherche de lieux du globe côté core (lot W11) : sources, parties, taille des données embarquées ; carte et régions retirées (lot MO3)."""
 
 import asyncio
 import json
@@ -168,39 +168,16 @@ def test_failing_sources_give_an_empty_list_not_an_error():
     assert [i["source"] for i in msg["items"]] == ["embedded"]
 
 
-def test_world_map_in_parts_with_header_fields():
-    wm, _ = menu(network=False)
-    msgs = wm.world_map(9, {"lat": 44.17, "lon": 5.27, "radius_m": 8000})
-    for m in msgs:
-        validator("world_map").validate(m)
-    assert msgs[0]["lat"] == 44.17 and msgs[0]["radius_m"] == 8000.0 and len(msgs[0]["roads"]) == 400
-    (bad,) = wm.world_map(9, {"lat": "x"})
-    assert bad["roads"] == []
-    (huge,) = wm.world_map(9, {"lat": 44.0, "lon": 5.0, "radius_m": 1e9})
-    assert huge["radius_m"] == 20000.0
-
-
 def test_world_messages_split_under_60000_bytes():
-    roads = [{"c": "t", "xz": [k, 0, k + 100, 5, k + 250, -20, k + 400, 11]} for k in range(4000)]
-    msgs = build_world_messages("world_map", 3, "roads", roads, extra={"lat": 44.0, "lon": 5.0, "radius_m": 8000.0})
+    items = [{"name": f"Lieu {k} " + "x" * 60, "kind": "village", "lat": 44.0, "lon": 5.0, "cached": False,
+              "source": "embedded"} for k in range(2000)]
+    msgs = build_world_messages("places", 3, "items", items)
     assert len(msgs) >= 2
     for i, m in enumerate(msgs, 1):
         assert len(json.dumps(m, separators=(",", ":")).encode()) <= MAX_DATAGRAM_BYTES
-        assert m["part"] == i and m["parts"] == len(msgs) and m["lat"] == 44.0
-        validator("world_map").validate(m)
-    assert sum(len(m["roads"]) for m in msgs) == 4000
-
-
-def test_regions_and_pin():
-    wm, _ = menu(network=False)
-    (msg,) = wm.regions(2)
-    validator("world_regions").validate(msg)
-    assert msg["items"][0]["id"] == "provence" and msg["items"][0]["pinned"] is False and msg["cache_max_bytes"] == 100
-    (msg,) = wm.regions(3, {"region_id": "provence", "pinned": True})
-    validator("world_regions").validate(msg)
-    assert msg["items"][0]["pinned"] is True
-    (msg,) = wm.regions(4, {"region_id": "provence", "pinned": "oui"})    # argument invalide : simple liste
-    assert msg["items"][0]["pinned"] is False
+        assert m["part"] == i and m["parts"] == len(msgs) and m["type"] == "places"
+    # découpage seul (la recherche s'arrête à 50 lieux, schéma `places`) : depuis le lot MO3, plus de carte à découper
+    assert sum(len(m["items"]) for m in msgs) == 2000
 
 
 def test_embedded_files_stay_under_3_mb():
@@ -226,16 +203,14 @@ def test_session_answers_menu_commands(tmp_path, monkeypatch):
 
     async def run():
         s._on_command("world_search", {"query": "ventoux"}, 11)
-        s._on_command("world_regions", {}, 12)
-        s._on_command("world_pin", {"region_id": "provence", "pinned": True}, 13)
-        s._on_command("world_map", {"lat": 44.17, "lon": 5.27, "radius_m": 5000}, 14)
+        s._on_command("world_map", {"lat": 44.17, "lon": 5.27, "radius_m": 5000}, 14)   # retirée (lot MO3)
         for _ in range(200):
             await asyncio.sleep(0.02)
-            if len(sent) >= 4:
+            if sent:
                 break
+        await asyncio.sleep(0.2)
 
     asyncio.run(run())
     by_id = {m["request_cmd_id"]: m for m in sent}
     assert by_id[11]["type"] == "places" and by_id[11]["items"][0]["name"] == "Mont Ventoux"
-    assert by_id[12]["type"] == "world_regions" and by_id[13]["items"][0]["pinned"] is True
-    assert by_id[14]["type"] == "world_map" and by_id[14]["roads"]
+    assert 14 not in by_id

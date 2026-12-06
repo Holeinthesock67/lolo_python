@@ -15,7 +15,6 @@
     openride-compiler verify <dossier.world>
     openride-compiler info <dossier.world>
     openride-compiler compare-garmin <dossier.world> --pente-max P --dplus D [--longueur KM] [--fenetre 100] [--json]
-    openride-compiler world-measure --lat LAT --lon LON [--heading DEG] [--km 10] [--region R] [--synthetic]
     openride-compiler route-precheck <pack|dossier de recettes> [--only ID,ID] [--out DOSSIER] [--offline]
                                      [--reprises-differees 10,30,90] [--longueur-km MIN,MAX]   (lots NR1, NR2)
     openride-compiler route-prefetch <pack|dossier de recettes> [--only ID,ID] [--archive DOSSIER]
@@ -79,7 +78,7 @@ from .terrain import NEAR, build_terrain, fit_route_ground, load_terrain_tiles, 
 from .water_terrain import chunk_areas, read_world_areas, sink_route_tiles
 from .theme import check_theme
 from .verify import verify_world, world_info
-from .worldgen import measure, region, store, vector_tiles
+from .worldgen import region, store
 from .writer import (biome_manifest, build_manifest, normalize_name, replace_biome_dir, replace_manifest,
                      sha256_of, shares_text, write_biome, write_world)
 
@@ -312,20 +311,14 @@ def build_parser() -> argparse.ArgumentParser:
     ti.add_argument("--themes-dir", type=Path, default=None,
                     help="dossier d'installation des thèmes (défaut : ~/OpenRide/Themes)")
 
-    ci = sub.add_parser("cache-info", help="monde ouvert : taille du cache local, par sorte et par région (lot W2)")
+    ci = sub.add_parser("cache-info", help="cache des lieux : taille du cache local, par sorte et par région (lot W2)")
     store.add_info_arguments(ci)
-    cc = sub.add_parser("cache-clean", help="monde ouvert : vide le cache local (carrés générés par défaut)")
+    cc = sub.add_parser("cache-clean", help="cache des lieux : vide le cache local (carrés générés par défaut)")
     store.add_clean_arguments(cc)
-    for name, text in (("region-add", "monde ouvert : télécharge un extrait régional Geofabrik et le convertit (lot W3)"),
-                       ("region-update", "monde ouvert : retélécharge la région si Geofabrik en publie une plus récente"),
-                       ("region-list", "monde ouvert : régions du cache")):
+    for name, text in (("region-add", "recherche de lieux du globe : télécharge un extrait régional Geofabrik et le convertit (lot W3)"),
+                       ("region-update", "recherche de lieux : retélécharge la région si Geofabrik en publie une plus récente"),
+                       ("region-list", "recherche de lieux : régions du cache")):
         region.add_arguments(sub.add_parser(name, help=text), name)
-    wm = sub.add_parser("world-measure",
-                        help="monde ouvert : mesure volumes, temps de génération et débit (lot W0)")
-    measure.add_arguments(wm)
-    wp = sub.add_parser("world-prefetch",
-                        help="monde ouvert : précharge tuiles et relief autour des départs habituels (lot W13)")
-    vector_tiles.add_prefetch_arguments(wp)
     from .route_precheck import add_parsers as add_precheck_parsers   # route-precheck, route-prefetch (NR1, NR2)
     add_precheck_parsers(sub)
 
@@ -1179,10 +1172,6 @@ def cmd_build_all(args: argparse.Namespace) -> int:
     return EXIT_INPUT if error_count > 0 else EXIT_OK
 
 
-def cmd_world_measure(args: argparse.Namespace) -> int:
-    return measure.run_from_args(args)
-
-
 COMMANDS = {
     "build": cmd_build,
     "add-layer": cmd_add_layer,
@@ -1200,8 +1189,6 @@ COMMANDS = {
     "region-add": region.cmd_region_add,
     "region-update": region.cmd_region_update,
     "region-list": region.cmd_region_list,
-    "world-measure": cmd_world_measure,
-    "world-prefetch": vector_tiles.cmd_world_prefetch,
     "route-pack-install": cmd_route_pack_install,
     "route-pack-build": cmd_route_pack_build,
     "pack-check": cmd_pack_check,

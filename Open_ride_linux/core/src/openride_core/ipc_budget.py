@@ -115,7 +115,6 @@ STATE_DEGRADATION: list[tuple[str, Callable[[dict[str, Any]], None]]] = [
     ("bots", _drop("bots")),
     ("riders", _drop("riders")),          # lot AS7 : extrapolés par l'engine, ils reviennent 100 ms plus tard
     ("vehicles", _drop("vehicles")),      # lot AS6 : extrapolés par l'engine, ils reviennent 100 ms plus tard
-    ("open_world", _drop("open_world")),
     ("track", _drop("track")),            # lot VD6 : sous une limite basse seulement (la 1.7 tient en 4 096 octets)
     ("erg", _drop("erg")),
 ]
@@ -201,13 +200,9 @@ def _extras_1_4(d: dict[str, Any]) -> None:
 
 
 def _extras_1_5(d: dict[str, Any]) -> None:
-    # Monde ouvert (lot W9) : `open_world` n'est jamais dans une trame qui porte `devices` (contrat §4).
-    # La trame la plus lourde du monde ouvert est donc celle sans `devices`, avec carrefour à 4 branches.
+    # Trame sans `devices` (29 sur 30) : l'objet `open_world` du monde ouvert qui la chargeait (lot W9) est retiré au
+    # lot MO3 (4/12) ; la trame qui porte `devices` est mesurée par `worst_peloton_devices`.
     d.pop("devices", None)
-    d["open_world"] = {"rev": 2_147_483_647,
-                       "next": {"id": "j" + "9" * 23, "d_m": 2999.9, "default": 3, "chosen": 3, "locked": True,
-                                "b": [[-179, "p", -99.9], [-90, "s", 99.9], [90, "m", -12.3], [179, "k", 12.3]]},
-                       "data": "downloading"}
     # Lot AS7 : cyclistes du décor proches ; lot AS10 (révision 1.18) : au plus 10, dans la trame qui suit celle de
     # `vehicles`, jamais avec elle : la trame la plus lourde porte l'une ou l'autre liste, la plus longue des deux
     # Lot AS11 (révision 1.20) : tous les usagers, par parties d'au plus ROAD_PART_MAX, une partie par trame, avec
@@ -282,10 +277,10 @@ def worst_track() -> dict[str, Any]:
 
 
 def _extras_1_7(d: dict[str, Any]) -> None:
-    # Épreuves de piste (lot VD6, 4.0) : sur un vélodrome, ni monde ouvert, ni circulation, ni cyclistes du
+    # Épreuves de piste (lot VD6, 4.0) : sur un vélodrome, ni circulation, ni cyclistes du
     # décor (salle couverte), ni segment, bonus ou maillot (mode à part, comme le Dernier survivant) ; la
     # trame qui porte `devices` est donc possible et reste la pire (12 bots, ERG de la séance libre).
-    for key in ("open_world", "vehicles", "riders", "segment", "powerup", "jerseys"):
+    for key in ("vehicles", "riders", "segment", "powerup", "jerseys"):
         d.pop(key, None)
     if "devices" not in d:
         _extras_1_1(scratch := {})
@@ -330,7 +325,7 @@ REVISION_EXTRAS: dict[str, Callable[[dict[str, Any]], None]] = {
 
 
 def worst_peloton_devices() -> dict[str, Any]:
-    """Trame du peloton (révision 1.6) qui porte `devices` (une sur 30) : sans `open_world`, avec ERG,
+    """Trame du peloton (révision 1.6) qui porte `devices` (une sur 30) : avec ERG,
     segment, bonus, maillots et 12 bots."""
     d = worst_state("1.4")
     _extras_1_6(d)
@@ -374,7 +369,7 @@ def worst_grandprix_state(opponents: int = 4) -> dict[str, Any]:
     from .route_objects import ID_MAX
 
     d = worst_state("1.6")
-    for key in ("segment", "powerup", "jerseys", "open_world"):
+    for key in ("segment", "powerup", "jerseys"):
         d.pop(key, None)
     d.update({"mode": "SIM", "erg": None, "devices": worst_state("1.4")["devices"]})
     full = worst_state("1.4")["bots"][0]

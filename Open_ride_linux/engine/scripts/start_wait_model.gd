@@ -38,6 +38,10 @@ const DECOR_HINT := "Décor long à charger : patiente encore un peu, ou Y pour 
 const WARMUP_BLOCKS := {"warmup": "Montée douce", "steady": "Allure endurance", "interval_on": "Accélération !",
 	"interval_off": "Récupération"}
 const PROFILE_POINTS := 60
+## Attribution des données routières (lot MN1, 6.0.1) : écrite en bas de l'écran du départ de chaque parcours, depuis
+## que les crédits du monde ouvert (W12, W12b) sont partis avec lui. La licence ODbL demande une attribution là où
+## les données sont montrées ; la liste complète des crédits reste dans Réglages › Contenus.
+const ATTRIBUTION := "Routes et décor : © contributeurs OpenStreetMap, licence ODbL"
 
 ## Parcours dont le décor du départ est prêt ; vide tant qu'il ne l'est pas.
 var route_id := ""

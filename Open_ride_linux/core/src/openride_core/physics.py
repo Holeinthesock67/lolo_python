@@ -105,10 +105,6 @@ class RiderPhysics:
         if not keep_speed:
             self.v = 0.0
 
-    @property
-    def kinetic_energy(self) -> float:
-        return 0.5 * self.p.mass_kg * self.v * self.v
-
     def step(self, power_w: float, grade_pct: float, alt_m: float = 0.0,
              dt: float = DT_DEFAULT, alpha_draft: float = 0.0) -> float:
         """Avance d'un pas `dt` et renvoie la nouvelle vitesse."""

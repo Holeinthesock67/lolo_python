@@ -217,31 +217,6 @@ def test_network_failures_cut_the_service_for_the_session(tmp_path):
     assert any("coupé pour la séance" in m for m in logs)
 
 
-def test_far_tiles_use_the_fallback_not_ign():
-    """Tuiles lointaines (maille de 50 m, jusqu'à 12 km) : FABDEM, pas les centaines de carrés IGN de 1 km."""
-    from openride_compiler.worldgen import process
-
-    p = IgnRgeAltiProvider(offline=True, log=lambda m: None)
-    gen = process.WorldSession.__new__(process.WorldSession)
-    gen.provider = p
-    assert gen._far_provider() is p.fallback
-    src = __import__("inspect").getsource(process)
-    assert "generate_far(fk, self._far_provider()" in src
-
-
-def test_open_world_default_is_ign_then_fabdem():
-    import inspect
-
-    from openride_compiler.elevation import FabdemProvider
-    from openride_compiler.worldgen import process, squares
-
-    src = inspect.getsource(process.main)
-    assert 'default="ign"' in src and "IgnRgeAltiProvider(" in src
-    p = IgnRgeAltiProvider(offline=True, log=lambda m: None)
-    assert isinstance(p.fallback, FabdemProvider)
-    assert squares.far_versions(p)["relief"] == "ign_rge_alti"
-
-
 @pytest.mark.network
 def test_real_ign_service(tmp_path):
     """Service réel (sur le PC, `pytest -m network`) : couche, format BIL et ordre des octets."""

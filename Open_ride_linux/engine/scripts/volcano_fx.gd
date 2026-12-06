@@ -459,14 +459,6 @@ func chunk_count() -> int:
 	return n
 
 
-## Éléments des tronçons de la fenêtre (tests, captures).
-func visible_features() -> Array:
-	var out := []
-	for feats in _chunk_feats:
-		out.append_array(feats)
-	return out
-
-
 func node_counts() -> Dictionary:
 	return {"embers": 0 if _embers == null else _embers.amount, "plumes": _plumes.size(),
 		"fountains": _fountains.size(), "lights": _lights.size()}

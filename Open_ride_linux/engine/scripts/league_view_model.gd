@@ -132,7 +132,8 @@ static func _points(v) -> String:
 
 
 ## Lignes du tableau du classement (detail_card.gd, clé `table`) : place, nom (« Toi » pour le cycliste),
-## caractère et équipe écrits, points, manches courues, couleur du maillot, ligne encadrée pour le cycliste.
+## équipe écrite (lot MN1 ; caractère sans équipe), points, manches courues, couleur du maillot, ligne encadrée pour le
+## cycliste.
 static func table_rows(rows: Array, ftp_w: float, weeks := 8) -> Array:
 	var out: Array = []
 	for r in rows:
@@ -140,12 +141,21 @@ static func table_rows(rows: Array, ftp_w: float, weeks := 8) -> Array:
 			continue
 		var me := bool(r.get("me", false))
 		var style := ("FTP %d W" % int(round(ftp_w))) if me and ftp_w > 0.0 else ""
-		if not me:   # caractère écrit ; l'équipe se lit à la pastille du maillot (la colonne est étroite)
-			style = str(STYLES.get(str(r.get("style", "")).to_lower(), str(r.get("style", "")))).to_lower()
+		if not me:   # lot MN1 (choix du propriétaire du 5/12) : l'équipe écrite à côté de sa pastille, jamais la couleur
+			style = team_label(r)   # seule ; le caractère reste écrit sur le podium et en course
 		out.append({"place": str(int(r.get("place", 0))), "name": "Toi" if me else str(r.get("name", "")),
 			"style": style, "points": _points(r.get("points", 0)), "ran": "%d/%d" % [int(r.get("ran", 0)), weeks],
 			"color": str(r.get("color", "")) if not me else "", "me": me})
 	return out
+
+
+## Équipe écrite d'un rival dans le classement (« Brume » pour « Équipe Brume », lot MN1) ; sans équipe (core plus
+## ancien) : son caractère, comme avant.
+static func team_label(r: Dictionary) -> String:
+	var team := str(r.get("team", "")) if r.get("team") != null else ""
+	if team != "":
+		return team.trim_prefix("Équipe ").strip_edges()
+	return str(STYLES.get(str(r.get("style", "")).to_lower(), str(r.get("style", "")))).to_lower()
 
 
 ## Fiche de droite de l'écran de la ligue (maquette 02) : classement général et lignes d'explication.
@@ -330,20 +340,6 @@ func _deadline() -> String:
 	if left > 3:
 		return "À courir avant dimanche soir."
 	return "À courir avant dimanche soir : %s." % ("dernier jour" if left == 1 else "encore %d jours" % left)
-
-
-## Boucle où courir la manche (`routes` : liste des parcours du core, `current` : parcours choisi,
-## `mode_of` : mode d'un parcours, "" libre) : `current` si c'est une boucle, sinon la première boucle libre, sinon
-## le premier circuit du Grand Prix (les parcours libres de départ sont en ligne) ; "" : aucune.
-static func pick_loop(routes: Array, current: String, mode_of: Callable) -> String:
-	if is_loop(routes, current):
-		return current
-	for m in ["", "grandprix"]:
-		for r in routes:
-			var id := str(r.get("id", "")) if r is Dictionary else ""
-			if id != "" and str(mode_of.call(id)) == m and is_loop(routes, id):
-				return id
-	return ""
 
 
 ## Parcours où courir la manche selon son terrain (lot CH4c) : `current` s'il convient, sinon le premier qui

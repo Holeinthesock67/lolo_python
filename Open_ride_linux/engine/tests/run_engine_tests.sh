@@ -309,7 +309,7 @@ record "test_terrain_coherence (terrain proche et lointain)" "$terrain_rc" "${te
 echo "== Rien du paysage sur la chaussée, sur les parcours de démonstration (31 octobre) =="
 # demo.world ci-dessus et les parcours de demo-biomes, variante de recette avec le tour gravel et le tour des nouveaux paysages (lot DB1) (compilateur installé) : herbe, détails de sol,
 # arbres et terrain contrôlés contre la route réelle, sur tout le parcours.
-# Aussi la démo embarquée (res://demo, installation neuve) et le monde ouvert simulé (série W) ; le sol affiché
+# Aussi la démo embarquée (res://demo, installation neuve) ; le sol affiché
 # est comparé à la route dans les deux sens (route enfoncée ou qui lévite, 4 novembre).
 HERBE_WORLDS=("$ROUTES_DIR/demo.world" "res://demo/demo.world")
 HERBE_DIR="$(mktemp -d -t openride-herbe.XXXXXX)"   # à part : ROUTES_DIR sert de catalogue aux scénarios IPC
@@ -317,11 +317,6 @@ if python3 "$ENGINE_DIR/tests/make_biome_world.py" --demo-set --recette --out "$
   for w in "$HERBE_DIR"/demo-biomes-*.world; do HERBE_WORLDS+=("$w"); done
 else
   echo "parcours demo-biomes non produits (compilateur installé ?) : contrôle incomplet, compté en échec"
-fi
-if python3 "$ENGINE_DIR/tests/make_sim_world.py" --live --out "$HERBE_DIR" >/dev/null 2>&1; then
-  HERBE_WORLDS+=("$HERBE_DIR/monde-ouvert-simule.world")
-else
-  echo "monde ouvert simulé non produit (compilateur installé ?) : contrôle incomplet, compté en échec"
 fi
 # Monde d'essai des ponts (lot EA4) : route sur un pont de 20 m au-dessus d'une ravine et un de 400 m au-dessus d'une
 # vallée ; le tablier porte la route, pas de talus ni d'appui demandé (22 novembre 2026, banc ea1_lac au relief ×2,5).
