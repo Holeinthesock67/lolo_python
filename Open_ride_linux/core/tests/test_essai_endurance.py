@@ -110,3 +110,29 @@ def test_closing_an_open_session_before_select_route() -> None:
     bench.core.lines, sent[:] = [(0.0, "Séance : RUNNING -> FINISHED")], []
     bench.close_open_session()
     assert sent == []
+
+
+def test_court_slope_starts_at_manche_5_row() -> None:
+    """Essai court (EN1c) : la pente de mémoire part de la première ligne de la sonde à l'heure du départ de la
+    manche 5 (heure murale), pas de la fin de la mise en route."""
+    rows = [{"t_s": float(t), "unix_s": 1000.0 + t} for t in range(0, 100, 10)]
+    assert ee.row_t_at(rows, 1035.0) == 40.0
+    assert ee.row_t_at(rows, 1000.0) == 0.0
+    assert ee.row_t_at(rows, 2000.0) is None
+    assert ee.COURT_SLOPE_FROM_MANCHE == 5
+
+
+def test_transition_window_around_start_and_summary() -> None:
+    """Saccade d'un changement de manche (EN1c) : de 2 s avant à 12 s après un départ ou une fin, pas au-delà."""
+    marks = [100.0, 400.0]
+    assert ee.in_transition({"unix_s": 98.5}, marks)
+    assert ee.in_transition({"unix_s": 111.9}, marks)
+    assert ee.in_transition({"unix_s": 405.0}, marks)
+    assert not ee.in_transition({"unix_s": 97.0}, marks)
+    assert not ee.in_transition({"unix_s": 113.0}, marks)
+    assert not ee.in_transition({"t_s": 105.0}, marks)   # sans heure murale : jamais rangée en transition
+
+
+def test_court_rule_documented() -> None:
+    doc = (ENGINE_TESTS.parents[1] / "docs" / "ESSAI_ENDURANCE.md").read_text("utf-8")
+    assert "à partir du départ de la manche 5" in doc and "listée à part" in doc
