@@ -299,8 +299,9 @@ class SurvivorRace:
         rnd = random.Random(f"{self.seed}:{rider_id}:{arch}")
         return rnd.uniform(*SPRINT_FROM_M)
 
-    def survival_hints(self) -> dict[str, tuple[float, bool, bool, float]]:
-        """Pour chaque bot en course : (distance à sa prochaine arche, menacé, à l'abri, début du sprint).
+    def survival_hints(self) -> dict[str, tuple[float, bool, bool, float, int, int]]:
+        """Pour chaque bot en course : (distance à sa prochaine arche, menacé, à l'abri, début du sprint, index de
+        cette arche, arches qui restent à passer, elle comprise ; essai du 5 décembre : attaque avant l'arche).
 
         Un bot qui a déjà passé l'arche en cours vise la suivante ; son classement est celui de la route.
         Menacé : parmi les deux derniers en course ou à moins de 2 s du dernier ; à l'abri : à plus de 5 s
@@ -310,7 +311,7 @@ class SurvivorRace:
         order = self._order()
         last = order[-1] if order else None
         s_last = self._pos.get(last, (0.0, 0.0))[0] if last else 0.0
-        out: dict[str, tuple[float, bool, bool, float]] = {}
+        out: dict[str, tuple[float, bool, bool, float, int, int]] = {}
         for rank, rid in enumerate(order):
             if rid == ME or rid not in self._pos:
                 continue
@@ -324,7 +325,7 @@ class SurvivorRace:
             gap_s = (s - s_last) / max(v, V_FLOOR)
             danger = rank >= len(order) - DANGER_LAST or gap_s < DANGER_GAP_S
             safe = not danger and gap_s > SAFE_GAP_S
-            out[rid] = (round(d_m, 2), danger, safe, self.sprint_from_m(rid, nxt))
+            out[rid] = (round(d_m, 2), danger, safe, self.sprint_from_m(rid, nxt), nxt, len(self.arches) - nxt)
         return out
 
     # --- trame, journal, bilan ---

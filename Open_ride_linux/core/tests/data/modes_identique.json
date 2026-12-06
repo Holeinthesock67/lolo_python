@@ -312,45 +312,45 @@
   "survivant_continuer": {
    "bilan": {
     "n": 19,
-    "sha256": "9deae9d6490314d6c0a447bf7c4064738213359bec87f63d58f31759ff280d84"
+    "sha256": "f44773f5d9ad57eb9ecba7199ab345e76faf0a277994861dcedcf8eb59451536"
    },
    "journal": {
     "n": 803,
-    "sha256": "c6bb62266fc08deb553c00cd24596fe9047512a4985b4255dd68c02a931d3e47"
+    "sha256": "3ef47f170392aa851a682cce40151586f195370cfe016898481b31d576b1530a"
    },
    "messages": {
     "n": 2,
-    "sha256": "188c941d357a09d8ca9990b0c536eb3b351f9a99d53ef75790f37c7a7bda3c4f"
+    "sha256": "2b6122cf9ccb37262f2e43a0c158af56dc03babb09b54c710f8d07ac3fa59012"
    },
    "trainer": {
     "n": 66004,
-    "sha256": "45234e8de0dd83025ddef9aa83daf71cebfc31101085de0effe57d2fe6f2853d"
+    "sha256": "c86604b3f8e2bcde3664a861fd912613f02a0f4d052d5c535b0f015d345d8746"
    },
    "trames": {
     "n": 3300,
-    "sha256": "a9e2911c057baa202008af3a8e462fb86dffdf9d53bbbe1fddbc18a0f324c72e"
+    "sha256": "918ebda9e2d5486e58f9e074de018564c4d7d43b3419262ab05d78d338b40027"
    }
   },
   "survivant_terminer": {
    "bilan": {
     "n": 19,
-    "sha256": "d39db5bde9429dd110f9021c8f894fbb0c1f9f6f479ec65e86eb0427b319f7de"
+    "sha256": "1968a9888b99cf0866e4260b0116487966a096c623cef67ec646c6ccb81de03e"
    },
    "journal": {
-    "n": 239,
-    "sha256": "83468425bed9f516bc504c3011a0b288759ebfd188a6059218c48b000f41fcfe"
+    "n": 210,
+    "sha256": "1971706f64ac6886c990aa1294bac7d49b98a751c96e0d4d842ed34348506a85"
    },
    "messages": {
     "n": 2,
-    "sha256": "19fb7e45f9c7d18068871bb006674674d85052ca7f954b04aad79d51735a2a08"
+    "sha256": "769d8dd0f62cd16ff69df0391605beaa22980827f67caf3e6470f75557606d9f"
    },
    "trainer": {
-    "n": 19114,
-    "sha256": "ee30f0bdfdffc0eea48f650ddba7bfc700cce54e8733ce8be30cc0d6a5c421ee"
+    "n": 16712,
+    "sha256": "5b17504fd8e7af2ea49dd990a072565b6c6d1b6b3dd63b762333555225f618de"
    },
    "trames": {
-    "n": 955,
-    "sha256": "f9c8d150013a5eb29effa10365083c31d83b27d019a54d8a10c92473afac4da1"
+    "n": 835,
+    "sha256": "bb1d3ed14750daaef63439499a36ff5866f41ebfecc7e70465c1c12276d6f9da"
    }
   },
   "wtf": {
