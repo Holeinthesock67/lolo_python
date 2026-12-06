@@ -88,6 +88,32 @@ LIMITS = {
     "profile_growth_mb": 200.0,        # ~/OpenRide entier, fin contre début
 }
 
+# Essai à blanc (--court, analyse du 6/12) : la mémoire de Godot et la mémoire vidéo montent par marches à la première
+# visite de chaque mode (première course avec bots, Grand Prix, vélodrome), puis restent plates. Les pentes du court
+# se jugent donc à partir de cette manche, quand tous les terrains ont été vus une fois (seuils inchangés).
+COURT_SLOPE_FROM_MANCHE = 5
+# Fenêtre d'un changement de manche (départ, bilan) : une saccade qui y tombe est listée à part en --court, pas
+# comptée contre le seuil des saccades en roulant (seuil inchangé).
+TRANSITION_BEFORE_S = 2.0
+TRANSITION_AFTER_S = 12.0
+
+
+def row_t_at(rows: list[dict[str, Any]], unix_s: float) -> float | None:
+    """`t_s` de la première ligne de la sonde à l'heure murale `unix_s` ou après ; None si aucune."""
+    for r in rows:
+        u, t = r.get("unix_s"), r.get("t_s")
+        if isinstance(u, (int, float)) and isinstance(t, (int, float)) and u >= unix_s:
+            return float(t)
+    return None
+
+
+def in_transition(row: dict[str, Any], marks: list[float], before: float = TRANSITION_BEFORE_S,
+                  after: float = TRANSITION_AFTER_S) -> bool:
+    """Vrai si la ligne (heure murale `unix_s`) tombe de `before` s avant à `after` s après un changement de
+    manche (`marks`, heures murales du départ et de la fin de chaque séance ou manche)."""
+    u = row.get("unix_s")
+    return isinstance(u, (int, float)) and any(m - before <= u <= m + after for m in marks)
+
 
 class _Stop(Exception):
     """Arrêt anticipé de l'essai (core absent) : le verdict s'écrit quand même."""
@@ -167,6 +193,8 @@ class Endurance:
         self.phases: list[dict[str, Any]] = []      # nom, début et fin (secondes depuis le démarrage du core)
         self.files_rows: list[dict[str, Any]] = []
         self.weeks: list[dict[str, Any]] = []
+        self.marks: list[float] = []       # heures murales des départs et fins de séance ou de manche
+        self.manche_unix: dict[int, float] = {}   # manche (1 à 8) → heure murale de son départ
         self.cmd_id = CMD_BASE
         self.effort_i = 0
         self.t0 = 0.0
@@ -363,11 +391,13 @@ class Endurance:
     def phase_seance(self) -> None:
         a = self.a
         t = self.rel()
+        self.marks.append(time.time())
         ok, detail = self.start_session({})
         self.check(ok, "séance : départ", detail)
         if ok:
             self.ride("seance", a.seance_min * 60.0, until_finished=False, relaunch={})
             t_end = now()
+            self.marks.append(time.time())
             self.cmd("end_session", {"save": True})
             fin = self.core.wait_for(r"-> FINISHED", 15.0, after=t_end)
             self.check(fin is not None, "séance : fin enregistrée", "FINISHED après end_session" if fin else "absente en 15 s")
@@ -405,6 +435,8 @@ class Endurance:
                 continue
             route_id = TERRAIN_ROUTES.get(rnd.terrain if rnd is not None else "boucle", ROUTE_ID)
             row["parcours"] = route_id
+            self.marks.append(time.time())
+            self.manche_unix[i + 1] = self.marks[-1]
             ok, detail = self.start_session({"mode": mode, "league": True}, route_id)
             row.update(depart=ok, detail=detail)
             if ok:
@@ -412,6 +444,7 @@ class Endurance:
                 # rival sorti tous les 4 tours de 250 m) : jusqu'à 11 km quelle que soit `--manche-s`, à ~6 m/s
                 limit = max(timeout, FIELD * 1000.0 / 6.0 + 600) if mode in ("survivor", "track") else timeout
                 row["arrivee"] = self.ride(f"manche {i + 1}", limit, until_finished=True, relaunch=None, mode=mode)
+                self.marks.append(time.time())   # bilan affiché juste après la fin
                 time.sleep(3.0)
                 data = self.league_json() or {}
                 res = (data.get("results") or {}).get(str(i))
@@ -476,6 +509,13 @@ class Endurance:
         warm = perf_probe.ENDURANCE_LIMITS["warmup_s"] if not a.court else 30.0
         span = max(perf_probe.values(rows, "t_s") or [0.0]) - min(perf_probe.values(rows, "t_s") or [0.0])
         long_enough = span - warm >= 1200.0
+        t_min = min(perf_probe.values(rows, "t_s") or [0.0])
+        slope_from, slope_note = t_min + warm, ""
+        if a.court and COURT_SLOPE_FROM_MANCHE in self.manche_unix:
+            t5 = row_t_at(rows, self.manche_unix[COURT_SLOPE_FROM_MANCHE])
+            if t5 is not None:
+                slope_from, slope_note = t5, f", depuis la manche {COURT_SLOPE_FROM_MANCHE}"
+                long_enough = span - (t5 - t_min) >= 1200.0
         # Mémoire du core.
         core = perf_probe.values(rows, "core_rss_mb")
         if core:
@@ -483,11 +523,15 @@ class Endurance:
                        f"{max(core):.0f} Mo (au plus {LIMITS['core_rss_max_mb']:.0f})")
         for key, lim, label in (("core_rss_mb", "core_slope_mb_h", "core"), ("godot_rss_mb", "godot_slope_mb_h", "Godot"),
                                 ("vram_mb", "vram_slope_mb_h", "mémoire vidéo")):
-            slope = perf_probe.slope_per_hour(rows, key, min(perf_probe.values(rows, "t_s") or [0.0]) + warm)
+            # Core : pente sur tout l'essai, même en --court (pas de marches de chargement dans le core).
+            start = t_min + warm if key == "core_rss_mb" else slope_from
+            judged = (span - warm >= 1200.0) if key == "core_rss_mb" else long_enough
+            slope = perf_probe.slope_per_hour(rows, key, start)
             if slope is not None:
-                self.check(slope <= LIMITS[lim] if long_enough else None, f"croissance : {label}",
+                self.check(slope <= LIMITS[lim] if judged else None, f"croissance : {label}",
                            f"{slope:+.1f} Mo/h (au plus {LIMITS[lim]:.0f}"
-                           + ("" if long_enough else ", indicatif : moins de 20 min mesurées") + ")")
+                           + ("" if key == "core_rss_mb" else slope_note)
+                           + ("" if judged else ", indicatif : moins de 20 min mesurées") + ")")
         halves = self.first_last(rows, warm, 1800.0)
         if halves:
             first, last = halves
@@ -514,9 +558,23 @@ class Endurance:
                            f"médiane {med:.2f} ms, 95e centile {p95:.2f} ms (médiane au plus {budget:g} ms)"
                            + ("" if real else ", indicatif sous Xvfb"))
         if any("frame_max_ms" in r for r in rows):
+            riding = rows
+            moved: list[dict[str, Any]] = []
+            if a.court and self.marks:
+                riding = [r for r in rows if not in_transition(r, self.marks)]
+                moved = [r for r in rows if in_transition(r, self.marks) and r.get("t_s", -1) >= t_min + warm
+                         and float(r.get("frame_max_ms") or 0.0) > perf_probe.ENDURANCE_LIMITS["stutter_ms"]]
             for ok, label, measure in perf_probe.endurance_checks(rows, real_window=real):
-                if "saccades" in label or "images/s" in label:
+                if "images/s" in label:
                     self.check(ok, label, measure)
+            for ok, label, measure in perf_probe.endurance_checks(riding, real_window=real):
+                if "saccades" in label:
+                    self.check(ok, label + (" en roulant" if a.court and self.marks else ""), measure)
+            if a.court and self.marks:
+                worst = ", ".join(f"{float(r['t_s']):.0f} s ({float(r['frame_max_ms']):.0f} ms)" for r in moved[:12])
+                self.check(None, "saccades aux changements de manche (non comptées)",
+                           f"{len(moved)} seconde(s) à plus de {perf_probe.ENDURANCE_LIMITS['stutter_ms']:.0f} ms dans "
+                           f"les {TRANSITION_AFTER_S:.0f} s d'un départ ou d'un bilan" + (f" : {worst}" if worst else ""))
         # Fichiers produits.
         if self.files_rows:
             last, first = self.files_rows[-1], self.files_rows[0]
@@ -584,7 +642,8 @@ class Endurance:
                              f"{w.get('duree_min', '-')} | {place} |")
         (self.out / "verdict.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         (self.out / "verdict.json").write_text(json.dumps({"verdict": verdict, "checks": self.checks, "phases": self.phases,
-                                                          "semaines": self.weeks, "limites": LIMITS},
+                                                          "semaines": self.weeks, "limites": LIMITS,
+                                                          "changements_unix": self.marks},
                                                          indent=1, ensure_ascii=False), encoding="utf-8")
 
 
