@@ -29,12 +29,18 @@ Règles qui ne se discutent pas :
 Variables (essais) : OPENRIDE_NO_GUI=1 (ni fenêtre), OPENRIDE_REPONSES (réponses JSON par question, mode
 automatique), OPENRIDE_JEU_DIR (dossier du jeu, défaut ~/Games/lolo_python), OPENRIDE_DEPOT_URL,
 OPENRIDE_GODOT_URL, OPENRIDE_PYTHON_FIGE (interpréteur à utiliser), OPENRIDE_DISQUES (points de montage
-« chemin=type » séparés par « ; »), OPENRIDE_SANS_RESEAU=1.
+« chemin=type » séparés par « ; »), OPENRIDE_SANS_RESEAU=1, OPENRIDE_GITHUB_JETON (jeton en lecture seule).
+
+Dépôt GitHub privé (fin de projet) : le clonage et la liste des versions passent par un jeton GitHub en lecture
+seule, lu dans OPENRIDE_GITHUB_JETON, sinon dans `~/.config/openride/github-jeton` (droits 600), sinon donné par
+`gh auth token`. Le jeton ne va ni dans la ligne de commande ni dans le journal ; sans jeton, le dépôt public
+marche comme avant. Procédure : `docs/PASSAGE_EN_PRIVE.md`.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import errno
 import hashlib
 import json
@@ -364,6 +370,60 @@ def version_du_jeu(proj: Path) -> str:
         return "?"
 
 
+def chemin_jeton() -> Path:
+    """Fichier du jeton GitHub en lecture seule (dépôt privé) : hors de ~/OpenRide, donc jamais copié dans les
+    sauvegardes ni sur le disque externe."""
+    base = os.environ.get("XDG_CONFIG_HOME") or str(maison() / ".config")
+    return Path(base) / "openride" / "github-jeton"
+
+
+def jeton_github() -> str:
+    """Jeton GitHub en lecture seule pour le dépôt privé ; "" si aucun (dépôt public : rien ne change)."""
+    jeton = os.environ.get("OPENRIDE_GITHUB_JETON", "").strip()
+    if jeton:
+        return jeton
+    try:
+        lignes = chemin_jeton().read_text(encoding="utf-8").split()
+        if lignes:
+            return lignes[0]
+    except OSError:
+        pass
+    if shutil.which("gh"):
+        try:
+            r = subprocess.run(["gh", "auth", "token", "--hostname", "github.com"], capture_output=True,
+                               text=True, timeout=15, stdin=subprocess.DEVNULL)
+            if r.returncode == 0 and r.stdout.strip():
+                return r.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return ""
+
+
+def env_git(url: str) -> dict[str, str]:
+    """Environnement des commandes git vers `url` : jamais de question dans un terminal (le programme tourne
+    souvent sans terminal et attendrait) et, pour GitHub avec un jeton, l'en-tête d'authentification passé par
+    GIT_CONFIG_* (ni dans la ligne de commande, ni dans le journal, ni dans .git/config)."""
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    if url.startswith("https://github.com/"):
+        jeton = jeton_github()
+        if jeton:
+            n = int(env.get("GIT_CONFIG_COUNT", "0") or 0)
+            cle = base64.b64encode(f"x-access-token:{jeton}".encode()).decode()
+            env[f"GIT_CONFIG_KEY_{n}"] = "http.https://github.com/.extraheader"
+            env[f"GIT_CONFIG_VALUE_{n}"] = f"Authorization: Basic {cle}"
+            env["GIT_CONFIG_COUNT"] = str(n + 1)
+    return env
+
+
+def aide_depot_prive() -> str:
+    """Phrase ajoutée à un échec GitHub quand aucun jeton n'est posé (dépôt passé en privé ?)."""
+    if jeton_github() or not depot_url().startswith("https://github.com/"):
+        return ""
+    return (" Si le dépôt GitHub est devenu privé, posez d'abord le jeton en lecture seule (LISEZMOI, chapitre 3, "
+            "« Dépôt GitHub privé »), ou choisissez le disque externe ou l'archive du PC.")
+
+
 def reseau_ok() -> bool:
     if os.environ.get("OPENRIDE_SANS_RESEAU") == "1":
         return False
@@ -599,7 +659,7 @@ def recuperer_superficiel(dest: Path, url: str, ref: str, journal: Journal) -> b
     journal.lancer(["git", "-C", dest, "remote", "add", "origin", depot_url()])
     journal.lancer(["git", "-C", dest, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"])
     return journal.lancer(["git", "-C", dest, "fetch", "--quiet", "--depth", "1", url_git(url),
-                           f"{ref}:refs/remotes/archive/version"], timeout=1800).returncode == 0
+                           f"{ref}:refs/remotes/archive/version"], timeout=1800, env=env_git(url)).returncode == 0
 
 
 # --- archives datées des versions (cahier §5.2) ----------------------------------------------------------
@@ -863,9 +923,12 @@ def versions_github(journal: Journal) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     if url.startswith("https://github.com/"):
         try:
+            entetes = {"User-Agent": "OpenRide-Reinstaller", "Accept": "application/vnd.github+json"}
+            jeton = jeton_github()
+            if jeton:   # dépôt privé : sans jeton, l'API répond 404 (journal) et on passe à git ls-remote
+                entetes["Authorization"] = f"Bearer {jeton}"
             req = urllib.request.Request(f"https://api.github.com/repos/{DEPOT}/releases?per_page=30",
-                                         headers={"User-Agent": "OpenRide-Reinstaller",
-                                                  "Accept": "application/vnd.github+json"})
+                                         headers=entetes)
             with urllib.request.urlopen(req, timeout=20) as rep:
                 for rel in json.load(rep):
                     if rel.get("draft") or rel.get("prerelease"):
@@ -876,7 +939,7 @@ def versions_github(journal: Journal) -> list[tuple[str, str]]:
             return out
         except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
             journal.ecrire(f"liste des versions par l'API impossible : {exc}")
-    r = journal.lancer(["git", "ls-remote", "--tags", "--refs", url], timeout=60)
+    r = journal.lancer(["git", "ls-remote", "--tags", "--refs", url], timeout=60, env=env_git(url))
     tags = [ln.split("refs/tags/")[1] for ln in r.stdout.splitlines() if "refs/tags/" in ln]
     tags = [t for t in tags if re.fullmatch(r"[vV]?\d+\.\d+\.\d+", t)]
 
@@ -971,7 +1034,7 @@ def recuperer(choix: Choix, journal: Journal, ui: Fenetres, stamp: str) -> tuple
         if not recuperer_superficiel(neuf, url, ref, journal):
             shutil.rmtree(neuf, ignore_errors=True)
             raise Echec("le téléchargement du jeu depuis GitHub a échoué (réseau coupé ?). Rien n'a été changé. "
-                        "Relancez, ou choisissez le disque externe.")
+                        "Relancez, ou choisissez le disque externe." + aide_depot_prive())
         branche, cible = "main", "refs/remotes/archive/version"
     else:
         assert choix.archive is not None
@@ -1108,7 +1171,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 2   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 4   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
