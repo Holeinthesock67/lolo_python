@@ -888,8 +888,14 @@ def creer_archive(proj: Path, journal: Journal, ui: Fenetres | None = None,
         with tempfile.TemporaryDirectory(prefix="openride-archive-") as t:
             ok = recuperer_superficiel(Path(t), str(jeu), ref, journal)
             journal.lancer(["git", "-C", jeu, "update-ref", "-d", ref])
+            if not ok and reseau_ok():
+                # dépôt du PC incomplet (clone partiel : objets manquants) : le même commit, repris sur GitHub
+                journal.ecrire("copie locale du code impossible (dépôt du PC incomplet ?) : reprise depuis GitHub")
+                shutil.rmtree(Path(t) / ".git", ignore_errors=True)
+                ok = recuperer_superficiel(Path(t), depot_url(), commit, journal)
             if not ok:
-                raise Echec("la copie du code (git fetch --depth 1) a échoué : voir le journal.")
+                raise Echec("la copie du code (git fetch --depth 1) a échoué, depuis le PC comme depuis GitHub : "
+                            "voir le journal.")
             with tarfile.open(tmp / "depot.git.tar", "w") as tar:
                 tar.add(Path(t) / ".git", arcname=".git")
         paquet = proj / "paquet"
@@ -1379,7 +1385,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 5   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 6   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
@@ -1852,11 +1858,13 @@ def sauvegarder(ui: Fenetres, avant_maj: bool = False, depuis_le_jeu: bool = Fal
 def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
     proj = projet()
     debut = time.monotonic()
+    manque_jeu = ""
     if (dossier_jeu() / ".git").exists():
         try:
             creer_archive(proj, journal, ui)
         except (Echec, OSError) as exc:
             journal.ecrire(f"archive datée de la version installée impossible : {exc}")
+            manque_jeu = str(exc)
     ui.etape("Calcul de la taille de la sauvegarde")
     copies = _copies_disque(racine)
     precedente = copies[0] if copies else None
@@ -1998,6 +2006,15 @@ def _sauvegarder(ui: Fenetres, journal: Journal, racine: Path) -> int:
         return 1
     note_windows = (f"\n{len(illisibles_windows)} nom(s) de fichier ne seront pas lisibles sous Windows (Linux "
                     f"les relit sans problème), par exemple {illisibles_windows[0]}." if illisibles_windows else "")
+    if manque_jeu and not any(f.is_file() for f in (racine / "Jeu").glob(f"*/{FICHIER_ARCHIVE}")):
+        # données complètes, mais aucune version du jeu sur le disque : pas de réinstallation sans réseau
+        resultat = ("Données sauvegardées, mais la copie du jeu manque : ce disque ne permet pas encore de "
+                    f"réinstaller sans Internet ({manque_jeu})")
+        _ecrire_derniere(racine, date, plan, resultat + note_windows.replace("\n", " "))
+        journal.ecrire(f"RÉSULTAT : données sauvegardées dans {dest} ({duree} s), copie du jeu manquante")
+        ui.fin_etape()
+        ui.erreur(f"{resultat}.{note_windows}\nToutes vos données sont dans {dest}.\nJournal : {journal.chemin}")
+        return 1
     _ecrire_derniere(racine, date, plan, "Tout est sauvegardé" + note_windows.replace("\n", " "))
     journal.ecrire(f"RÉSULTAT : tout est sauvegardé dans {dest} ({duree} s)")
     ui.fin_etape()

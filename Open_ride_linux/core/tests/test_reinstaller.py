@@ -598,3 +598,40 @@ def test_private_repo_token_never_lands_in_the_journal_nor_git_config(ri, monkey
     assert "jeton_secret_factice" not in (dest / ".git" / "config").read_text(encoding="utf-8")
     texte = ri.base64.b64encode(b"x-access-token:jeton_secret_factice").decode()
     assert texte not in journal.chemin.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(GIT is None, reason="git absent")
+def test_game_archive_falls_back_to_github_when_the_pc_repository_is_incomplete(ri, tmp_path, monkeypatch):
+    """Dépôt du PC en clone partiel (objets manquants) : la copie locale du commit échoue ; le même commit est
+    repris depuis le dépôt d'origine (GitHub), et l'archive datée est faite quand même."""
+    monkeypatch.setenv("OPENRIDE_DEPOT_URL", str(origine(tmp_path)))
+    jeu = ri.HOME_TEST / "Games" / "lolo_python"
+    git(tmp_path, "clone", "-q", os.environ["OPENRIDE_DEPOT_URL"], str(jeu))
+    vrai = ri.recuperer_superficiel
+    urls: list[str] = []
+
+    def recuperer(dest, url, ref, journal):
+        urls.append(url)
+        return False if Path(url) == jeu else vrai(dest, url, ref, journal)
+    monkeypatch.setattr(ri, "recuperer_superficiel", recuperer)
+    journal = ri.Journal("archive")
+    dest = ri.creer_archive(ri.projet(), journal, roues=False)
+    assert dest is not None and ri.lire_archive(dest)["commit"] == git(jeu, "rev-parse", "HEAD")
+    assert urls == [str(jeu), os.environ["OPENRIDE_DEPOT_URL"]]
+    assert "reprise depuis GitHub" in journal.chemin.read_text(encoding="utf-8")
+
+
+def test_backup_says_when_the_game_copy_is_missing(ri, monkeypatch, capsys):
+    """Données copiées, mais aucune version du jeu sur le disque : le bilan ne dit pas « Tout est sauvegardé »."""
+    donnees_joueur(ri.HOME_TEST)
+    (ri.HOME_TEST / "Games" / "lolo_python" / ".git").mkdir(parents=True)
+
+    def rate(*a, **k):
+        raise ri.Echec("la copie du code (git fetch --depth 1) a échoué")
+    monkeypatch.setattr(ri, "creer_archive", rate)
+    assert ri.sauvegarder(ri.Fenetres()) == 1
+    [copie] = _copies(ri)
+    assert (copie / "Profils" / "cycliste-1" / "Activities" / "s1.fit").is_file()   # données bien copiées
+    bilan = (copie.parent.parent / "derniere-sauvegarde.txt").read_text(encoding="utf-8")
+    assert "la copie du jeu manque" in bilan and "Tout est sauvegardé" not in bilan
+    assert "sans Internet" in capsys.readouterr().err
