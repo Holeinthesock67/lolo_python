@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §6.2), accepté par le propriétaire le 31 octobre : le joueur ne tape plus aucune commande pour avoir des entraînements, des plans et des parcours. Au premier lancement, tout ce qui est livré avec OpenRide et ne demande aucun téléchargement s'installe seul ; sur une installation existante, la même action est dans le menu. Le message de bienvenue ne renvoie plus vers `openride-core devices --save`.
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §6.2), accepté par le propriétaire le 31 octobre : le joueur ne tape plus aucune commande pour avoir des entraînements, des plans et des parcours. Au premier lancement, tout ce qui est livré avec OpenRide et ne demande aucun téléchargement s'installe seul ; sur une installation existante, la même action est dans le menu. Le message de bienvenue ne renvoie plus vers `openride-core devices --save`.
 
 ## 2. Spécification
 

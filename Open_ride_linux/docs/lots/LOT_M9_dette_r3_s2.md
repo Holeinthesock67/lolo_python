@@ -7,11 +7,11 @@
 
 ## 1. Objectif
 
-La vérification du 24 octobre (`docs/VERIFICATION_2026-10-24.md`) a laissé deux constats ouverts « à traiter au fil de l'eau ». Aucun ne touche une séance aujourd'hui, mais chacun peut piéger un futur appelant ou une installation. Ce lot les ferme, avec un test chacun.
+La vérification du 24 octobre (`docs/archives/VERIFICATION_2026-10-24.md`) a laissé deux constats ouverts « à traiter au fil de l'eau ». Aucun ne touche une séance aujourd'hui, mais chacun peut piéger un futur appelant ou une installation. Ce lot les ferme, avec un test chacun.
 
 ## 2. À lire
 
-1. `docs/lots/00_INDEX.md`, `docs/VERIFICATION_2026-10-24.md` §4 (S2), §5 (R3) et §7 (suivi), `docs/REVUE_CODE_2026-10-24.md` (tableau de suivi).
+1. `docs/lots/00_INDEX.md`, `docs/archives/VERIFICATION_2026-10-24.md` §4 (S2), §5 (R3) et §7 (suivi), `docs/archives/REVUE_CODE_2026-10-24.md` (tableau de suivi).
 2. Code : `core/src/openride_core/workout.py` (`ErgController.__init__`, `step`), `compiler/pyproject.toml` (extra `dev`), `CLAUDE.md` (installation des environnements de test).
 
 ## 3. Prérequis
@@ -29,7 +29,7 @@ Aucun. M4 lit `workout.py` sans le modifier ; M7 modifie `compiler/pyproject.tom
 
 ## 5. Fichiers concernés
 
-- **Modifiés :** `core/src/openride_core/workout.py`, `core/tests/test_workout.py`, `compiler/pyproject.toml` (extra `dev`) ou les tests du compilateur qui importent `openride_core`, `CLAUDE.md` (si l'installation change), `docs/VERIFICATION_2026-10-24.md` et `docs/REVUE_CODE_2026-10-24.md` (lignes de suivi), `docs/SUIVI_AVANCEMENT.md` (une ligne).
+- **Modifiés :** `core/src/openride_core/workout.py`, `core/tests/test_workout.py`, `compiler/pyproject.toml` (extra `dev`) ou les tests du compilateur qui importent `openride_core`, `CLAUDE.md` (si l'installation change), `docs/archives/VERIFICATION_2026-10-24.md` et `docs/archives/REVUE_CODE_2026-10-24.md` (lignes de suivi), `docs/SUIVI_AVANCEMENT.md` (une ligne).
 - **Interdits :** `session.py`, `.github/workflows/` (lot J5 ouvert).
 
 ## 6. Modifications de contrat autorisées

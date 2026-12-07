@@ -12,7 +12,7 @@ Les thèmes sont des dossiers `~/OpenRide/Themes/<nom>/` (SRS §10) que l'on cr�
 ## 2. À lire
 
 1. `docs/lots/00_INDEX.md`, `docs/SRS_v1.1.md` §10 et §11 (arborescence), `docs/contracts/world_format_v1.md` (section Thèmes), `docs/contracts/world/theme.schema.json`.
-2. `docs/lots/LOT_H7_schema_themes.md`, `docs/ESSAI_GRAPHIQUE_E2.md` (thème d'essai `essai_textures`).
+2. `docs/lots/LOT_H7_schema_themes.md`, `docs/archives/ESSAI_GRAPHIQUE_E2.md` (thème d'essai `essai_textures`).
 3. Code : `compiler/src/openride_compiler/theme.py` (`check_theme`, `read_image_dimensions`), `compiler/src/openride_compiler/cli.py`, `engine/tests/make_texture_theme.py` (exemple de pack), `engine/scripts/theme_loader.gd` (lecture seule : où l'engine cherche les thèmes).
 
 ## 3. Prérequis
@@ -49,7 +49,7 @@ Aucune.
 5. Réinstallation sans `--force` : refus ; avec `--force` : remplacé ; une installation interrompue (exception simulée) ne laisse ni dossier partiel ni ancien thème cassé.
 6. `theme-list --json` : sortie validée par un schéma écrit dans le test.
 
-**Sur le PC cible (le propriétaire) :** installer un vrai pack de textures et l'essayer avec `GODOT_ARGS` selon `docs/ESSAI_GRAPHIQUE_E2.md`.
+**Sur le PC cible (le propriétaire) :** installer un vrai pack de textures et l'essayer avec `GODOT_ARGS` selon `docs/archives/ESSAI_GRAPHIQUE_E2.md`.
 
 ## 8. Hors périmètre
 

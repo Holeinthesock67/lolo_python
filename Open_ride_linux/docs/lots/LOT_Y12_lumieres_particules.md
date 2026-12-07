@@ -5,7 +5,7 @@
 | --- | --- | --- | --- | --- |
 | Effets de lumière (glow, rayons, ombre des nuages, SSR) et particules (décor, pluie, foules, kit Cyber-Rogue) | Shader + GDScript | Y2, Y1, P17, R17, Y11 | Moyenne | Oui ; issue #386 |
 
-**Statut : validé par le propriétaire le 27 octobre** (« OK pour tout » aux neuf questions de `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §10) ; issue #386. Fin de projet, après Y2 (Godot 4.7.x), soumis aux budgets X2, X13 et X16.
+**Statut : validé par le propriétaire le 27 octobre** (« OK pour tout » aux neuf questions de `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §10) ; issue #386. Fin de projet, après Y2 (Godot 4.7.x), soumis aux budgets X2, X13 et X16.
 
 ## 1. Objectif
 
@@ -24,7 +24,7 @@ Demande du propriétaire du 27 octobre : « quelques effets lumières et particu
 
 ## 3. Lumière : effets chiffrés
 
-Coûts : **estimations** GTX 1060, 1080p, `medium` ; à confirmer par l'essai (`docs/ESSAI_RENDU_Y11_Y12.md`).
+Coûts : **estimations** GTX 1060, 1080p, `medium` ; à confirmer par l'essai (`docs/archives/ESSAI_RENDU_Y11_Y12.md`).
 
 | # | Effet | Gain visuel | Coût GPU estimé | `low` | `medium` | `high` | Lien |
 | --- | --- | --- | --- | --- | --- | --- | --- |

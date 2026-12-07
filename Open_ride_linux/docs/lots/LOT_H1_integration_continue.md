@@ -18,7 +18,7 @@ Ce lot ferme le constat F6 de l'audit (partie intégration continue).
 
 1. `docs/lots/00_INDEX.md`.
 2. `CLAUDE.md` (section « Commandes ») et `.claude/commands/tests.md`.
-3. `docs/AUDIT_2026-10-23.md`, constat F6.
+3. `docs/archives/AUDIT_2026-10-23.md`, constat F6.
 4. `core/pyproject.toml`, `compiler/pyproject.toml`, `engine/tests/run_engine_tests.sh`.
 
 ## 3. Prérequis
@@ -60,7 +60,7 @@ Un badge d'état dans `Open_ride_linux/README.md`, en tête.
 ## 5. Fichiers concernés
 
 - **Nouveaux :** `.github/workflows/openride.yml` (racine du dépôt, exception accordée), `Open_ride_linux/constraints.txt`.
-- **Modifiés :** `Open_ride_linux/README.md` (badge et une ligne sur les contraintes), `docs/AUDIT_2026-10-23.md` (suivi de F6), `docs/SUIVI_AVANCEMENT.md` (une ligne).
+- **Modifiés :** `Open_ride_linux/README.md` (badge et une ligne sur les contraintes), `docs/archives/AUDIT_2026-10-23.md` (suivi de F6), `docs/SUIVI_AVANCEMENT.md` (une ligne).
 
 ## 6. Modifications de contrat autorisées
 

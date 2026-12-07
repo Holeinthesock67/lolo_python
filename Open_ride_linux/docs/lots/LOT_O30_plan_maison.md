@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §5), accepté par le propriétaire le 31 octobre : composer un plan d'entraînement sans `plan import` ni fichier `.toml` écrit à la main. Le plan se fait avec les entraînements déjà dans la bibliothèque (`~/OpenRide/Workouts/`) ; `plan import DOSSIER` reste la voie pour un dossier d'entraînements venu d'ailleurs.
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, §5), accepté par le propriétaire le 31 octobre : composer un plan d'entraînement sans `plan import` ni fichier `.toml` écrit à la main. Le plan se fait avec les entraînements déjà dans la bibliothèque (`~/OpenRide/Workouts/`) ; `plan import DOSSIER` reste la voie pour un dossier d'entraînements venu d'ailleurs.
 
 ## 2. Spécification
 

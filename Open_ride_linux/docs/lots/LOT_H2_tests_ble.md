@@ -13,7 +13,7 @@ Tester `ble_util.find_device` et `ble_util.known_bluez_address` sans adaptateur 
 
 1. `docs/lots/00_INDEX.md`.
 2. `CLAUDE.md`, section « Faits matériels et pièges connus » (BlueZ, Click resté connecté).
-3. `docs/AUDIT_2026-10-23.md`, constat F8.
+3. `docs/archives/AUDIT_2026-10-23.md`, constat F8.
 4. Code : `core/src/openride_core/ble_util.py` ; doublures existantes dans `core/tests/test_drivers_session.py` (`FakeClient`, `fake_finder`).
 
 ## 3. Prérequis
@@ -49,7 +49,7 @@ Nouveau fichier `core/tests/test_ble_util.py`. **Aucune modification du code de 
 ## 5. Fichiers concernés
 
 - **Nouveau :** `core/tests/test_ble_util.py`.
-- **Modifiés :** `docs/AUDIT_2026-10-23.md` (suivi de F8), `docs/SUIVI_AVANCEMENT.md` (total des tests).
+- **Modifiés :** `docs/archives/AUDIT_2026-10-23.md` (suivi de F8), `docs/SUIVI_AVANCEMENT.md` (total des tests).
 
 ## 6. Modifications de contrat autorisées
 

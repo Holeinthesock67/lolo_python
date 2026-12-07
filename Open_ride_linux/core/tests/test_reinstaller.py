@@ -556,3 +556,45 @@ def test_archives_made_in_the_same_second_put_the_highest_version_first(ri, tmp_
         vrai = ri.Path.iterdir
         monkeypatch.setattr(ri.Path, "iterdir", lambda self, v=vrai, o=ordre: iter(o(list(v(self)))))
         assert [m["version"] for _, m in ri.archives(tmp_path / "Jeu")] == ["9.0.10", "9.0.1", "9.0.0"]
+
+
+# --- dépôt GitHub privé (fin de projet, docs/PASSAGE_EN_PRIVE.md) ----------------------------------------
+
+def test_private_repo_token_goes_to_git_by_environment_only(ri, monkeypatch, tmp_path):
+    monkeypatch.delenv("OPENRIDE_GITHUB_JETON", raising=False)
+    monkeypatch.delenv("OPENRIDE_DEPOT_URL", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path / "vide"))          # pas de gh : seul le fichier compte
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")                # réglage déjà passé par l'environnement : gardé
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "http.sslVerify")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    env = ri.env_git("https://github.com/Holeinthesock67/lolo_python.git")
+    assert env["GIT_TERMINAL_PROMPT"] == "0" and env["GIT_CONFIG_COUNT"] == "1"   # dépôt public : rien
+    assert "jeton en lecture seule" in ri.aide_depot_prive()
+    fichier = ri.chemin_jeton()
+    assert fichier == ri.HOME_TEST / ".config" / "openride" / "github-jeton"
+    ecrire(fichier, "github_pat_factice\n")
+    env = ri.env_git("https://github.com/Holeinthesock67/lolo_python.git")
+    assert env["GIT_CONFIG_COUNT"] == "2" and env["GIT_CONFIG_KEY_0"] == "http.sslVerify"
+    assert env["GIT_CONFIG_KEY_1"] == "http.https://github.com/.extraheader"
+    cle = env["GIT_CONFIG_VALUE_1"].removeprefix("Authorization: Basic ")
+    assert ri.base64.b64decode(cle).decode() == "x-access-token:github_pat_factice"
+    assert ri.aide_depot_prive() == ""
+    assert ri.env_git(str(tmp_path / "depot-local"))["GIT_CONFIG_COUNT"] == "1"   # jamais hors de GitHub
+    monkeypatch.setenv("OPENRIDE_GITHUB_JETON", "jeton_env")
+    assert ri.jeton_github() == "jeton_env"
+
+
+@pytest.mark.skipif(GIT is None, reason="git non disponible")
+def test_private_repo_token_never_lands_in_the_journal_nor_git_config(ri, monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENRIDE_GITHUB_JETON", "jeton_secret_factice")
+    monkeypatch.setattr(ri, "depot_url", lambda: "https://github.com/Holeinthesock67/lolo_python.git")
+    journal = ri.Journal("essai")
+    dest = tmp_path / "clone"
+    dest.mkdir()
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")   # aucun réseau : l'adresse est refusée tout de suite
+    ri.recuperer_superficiel(dest, "https://github.com/Holeinthesock67/lolo_python.git", "refs/heads/main", journal)
+    assert "jeton_secret_factice" not in journal.chemin.read_text(encoding="utf-8")
+    assert "jeton_secret_factice" not in (dest / ".git" / "config").read_text(encoding="utf-8")
+    texte = ri.base64.b64encode(b"x-access-token:jeton_secret_factice").decode()
+    assert texte not in journal.chemin.read_text(encoding="utf-8")

@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Audit des options du 31 octobre (`docs/AUDIT_OPTIONS_MENUS_2026-10-31.md`, validé par le propriétaire) : trois réglages utiles au joueur n'existaient que dans `config.toml`. Le guide demandait même d'éditer le fichier pour couper le décor vivant. Deux légendes s'affichaient avec leur valeur technique : le mode du vent et le thème par défaut.
+Audit des options du 31 octobre (`docs/archives/AUDIT_OPTIONS_MENUS_2026-10-31.md`, validé par le propriétaire) : trois réglages utiles au joueur n'existaient que dans `config.toml`. Le guide demandait même d'éditer le fichier pour couper le décor vivant. Deux légendes s'affichaient avec leur valeur technique : le mode du vent et le thème par défaut.
 
 ## 2. Spécification
 

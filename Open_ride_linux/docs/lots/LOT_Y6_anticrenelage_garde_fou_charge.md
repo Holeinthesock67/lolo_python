@@ -7,7 +7,7 @@
 
 ## 1. Objectif
 
-Le lot Y6 prévu le 27 octobre (`docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §8 : résolution 3D par préréglage, résolution adaptative avec FSR 1.0, FXAA ou SMAA en `low`) a été rattrapé le même soir par une consigne du propriétaire (27 octobre, 19 h 35, cahier Y13 de la PR #446 §1) : **la résolution reste la résolution maximale de l'écran**, sans mise à l'échelle 3D, sans FSR ni résolution adaptative. Le FXAA de `low` est déjà fait par l'étape 1 de Y13.
+Le lot Y6 prévu le 27 octobre (`docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §8 : résolution 3D par préréglage, résolution adaptative avec FSR 1.0, FXAA ou SMAA en `low`) a été rattrapé le même soir par une consigne du propriétaire (27 octobre, 19 h 35, cahier Y13 de la PR #446 §1) : **la résolution reste la résolution maximale de l'écran**, sans mise à l'échelle 3D, sans FSR ni résolution adaptative. Le FXAA de `low` est déjà fait par l'étape 1 de Y13.
 
 Ce cahier réécrit donc Y6 sur ce qui reste utile, sans toucher à la résolution :
 
@@ -18,7 +18,7 @@ Ce cahier réécrit donc Y6 sur ce qui reste utile, sans toucher à la résoluti
 
 ## 2. À lire
 
-1. Le cahier Y13 (PR #446) : §1 (consigne de résolution), §5 (table `IMAGE`), §8 (liens avec Y6) ; `docs/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T6, T12) et §5.
+1. Le cahier Y13 (PR #446) : §1 (consigne de résolution), §5 (table `IMAGE`), §8 (liens avec Y6) ; `docs/archives/RECHERCHE_GODOT_PERFORMANCE_GRAPHISMES.md` §4 (T6, T12) et §5.
 2. Code : `engine/scripts/quality_presets.gd`, `render_quality.gd`, `perf_probe.gd` (temps GPU mesuré), `fps_counter.gd`, `main.gd` (ligne `[perf-rendu]`).
 
 ## 3. Prérequis

@@ -22,8 +22,8 @@ Propriétaire : Holeinthesock67 (francophone). **Réponds toujours en français*
 - `docs/contracts/world_format_v1.md` et `docs/contracts/world/` : format des parcours `.world`, schémas et vecteurs de test de la route.
 - `docs/SUIVI_AVANCEMENT.md` : état, tests faits, reste à faire.
 - `docs/lots/00_INDEX.md` : règles communes des lots de travail (cahiers des charges autonomes) ; le tableau des lots et de leur statut se calcule avec `python3 scripts/index_lots.py` (lot X54) ; les séries H, I, J et K sont faites pour être confiées à une autre IA.
-- `docs/AUDIT_2026-10-23.md` : audit et suivi des constats (complété le soir du 23 octobre, §8 et §9).
-- `docs/VERIFICATION_2026-10-24.md`, `docs/AUDIT_FTMS_2026-10-24.md`, `docs/REVUE_CODE_2026-10-24.md` : vérification, audit FTMS et revue de code du 24 octobre (constats ouverts : §5 de la revue).
+- `docs/archives/AUDIT_2026-10-23.md` : audit et suivi des constats (complété le soir du 23 octobre, §8 et §9).
+- `docs/archives/VERIFICATION_2026-10-24.md`, `docs/archives/AUDIT_FTMS_2026-10-24.md`, `docs/archives/REVUE_CODE_2026-10-24.md` : vérification, audit FTMS et revue de code du 24 octobre (constats ouverts : §5 de la revue).
 - `docs/spikes.md` : faits mesurés sur le matériel.
 - `docs/OUTILS_DE_TEST.md` : liste des outils de test (suites, matériel simulé, banc d'essai simulé, parcours d'essai, diagnostic).
 - `docs/PROCEDURE_IA_REINSTALLATION.md` : **sauvegarder, réinstaller ou réparer OpenRide** (grosse sauvegarde sur disque externe, réinstallation depuis GitHub ou le disque, retour en arrière, profil seul, skills) ; interdits en tête (jamais `~/OpenRide/Cache/monde`, jamais effacer une sauvegarde sans accord) ; à suivre telle quelle pour toute demande de ce genre (lot J9-R5). Mode d'emploi humain : `docs/INSTALLATION.md`.

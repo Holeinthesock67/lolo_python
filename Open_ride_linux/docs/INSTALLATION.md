@@ -1,6 +1,6 @@
 # OpenRide – LISEZMOI : installer, sauvegarder, réinstaller
 
-Version du jeu décrite : 2.0.0
+Version du jeu décrite : 6.0.0
 
 Ce mode d'emploi suffit seul pour installer OpenRide, le sauvegarder et le réinstaller après un crash. Il existe en trois copies identiques : `docs/INSTALLATION.md` dans le dépôt GitHub, `LISEZMOI.txt` à la racine du disque externe de sauvegarde, et la page « Aide » du jeu. Les commandes à taper dans un terminal sont écrites `comme ceci` ; elles ne servent qu'en secours, tout se fait d'abord par des icônes.
 
@@ -41,7 +41,7 @@ Ce mode d'emploi suffit seul pour installer OpenRide, le sauvegarder et le réin
 
 Dans chaque copie de `Donnees/`, on retrouve exactement les dossiers de `~/OpenRide` (`Profils/`, `GPX/`, `Themes/`, `Parcours/`, `Paquet/`, `Cache/`…). Ce sont des fichiers ordinaires, ouvrables sans le jeu. Une copie faite avant le regroupement se remet aussi : ses parcours, caches et packs vont directement dans `~/OpenRide`.
 
-**Sur GitHub** (<https://github.com/Holeinthesock67/lolo_python>) : le code du jeu de chaque version, la liste des versions publiées (onglet « Releases ») et, joint à chaque version, le fichier « Réinstaller OpenRide ».
+**Sur GitHub** (<https://github.com/Holeinthesock67/lolo_python>) : le code du jeu de chaque version, la liste des versions publiées (onglet « Releases ») et, joint à chaque version, le fichier « Réinstaller OpenRide ». Si le dépôt est privé, GitHub ne s'ouvre qu'avec un jeton en lecture seule posé sur le PC (chapitre 3, « Dépôt GitHub privé ») ; sans lui, réinstallez depuis le disque externe ou l'archive du PC.
 
 **Rien ne part en ligne :** les sauvegardes restent sur le PC ou sur le disque externe.
 
@@ -64,6 +64,16 @@ Il faut Python 3.14 sur le PC (paquets `python3.14` et `python3.14-venv`) : s'il
 - après la mise à jour, une archive datée de la nouvelle version est gardée sur le PC, pour pouvoir la réinstaller sans réseau.
 
 **Revenir à une version précédente :** lancez **OpenRide – Réinstaller**, choisissez la source (GitHub, disque externe ou archive du PC), puis une version plus ancienne dans la liste. Vos profils restent en place. Pour revenir ensuite à la dernière version, utilisez **Mettre à jour** ou réinstallez la version la plus récente.
+
+**Désinstaller OpenRide.** Fermez le jeu, puis dans un terminal, depuis `~/Games/lolo_python/Open_ride_linux` : `scripts/desinstaller.sh --essai` affiche ce qui serait fait, sans rien changer ; `scripts/desinstaller.sh` le fait après un « oui ». Il retire le rappel de la ligue, les icônes du menu et du bureau, les commandes `openride` de `~/.local/bin` et le jeton GitHub s'il a été posé. Avec `--jeu`, il fait aussi l'archive datée de la version installée, puis met le dossier du jeu à la corbeille (refusé s'il a des modifications non poussées). **Vos données ne sont jamais touchées** : `~/OpenRide` (profils, séances FIT, parcours, thèmes, sauvegardes, `Cache/monde`), les parcours compilés, les caches et Godot restent en place, et le script dit combien ils pèsent. Pour remettre le jeu : `scripts/install.sh`, ou **Réinstaller OpenRide**. Effacer aussi les données est un geste à faire vous-même, et seulement après une grosse sauvegarde sur le disque externe (chapitre 4).
+
+**Dépôt GitHub privé.** Une fois le dépôt passé en privé, « Mettre à jour » et « Réinstaller OpenRide » depuis GitHub ont besoin d'un jeton GitHub **en lecture seule**, posé une fois sur le PC :
+
+1. Sur GitHub : **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**, **Generate new token**. Accès au seul dépôt `lolo_python`, permission **Contents : Read-only**, rien d'autre. Notez la date d'expiration.
+2. Sur le PC, dans un terminal : `(umask 077; mkdir -p ~/.config/openride; read -rsp "Jeton : " J; printf '%s\n' "$J" > ~/.config/openride/github-jeton)` puis collez le jeton et Entrée (il ne s'affiche pas).
+3. Vérifiez : `printf 'Authorization: Bearer %s\n' "$(cat ~/.config/openride/github-jeton)" | curl -sS -o /dev/null -w '%{http_code}\n' -H @- https://api.github.com/repos/Holeinthesock67/lolo_python` doit écrire `200`.
+
+Le jeton n'est écrit ni dans le dépôt, ni dans les journaux, ni dans les sauvegardes. Après un crash complet du PC, refaites l'étape 2 (ou créez un nouveau jeton), ou réinstallez depuis le disque externe, qui n'a pas besoin de réseau. Si `gh` est installé et connecté, son jeton sert aussi. À l'expiration, « Mettre à jour » dit « impossible de joindre le dépôt distant » : créez un nouveau jeton et refaites l'étape 2.
 
 ## 4. Sauvegarder
 
@@ -148,6 +158,7 @@ Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude.
 | « pas assez de place sur le disque » | libérez de la place ou prenez un disque plus grand |
 | « le disque externe a refusé l'écriture » | disque plein, débranché ou abîmé : rien n'est perdu sur le PC, rebranchez et relancez |
 | « l'empreinte attendue » | un fichier téléchargé est abîmé : relancez plus tard |
+| « Si le dépôt GitHub est devenu privé » | posez ou renouvelez le jeton en lecture seule (chapitre 3), ou choisissez le disque externe |
 
 ## 9. Versions figées
 
@@ -155,9 +166,9 @@ Chaque version du jeu fixe la version de Godot et celle de Python, dans le fichi
 
 | Version du jeu | Godot | Python |
 | --- | --- | --- |
-| 2.0.0 | 4.7.2-stable (empreinte vérifiée) | 3.14 |
+| 6.0.0 | 4.7.2-stable (empreinte vérifiée) | 3.14 |
 
-Une version ancienne publiée avant ce fichier s'installe avec ces mêmes versions de Godot et de Python.
+Une version ancienne publiée avant ce fichier (2.0.0 et avant) s'installe avec ces mêmes versions de Godot et de Python.
 
 ## 10. Ce qu'il ne faut jamais faire
 

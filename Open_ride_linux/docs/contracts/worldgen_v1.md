@@ -1,5 +1,7 @@
 # OpenRide Linux – Contrat du générateur du monde ouvert (worldgen v1)
 
+> **Retiré.** Le monde ouvert a été abandonné le 27 novembre 2026 et son générateur `openride-worldgen` retiré au lot MO3 (4 décembre 2026). Ce contrat n'est plus en vigueur ; il est gardé comme historique.
+
 26 octobre 2026, lot W1 (IPC révision 1.5, validée par le propriétaire le 26 octobre). Plan : `docs/2.0/PLAN_SERIE_W.md`.
 
 ## 1. Rôles

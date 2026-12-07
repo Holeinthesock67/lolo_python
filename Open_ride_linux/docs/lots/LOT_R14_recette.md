@@ -12,7 +12,7 @@ Vérifier par le propriétaire, sur le PC cible (GTX 1060) et sur le vélo, que 
 ## 2. À lire
 
 1. `docs/2.0/PLAN_SERIE_R.md`, `docs/lots/LOT_R0_delai_frein.md` (valeurs retenues), `LOT_R7_equilibrage_run_simulee.md` (cibles).
-2. `docs/RECETTE_E3_E4.md` (forme d'une fiche de recette).
+2. `docs/archives/RECETTE_E3_E4.md` (forme d'une fiche de recette).
 
 ## 3. Prérequis
 

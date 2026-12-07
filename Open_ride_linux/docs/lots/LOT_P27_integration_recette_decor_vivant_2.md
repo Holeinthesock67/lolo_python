@@ -3,7 +3,7 @@
 <!-- Ligne de l'index des lots, lue par scripts/index_lots.py (lot X54) -->
 | Titre | Langage | Dépend de | Taille | Statut |
 | --- | --- | --- | --- | --- |
-| Intégration et recette de la deuxième vague du décor vivant : mesure de toute la série, budgets, fiche de recette, documentation | GDScript + doc | P22 à P26, P28, P29 | Moyenne | **Livré le 28 octobre** : branchement relu, enveloppe tenue, banc `decor_vivant_2` ; recette sur le PC à faire ([RECETTE_P27.md](../RECETTE_P27.md)) |
+| Intégration et recette de la deuxième vague du décor vivant : mesure de toute la série, budgets, fiche de recette, documentation | GDScript + doc | P22 à P26, P28, P29 | Moyenne | **Livré le 28 octobre** : branchement relu, enveloppe tenue, banc `decor_vivant_2` ; recette sur le PC à faire ([RECETTE_P27.md](../archives/RECETTE_P27.md)) |
 
 ## 1. Objectif
 
@@ -16,7 +16,7 @@ Dernier lot de la deuxième vague du décor vivant (P22 à P27, demande du propr
 
 ## 2. À lire
 
-1. Cahiers de P22 à P26, P28 et P29, `docs/lots/LOT_P17_integration_decor_complet.md` (première intégration), `docs/RECETTE_P17.md` (forme de la fiche de recette), `docs/OUTILS_DE_TEST.md` (banc simulé, sonde X13, seuils X2).
+1. Cahiers de P22 à P26, P28 et P29, `docs/lots/LOT_P17_integration_decor_complet.md` (première intégration), `docs/archives/RECETTE_P17.md` (forme de la fiche de recette), `docs/OUTILS_DE_TEST.md` (banc simulé, sonde X13, seuils X2).
 2. Code : `engine/scripts/living_decor.gd`, `quality_presets.gd`, `perf_probe.gd` ; `engine/tests/sim_bench.py`, `engine/tests/perf_budgets.json`, `engine/tests/visual_check.py`.
 
 ## 3. Prérequis
@@ -29,13 +29,13 @@ P22 à P26, P28 et P29 livrés.
 - **Banc simulé** : scénario `decor_vivant_2` dans `engine/tests/sim_bench_scenarios/` sur le monde de test OSM (`make_osm_world.py`, avec prés, champs et routes voisines), 5 min à 30 km/h, en `low`, `medium` et `high`, avec la sonde X13 ; tableau avant (P23 seul, fusionné) et après (toute la série) : images/s médianes, p99 du temps d'image, temps CPU et GPU, appels de dessin, objets du décor vivant actifs.
 - **Budgets** : enveloppe de la deuxième vague, P23 à P26, P28 et P29 ensemble, de 0,8 ms de processeur par image au plus en `medium` (somme des lignes de `perf_budgets.json` des lots P23 à P26, P28 et P29) ; sur le PC, 55 images/s ou plus en `low` et p99 sous 25 ms avec tout le décor vivant (spécification générale). Si la mesure dépasse, réduire les budgets `LIVING` de `low` d'abord, puis de `medium`, et noter les valeurs retenues dans ce cahier.
 - **Captures** : scène `decor_vivant` de `visual_check.py` (route de campagne avec un troupeau, un véhicule croisé, un véhicule lointain et un objet du ciel en vue fixe), vérifiée par présence d'objets et sans image de référence (le décor bouge).
-- **Fiche de recette** `docs/RECETTE_P27.md`, sur le modèle de `docs/RECETTE_P17.md` : trois blocs de moins de 10 minutes (campagne en `medium`, montée avec parapentes, thème à brume pour les phares), chacun avec ce qu'il faut voir et entendre, et une ligne pour noter l'avis sur la densité des cyclistes (`CYCLIST_RATE` de P28), des véhicules et des animaux.
+- **Fiche de recette** `docs/archives/RECETTE_P27.md`, sur le modèle de `docs/archives/RECETTE_P17.md` : trois blocs de moins de 10 minutes (campagne en `medium`, montée avec parapentes, thème à brume pour les phares), chacun avec ce qu'il faut voir et entendre, et une ligne pour noter l'avis sur la densité des cyclistes (`CYCLIST_RATE` de P28), des véhicules et des animaux.
 - **Documentation** : `docs/lots/00_INDEX.md` (P22 à P27 livrés), `docs/SUIVI_AVANCEMENT.md`, `docs/GUIDE_UTILISATION.md` (paragraphe du décor vivant : ce qu'on voit, comment le couper avec `[render] living = false`), `engine/tests/README.md`, compteurs de tests.
 
 ## 5. Fichiers concernés
 
 - **Modifiés :** `engine/scripts/living_decor.gd` (ordre et lecture commune seulement), `quality_presets.gd` (budgets, si la mesure le demande) ; `engine/tests/unit/test_living_decor.gd`, `engine/tests/visual_check.py`, `engine/tests/perf_budgets.json`, `engine/tests/make_osm_world.py` (si le monde de test manque d'une sorte) ; `docs/lots/00_INDEX.md`, `docs/SUIVI_AVANCEMENT.md`, `docs/GUIDE_UTILISATION.md`, `engine/tests/README.md`, `README.md` (compteurs).
-- **Nouveaux :** `engine/tests/sim_bench_scenarios/decor_vivant_2.json` (forme des autres scénarios du dossier), `docs/RECETTE_P27.md`.
+- **Nouveaux :** `engine/tests/sim_bench_scenarios/decor_vivant_2.json` (forme des autres scénarios du dossier), `docs/archives/RECETTE_P27.md`.
 - **Interdits :** le comportement des animaux, des véhicules et du ciel (lots P23 à P26, P28 et P29 : un défaut trouvé ici est corrigé dans une PR à part, citée dans ce cahier), le compilateur, le core, les contrats.
 
 ## 6. Modifications de contrat autorisées
@@ -49,7 +49,7 @@ Aucune.
 3. Aucun nœud créé après le démarrage avec toutes les sortes activées ; `[render] living = false` : aucun objet de P23 à P26, P28 ou P29 et rendu identique à la 1.0.
 4. Documentation : index, suivi, guide et compteurs à jour ; `core/tests/test_docs_coherence.py` passe.
 
-**Sur le PC cible (le propriétaire) :** la fiche `docs/RECETTE_P27.md` en `medium` puis en `low` ; mesure `sim_bench.py --native --probe` en `low` : 55 images/s ou plus, p99 sous 25 ms. Avis sur les densités, à reporter dans les budgets.
+**Sur le PC cible (le propriétaire) :** la fiche `docs/archives/RECETTE_P27.md` en `medium` puis en `low` ; mesure `sim_bench.py --native --probe` en `low` : 55 images/s ou plus, p99 sous 25 ms. Avis sur les densités, à reporter dans les budgets.
 
 ## 8. Hors périmètre
 
@@ -74,6 +74,6 @@ Aucune.
 
   La série ajoute 7 à 8 appels de dessin et 8 à 9 objets (MultiMesh des véhicules, des cyclistes et des bateaux, engins du ciel) ; la scène compte une vingtaine de nœuds de moins, ce qui vient aussi des autres lots fusionnés sur `main` depuis P23 (l'« avant » est tout `main` à cette date, pas seulement le décor vivant). Le temps CPU de la vue mesuré sous rendu logiciel varie beaucoup d'un lancement à l'autre (p99 de 300 à 830 ms) : la mesure qui décide est celle du PC.
 - **Captures** : scène `decor_vivant` de `visual_check.py` sur le monde de test OSM (généré avec le vrai compilateur, à côté de la démo), vérifiée par présence d'objets, sans image de référence : troupeau (5), oiseaux (19), véhicule croisé (1, un utilitaire qui double à 1 500 m avec la graine 0), véhicules lointains (6), objets du ciel (4) en `1280x720:low` ; `test_info` du décor donne aussi `birds` et `animals`.
-- **Fiche de recette** : [RECETTE_P27.md](../RECETTE_P27.md) (trois blocs de moins de 10 min, avis sur les densités, dont les taux `RATE_FLAT`, `RATE_CLIMB` et `RATE_VILLAGE` des cyclistes de P28, mesure en `low` au banc) ; bloc J8 du protocole de test.
+- **Fiche de recette** : [RECETTE_P27.md](../archives/RECETTE_P27.md) (trois blocs de moins de 10 min, avis sur les densités, dont les taux `RATE_FLAT`, `RATE_CLIMB` et `RATE_VILLAGE` des cyclistes de P28, mesure en `low` au banc) ; bloc J8 du protocole de test.
 - **Documentation** : index, suivi, guide d'utilisation (paragraphe « Décor vivant » et `[render] living = false`), `OUTILS_DE_TEST.md`, `engine/tests/README.md`, compteurs du README (89 fichiers de tests unitaires après la fusion de V6 à V12 et Y13, 11 tests de rendu).
-- Reste à faire sur le PC cible : la fiche [RECETTE_P27.md](../RECETTE_P27.md) en `medium` puis en `low`, la mesure `sim_bench.py --scenario decor_vivant_2 --quality low --native --probe` (55 images/s ou plus, p99 sous 25 ms) et l'avis sur les densités, à reporter dans les budgets.
+- Reste à faire sur le PC cible : la fiche [RECETTE_P27.md](../archives/RECETTE_P27.md) en `medium` puis en `low`, la mesure `sim_bench.py --scenario decor_vivant_2 --quality low --native --probe` (55 images/s ou plus, p99 sous 25 ms) et l'avis sur les densités, à reporter dans les budgets.

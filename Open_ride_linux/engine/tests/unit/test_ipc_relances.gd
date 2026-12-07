@@ -55,6 +55,24 @@ func _init() -> void:
 	for i in 300:
 		c._test_first_time({"action": "key", "test_id": 1000 + i})
 	_check(c._test_ids_seen.size() == 256, "identifiants gardés : les 256 derniers")
+	_check_history(c)
 	c.free()
 	print("test_ipc_relances : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+## Historique (6.0.1) : réponse `history` perdue pendant un gel (banc des menus du 6/12, `historique_ftp`) : relancée.
+func _check_history(c) -> void:
+	var got: Array = []
+	c.history_received.connect(func(m: Dictionary) -> void: got.append(m))
+	var first: int = c.list_history()
+	c._tick_history(9.0)
+	_check(c._pending_history["cmd_ids"] == [first], "historique : pas de relance avant 10 s (calcul long sur le PC)")
+	c._tick_history(1.5)
+	_check(c._pending_history["cmd_ids"].size() == 2, "historique sans réponse après 10 s : demande renvoyée")
+	c._on_history({"type": "history", "sessions": [], "weeks": [], "ftp_tests": []})
+	_check(c._pending_history.is_empty() and got.size() == 1, "historique reçu : plus de relance, écran servi")
+	c.list_history()
+	for i in 8:
+		c._tick_history(10.5)
+	_check(c._pending_history.is_empty(), "sans réponse après 6 relances : plus de relance (écran « Chargement… » comme avant)")
