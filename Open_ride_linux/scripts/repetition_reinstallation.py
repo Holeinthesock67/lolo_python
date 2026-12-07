@@ -137,6 +137,9 @@ def main() -> int:
     check(not (proj / "docs" / "REPETITION_TEMOIN.md").exists(), "version v9.0.0 installée")
     for nom in ("openride", "openride-reinstaller", "openride-sauvegarde", "openride-update"):
         check((home / ".local" / "share" / "applications" / f"{nom}.desktop").is_file(), f"icône {nom}")
+    routes = home / ".local" / "share" / "applications" / "openride-mes-routes.desktop"
+    check(routes.is_file() and f"{proj}/scripts/mes_routes.py" in routes.read_text(encoding="utf-8")
+          and (home / "OpenRide" / "MesRoutes").is_dir(), "icône « Construire les routes » et pack MesRoutes")
 
     etape("2. Données du joueur")
     core = proj / "core" / ".venv" / "bin" / "openride-core"

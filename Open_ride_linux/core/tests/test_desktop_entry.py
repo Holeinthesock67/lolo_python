@@ -172,3 +172,37 @@ def test_shellcheck_install_script():
     scripts = [str(INSTALL_SH), str(INSTALL_SH.with_name("install.sh")), str(INSTALL_SH.with_name("update.sh"))]
     res = subprocess.run([sc, *scripts], capture_output=True, text=True, check=False)
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_install_sh_puts_the_build_routes_icon_after_the_game_icons():
+    """Lot J9-R4 : l'icône « Construire les routes » est remise par install.sh, donc à chaque réinstallation."""
+    texte = INSTALL_SH.with_name("install.sh").read_text(encoding="utf-8")
+    i_jeu = texte.index('bash "${SCRIPT_DIR}/install-desktop.sh"')
+    i_routes = texte.index('bash "${SCRIPT_DIR}/install-icone-routes.sh"')
+    assert i_jeu < i_routes
+    assert "if ! bash \"${SCRIPT_DIR}/install-icone-routes.sh\"; then" in texte   # un échec ne bloque pas
+
+
+def test_build_routes_icon_script_installs_menu_and_desktop_entries(tmp_path: Path):
+    bash_bin = _find_bash()
+    if not bash_bin or not shutil.which("python3"):
+        pytest.skip("bash ou python3 non disponible")
+    home = tmp_path / "home"
+    bureau = home / "Bureau"
+    bureau.mkdir(parents=True)
+    env = os.environ.copy()
+    env["HOME"] = str(home)
+    env.pop("MES_ROUTES_DOSSIER", None)
+    script = INSTALL_SH.with_name("install-icone-routes.sh")
+    r = subprocess.run([bash_bin, str(script), "--prefix", str(tmp_path / "share"), "--bureau", str(bureau)],
+                       env=env, capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stderr
+    app = tmp_path / "share" / "applications" / "openride-mes-routes.desktop"
+    texte = app.read_text(encoding="utf-8")
+    assert f"{script.parent}/mes_routes.py --dossier {home}/OpenRide/MesRoutes construire" in texte
+    assert (bureau / "openride-mes-routes.desktop").read_text(encoding="utf-8") == texte
+    assert (home / "OpenRide" / "MesRoutes").is_dir()
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str
+    parser.read_string(texte)
+    assert parser["Desktop Entry"]["Icon"] == "openride"
