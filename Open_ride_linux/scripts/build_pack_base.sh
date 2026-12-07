@@ -11,7 +11,8 @@
 # 4. range le tout dans SORTIE/packs/PACK/ (gpx/ et routes/) et écrit manifest.json
 #    (liste, poids, empreintes SHA-256, temps, crédits ODbL / Copernicus), puis le contrôle.
 #
-# SORTIE : par défaut Open_ride_linux/paquet/ (hors git, voir .gitignore), lu par le jeu sans variable ;
+# SORTIE : par défaut ~/OpenRide/Paquet/ (dossier unique, lot J9-R4) s'il existe, sinon Open_ride_linux/paquet/
+# (hors git, voir .gitignore, déplacé dans ~/OpenRide au lancement suivant), lu par le jeu sans variable ;
 # sinon le jeu le lit dans OPENRIDE_PAQUET. Variables : OPENRIDE_COMPILER (commande du compilateur,
 # défaut openride-compiler), OPENRIDE_PYTHON (python du core, défaut core/.venv/bin/python),
 # PACKS="cols_celebres tours_celebres" (packs construits), ONLY="id1,id2" (quelques parcours seulement, pour un
@@ -23,7 +24,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-OUT_ROOT="${1:-${PROJECT_DIR}/paquet}"
+DEFAULT_OUT="${PROJECT_DIR}/paquet"
+[[ -d "${HOME}/OpenRide/Paquet" ]] && DEFAULT_OUT="${HOME}/OpenRide/Paquet"
+OUT_ROOT="${1:-${DEFAULT_OUT}}"
 COMPILER="${OPENRIDE_COMPILER:-openride-compiler}"
 PYTHON="${OPENRIDE_PYTHON:-${PROJECT_DIR}/core/.venv/bin/python}"
 PACKS_DIR="${PROJECT_DIR}/compiler/src/openride_compiler/route_packs"

@@ -32,7 +32,7 @@ def test_cache_dir_env(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENRIDE_DEM_CACHE", str(tmp_path / "x"))
     assert dem_cache_dir() == tmp_path / "x"
     monkeypatch.delenv("OPENRIDE_DEM_CACHE")
-    assert str(dem_cache_dir()).endswith(".cache/openride/dem")
+    assert str(dem_cache_dir()).endswith(("OpenRide/Cache/compilateur/dem", ".cache/openride/dem"))
 
 
 def test_ign_provider_name():

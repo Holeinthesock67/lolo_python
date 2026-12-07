@@ -29,7 +29,7 @@ GitHub est devenu privé, posez le jeton en lecture seule (LISEZMOI, chapitre 3)
    toujours), puis l'archive datée de la version installée, qui permet de réinstaller sans réseau :
    `python3 ~/OpenRide/Outils/Reinstaller-OpenRide --archiver` (écrit « Archive datée : … » ou « Cette version est
    déjà archivée »). Puis une **grosse sauvegarde sur le disque externe** (icône « Sauvegarder tout sur le disque
-   externe »), qui copie aussi le jeu dans `OpenRide-Sauvegarde/Jeu/`.
+   externe »), qui copie aussi le jeu dans `OpenRide/Jeu/` du disque externe.
 2. **Identifiants du PC.** Regarder d'abord ce que le PC utilise déjà pour git (lecture seule, rien ne change) :
    `git -C ~/Games/lolo_python remote get-url origin` et `git config --global --get credential.helper`. Si le PC pousse
    déjà sur GitHub avec un identifiant enregistré, `update.sh` continuera de marcher ; « Réinstaller OpenRide » a

@@ -116,6 +116,16 @@ if [[ -f "${SCRIPT_DIR}/../docs/INSTALLATION.md" ]]; then
     cp -f "${SCRIPT_DIR}/../docs/INSTALLATION.md" "$(dirname "${REINSTALLER}")/LISEZMOI.txt"
     chmod 0644 "$(dirname "${REINSTALLER}")/LISEZMOI.txt"
 fi
+# lot J9-R5 : fiche pour une IA et copie des skills de création de parcours, à côté du programme
+if [[ -f "${SCRIPT_DIR}/../docs/PROCEDURE_IA_REINSTALLATION.md" ]]; then
+    cp -f "${SCRIPT_DIR}/../docs/PROCEDURE_IA_REINSTALLATION.md" "$(dirname "${REINSTALLER}")/PROCEDURE_IA.md"
+fi
+for skill in nouvelle-route revue-captures; do
+    if [[ -f "${SCRIPT_DIR}/../docs/skills/${skill}/SKILL.md" ]]; then
+        mkdir -p "$(dirname "${REINSTALLER}")/skills/${skill}"
+        cp -f "${SCRIPT_DIR}/../docs/skills/${skill}/"* "$(dirname "${REINSTALLER}")/skills/${skill}/"
+    fi
+done
 for entry in "${ENTRIES[@]}"; do
     sed -e "s|@OPENRIDE@|${OPENRIDE_BIN}|g" -e "s|@UPDATE@|${UPDATE_SH}|g" -e "s|@LANCER@|${LANCER_SH}|g" \
         -e "s|@REINSTALLER@|${REINSTALLER}|g" \

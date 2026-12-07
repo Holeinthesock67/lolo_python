@@ -49,6 +49,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from .. import install_paths
 from .guide import Guide
 
 DEFAULT_OUT = Path.home() / "OpenRide" / "coupures"
@@ -380,7 +381,7 @@ def run_sim(chosen: list[Action], args: argparse.Namespace, out: Path) -> list[d
     plan, events, duration = sim_plan(chosen, args.court, gap)
     tmp = Path(tempfile.mkdtemp(prefix="openride-coupures-"))
     home = tmp / "home"
-    routes = home / ".local" / "share" / "openride" / "routes"
+    routes = install_paths.new_routes_dir(home)
     routes.mkdir(parents=True)
     env = {**os.environ, "HOME": str(home), "PYTHONUNBUFFERED": "1", "PYTHONPATH": str(REPO / "core" / "src")}
     for k in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):

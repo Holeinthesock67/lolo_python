@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ##   --ipc-state-port=5005    port d'écoute des trames du core
 ##   --ipc-cmd-port=5006      port du core vers lequel partent hello, heartbeat, cmd, bye
-##   --routes-dir=CHEMIN      dossier des parcours (défaut : ~/.local/share/openride/routes)
+##   --routes-dir=CHEMIN      dossier des parcours (défaut : ~/OpenRide/Parcours, lot J9-R4)
 ##   --quality=low|medium|high préréglage de qualité graphique (défaut : low, lot L4)
 ##   --theme=NOM              thème visuel actif (défaut : default, lot L4)
 ##   --texture-level=auto|low|medium|high  niveau des textures du décor imposé (défaut : auto, lot P20)
@@ -50,8 +50,16 @@ static func _home() -> String:
 	return OS.get_environment("HOME")
 
 
+## Même règle que `install_paths.routes_dir()` du core (lot J9-R4) : ~/OpenRide/Parcours s'il existe, sinon
+## l'ancien dossier s'il existe encore (déménagement pas fait), sinon ~/OpenRide/Parcours.
 static func default_routes_dir() -> String:
-	return _home().path_join(".local/share/openride/routes")
+	var new_dir := _home().path_join("OpenRide/Parcours")
+	var old_dir := _home().path_join(".local/share/openride/routes")
+	if DirAccess.dir_exists_absolute(new_dir):
+		return new_dir
+	if DirAccess.dir_exists_absolute(old_dir):
+		return old_dir
+	return new_dir
 
 
 ## Renvoie {state_port, cmd_port, routes_dir, quality, theme, texture_level, biome, gravel, visual_grade, living, culling, forest, horizon, crowd_all_climbs, load_guard, graphics_prep, graphics_catalog_dir, display, camera, camera_height, test_mode, sim_session, perf_probe}, avec les valeurs par défaut pour ce qui manque.

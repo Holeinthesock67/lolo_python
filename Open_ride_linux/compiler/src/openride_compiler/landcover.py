@@ -3,7 +3,7 @@
 - Source : tuiles COG publiques de 3° × 3° d'ESA WorldCover 2021 (v200, 10 m, licence CC BY 4.0),
   compartiment AWS `esa-worldcover`. Seule l'emprise du parcours est lue, par fenêtre (lecture
   partielle du COG avec rasterio), jamais la tuile entière.
-- Cache : `~/.cache/openride/landcover/esa_worldcover_2021/` (ou la variable d'environnement
+- Cache : `~/OpenRide/Cache/compilateur/landcover/esa_worldcover_2021/` (ou la variable d'environnement
   `OPENRIDE_LANDCOVER_CACHE`), un fichier `.npz` par carré de 0,1° ; un carré sans tuile (pleine mer)
   est noté comme tel pour ne pas être redemandé. Même politique que le MNT (`cache.py`) : réseau à la
   compilation seulement, 3 reprises à délai croissant, un carré présent n'est jamais relu sur le réseau,
@@ -24,6 +24,7 @@ from typing import Callable, Protocol
 
 import numpy as np
 
+from . import install_paths
 from .cache import RETRIES, RETRY_DELAYS_S, TIMEOUT_S, Log, stderr_log
 from .errors import CompileError
 
@@ -39,7 +40,7 @@ SQUARE_TENTHS = 1       # carré du cache : 0,1°
 
 def landcover_cache_dir() -> Path:
     env = os.environ.get(LANDCOVER_CACHE_ENV)
-    return Path(env) if env else Path.home() / ".cache" / "openride" / "landcover"
+    return Path(env) if env else install_paths.cache_dir() / "landcover"
 
 
 def worldcover_tile_name(lat_sw: int, lon_sw: int) -> str:
