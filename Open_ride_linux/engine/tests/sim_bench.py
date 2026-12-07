@@ -1331,11 +1331,15 @@ def home_changes(before: dict, after: dict, out: Path, home: Path) -> list[str]:
     retiré apparaît de lui-même."""
     out = out.resolve()
     reports = (home / "OpenRide" / "sim_bench").resolve()
+    # Passages de « Construire les routes » (scripts/mes_routes.py) : le programme y écrit le journal du banc
+    # pendant qu'il tourne (essai MR1 du 7/12 : faux échec « HOME réel inchangé » sur captures.log).
+    passages = (home / "OpenRide" / "MesRoutes" / "passages").resolve()
     expected = {out, *out.parents, (home / "OpenRide").resolve()}
     changed = set()
     for p, _ in set(before.items()) ^ set(after.items()):
         r = Path(p).resolve()
-        if not (r.is_relative_to(out) or r.is_relative_to(reports) or r in expected):
+        if not (r.is_relative_to(out) or r.is_relative_to(reports) or r.is_relative_to(passages)
+                or r in expected):
             changed.add(p)
     return sorted(changed)
 
