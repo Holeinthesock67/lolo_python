@@ -35,7 +35,7 @@ extends RefCounted
 
 const COLUMNS := ["t_s", "unix_s", "fps", "frame_p50_ms", "frame_p99_ms", "frame_max_ms", "cpu_ms", "gpu_ms",
 	"draw_calls", "objects", "primitives", "vram_mb", "texture_mb", "buffer_mb", "static_mb", "nodes",
-	"near_tiles", "far_tiles", "osm_chunks", "trees", "culled_near", "capture", "capture_max_ms", "pipelines", "wind_phase", "wind_strength", "wind_gust", "preset"]
+	"obj_total", "resources", "orphans", "near_tiles", "far_tiles", "osm_chunks", "trees", "culled_near", "capture", "capture_max_ms", "pipelines", "wind_phase", "wind_strength", "wind_gust", "preset"]
 const PERIOD_US := 1_000_000
 const CAPTURE_FRAMES := 1   # image de la capture (son coût mesuré en est retiré)
 const SACCADE_MS := 33.0     # image lente : plus de 33 ms (moins de 30 images/s)
@@ -547,6 +547,11 @@ static func render_counters() -> Dictionary:
 		"buffer_mb": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / MB,
 		"static_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / MB,
 		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		# 6.0.1 : mémoire statique qui monte en Course (essai d'endurance du 29/11) : objets, ressources et nœuds
+		# orphelins (hors de l'arbre, jamais libérés) de Godot, pour nommer ce qui grossit.
+		"obj_total": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"resources": int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
+		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
 	}
 
 

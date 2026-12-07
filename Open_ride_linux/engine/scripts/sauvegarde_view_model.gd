@@ -53,8 +53,8 @@ func on_external_backup(msg: Dictionary) -> void:
 func sheet(item_id: String) -> Dictionary:
 	if item_id == BACKUP:
 		return {"title": TITLE, "name": "Grosse sauvegarde sur le disque externe", "lines": [
-			"Copie tout : profils, jeu, parcours, thèmes, paquet et caches, dans OpenRide-Sauvegarde/.",
-			"Branchez d'abord le disque (format ext4). La première fois, choisissez-le depuis l'icône du bureau « OpenRide – Sauvegarder tout sur le disque externe ».",
+			"Copie tout : profils, jeu, parcours, thèmes, paquet et caches, dans le dossier OpenRide/ du disque.",
+			"Branchez d'abord le disque (format NTFS ou ext4). La première fois, choisissez-le depuis l'icône du bureau « OpenRide – Sauvegarder tout sur le disque externe ».",
 			"Seuls les fichiers changés sont recopiés. Rien n'est effacé depuis le jeu.",
 			"Le jeu reste utilisable pendant la copie ; la ligne du bas dit où elle en est, puis le bilan.",
 			"Pas pendant une séance. A maintenu (Entrée au clavier) : lancer la sauvegarde."]}

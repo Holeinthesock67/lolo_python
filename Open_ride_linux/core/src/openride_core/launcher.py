@@ -336,6 +336,26 @@ def migrate_profiles(home: Path | None = None) -> str | None:
     return None
 
 
+def move_to_single_folder(message: Callable[[str, bool], None], home: Path | None = None) -> str:
+    """Déménagement, une seule fois, des parcours, caches et paquet vers `~/OpenRide` (lot J9-R4,
+    `dossier_unique.py`) : profils sauvegardés et vérifiés d'abord, `Cache/monde` jamais touché ; le bilan en mots
+    est affiché dans une fenêtre et écrit au journal du lanceur. Ne bloque jamais le démarrage."""
+    from . import dossier_unique, pack_bundle
+
+    if not dossier_unique.needed(pack_bundle.repo_paquet_dir(), home):
+        return ""
+    try:
+        report = dossier_unique.migrate(pack_bundle.repo_paquet_dir(), home)
+    except Exception as exc:   # garde finale : le jeu démarre comme avant, l'ancien emplacement est intact
+        report = dossier_unique.Report(failed=[f"erreur imprévue : {exc}"])
+    text = report.message()
+    if text:
+        for line in text.splitlines():
+            print(f"openride : {line}", flush=True)
+        message(text, not report.ok)
+    return text
+
+
 def check_profiles(message: Callable[[str, bool], None], ask: Callable[[str], bool],
                    base: Path | None = None) -> None:
     """Profils abîmés, avant le core (revue S5-01 et S5-05) ; rien n'est jamais effacé.
@@ -1186,6 +1206,7 @@ def main(argv: list[str] | None = None, message: Callable[[str, bool], None] | N
             print(f"openride : {warning}", file=sys.stderr)
             message(warning, True)
         migrate_settings()
+        move_to_single_folder(message)
     check_profiles(message, ask)
     for _ in range(config_repair.MAX_REPAIRS + 1):
         try:

@@ -193,6 +193,21 @@ def test_home_check_ignores_reports_of_another_bench_run(tmp_path: Path):
     assert sb.home_changes(before, sb.snapshot_home(home), out, home) == [str(home / "OpenRide" / "config.toml")]
 
 
+def test_home_check_ignores_route_builder_passages(tmp_path: Path):
+    """Essai MR1 du 7/12 : « Construire les routes » écrit captures.log à côté du dossier --out du banc, dans
+    ~/OpenRide/MesRoutes/passages ; ce n'est pas une écriture du jeu. Le reste de MesRoutes compte toujours."""
+    home = tmp_path
+    d = home / "OpenRide" / "MesRoutes" / "passages" / "2026-12-07_1037" / "essai"
+    (d / "captures").mkdir(parents=True)
+    (home / "OpenRide" / "MesRoutes" / "statut.json").write_text("{}", encoding="utf-8")
+    before = sb.snapshot_home(home)
+    (d / "captures.log").write_text("[OK] démarrage du core\n", encoding="utf-8")
+    assert sb.home_changes(before, sb.snapshot_home(home), d / "captures", home) == []
+    (home / "OpenRide" / "MesRoutes" / "statut.json").write_text('{"x": 1}', encoding="utf-8")
+    assert sb.home_changes(before, sb.snapshot_home(home), d / "captures", home) == [
+        str(home / "OpenRide" / "MesRoutes" / "statut.json")]
+
+
 def test_x_input_method_warnings_of_the_desktop_are_tolerated():
     """Avertissements de la méthode de saisie X du bureau (7am du 29 octobre), hors OpenRide."""
     vc = _load("visual_check")

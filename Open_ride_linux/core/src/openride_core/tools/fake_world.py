@@ -3,7 +3,7 @@
     python -m openride_core.tools.fake_world --out ../engine/demo --length 8000
     python -m openride_core.tools.fake_world --demo --out ../engine/demo/jeu   # démo commune core/engine (40 km)
     python -m openride_core.tools.fake_world --demo --recette --out ../engine/demo   # variante des bancs (5 km)
-    python -m openride_core.tools.fake_world --demo --terrain --out ~/.local/share/openride/routes
+    python -m openride_core.tools.fake_world --demo --terrain --out ~/OpenRide/Parcours
 
 L'option `--terrain` ajoute la couche terrain synthétique (`openride_core.synthetic_terrain`) à un
 parcours d'essai ; le parcours de démonstration (`--demo`) la porte toujours.

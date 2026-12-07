@@ -15,27 +15,31 @@ Ce mode d'emploi suffit seul pour installer OpenRide, le sauvegarder et le réin
 | `Profils/` | un dossier par cycliste : réglages, FTP, séances, records, ligue, Garage | oui |
 | `GPX/`, `Workouts/`, `Plans/` | traces des parcours et des packs, entraînements, plans | oui |
 | `Themes/` | thèmes et biomes installés | oui |
+| `Parcours/` | parcours compilés, démos comprises | oui |
+| `Paquet/` | packs livrés construits sur le PC (Cols célèbres, Tours célèbres…) | oui |
 | `config.toml` | réglages du PC (graphisme, son, trainer, Click) | oui |
-| `Cache/` | cartes et monde généré (`Cache/monde`), caches du compilateur | oui, en lecture seule |
-| `Outils/` | le programme « Réinstaller OpenRide » | oui |
+| `Cache/` | cartes et monde généré (`Cache/monde`), caches du compilateur (`Cache/compilateur` : relief, couverture du sol, OpenStreetMap) | oui, en lecture seule |
+| `Outils/` | le programme « Réinstaller OpenRide », ce LISEZMOI, la fiche pour une IA (`PROCEDURE_IA.md`) et les skills de création de parcours (`skills/`) | oui |
 | `Sauvegardes/` | les sauvegardes elles-mêmes (rapides, copies des profils, archives des versions du jeu) | c'est la destination |
 | `Logs/`, `Journaux/` | journaux du jeu, des mises à jour et des réinstallations | non |
 
-Trois autres dossiers servent encore aujourd'hui, en attendant leur regroupement dans `~/OpenRide` : les parcours compilés dans `~/.local/share/openride/routes/`, les caches du compilateur (relief, couverture du sol) dans `~/.cache/openride/`, et les packs livrés dans `~/Games/lolo_python/Open_ride_linux/paquet/`. Ils sont sauvegardés eux aussi.
+**Tout est dans `~/OpenRide`.** Avant, trois dossiers vivaient ailleurs : les parcours compilés dans `~/.local/share/openride/routes/`, les caches du compilateur dans `~/.cache/openride/` et les packs livrés dans `~/Games/lolo_python/Open_ride_linux/paquet/`. Au premier lancement de la version qui les regroupe, le jeu les déplace seul dans `~/OpenRide/Parcours`, `~/OpenRide/Cache/compilateur` et `~/OpenRide/Paquet`, une seule fois : il sauvegarde d'abord les profils et vérifie la copie, compte les fichiers et leur taille avant et après, puis le dit dans une fenêtre. `Cache/monde` ne bouge jamais. Si quelque chose échoue, rien n'est effacé et le jeu marche comme avant ; il réessaie au lancement suivant. Aux anciens emplacements reste un simple lien vers le nouveau dossier, pour qu'une version plus ancienne du jeu retrouve ses fichiers : ne le supprimez pas.
 
-**La règle de sauvegarde est unique :** tout `~/OpenRide` est copié, sauf `Sauvegardes/`, `Logs/` et `Journaux/`, plus les trois dossiers ci-dessus.
+**La règle de sauvegarde est unique :** tout `~/OpenRide` est copié, sauf `Sauvegardes/`, `Logs/` et `Journaux/`.
 
-**Sur le disque externe**, un seul dossier lisible à l'œil, `OpenRide-Sauvegarde/` :
+**Sur le disque externe**, un seul dossier lisible à l'œil, `OpenRide/`, à la racine du disque. Le disque peut servir à autre chose : le programme crée ce dossier s'il manque, et ne lit, n'écrit ni n'efface jamais rien en dehors.
 
 | Élément | Ce qu'il contient |
 | --- | --- |
 | `Reinstaller-OpenRide` | le programme de réinstallation, à lancer d'un double-clic |
 | `LISEZMOI.txt` | ce mode d'emploi |
+| `PROCEDURE_IA.md` | la même chose écrite pour une IA (Claude ou un autre agent), qui peut faire la sauvegarde ou la réinstallation à votre place |
+| `Outils/skills/` | copie des skills `nouvelle-route` et `revue-captures` |
 | `derniere-sauvegarde.txt` | date, version du jeu, taille et résultat de la dernière sauvegarde |
 | `Jeu/` | le jeu de chaque version (un dossier `<version>_<date>`), avec Godot et les bibliothèques Python, pour réinstaller sans réseau |
-| `Donnees/` | une copie complète datée de vos données par sauvegarde (`2026-12-14_21h00/`…) et `derniere`, qui montre la plus récente |
+| `Donnees/` | une copie complète datée de vos données par sauvegarde (`2026-12-14_21h00/`…) et `derniere.txt`, qui donne le nom de la plus récente |
 
-Dans chaque copie de `Donnees/`, on retrouve les dossiers de `~/OpenRide` (`Profils/`, `GPX/`, `Themes/`, `Cache/`…), plus `Parcours/` (parcours compilés), `Paquet/` (packs livrés) et `Cache/compilateur/`. Ce sont des fichiers ordinaires, ouvrables sans le jeu.
+Dans chaque copie de `Donnees/`, on retrouve exactement les dossiers de `~/OpenRide` (`Profils/`, `GPX/`, `Themes/`, `Parcours/`, `Paquet/`, `Cache/`…). Ce sont des fichiers ordinaires, ouvrables sans le jeu. Une copie faite avant le regroupement se remet aussi : ses parcours, caches et packs vont directement dans `~/OpenRide`.
 
 **Sur GitHub** (<https://github.com/Holeinthesock67/lolo_python>) : le code du jeu de chaque version, la liste des versions publiées (onglet « Releases ») et, joint à chaque version, le fichier « Réinstaller OpenRide ». Si le dépôt est privé, GitHub ne s'ouvre qu'avec un jeton en lecture seule posé sur le PC (chapitre 3, « Dépôt GitHub privé ») ; sans lui, réinstallez depuis le disque externe ou l'archive du PC.
 
@@ -73,13 +77,13 @@ Le jeton n'est écrit ni dans le dépôt, ni dans les journaux, ni dans les sauv
 
 ## 4. Sauvegarder
 
-**Sauvegardes rapides, automatiques, sur le PC.** À chaque lancement du jeu par son icône, à chaque mise à jour et avant chaque réinstallation, vos profils, traces, entraînements, plans et `config.toml` sont copiés dans `~/OpenRide/Sauvegardes/rapides/`. Les 10 dernières sont gardées ; la plus ancienne est effacée à la onzième. Les fichiers qui n'ont pas changé ne prennent pas de place en plus. Chaque profil a aussi ses propres copies (chaque semaine et avant chaque mise à jour) dans `~/OpenRide/Sauvegardes/profils/`, restaurables depuis le jeu.
+**Sauvegardes rapides, automatiques, sur le PC.** À chaque lancement du jeu par son icône, à chaque mise à jour et avant chaque réinstallation, vos profils, traces, entraînements, plans et `config.toml` sont copiés dans `~/OpenRide/Sauvegardes/rapides/`. Les thèmes (`Themes/`, jusqu'à 5 Go) n'y sont pas : ils sont gardés par la grosse sauvegarde sur le disque externe. Les 10 dernières sont gardées ; la plus ancienne est effacée à la onzième. Les fichiers qui n'ont pas changé ne prennent pas de place en plus. Chaque profil a aussi ses propres copies (chaque semaine et avant chaque mise à jour) dans `~/OpenRide/Sauvegardes/profils/`, restaurables depuis le jeu.
 
 **Grosse sauvegarde sur le disque externe.** Elle copie tout : profils, jeu, parcours, thèmes, paquet et caches.
 
-1. Branchez le disque externe. Il doit être au format Linux **ext4** (voir plus bas).
+1. Branchez le disque externe. Il doit être au format **NTFS** (lisible sous Linux et sous Windows) ou ext4 (voir plus bas).
 2. Cliquez sur l'icône **OpenRide – Sauvegarder tout sur le disque externe** (aussi possible depuis « Réinstaller OpenRide »).
-3. La première fois, choisissez le disque dans la liste : le programme y crée `OpenRide-Sauvegarde/` et le reconnaîtra seul les fois suivantes.
+3. La première fois, choisissez le disque dans la liste : le programme y crée le dossier `OpenRide/` (s'il n'existe pas déjà) et le reconnaîtra seul les fois suivantes.
 4. Le programme affiche la taille totale, ce qui est à recopier et la place libre, puis demande « Lancer la sauvegarde ».
 5. À la fin, il écrit « Tout est sauvegardé » ou ce qui a échoué. Le même résultat est écrit dans `derniere-sauvegarde.txt` sur le disque. Éjectez le disque avant de le débrancher.
 
@@ -87,7 +91,9 @@ Le jeton n'est écrit ni dans le dépôt, ni dans les journaux, ni dans les sauv
 
 **Place sur le disque.** Seuls les fichiers changés depuis la sauvegarde précédente sont recopiés ; les autres sont partagés entre les copies datées. Au-delà de 10 copies, le programme propose d'effacer les plus anciennes ; si le disque manque de place, il propose d'effacer les plus anciennes copies nécessaires. Rien n'est jamais effacé sans votre « oui », et jamais la dernière copie.
 
-**Format du disque.** Le disque doit être en ext4. S'il est en exFAT ou NTFS (le cas d'un disque neuf), le programme l'explique et ne le reformate jamais seul. Pour le reformater, ce qui efface tout ce qu'il contient : application **Disques**, choisissez le disque externe, menu ⋮ **Formater le disque**, puis **+** pour créer une partition, type **Ext4**, nom « OpenRide ». Si le programme dit ensuite que le disque appartient à l'administrateur, acceptez sa proposition : il demande votre mot de passe une fois pour créer son dossier.
+**Format du disque.** Le disque doit être en **NTFS** (conseillé : lisible sous Linux et sous Windows) ou en ext4 (Linux seul). Les formats FAT32 et exFAT (celui de beaucoup de disques neufs) sont refusés : ils ne gardent pas les liens durs, et chaque copie datée prendrait toute la place. Le programme l'explique et ne reformate jamais un disque seul. Pour le reformater, ce qui **efface tout ce qu'il contient**, y compris ce qui n'est pas à OpenRide : application **Disques**, choisissez le disque externe, menu ⋮ **Formater le disque**, puis **+** pour créer une partition, type **NTFS**. À chaque sauvegarde, le programme essaie vraiment un lien dur sur le disque ; s'il est refusé, la sauvegarde se fait quand même, mais la copie prend toute la place, et il le dit. Si le programme dit que le disque appartient à l'administrateur (disque ext4), acceptez sa proposition : il demande votre mot de passe une fois pour créer son dossier `OpenRide/`.
+
+**Ce que NTFS ne garde pas.** Les droits Linux (fichier exécutable ou non) et les liens symboliques n'existent pas sous Windows : la copie n'en contient pas. Ils sont notés dans `manifeste.json`, dans chaque copie datée, et la remise par « Réinstaller OpenRide » les refait. Une copie de fichiers à la main depuis le disque donne donc des fichiers ordinaires sans lien. Sur le disque, `Reinstaller-OpenRide` n'est pas forcément exécutable : lancez-le avec `python3` (chapitre 5). Certains noms de fichiers valides sous Linux ne s'ouvrent pas sous Windows (caractères `< > : " \ | ? *`, noms réservés comme `CON` ou `NUL`, point ou espace final, deux noms qui ne diffèrent que par les majuscules, chemin de plus de 260 caractères). Ils sont copiés quand même et se remettent sans problème sous Linux ; leur nombre est dit à la fin de la sauvegarde et dans `derniere-sauvegarde.txt`, la liste est dans `manifeste.json`.
 
 **Conseil :** deux disques en alternance, dont un rangé hors de la pièce du PC. Le programme reconnaît les deux.
 
@@ -96,7 +102,7 @@ Le jeton n'est écrit ni dans le dépôt, ni dans les journaux, ni dans les sauv
 Le programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester utilisable même si le PC a tout perdu :
 
 1. sur le PC : icône **OpenRide – Réinstaller** (fichier `~/OpenRide/Outils/Reinstaller-OpenRide`) ;
-2. à la racine du disque externe : `OpenRide-Sauvegarde/Reinstaller-OpenRide`, recopié à chaque grosse sauvegarde ;
+2. à la racine du disque externe : `OpenRide/Reinstaller-OpenRide`, recopié à chaque grosse sauvegarde ;
 3. sur GitHub : joint à chaque version publiée (chapitre 2, étapes 1 et 2).
 
 **Pas à pas :**
@@ -115,7 +121,7 @@ Le programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester
 
 **Si le bilan signale un problème :** relancez le programme et choisissez **Réparer sur place** ; si cela ne suffit pas, réinstallez la version précédente. Le journal détaillé est dans `~/OpenRide/Journaux/reinstallation-<date>.log`.
 
-**Si le programme lui-même ne démarre pas :** ouvrez un terminal et tapez `python3 ` suivi du chemin du fichier, par exemple `python3 /media/$USER/OpenRide/OpenRide-Sauvegarde/Reinstaller-OpenRide`. Les questions s'affichent alors dans le terminal. S'il dit que `python3` n'existe pas : `sudo apt install python3`. Si les fenêtres ne s'affichent pas : `sudo apt install zenity`.
+**Si le programme lui-même ne démarre pas :** ouvrez un terminal et tapez `python3 ` suivi du chemin du fichier, par exemple `python3 /media/$USER/<nom du disque>/OpenRide/Reinstaller-OpenRide`. Les questions s'affichent alors dans le terminal. S'il dit que `python3` n'existe pas : `sudo apt install python3`. Si les fenêtres ne s'affichent pas : `sudo apt install zenity`.
 
 ## 6. Restaurer seulement un profil
 
@@ -123,13 +129,15 @@ Le programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester
 
 **Depuis une sauvegarde rapide :** fermez le jeu. Dans `~/OpenRide/Sauvegardes/rapides/`, ouvrez le dossier à la bonne date, puis `Profils/`. Renommez votre profil actuel dans `~/OpenRide/Profils/` (par exemple `cycliste-1.ancien`), puis copiez le dossier du profil de la sauvegarde à sa place.
 
-**Depuis le disque externe :** même chose avec `OpenRide-Sauvegarde/Donnees/<date>/Profils/<profil>/` (ou `Donnees/derniere/` pour la plus récente).
+**Depuis le disque externe :** même chose avec `OpenRide/Donnees/<date>/Profils/<profil>/` sur le disque (`Donnees/derniere.txt` donne la date de la plus récente).
 
 ## 7. Outils de création de parcours
 
 Les outils de création de parcours (compilateur, recettes, bancs, et plus tard l'icône « Construire les routes ») vivent dans le dossier du jeu, qui est une copie du dépôt GitHub : une réinstallation les remet avec le jeu, à la même version. Le pack local « Mes routes » est dans `~/OpenRide`, donc dans les sauvegardes.
 
-Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude, pas dans le dépôt. Si le compte les a perdus, réimportez-les dans Claude (**Réglages**, **Capacités**, **Skills**, puis importer le dossier de la skill). Une copie de leurs fichiers dans le dépôt et sur le disque externe est prévue dans une prochaine étape.
+Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude. Une copie de leurs fichiers est gardée à trois endroits : dans le dépôt GitHub (`Open_ride_linux/docs/skills/`), sur le PC (`~/OpenRide/Outils/skills/`) et sur le disque externe (`OpenRide/Outils/skills/`, refaite à chaque grosse sauvegarde). Si le compte les a perdus, réimportez-les dans Claude (**Réglages**, **Capacités**, **Skills**, puis importer le dossier de la skill).
+
+**Faire faire le travail par une IA.** La fiche `docs/PROCEDURE_IA_REINSTALLATION.md` (copiée en `PROCEDURE_IA.md` sur le disque externe et dans `~/OpenRide/Outils/`) décrit pour un agent comme Claude Code chaque tâche de ce LISEZMOI, avec les commandes exactes, les vérifications et les interdits. Il suffit de lui dire : « Suis la fiche PROCEDURE_IA pour réinstaller OpenRide depuis le disque externe ».
 
 ## 8. Dépannage
 
@@ -146,7 +154,7 @@ Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude,
 | « Python 3.14 n'est pas installé » | installez `python3.14` et `python3.14-venv`, puis relancez |
 | « pas de réseau » | branchez le disque externe ou connectez le PC à Internet |
 | « OpenRide est ouvert » | fermez le jeu, puis « Réessayer » |
-| « Ce disque est formaté en … » | le disque n'est pas en ext4 : chapitre 4 |
+| « Ce disque est formaté en … » | le disque est en FAT ou exFAT, pas en NTFS ni ext4 : chapitre 4 |
 | « pas assez de place sur le disque » | libérez de la place ou prenez un disque plus grand |
 | « le disque externe a refusé l'écriture » | disque plein, débranché ou abîmé : rien n'est perdu sur le PC, rebranchez et relancez |
 | « l'empreinte attendue » | un fichier téléchargé est abîmé : relancez plus tard |

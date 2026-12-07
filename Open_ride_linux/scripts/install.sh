@@ -6,6 +6,7 @@
 # 3. crée ~/OpenRide/config.toml depuis scripts/config.example.toml s'il manque ;
 # 4. vérifie Godot 4.7 (chemin demandé une fois, gardé dans [engine] godot de config.toml) ;
 # 5. installe les entrées de bureau (scripts/install-desktop.sh).
+# 6. installe l'icône « Construire les routes » et le pack vide ~/OpenRide/MesRoutes (scripts/install-icone-routes.sh).
 # Peut être relancé sans dommage. Variables : GODOT (chemin de Godot), OPENRIDE_VENV,
 # OPENRIDE_NO_PIP=1 (tests : pas de création du venv ni de pip, OPENRIDE_PYTHON donné).
 
@@ -78,6 +79,12 @@ say "Godot ${version} : ${godot}"
 
 # 5. Entrées de bureau
 PATH="${BIN_DIR}:${PATH}" bash "${SCRIPT_DIR}/install-desktop.sh"
+
+# 6. Icône « Construire les routes » (lot MR1 ; remise aussi à chaque réinstallation depuis le lot J9-R4).
+# Rien n'est écrasé dans ~/OpenRide/MesRoutes ; un échec ne bloque pas l'installation du jeu.
+if ! bash "${SCRIPT_DIR}/install-icone-routes.sh"; then
+    say "attention : l'icône « Construire les routes » n'a pas pu être installée ; relancez scripts/install-icone-routes.sh."
+fi
 
 say "terminé. Lancez OpenRide depuis le menu des applications, puis configurez vos appareils :"
 say "  openride-core devices --save"

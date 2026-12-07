@@ -3,7 +3,7 @@
 dans le même core et le même engine, sur le Bluetooth simulé.
 
     essai_endurance.py [--godot CHEMIN] [--native] [--quality medium] [--phase tout|seance|saison]
-                       [--seance-min 120] [--manche-s S] [--debut AAAA-MM-JJ] [--court] [--sans-engine] [--out DOSSIER]
+                       [--seance-min 120] [--manche-s S] [--manches N] [--debut AAAA-MM-JJ] [--court] [--sans-engine] [--out DOSSIER]
 
 Ce que fait l'essai (procédure et critères : `docs/ESSAI_ENDURANCE.md`) :
 
@@ -533,7 +533,8 @@ class Endurance:
         t = self.rel()
         try:   # partie gardée même si l'essai s'arrête en cours (engine perdu, lot EN1d)
             timeout = (a.manche_s or 27 * 60) * 3 + 600
-            for i in range(WEEKS):
+            weeks = min(WEEKS, a.manches) if a.manches else WEEKS
+            for i in range(weeks):
                 day = debut + timedelta(weeks=i, days=2)
                 clock.go(datetime.combine(day, datetime.min.time()) + timedelta(hours=18))
                 self.cmd("league_status")
@@ -578,6 +579,12 @@ class Endurance:
                 self.check(bool(ok and row.get("arrivee") and row.get("resultat")), f"saison : manche {i + 1} ({day.isoformat()})",
                            f"{detail} ; arrivée en {row.get('duree_min', '?')} min, place "
                            f"{((row.get('resultat') or {}).get('places') or {}).get('me', '?')}" if ok else detail)
+            if weeks < WEEKS:
+                # `--manches N` (6.0.1, mémoire en Course) : mesure des seules N premières manches ; la saison n'est pas
+                # finie, ses contrôles de fin ne s'appliquent pas.
+                self.check(None, "saison : fin", f"non jugée : {weeks} manche(s) sur {WEEKS} (--manches)")
+                self.sample_files("saison")
+                return
             end = debut + timedelta(weeks=WEEKS, days=1)
             clock.go(datetime.combine(end, datetime.min.time()) + timedelta(hours=9))
             self.cmd("league_status")
@@ -805,6 +812,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--manche-s", type=float, default=None, help="durée visée d'une manche (défaut : celle du jeu, ~27 min)")
     ap.add_argument("--anneau-m", type=float, default=3000.0)
     ap.add_argument("--debut", type=date.fromisoformat, default=None, help="lundi de la semaine 1 (défaut : lundi prochain)")
+    ap.add_argument("--manches", type=int, default=None,
+                    help="saison arrêtée après N manches (mesure de la mémoire en Course : --phase saison --manches 1)")
     ap.add_argument("--court", action="store_true", help="essai à blanc : séance de 6 min, manches de 90 s")
     ap.add_argument("--sans-engine", action="store_true", help="core seul (cloud, sans Godot)")
     ap.add_argument("--garder", action="store_true", help="garde le HOME temporaire (profil produit)")

@@ -359,8 +359,8 @@ def test_install_script_twice_gives_same_result(tmp_path: Path):
     cfg = tomllib.loads((home / "OpenRide" / "config.toml").read_text(encoding="utf-8"))
     assert cfg["engine"]["godot"] == str(godot)
     apps = home / ".local" / "share" / "applications"
-    assert sorted(p.name for p in apps.glob("*.desktop")) == [
-        "openride-reinstaller.desktop", "openride-release.desktop", "openride-sauvegarde.desktop",
+    assert sorted(p.name for p in apps.glob("*.desktop")) == [   # icône des routes : lot J9-R4
+        "openride-mes-routes.desktop", "openride-reinstaller.desktop", "openride-release.desktop", "openride-sauvegarde.desktop",
         "openride-update.desktop", "openride.desktop"]
     assert (home / ".local" / "bin" / "openride").is_symlink()
     assert (home / "OpenRide" / "GPX").is_dir()

@@ -161,7 +161,9 @@ def test_full_backup_copies_everything_except_the_exclusions(ri, monkeypatch):
     assert ri.sauvegarder(ri.Fenetres()) == 0
     [copie] = _copies(ri)
     racine = copie.parent.parent
-    assert (racine / "Donnees" / "derniere").resolve() == copie.resolve()
+    assert (racine / "Donnees" / "derniere.txt").read_text(encoding="utf-8").strip() == copie.name
+    assert racine == ri.DISQUE_TEST / "OpenRide"   # répertoire créé à la racine du disque
+    assert sorted(p.name for p in ri.DISQUE_TEST.iterdir()) == ["OpenRide"]   # rien d'autre sur le disque
     assert (copie / "Profils" / "cycliste-1" / "Activities" / "s1.fit").is_file()
     assert (copie / "Themes" / "neige" / "theme.json").is_file()
     assert (copie / "Cache" / "monde" / "tuile_1.bin").is_file()
@@ -188,13 +190,101 @@ def test_full_backup_copies_everything_except_the_exclusions(ri, monkeypatch):
     assert not (vieille / "Profils" / "cycliste-1" / "Activities" / "s2.fit").exists()
 
 
-def test_full_backup_refuses_a_disk_that_is_not_ext4_and_explains(ri, monkeypatch, capsys):
-    monkeypatch.setenv("OPENRIDE_DISQUES", f"{ri.DISQUE_TEST}=exfat")
+@pytest.mark.parametrize("fs", ["exfat", "vfat", "msdos"])
+def test_full_backup_refuses_fat_and_exfat_and_explains(ri, monkeypatch, capsys, fs):
+    monkeypatch.setenv("OPENRIDE_DISQUES", f"{ri.DISQUE_TEST}={fs}")
     donnees_joueur(ri.HOME_TEST)
     assert ri.sauvegarder(ri.Fenetres()) == 1
     err = capsys.readouterr().err
-    assert "ext4" in err and "jamais un disque seul" in err
+    assert "NTFS" in err and "ext4" in err and "jamais un disque seul" in err
     assert not (ri.DISQUE_TEST / ri.DOSSIER_DISQUE).exists()
+    assert list(ri.DISQUE_TEST.iterdir()) == []   # rien écrit sur le disque
+
+
+def test_ntfs_backup_keeps_no_symlink_on_the_disk_and_restores_links_and_rights(ri, monkeypatch, tmp_path):
+    """Disque NTFS (lisible sous Windows) : ni lien symbolique ni droits Linux sur le disque ; le manifeste
+    les garde et la remise les refait."""
+    monkeypatch.setenv("OPENRIDE_DISQUES", f"{ri.DISQUE_TEST}=ntfs3")
+    home = ri.HOME_TEST
+    donnees_joueur(home)
+    o = home / "OpenRide"
+    outil = ecrire(o / "Outils" / "outil.sh", "#!/bin/sh\n")
+    outil.chmod(0o755)
+    os.symlink("neige", o / "Themes" / "hiver")
+    ecrire(o / "GPX" / "a:b.gpx", "<gpx/>")
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    [copie] = _copies(ri)
+    racine = copie.parent.parent
+    assert not any(p.is_symlink() for p in racine.rglob("*"))
+    m = json.loads((copie / ri.FICHIER_MANIFESTE).read_text(encoding="utf-8"))
+    assert m["liens"] == {"Themes/hiver": "neige"} and m["droits"]["Outils/outil.sh"] == "755"
+    assert m["disque"] == "ntfs3" and m["liens_durs"] is True
+    assert any(n.startswith("GPX/a:b.gpx (caractère interdit") for n in m["noms_windows"])
+    assert "lisibles sous Windows" in (racine / "derniere-sauvegarde.txt").read_text(encoding="utf-8")
+    # remise sur un PC vide : lien refait, droits remis
+    shutil.rmtree(o / "Themes")
+    shutil.rmtree(o / "Outils")
+    (o / "GPX" / "col.gpx").chmod(0o777)   # ce qu'un disque NTFS rend
+    ri.remettre_donnees(copie, ri.projet(), "20261207-180000", ri.Journal("t"), ri.Fenetres())
+    assert (o / "Themes" / "hiver").is_symlink() and os.readlink(o / "Themes" / "hiver") == "neige"
+    assert (o / "Outils" / "outil.sh").stat().st_mode & 0o777 == 0o755
+    assert (o / "GPX" / "col.gpx").stat().st_mode & 0o777 == 0o644
+    assert not (o / ri.FICHIER_MANIFESTE).exists()
+
+
+def test_ntfs_through_ntfs3g_is_recognised_by_lsblk_and_exfat_fuse_is_not(ri, monkeypatch):
+    monkeypatch.setenv("OPENRIDE_DISQUES", f"{ri.DISQUE_TEST}=fuseblk")
+    monkeypatch.setattr(ri, "_peripherique", lambda pt: "/dev/sdz1")
+    monkeypatch.setattr(ri.shutil, "which", lambda n: "/usr/bin/" + n)
+    for vrai, accepte in (("ntfs", True), ("exfat", False)):
+        monkeypatch.setattr(ri.subprocess, "run", lambda *a, vrai=vrai, **k: subprocess.CompletedProcess(
+            a, 0, stdout=vrai + "\n", stderr=""))
+        assert ri.type_fs(ri.DISQUE_TEST) == vrai
+        assert (ri.type_fs(ri.DISQUE_TEST) in ri.FS_ACCEPTES) is accepte
+
+
+def test_hard_links_are_tried_for_real_and_backup_goes_on_without_them(ri, monkeypatch):
+    racine = ri.DISQUE_TEST
+    assert ri.liens_durs_ok(racine) is True
+    assert list(racine.iterdir()) == []   # l'essai ne laisse rien
+    donnees_joueur(ri.HOME_TEST)
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    monkeypatch.setattr(ri, "liens_durs_ok", lambda r: False)
+    monkeypatch.setattr(ri, "maintenant", lambda: ri.datetime(2030, 1, 1, 8, 30))
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    neuve, vieille = _copies(ri)
+    a, b = (c / "Cache" / "monde" / "tuile_1.bin" for c in (neuve, vieille))
+    assert a.stat().st_ino != b.stat().st_ino   # recopié en entier, sans partage
+    assert json.loads((neuve / ri.FICHIER_MANIFESTE).read_text(encoding="utf-8"))["liens_durs"] is False
+
+
+def test_windows_names_are_listed(ri):
+    plan = ri.Plan(elements=[ri.Element(Path("/x"), r, "fichier") for r in (
+        "GPX/ok.gpx", "GPX/a?b.gpx", "GPX/CON.txt", "GPX/fin.", "GPX/Col.gpx", "GPX/col.gpx", "P/" + "x" * 250)])
+    noms = ri.noms_windows(plan)
+    assert [n.split(" (")[0] for n in noms] == ["GPX/a?b.gpx", "GPX/CON.txt", "GPX/fin.", "GPX/col.gpx",
+                                                "P/" + "x" * 250]
+    assert "casse" in noms[3] and "trop long" in noms[4]
+
+
+def test_ntfs_dates_rounded_to_100_ns_still_share_unchanged_files(ri, tmp_path):
+    donnees_joueur(ri.HOME_TEST)
+    src = ri.HOME_TEST / "OpenRide" / "GPX" / "col.gpx"
+    precedente = tmp_path / "prec"
+    ecrire(precedente / "GPX" / "col.gpx", "<gpx/>")
+    ns = src.stat().st_mtime_ns
+    os.utime(precedente / "GPX" / "col.gpx", ns=(ns, ns - ns % 100))
+    plan = ri.planifier(precedente, ri.projet())
+    [el] = [e for e in plan.elements if e.rel == "GPX/col.gpx"]
+    assert el.lien_dur
+
+
+def test_nothing_is_deleted_outside_the_openride_folder_of_the_disk(ri, tmp_path):
+    racine = ri.DISQUE_TEST / ri.DOSSIER_DISQUE
+    assert ri.dans_dossier(racine / "Donnees" / "2026-12-07_18h30", racine / "Donnees")
+    assert not ri.dans_dossier(racine / "Donnees", racine / "Donnees")
+    assert not ri.dans_dossier(ri.DISQUE_TEST / "Photos", racine)
+    assert not ri.dans_dossier(racine / ".." / "Photos", racine)
 
 
 def test_old_copies_are_deleted_only_with_consent_and_never_the_last(ri, monkeypatch):
@@ -362,6 +452,29 @@ def test_reinstall_everything_from_the_disk_without_network(ri, sans_lourd, tmp_
     assert ri.empreinte_cache_monde() == monde_avant
 
 
+def test_full_backup_after_single_folder_move(ri):
+    """Lot J9-R4 : après le déménagement, tout est sous ~/OpenRide (anciens emplacements = liens, sautés) ; fiche IA
+    et skills copiées sur le disque."""
+    home = ri.HOME_TEST
+    donnees_joueur(home)
+    o = home / "OpenRide"
+    for ancien, nom in ((home / ".local/share/openride/routes", "Parcours"), (home / ".cache/openride", "Cache/compilateur")):
+        (o / nom).parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(ancien), str(o / nom))
+        ancien.symlink_to(o / nom, target_is_directory=True)
+    assert ri.emplacements() == [("", "~/OpenRide")]
+    assert ri.sauvegarder(ri.Fenetres()) == 0
+    [copie] = _copies(ri)
+    racine = copie.parent.parent
+    assert (copie / "Parcours" / "demo.world" / "route.json").is_file()
+    assert (copie / "Cache" / "compilateur" / "dem" / "carre.tif").is_file()
+    lieux = json.loads((copie / ri.FICHIER_EMPLACEMENTS).read_text(encoding="utf-8"))["emplacements"]
+    assert lieux == [["", "~/OpenRide"]]
+    assert (racine / "PROCEDURE_IA.md").read_bytes() == (ROOT / "docs" / "PROCEDURE_IA_REINSTALLATION.md").read_bytes()
+    for skill in ri.SKILLS:
+        assert (racine / "Outils" / "skills" / skill / "SKILL.md").is_file()
+
+
 def test_restore_never_overwrites_cache_and_puts_current_data_aside(ri, tmp_path):
     home = ri.HOME_TEST
     copie = tmp_path / "copie"
@@ -377,7 +490,9 @@ def test_restore_never_overwrites_cache_and_puts_current_data_aside(ri, tmp_path
     assert (de_cote / "Profils" / "a" / "profil.toml").read_text(encoding="utf-8") == "PC"
     assert (o / "Cache" / "monde" / "tuile_1.bin").read_text(encoding="utf-8") == "PC"   # jamais écrasé
     assert (o / "Cache" / "monde" / "tuile_2.bin").read_text(encoding="utf-8") == "copie"   # absent : remis
-    assert not (o / "Cache" / "compilateur").exists()
+    # dossier unique (lot J9-R4) : caches du compilateur remis dans ~/OpenRide, lien à l'ancien emplacement
+    assert (o / "Cache" / "compilateur" / "dem" / "x.tif").read_text(encoding="utf-8") == "copie"
+    assert (home / ".cache" / "openride").is_symlink()
     assert (home / ".cache" / "openride" / "dem" / "x.tif").is_file()
     assert ri.comparer_copie(copie, ri.projet()) == []
 
@@ -405,7 +520,7 @@ def test_lisezmoi_has_the_eleven_chapters_and_the_game_version():
     assert titres == [str(i) for i in range(1, 12)]
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     assert f"Version du jeu décrite : {version}" in texte   # contrôle de la CI (cahier §5.8)
-    for mot in ("Cache/monde", "OpenRide-Sauvegarde", "Réinstaller OpenRide", "ext4", "Copernicus"):
+    for mot in ("Cache/monde", "OpenRide/Reinstaller-OpenRide", "Réinstaller OpenRide", "NTFS", "Copernicus"):
         assert mot in texte
 
 

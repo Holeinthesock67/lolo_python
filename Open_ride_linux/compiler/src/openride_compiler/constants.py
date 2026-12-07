@@ -6,14 +6,14 @@ Certaines sont recopiées du paquet openride-core (le compilateur n'en dépend p
 
 from __future__ import annotations
 
-from pathlib import Path
+from . import install_paths
 
 # Recopiées d'openride-core (route.py, demo_world.py, config.py).
 FORMAT_NAME = "openride-world"
 DS_M = 10.0
 ROUTE_FIELDS = ("lat", "lon", "alt_m", "x", "z", "grade_pct", "heading_deg")
 SURFACES = ("paved", "compacted", "gravel", "dirt", "wood")   # colonne facultative surface (1.6, lot U20 ; wood : 1.7, lot VD1)
-ROUTES_DIR = Path.home() / ".local" / "share" / "openride" / "routes"
+ROUTES_DIR = install_paths.routes_dir()   # ~/OpenRide/Parcours (lot J9-R4), ancien emplacement tant que non déménagé
 
 FORMAT_VERSION = "1.11"   # 1.11 : couche tunnels (lot EA5) ; 1.10 : grandes rivières en surface (lot EA3) ; 1.9 : couche bridges (lot EA4) ; 1.8 : niveau de terrain horizon (lot JP4) ; 1.6 : colonne surface de la route (lot U20) ; 1.5 : prés, champs et routes voisines (lot P22) ; 1.4 : monde vivant (W1)
 SUPPORTED_MAJOR = 1
