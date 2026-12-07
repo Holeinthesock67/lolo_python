@@ -4,7 +4,7 @@ Une recette (`<id>.toml`) décrit une montée publique et célèbre par quelques
 (coordonnées arrondies à 4 décimales) et des valeurs de référence ; aucune trace n'est recopiée.
 `build_pack` :
 
-1. télécharge par Overpass (cache `~/.cache/openride/osm/`, comme les couches OSM) les routes
+1. télécharge par Overpass (cache `~/OpenRide/Cache/compilateur/osm/`, comme les couches OSM) les routes
    ouvertes aux vélos autour des points : `highway` hors autoroute, sans `bicycle=no` ni accès
    interdit, routes non revêtues exclues sauf `unpaved = true` dans la recette ; les pistes et
    sentiers (`track`, `path`) non revêtus restent exclus même alors (ils coupaient les lacets de

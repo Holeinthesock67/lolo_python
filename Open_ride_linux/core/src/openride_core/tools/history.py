@@ -9,7 +9,7 @@ sous-dossier `.journal/` (journaux `.jsonl`), de la plus récente à la plus anc
 - un journal `.jsonl` sans `.fit` correspondant (séance interrompue non récupérée) est listé
   avec la mention « à récupérer : proposée à l'accueil d'OpenRide » (lot O34) ;
 - un fichier illisible ou tronqué apparaît avec son erreur sans arrêter la commande (code 0) ;
-- les bilans sont mis en cache dans `~/.cache/openride/history.json` (clé : chemin résolu,
+- les bilans sont mis en cache dans `~/OpenRide/Cache/compilateur/history.json` (clé : chemin résolu,
   taille, `mtime_ns`) ; une autre FTP recalcule IF et TSS depuis la NP et la durée gardées, sans
   relire la séance ; un cache absent ou corrompu est recalculé sans erreur.
 
@@ -38,13 +38,13 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import profiles
+from .. import install_paths, profiles
 from ..journal import read_journal
 from .session_summary import SummaryError, _hms, compute_summary, intensity_tss, load_session
 
 log = logging.getLogger("history")
 
-CACHE_PATH = Path.home() / ".cache" / "openride" / "history.json"
+CACHE_PATH = install_paths.cache_dir() / "history.json"
 MATCH_TOLERANCE_S = 60.0
 RECOVER_NOTE = "à récupérer : proposée à l'accueil d'OpenRide"   # lot O34
 _STAMP_ROUTE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[_T]\d{2}-\d{2}(?:-\d{2})?_(.+)$")
