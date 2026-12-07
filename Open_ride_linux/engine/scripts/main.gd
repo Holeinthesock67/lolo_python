@@ -41,7 +41,6 @@ const SurvivorHudModel := preload("res://scripts/survivor/survivor_hud_model.gd"
 const SurvivorView := preload("res://scripts/survivor/survivor_view.gd")
 const GpHudModel := preload("res://scripts/grandprix/gp_hud_model.gd")
 const GpView := preload("res://scripts/grandprix/gp_view.gd")
-const StripWatch := preload("res://scripts/strip_watch.gd")
 const TrackHudModel := preload("res://scripts/track/track_hud_model.gd")
 const TrackView := preload("res://scripts/track/track_view.gd")
 ## Retours et consignes communs à tous les modes (lot RT1).
@@ -174,7 +173,6 @@ var survivor_view = null
 ## Grand Prix des objets (lot GP8) : modèle du HUD (case d'objet, place, bande de course, voies, avertissements) et sa vue.
 var gp_hud = GpHudModel.new()
 var gp_view = null
-var strip_watch = StripWatch.new()   # lot BG1 : ligne « [bande] » quand la bande de course perd des lignes
 var track_hud = TrackHudModel.new()
 var track_view = null
 var feedback = FeedbackModel.new()
@@ -2733,8 +2731,6 @@ func _update_grandprix(state: Dictionary, in_session: bool) -> void:
 	if gp == null:
 		if gp_view.visible:
 			gp_view.update_view({"visible": false})
-			if in_session:
-				_watch_strip({"visible": false}, state)
 		if not in_session:
 			gp_hud.reset()
 			gp_sounds.reset()
@@ -2748,17 +2744,7 @@ func _update_grandprix(state: Dictionary, in_session: bool) -> void:
 	gp_view.right_top = hud.free_right_top()
 	var gp_v: Dictionary = gp_hud.view(state, Time.get_ticks_msec() / 1000.0)
 	gp_view.update_view(gp_v)
-	_watch_strip(gp_v, state)
 	PerfProbe.mark_since("grand_prix", "", t_step)   # banc : une image lente nomme le mode
-
-
-## Lot BG1 : bande de course qui perd des lignes en pleine course (clignotement au bandeau « attaque ») : une ligne
-## « [bande] » au journal avec ce que portait la trame.
-func _watch_strip(view: Dictionary, state: Dictionary) -> void:
-	var line: String = strip_watch.on_frame(view, state, banner.keys(), Time.get_ticks_msec() / 1000.0)
-	if line != "":
-		print(line)
-		ipc.test_log(line)
 
 
 ## Épreuves de piste (lot VD9), à chaque trame : bandeau, tours, liste et blocs du HUD, tableau d'affichage de la
