@@ -97,6 +97,22 @@ du projet). En `--court`, les mêmes seuils s'appliquent, mais :
 
 L'essai complet (sans `--court`) garde le calcul d'origine.
 
+**Engine relancé (lot EN1d, règle du 7 décembre).** Le 6/12, une seule perte du GPU côté pilote (Xid 13, Vulkan
+`DEVICE_LOST`, engine mort en code -6) a donné 17 échecs : l'essai ne relançait pas l'engine et chaque manche
+suivante échouait (analyse `statut/ANALYSE_PLANTAGE_EN1_2026-12-06.md` du dossier du projet). Désormais :
+
+- si l'engine meurt en cours d'essai, il est relancé au plus 2 fois, comme le lanceur du jeu ; le core a mis la
+  séance ou la manche en pause (`engine_lost`), le banc la reprend (`resume`) au même endroit ;
+- chaque mort est une ligne « engine relancé » (heure, code de sortie, cause lue dans le journal de l'engine : GPU
+  perdu ou signal de Godot) et une section « Engine relancé » de `verdict.md` (`engine_relance` dans
+  `verdict.json`), **pas un échec du jeu** ; le verdict dit « RÉUSSI, engine relancé N fois » ;
+- au-delà de 2 relances, ou si l'engine relancé ne se relie pas au core en 60 s : **un seul échec**, et l'essai
+  s'arrête (pas de cascade sur les manches suivantes) ;
+- après une relance, les pentes de Godot et de la mémoire vidéo et la comparaison fin contre début ne se jugent que
+  depuis la dernière relance (le nouveau Godot repart de sa mémoire de départ) ; journaux et sondes de chaque
+  lancement à part (`engine-relance1.log`, `relance1/moteur.csv`), le journal de l'engine est jugé tous lancements ;
+- `--tuer-engine-s S` (répétable) tue l'engine à S s de l'essai, pour vérifier la relance au banc.
+
 Un échec n'est pas corrigé dans le banc : il ouvre un lot (fuite, à-coup, journal trop bavard). Les seuils de
 fichiers seront revus après la première nuit sur le PC, avec la mesure réelle, sans jamais les relâcher pour
 faire passer un essai (règle de cohérence du projet : la valeur et sa raison s'écrivent ici).
