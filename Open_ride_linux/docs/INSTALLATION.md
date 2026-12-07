@@ -155,6 +155,7 @@ Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude.
 | « pas de réseau » | branchez le disque externe ou connectez le PC à Internet |
 | « OpenRide est ouvert » | fermez le jeu, puis « Réessayer » |
 | « Ce disque est formaté en … » | le disque est en FAT ou exFAT, pas en NTFS ni ext4 : chapitre 4 |
+| « la copie du jeu manque » | vos données sont sauvegardées, mais pas le jeu lui-même (dépôt du PC incomplet, sans Internet) : connectez le PC à Internet et relancez la sauvegarde |
 | « pas assez de place sur le disque » | libérez de la place ou prenez un disque plus grand |
 | « le disque externe a refusé l'écriture » | disque plein, débranché ou abîmé : rien n'est perdu sur le PC, rebranchez et relancez |
 | « l'empreinte attendue » | un fichier téléchargé est abîmé : relancez plus tard |
