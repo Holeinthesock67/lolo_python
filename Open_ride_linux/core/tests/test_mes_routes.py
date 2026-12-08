@@ -545,3 +545,85 @@ def test_bilan_says_route_tool_or_network():
                               mr.RouteResult("c", etat="ÉCHEC")], t, t, [], None, [])
     assert "| a | RÉSEAU | réseau" in text and "| b | ENVIRONNEMENT | PC ou outil" in text
     assert "| c | ÉCHEC | route ou jeu" in text
+
+
+# ------------------------------------------------------------------------------------- livrer (lot MR5)
+
+RECETTE = '''# Recette écrite par le skill nouvelle-route.
+name = "Corniche"
+side = "depuis A"
+waypoints = [
+  [43.4243, 6.7660],
+  [43.5088, 6.9391],
+]
+ref_length_m = 1
+tags = ["cote", "ligne"]
+'''
+
+
+def test_delivered_recipe_puts_measured_refs_after_waypoints():
+    out = mr.delivered_recipe(RECETTE, 29500, 230, "Livrée.")
+    lines = out.splitlines()
+    assert lines[0] == "# Livrée."
+    assert "ref_length_m = 1" not in out
+    i = lines.index("]")
+    assert lines[i + 1: i + 3] == ["ref_length_m = 29500", "ref_gain_m = 230"]
+    assert lines[-1] == 'tags = ["cote", "ligne"]'
+
+
+def test_delivered_recipe_needs_waypoints():
+    with pytest.raises(ValueError):
+        mr.delivered_recipe('name = "x"\n', 1000, 10, "n")
+
+
+def test_measure_value_rounds_like_the_compiler():
+    assert mr.measure_value(29536) == 29500 and mr.measure_value(237) == 240 and mr.measure_value(3) == 10
+
+
+def _deliverable(tmp_path, etat):
+    pack = _pack(tmp_path, ("corniche",))
+    (pack.recettes / "corniche.toml").write_text(RECETTE, encoding="utf-8")
+    mr.save_status(pack, {"corniche": {"etat": etat, "tours": 0, "passage": "2026-12-08_0900"}})
+    return pack
+
+
+@pytest.mark.parametrize("etat", ["À RELIRE", "DOUTE", "ÉCHEC", "ENVIRONNEMENT"])
+def test_livrer_refuses_a_route_not_accepted(tmp_path, capsys, etat):
+    pack = _deliverable(tmp_path, etat)
+    called = []
+    assert mr.cmd_livrer(pack, "corniche", "routes_du_monde", essai=True,
+                         measure=lambda *a: called.append(a) or (1000, 10, "")) == 1
+    assert not called and "captures acceptées" in capsys.readouterr().out
+
+
+def test_livrer_refuses_unknown_pack_and_existing_name(tmp_path, capsys):
+    pack = _deliverable(tmp_path, "PRÊTE")
+    assert mr.cmd_livrer(pack, "corniche", "pas_de_pack", essai=True, measure=lambda *a: (1000, 10, "")) == 1
+    assert "pack inconnu" in capsys.readouterr().out
+    (pack.recettes / "alpe_d_huez.toml").write_text(RECETTE, encoding="utf-8")
+    mr.save_status(pack, {"alpe_d_huez": {"etat": "PRÊTE"}})
+    assert mr.cmd_livrer(pack, "alpe_d_huez", "routes_du_monde", essai=True, measure=lambda *a: (1000, 10, "")) == 1
+    assert "existe déjà" in capsys.readouterr().out
+
+
+def test_livrer_essai_shows_the_recipe_without_git(tmp_path, capsys, monkeypatch):
+    pack = _deliverable(tmp_path, "PRÊTE")
+    monkeypatch.setattr(mr, "git", lambda *a: pytest.fail("pas de git en essai"))
+    seen = []
+
+    def measure(recipe, pack_toml, rid, work, project):
+        seen.append(pack_toml)
+        return 29500, 230, "89 % en voie rapide"
+    assert mr.cmd_livrer(pack, "corniche", "routes_du_monde", essai=True, measure=measure) == 0
+    out = capsys.readouterr().out
+    assert seen[0].parent.name == "routes_du_monde"          # relief du pack visé, pas celui de « Mes routes »
+    assert "ref_length_m = 29500" in out and "passage 2026-12-08_0900" in out and "voie rapide" in out
+
+
+def test_livrer_network_failure_is_not_delivered(tmp_path, capsys):
+    pack = _deliverable(tmp_path, "PRÊTE")
+
+    def measure(*a):
+        raise RuntimeError("réseau indisponible")
+    assert mr.cmd_livrer(pack, "corniche", "routes_du_monde", essai=True, measure=measure) == 1
+    assert "pas livrée" in capsys.readouterr().out

@@ -48,6 +48,13 @@ Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/
   chaque route : pré-contrôle si disponible, construction, `pack-check`, sol sous la chaussée, route à l'image
   tous les 2 km et aux ponts, captures medium à 25, 50 et 75 %).
 - `python3 scripts/mes_routes.py installer` : installe seulement les routes de `a_installer.txt`.
+- `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde --essai` : pour une route PRÊTE ou INSTALLÉE
+  (captures acceptées), refait le pré-contrôle avec le `pack.toml` du pack visé (son relief), recopie la longueur et
+  le dénivelé mesurés et montre la recette du pack ; sans `--essai`, l'écrit dans un arbre de travail jetable tiré de
+  `origin/main` (la copie du jeu ne change pas de branche), pousse une branche `claude/livrer-…` et ouvre une PR en
+  brouillon (`--entete FICHIER` : texte en tête de la PR). Refuse une route non acceptée, un pack inconnu, un nom
+  déjà pris dans un pack, un refus ou une panne réseau au pré-contrôle. Reste au propriétaire : le go de fusion,
+  après la construction du pack au banc PC.
 - `python3 scripts/mes_routes.py nettoyer --essai` : dit ce que le nettoyage effacerait et la place libérée, sans
   rien effacer ; `python3 scripts/mes_routes.py nettoyer` l'efface (voir « Nettoyage du disque » ; `--garder N` :
   nombre de passages gardés en entier, 3 par défaut).

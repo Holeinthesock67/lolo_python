@@ -18,6 +18,9 @@ Commandes :
     mes_routes.py construire [--essai] le programme de l'icône : installe les routes acceptées, puis construit,
                                        contrôle et capture chaque route de la liste, une à une
     mes_routes.py installer            installe seulement les routes de a_installer.txt dans le jeu
+    mes_routes.py livrer ID [--pack P] [--essai]
+                                       route acceptée (PRÊTE ou INSTALLÉE) → recette du pack P du dépôt
+                                       (routes_du_monde par défaut), mesurée au relief du pack, PR en brouillon
 
 Reprend les étapes de scripts/file_bancs/plan_c_final.sh (construction, pack-check, sol sous la chaussée, route
 à l'image, captures en roulant), mais une route à la fois : un échec ou un délai n'arrête que cette route.
@@ -901,6 +904,137 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
         return 0 if n_ok == len(results) and not stopped else 1
 
 
+# ------------------------------------------------------------------------------------------------------ livrer
+# Lot MR5 (demande du 8/12) : une route de « Mes routes » acceptée par la revue des captures entre dans un pack du jeu
+# par une PR en brouillon, préparée dans un arbre de travail jetable : la copie du jeu (ce dépôt) ne change pas de
+# branche. Restent au propriétaire : l'acceptation des captures (avant) et le go de fusion (après).
+
+DELIVERABLE = {"PRÊTE", "INSTALLÉE"}
+PACKS_REL = Path("Open_ride_linux") / "compiler" / "src" / "openride_compiler" / "route_packs"
+REF_KEYS = re.compile(r"^\s*(ref_length_m|ref_gain_m)\s*=")
+
+
+def measure_value(metres: float) -> int:
+    """Référence arrondie comme `route_recipe.measure_value` (10 m près sous 1 km, 100 m au-delà)."""
+    step = 10 if metres < 1000 else 100
+    return max(step, int(round(metres / step)) * step)
+
+
+def delivered_recipe(text: str, length_m: int, gain_m: int, note: str) -> str:
+    """Recette du pack : note en tête, références mesurées après `waypoints` (anciennes références retirées)."""
+    lines = [ln for ln in text.splitlines() if not REF_KEYS.match(ln)]
+    out, done, depth = [f"# {note}"], False, 0
+    for ln in lines:
+        out.append(ln)
+        if done:
+            continue
+        if ln.lstrip().startswith("waypoints") or depth:
+            depth += ln.count("[") - ln.count("]")
+            if depth <= 0:
+                out += [f"ref_length_m = {length_m}", f"ref_gain_m = {gain_m}"]
+                done, depth = True, 0
+    if not done:
+        raise ValueError("recette sans « waypoints »")
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def measure_in_pack(recipe: Path, pack_toml: Path, rid: str, work: Path, project: Path,
+                    run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> tuple[int, int, str]:
+    """Pré-contrôle de la recette avec le pack.toml du pack visé (son relief) : (longueur, dénivelé, alertes).
+    Lève RuntimeError si la recette est refusée ou si le réseau manque."""
+    src = work / "recettes"
+    src.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(pack_toml, src / "pack.toml")
+    (src / f"{rid}.toml").write_text("\n".join(ln for ln in recipe.read_text(encoding="utf-8").splitlines()
+                                               if not REF_KEYS.match(ln)) + "\n", encoding="utf-8")
+    env = dict(os.environ)
+    env["PYTHONPATH"] = f"{project / 'compiler' / 'src'}{os.pathsep}{project / 'core' / 'src'}"
+    r = run([python_bin(), "-m", "openride_compiler", "route-precheck", str(src), "--only", rid, "--out",
+             str(work / "precheck"), "--reprises-differees", "0"], capture_output=True, text=True, cwd=project, env=env,
+            timeout=1800)
+    found = sorted((work / "precheck").glob("*/precheck.json"))
+    if r.returncode != 0 or not found:
+        what = {1: "refusée", 3: "réseau indisponible (Overpass ou MNT), à refaire"}.get(r.returncode, "erreur")
+        raise RuntimeError(f"pré-contrôle au relief du pack : {what} (code {r.returncode}) "
+                           f"{(r.stdout or '').strip().splitlines()[-1:] or ''}")
+    data = json.loads(found[0].read_text(encoding="utf-8"))
+    m = data.get("mesures", {})
+    alerts = "; ".join(c.get("raison", "") for c in data.get("controles", [])
+                       if c.get("etat") == "alerte" and c.get("code") != "reference")
+    return measure_value(float(m["length_m"])), measure_value(float(m["gain_m"])), alerts
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def cmd_livrer(pack: Pack, rid: str, target: str, essai: bool = False, header: Path | None = None,
+               measure: Callable[..., tuple[int, int, str]] = measure_in_pack) -> int:
+    status = load_status(pack)
+    etat = status.get(rid, {}).get("etat")
+    recipe = pack.recettes / f"{rid}.toml"
+    if etat not in DELIVERABLE:
+        print(f"{rid} : état {etat or 'inconnu'} ; seule une route PRÊTE ou INSTALLÉE (captures acceptées) se livre")
+        return 1
+    if not recipe.is_file():
+        print(f"{rid} : recette absente ({recipe})")
+        return 1
+    repo = PROJECT_DIR.parent
+    packs = repo / PACKS_REL
+    if not (packs / target / "pack.toml").is_file():
+        print(f"pack inconnu : {target} (packs : {', '.join(sorted(p.name for p in packs.iterdir() if p.is_dir()))})")
+        return 1
+    clash = sorted(packs.glob(f"*/{rid}.toml"))
+    if clash:
+        print(f"{rid} : une route du même nom existe déjà ({clash[0].relative_to(repo)})")
+        return 1
+    stamp = dt.datetime.now().strftime("%m%d-%H%M%S")
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / f"livrer-{rid}-{stamp}"
+    try:
+        length_m, gain_m, alerts = measure(recipe, packs / target / "pack.toml", rid, work / "mesure", PROJECT_DIR)
+    except (RuntimeError, KeyError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        print(f"{rid} : pas livrée : {e}")
+        return 1
+    passage = status[rid].get("passage", "?")
+    note = (f"Livrée depuis « Mes routes » le {dt.date.today().isoformat()} (passage {passage}, captures acceptées) ; "
+            f"mesurée au relief du pack « {target} ».")
+    text = delivered_recipe(recipe.read_text(encoding="utf-8"), length_m, gain_m, note)
+    print(f"{rid} : {length_m} m, {gain_m} m de dénivelé au relief du pack" + (f" ; alertes : {alerts}" if alerts else ""))
+    if essai:
+        print("--- recette qui serait livrée ---\n" + text, end="")
+        return 0
+    branch = f"claude/livrer-{rid.replace('_', '-')}-{stamp}"
+    wt = work / "depot"
+    git(repo, "fetch", "-q", "origin", "main")
+    git(repo, "worktree", "add", "-q", "-b", branch, str(wt), "origin/main")
+    try:
+        dest = wt / PACKS_REL / target / f"{rid}.toml"
+        dest.write_text(text, encoding="utf-8")
+        name = re.search(r'^name\s*=\s*"(.*)"', text, re.M)
+        title = f"Route « {name.group(1) if name else rid} » ajoutée au pack {target}"
+        git(wt, "add", str(dest))
+        git(wt, "commit", "-q", "-m", f"{title}\n\nLivrée depuis le pack local « Mes routes » (mes_routes.py livrer).")
+        git(wt, "push", "-q", "-u", "origin", branch)
+        body = (header.read_text(encoding="utf-8") + "\n" if header else "") + (
+            f"## {title}\n\nRoute acceptée à la revue des captures (passage {passage}), livrée par "
+            f"`scripts/mes_routes.py livrer {rid} --pack {target}`.\n\n"
+            f"- Mesure au relief du pack : {length_m} m, {gain_m} m de dénivelé.\n"
+            f"- Alertes du pré-contrôle : {alerts or 'aucune'}.\n"
+            "- À faire avant la fusion : construction du pack au banc PC (`build_pack_base.sh`, `pack-check`).\n\n"
+            "Brouillon, pas de fusion sans go écrit du propriétaire.\n")
+        r = subprocess.run(["gh", "pr", "create", "--draft", "--base", "main", "--head", branch, "--title", title,
+                            "--body", body], capture_output=True, text=True, cwd=wt)
+        url = r.stdout.strip() if r.returncode == 0 else ""
+        print(f"PR : {url}" if url else f"branche poussée ({branch}), PR à ouvrir à la main : {r.stderr.strip()}")
+    finally:
+        subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(wt)], capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "branch", "-D", branch], capture_output=True)
+    status = load_status(pack)
+    status[rid].update({"pack": target, "pr": url or branch})
+    save_status(pack, status)
+    return 0
+
+
 def cmd_installer(pack: Pack, pgrep: Callable[[], str] | None = None) -> int:
     ids = read_list(pack.a_installer)
     if not ids:
@@ -944,6 +1078,11 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--sans-controle-reseau", action="store_true",
                    help="démarre même si aucun serveur Overpass ne répond (cartes déjà en cache)")
     sub.add_parser("installer", help="installe dans le jeu les routes de a_installer.txt")
+    lv = sub.add_parser("livrer", help="route acceptée → pack du jeu, par une PR en brouillon")
+    lv.add_argument("route", help="identifiant de la recette (recettes/<id>.toml)")
+    lv.add_argument("--pack", default="routes_du_monde", help="pack du dépôt (défaut : routes_du_monde)")
+    lv.add_argument("--essai", action="store_true", help="mesure et montre la recette, sans branche ni PR")
+    lv.add_argument("--entete", type=Path, default=None, help="texte mis en tête du corps de la PR")
     n = sub.add_parser("nettoyer", help="libère la place : images des routes finies, vieux passages, mondes refusés")
     n.add_argument("--essai", action="store_true", help="dit ce qui serait effacé, sans rien effacer")
     n.add_argument("--garder", type=int, default=KEEP_PASSAGES, help="passages gardés en entier (défaut 3)")
@@ -966,6 +1105,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if reason else 0
     if a.cmd == "installer":
         return cmd_installer(pack)
+    if a.cmd == "livrer":
+        return cmd_livrer(pack, a.route, a.pack, essai=a.essai, header=a.entete)
     if a.cmd == "nettoyer":
         with Lock(pack.root / ".verrou") as locked:
             if not locked:
