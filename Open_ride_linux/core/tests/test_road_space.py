@@ -53,3 +53,28 @@ def test_third_bike_arriving_beside_two_abreast_drops_into_the_wheel():
     assert draft.third_abreast(99.0, 8.0, me, 1.2 - draft.SIDE_CLEAR_M - 0.5, others) is None   # il double à gauche
     assert draft.third_abreast(99.0, 9.0, me, 3.0, others) is None                            # plus vite : il double
     assert draft.third_abreast(100.0, 8.0, me, 3.0, others) is None                           # déjà de front (départ)
+
+
+def test_mr9_vehicle_pushed_ahead_of_rider_keeps_a_gap_and_the_rider_speed():
+    """Corniche d'Or à 70 km/h : moto poussée devant le cycliste plus rapide, au contact exact et à sa propre vitesse ;
+    l'engine, qui extrapole entre deux listes, la montrait touchée. Il faut un écart et la vitesse du cycliste."""
+    hl, hw = rs.gabarit("moto")
+    me = Body("me", "rider", 100.0, -0.4, 18.0, move_s=False)
+    moto = Body("v:m", "vehicle", 101.8, -0.4, 17.2, 1, hl, hw)
+    rep = rs.resolve([moto, me])
+    assert [c.id for c in rep.corrections] == ["v:m"]
+    assert moto.s - me.s >= hl + rs.BIKE_HALF_LEN_M + rs.VEHICLE_MARGIN_LEN_M - 1e-6 or \
+        abs(moto.lat - me.lat) >= hw + rs.BIKE_HALF_WIDTH_M
+    assert rep.corrections[0].v >= 17.2
+
+
+def test_mr9_vehicle_and_road_cyclist_keep_a_lateral_margin_racers_do_not():
+    hl, hw = rs.gabarit("moto")
+    moto = Body("v:m", "vehicle", 100.0, -0.6, 17.0, 1, hl, hw)
+    group = Body("g:1", "cyclist", 100.0, -0.6 + hw + rs.BIKE_HALF_WIDTH_M + 0.1, 8.0)   # 10 cm : trop près
+    assert rs.overlaps(moto, group)
+    rs.resolve([group, moto])
+    assert abs(group.lat - moto.lat) >= hw + rs.BIKE_HALF_WIDTH_M + rs.VEHICLE_MARGIN_WIDTH_M - 1e-6 \
+        or abs(group.s - moto.s) >= hl + rs.BIKE_HALF_LEN_M + rs.MARGIN_LEN_M - 1e-6
+    bot = Body("bot:1", "bot", 100.0, -0.6 + hw + rs.BIKE_HALF_WIDTH_M + 0.1, 8.0)
+    assert rs.margin_width(moto, bot) == rs.MARGIN_WIDTH_M     # un coureur à côté d'un véhicule : marge d'avant

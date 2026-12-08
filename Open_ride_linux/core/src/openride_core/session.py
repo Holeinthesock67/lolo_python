@@ -5340,6 +5340,10 @@ class CoreSession:
                 owner.s += c.ds
                 owner.lateral += c.dlat
                 owner.speed_mps = min(owner.speed_mps, c.v)
+                # MR9 : vitesse envoyée à l'engine = celle de la place corrigée (poussé devant le cycliste plus rapide :
+                # sa vitesse). Avec l'ancienne, l'engine l'extrapolait plus lent entre deux listes et le cycliste
+                # le rattrapait à l'écran (contacts « moto / cycliste » du rejeu de la Corniche d'Or à 70 km/h).
+                owner.step_mps = c.v
             elif isinstance(owner, road_cyclists_mod.Group):
                 owner.s += c.ds
                 for m in owner.members:
