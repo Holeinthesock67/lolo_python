@@ -246,6 +246,34 @@ def overpass_reason(timeout_s: float = 15.0) -> str | None:
 # ---------------------------------------------------------------------------------------------------- étapes
 
 
+REF_LINE = re.compile(r"^\s*ref_(length|gain)_m\s*=", re.M)
+MEASURED = re.compile(r"mesure à recopier : ref_length_m = (\d+) ; ref_gain_m = (\d+)")
+
+
+def has_refs(text: str) -> bool:
+    return bool(REF_LINE.search(text))
+
+
+def measured_refs(log: Path) -> tuple[int, int] | None:
+    """Références imprimées par `route-pack-build --mesurer` dans le journal, ou None."""
+    found = MEASURED.findall(log.read_text(encoding="utf-8", errors="replace")) if log.is_file() else []
+    return (int(found[-1][0]), int(found[-1][1])) if found else None
+
+
+def with_refs(text: str, length_m: int, gain_m: int) -> str:
+    """Recette avec ses références mesurées, juste après `waypoints` (liste sur une ou plusieurs lignes)."""
+    out, depth, done = [], 0, False
+    for ln in text.splitlines():
+        out.append(ln)
+        if not done and (ln.lstrip().startswith("waypoints") or depth):
+            depth += ln.count("[") - ln.count("]")
+            if depth <= 0:
+                out += [f"ref_length_m = {length_m}   # mesuré au premier passage", f"ref_gain_m = {gain_m}"]
+                done, depth = True, 0
+    return "\n".join(out) + "\n"
+
+
+
 @dataclass
 class StepResult:
     etape: str
@@ -445,8 +473,18 @@ class Builder:
         # Construction : trace, installation dans un dossier de travail, compilation (comme build_pack_base.sh).
         work = d / "travail"
         shutil.rmtree(work, ignore_errors=True)
+        # Route nouvelle (recette sans références, écrite par « creer » ou un agent) : construite en mode mesure, puis
+        # ses références mesurées recopiées dans la recette (essai du 8/12 : Corniche refusée, « références à
+        # mesurer ») ; les passages suivants la contrôlent contre elles, comme une route des packs.
+        recipe = self.pack.recettes / f"{rid}.toml"
+        measure = recipe.is_file() and not has_refs(recipe.read_text(encoding="utf-8"))
         code, _ = self._step(res, "construction", comp + ["route-pack-build", rec, "--only", rid, "--out",
-                                                         str(work / "build")], 40, d / "construction.log")
+                                                         str(work / "build")] + (["--mesurer"] if measure else []),
+                             40, d / "construction.log")
+        if code == 0 and measure:
+            refs = measured_refs(d / "construction.log")
+            if refs:
+                recipe.write_text(with_refs(recipe.read_text(encoding="utf-8"), *refs), encoding="utf-8")
         built = sorted(p for p in (work / "build").glob("*") if p.is_dir()) if code == 0 else []
         if code != 0 or not built:
             res.etat = ("RÉSEAU" if network_failure(d / "construction.log")
