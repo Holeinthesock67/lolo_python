@@ -241,7 +241,7 @@ def _fake_runner(tmp_path, fail=(), late=(), shots=None, timeouts=None):
             (w / "manifest.json").write_text("{}", encoding="utf-8")
             (w / "route.json").write_text(json.dumps({"length_m": 12000}), encoding="utf-8")
         elif name == "sim_bench.py":
-            out = Path(cmd[cmd.index("--out") + 1])
+            out = Path(cmd[cmd.index("--out") + 1]) / "nominal"   # comme sim_bench : un dossier par scénario
             out.mkdir(parents=True, exist_ok=True)
             marks = cmd[cmd.index("--at-m") + 1].split(",")
             for i, m in enumerate(marks[: len(marks) if shots is None else shots]):
