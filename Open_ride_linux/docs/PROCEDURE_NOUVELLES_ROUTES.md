@@ -4,16 +4,25 @@ Fiche commune au propriétaire et à tout agent (Claude Code, Antigravity, Gemin
 2026 (lot MR1). Elle suit la même chaîne que les skills « nouvelle-route » et « revue-captures ». Les commandes
 citées entre accents graves sont vérifiées par `core/tests/test_procedure_nouvelles_routes.py`.
 
-## En bref : trois gestes, à la main
+## En bref : quatre gestes, avec n'importe quel agent
 
-1. **Recette** (fil Claude, skill « nouvelle-route ») : « crée la route des Crêtes de Nice à Menton ». La recette
-   est écrite, pré-contrôlée, corrigée au besoin (deux tours au plus) et rangée dans la liste « à construire ».
-   Le skill prévient dans le fil.
-2. **Icône « Construire les routes »** (bureau du PC) : un clic construit, contrôle et capture toutes les routes de
-   la liste, une à une. Fin signalée par une notification du bureau, un son et une fenêtre de bilan.
-3. **Revue** (fil Claude, skill « revue-captures ») : « relis les captures ». Verdicts V1 à V10, tableau de statut,
-   planche des seuls doutes ; les recettes fautives sont corrigées et remises dans la liste, les routes bonnes
-   passent dans « à installer ». Le skill prévient dans le fil.
+Chaque geste est une commande du dépôt (bibliothèque standard de Python, aucun agent requis) ou une fiche du dépôt.
+Un agent (Claude, Gemini, Codex…) ou le propriétaire à la main suit les mêmes étapes ; les skills Claude
+« nouvelle-route » et « revue-captures » ne font qu'appeler ces commandes et ces fiches.
+
+1. **Créer** : choisir 2 à 8 lieux publics nommés dans l'ordre, puis
+   `python3 scripts/mes_routes.py creer ID --nom N --lieu L --lieu L --region R --pays P` (options `--etiquettes`,
+   `--description`, `--depart`, `--essai`). La commande trouve les points sur OpenStreetMap (Nominatim), écrit la
+   recette, la pré-contrôle et la range dans « à construire ». Refusée : corriger un point (voir « Corriger une
+   recette refusée ») et relancer avec `--correction "ce qui change et pourquoi"`, deux tours au plus.
+2. **Construire** : icône « Construire les routes » du bureau, ou `python3 scripts/mes_routes.py construire`.
+   Construit, contrôle et capture chaque route de la liste, une à une ; bilan dans `passages/<date>/bilan.md`.
+3. **Relire les captures** : tout agent qui voit les images (ou le propriétaire) applique les critères V1 à V10 de
+   `docs/skills/revue-captures/SKILL.md` (le tableau des critères, les seuils et les sorties y sont la seule
+   source), met les routes bonnes à l'état PRÊTE dans `statut.json` et dans `a_installer.txt` ; le clic suivant les
+   installe dans le jeu (pack « Mes routes »).
+4. **Livrer dans un pack du jeu** (facultatif) : `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde`
+   ouvre une PR en brouillon ; la fusion attend le go écrit du propriétaire.
 
 Pas de minuteur ni de tâche programmée : rien ne part tout seul. Pas de notification sur le téléphone.
 
@@ -48,6 +57,12 @@ Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/
   chaque route : pré-contrôle si disponible, construction, `pack-check`, sol sous la chaussée, route à l'image
   tous les 2 km et aux ponts, captures medium à 25, 50 et 75 %).
 - `python3 scripts/mes_routes.py installer` : installe seulement les routes de `a_installer.txt`.
+- `python3 scripts/mes_routes.py creer ID --nom N --lieu L --lieu L --region R --pays P --essai` : lieux publics
+  nommés (ou `lat,lon`) cherchés sur Nominatim (une requête par seconde, nom d'outil générique), recette écrite,
+  pré-contrôle au relief de « Mes routes », montrée sans rien ranger ; sans `--essai`, recette écrite, état dans
+  `statut.json` (À FAIRE, RÉSEAU, ENVIRONNEMENT, REFUSÉE, BLOQUÉE) et rangement dans `a_construire.txt` si elle
+  n'est pas refusée. `--correction TEXTE` : tour de correction d'une recette existante (compté, noté en tête de la
+  recette ; au-delà de deux, refus). Codes : 0 rangée, 1 refusée, 2 demande invalide.
 - `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde --essai` : pour une route PRÊTE ou INSTALLÉE
   (captures acceptées), refait le pré-contrôle avec le `pack.toml` du pack visé (son relief), recopie la longueur et
   le dénivelé mesurés et montre la recette du pack ; sans `--essai`, l'écrit dans un arbre de travail jetable tiré de
@@ -87,7 +102,7 @@ side = "depuis Nice"
 waypoints = [[43.7000, 7.2800], [43.7300, 7.4200], [43.7750, 7.5000]]
 ref_length_m = 31000     # mesuré par la chaîne, recopié ensuite ; absent tant que la route n'est pas mesurée
 ref_gain_m = 900
-tags = ["côte", "montée"]
+tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
 ```
 
 - **Points publics seulement :** chaque point est un lieu public nommé (place, col, pont, port, carrefour),
