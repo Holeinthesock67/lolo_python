@@ -503,7 +503,9 @@ class Builder:
             "--duration", str(ceiling), "--fin-apres-captures", "--size", "1920x1080",
             "--at-m", ",".join(str(a) for a in at), "--out", str(d / "captures")],
             ceiling / 60 + 15, d / "captures.log", km)
-        got = len(list((d / "captures").glob("*_m[0-9]*.png")))
+        # sim_bench range les images dans un dossier par scénario (captures/nominal/000_m01416.png) : essai MR
+        # du 8/12, 4 images prises mais « 0 image(s) sur 3 » au bilan.
+        got = len(list((d / "captures").rglob("*_m[0-9]*.png")))
         if code == 0 and got < len(at):   # séance finie sans toutes ses images : départ trop lent, pas la route
             s = res.etapes[-1]
             s.ok, s.environnement = False, True
