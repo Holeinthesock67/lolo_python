@@ -262,6 +262,21 @@ private_hint() {   # phrase ajoutée à un échec réseau quand aucun jeton n'es
     printf ' Si le dépôt GitHub est devenu privé, posez le jeton en lecture seule (LISEZMOI, chapitre 3, « Dépôt GitHub privé »).'
 }
 
+# Lot MR6 (demande du 8/12) : à la fin, les routes livrées avec le jeu qui manquent (route ajoutée à un pack, pack
+# jamais installé) sont installées comme par Contenus → Installer (`openride-core routes-livrees`). Une panne (réseau,
+# carte) ne fait pas échouer la mise à jour : la route attend la suivante. OPENRIDE_NO_ROUTES=1 saute l'étape
+# (par défaut : sautée avec OPENRIDE_NO_PIP=1, comme dans les tests).
+ROUTES_MSG=""
+install_missing_routes() {
+    local core="${VENV}/bin/openride-core" out
+    [[ -x "${core}" ]] || core="${HOME}/.local/bin/openride-core"
+    [[ -x "${core}" ]] || { log "routes livrées : openride-core introuvable, étape sautée"; return 0; }
+    log "routes livrées : installation de celles qui manquent"
+    out="$("${core}" routes-livrees 2>&1)" || { log "${out}"; ROUTES_MSG=" Routes livrées : à réessayer (voir le journal)."; return 0; }
+    log "${out}"
+    [[ "${out}" == *"toutes installées"* ]] || ROUTES_MSG=$'\n'"${out}"
+}
+
 # --- mise à jour -------------------------------------------------------------------------
 
 # Tout le travail est dans une fonction : bash la lit en entier avant que `git pull` ne
@@ -315,11 +330,12 @@ main() {
             || fail "le code est à jour (${after}) mais la réinstallation du core ou du compilateur a échoué. Relancez « Mettre à jour » : elle reprendra cette étape."
     fi
 
+    [[ "${OPENRIDE_NO_ROUTES:-${OPENRIDE_NO_PIP:-0}}" == "1" ]] || install_missing_routes   # lot MR6
     if [[ "${before}" == "${after}" ]]; then
-        notify 0 "OpenRide est déjà à jour (${after})."
+        notify 0 "OpenRide est déjà à jour (${after}).${ROUTES_MSG}"
     else
         [[ "${OPENRIDE_NO_PIP:-0}" == "1" ]] || archive_after_update   # lot J9-R2
-        notify 0 "OpenRide mis à jour : ${before} → ${after}."
+        notify 0 "OpenRide mis à jour : ${before} → ${after}.${ROUTES_MSG}"
     fi
 }
 
