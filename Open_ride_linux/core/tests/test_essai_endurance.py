@@ -10,6 +10,8 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
+import pytest
+
 ENGINE_TESTS = Path(__file__).resolve().parents[2] / "engine" / "tests"
 sys.path.insert(0, str(ENGINE_TESTS))
 
@@ -136,3 +138,120 @@ def test_transition_window_around_start_and_summary() -> None:
 def test_court_rule_documented() -> None:
     doc = (ENGINE_TESTS.parents[1] / "docs" / "ESSAI_ENDURANCE.md").read_text("utf-8")
     assert "à partir du départ de la manche 5" in doc and "listée à part" in doc
+
+
+# --- engine relancé (lot EN1d) ---------------------------------------------------------------------
+
+def test_engine_crash_cause_reads_gpu_loss() -> None:
+    """Journal de l'engine du 6/12 : fence Vulkan en -4 (DEVICE_LOST) puis signal 11 → « GPU perdu »."""
+    gpu = ("ERROR: Couldn't wait for Vulkan fence (VkResult error -4)\n   at: print_lost_device_info\n"
+           "handle_crash: Program crashed with signal 11\n")
+    assert ee.engine_crash_cause(gpu).startswith("GPU perdu")
+    assert ee.engine_crash_cause("handle_crash: Program crashed with signal 6\n") == "plantage de Godot (signal 6)"
+    assert ee.engine_crash_cause("") == "cause non lue dans le journal de l'engine"
+
+
+def test_chain_engine_rows_keeps_wall_clock_order() -> None:
+    first = [{"t_s": 0.0, "unix_s": 1000.0}, {"t_s": 10.0, "unix_s": 1010.0}]
+    second = [{"t_s": 0.0, "unix_s": 1100.0}, {"t_s": 1.0, "unix_s": 1101.0}]   # engine relancé : t_s repart de 0
+    rows = ee.chain_engine_rows([first, second])
+    assert [r["t_s"] for r in rows] == [0.0, 10.0, 100.0, 101.0]
+    assert ee.chain_engine_rows([first]) == first and ee.chain_engine_rows([]) == []
+
+
+class _FakeProc:
+    def __init__(self, rc: int | None) -> None:
+        self.returncode = rc
+
+    def poll(self) -> int | None:
+        return self.returncode
+
+
+class _FakeEngine:
+    def __init__(self, rc: int | None) -> None:
+        self.p = _FakeProc(rc)
+
+
+class _FakeCore:
+    def __init__(self) -> None:
+        self.lines: list[tuple[float, str]] = [(0.0, "Séance : READY -> RUNNING")]
+
+    def wait_for(self, pattern: str, *_a, **_k):
+        return (ee.now(), "Séance : PAUSED -> RUNNING") if "RUNNING" in pattern else None
+
+
+def _bench(tmp_path: Path, relaunch_ok: bool = True) -> tuple[ee.Endurance, list[str]]:
+    bench = ee.Endurance.__new__(ee.Endurance)
+    bench.checks, bench.engine_incidents, bench.engine_runs, sent = [], [], [], []
+    bench.core, bench.engine = _FakeCore(), _FakeEngine(-6)
+    bench.engine_log = tmp_path / "engine.log"
+    bench.engine_log.write_text("ERROR: Couldn't wait for Vulkan fence (VkResult error -4)\n", encoding="utf-8")
+    bench.cmd = lambda name, args=None: sent.append(name)
+
+    def launch() -> bool:
+        bench.engine = _FakeEngine(None)
+        bench.core.lines.append((ee.now(), "Séance : RUNNING -> PAUSED (engine_lost)"))
+        return relaunch_ok
+
+    bench.launch_engine = launch
+    return bench, sent
+
+
+def test_engine_death_is_relaunched_and_session_resumed(tmp_path: Path, monkeypatch) -> None:
+    """Mort de l'engine (cas du 6/12) : relance, `resume` envoyé, une ligne INFO « engine relancé », aucun échec."""
+    monkeypatch.setattr(ee.time, "sleep", lambda _s: None)
+    bench, sent = _bench(tmp_path)
+    bench.ensure_engine("manche 1")
+    assert sent == ["resume"]
+    assert [c["ok"] for c in bench.checks] == [None]
+    assert bench.checks[0]["label"] == "engine relancé (manche 1)"
+    assert "code de sortie -6" in bench.checks[0]["measure"] and "GPU perdu" in bench.checks[0]["measure"]
+    inc = bench.engine_incidents[0]
+    assert inc["code"] == -6 and inc["relance"].startswith("reliée") and inc["reprise"].startswith("séance reprise")
+    bench.ensure_engine("manche 1")   # engine relancé vivant : rien de plus
+    assert len(bench.engine_incidents) == 1
+
+
+def test_engine_relaunch_limit_gives_one_failure_and_stops(tmp_path: Path, monkeypatch) -> None:
+    """Au-delà de MAX_ENGINE_RELAUNCH : un seul échec et arrêt de l'essai (plus de 17 échecs en cascade)."""
+    monkeypatch.setattr(ee.time, "sleep", lambda _s: None)
+    bench, _ = _bench(tmp_path)
+    for _ in range(ee.MAX_ENGINE_RELAUNCH):
+        bench.engine = _FakeEngine(-6)
+        bench.ensure_engine("saison")
+    bench.engine = _FakeEngine(-6)
+    with pytest.raises(ee._Stop):
+        bench.ensure_engine("saison")
+    assert sum(1 for c in bench.checks if c["ok"] is False) == 1
+    assert sum(1 for c in bench.checks if c["ok"] is None) == ee.MAX_ENGINE_RELAUNCH
+    assert bench.engine_incidents[-1]["relance"] == "non : limite atteinte"
+
+
+def test_engine_relaunch_without_hello_ack_fails(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(ee.time, "sleep", lambda _s: None)
+    bench, sent = _bench(tmp_path, relaunch_ok=False)
+    with pytest.raises(ee._Stop):
+        bench.ensure_engine("séance")
+    assert [c["ok"] for c in bench.checks] == [False] and sent == []
+
+
+def test_verdict_has_engine_relaunch_section(tmp_path: Path) -> None:
+    bench = ee.Endurance.__new__(ee.Endurance)
+    bench.a = ee.argparse.Namespace(phase="saison", quality="medium", seance_min=120.0, court=False, native=True)
+    bench.out, bench.files_rows, bench.weeks, bench.phases, bench.marks = tmp_path, [], [], [], []
+    bench.engine = _FakeEngine(None)
+    bench.checks = [{"ok": None, "label": "engine relancé (manche 1)", "measure": "code de sortie -6"}]
+    bench.engine_incidents = [{"heure": "2026-12-06 22:05:04", "unix_s": 1.0, "phase": "manche 1", "code": -6,
+                               "cause": "GPU perdu (VK_ERROR_DEVICE_LOST)", "journal": "engine.log",
+                               "relance": "reliée au core en 9.0 s", "reprise": "séance reprise après 10 s de pause"}]
+    bench.write([])
+    md = (tmp_path / "verdict.md").read_text("utf-8")
+    assert md.startswith("# Essai d'endurance : RÉUSSI, engine relancé 1 fois")
+    assert "## Engine relancé" in md and "| 2026-12-06 22:05:04 | manche 1 | -6 | GPU perdu" in md
+    data = json.loads((tmp_path / "verdict.json").read_text("utf-8"))
+    assert data["engine_relance"][0]["code"] == -6
+
+
+def test_engine_relaunch_documented() -> None:
+    doc = (ENGINE_TESTS.parents[1] / "docs" / "ESSAI_ENDURANCE.md").read_text("utf-8")
+    assert "Engine relancé" in doc and f"{ee.MAX_ENGINE_RELAUNCH} fois" in doc

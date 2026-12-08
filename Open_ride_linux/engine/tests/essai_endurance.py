@@ -23,6 +23,14 @@ un appel invalide (Godot absent).
 Garde-fous : HOME temporaire (rien n'est lu ni écrit dans le vrai ~/OpenRide, ni dans `~/OpenRide/Cache/monde`) ;
 aucun réseau ; aucun fichier du jeu modifié ; ports UDP libres. `--court` : essai à blanc (séance de 6 min, manches
 de 90 s) pour vérifier la chaîne en une trentaine de minutes. `--sans-engine` : core seul (cloud, sans Godot).
+
+Engine relancé (lot EN1d, 7/12) : si l'engine meurt en cours d'essai (perte du GPU côté pilote, par exemple), l'essai
+le relance, au plus `MAX_ENGINE_RELAUNCH` fois, comme le lanceur du jeu ; la séance ou la manche en cours reprend là
+où elle était (le core l'a mise en pause `engine_lost`, le banc envoie `resume`). Chaque relance est une ligne
+« engine relancé » (heure, code de sortie, cause lue dans le journal de l'engine) et une section du verdict, pas un
+échec du jeu. Au-delà de la limite, ou si l'engine relancé ne se relie pas au core : un seul échec, et l'essai
+s'arrête (plus de cascade d'échecs sur les manches suivantes). `--tuer-engine-s S` (répétable) tue l'engine à S s
+de l'essai pour vérifier la relance au banc.
 """
 
 from __future__ import annotations
@@ -96,6 +104,40 @@ COURT_SLOPE_FROM_MANCHE = 5
 # comptée contre le seuil des saccades en roulant (seuil inchangé).
 TRANSITION_BEFORE_S = 2.0
 TRANSITION_AFTER_S = 12.0
+# Relances de l'engine par essai (lot EN1d) : au-delà, échec. Le lanceur du jeu en fait 3 en 2 min ; une nuit d'essai
+# n'en a vu qu'une (6/12, perte du GPU) : 2 laissent passer un incident isolé et arrêtent un engine qui meurt en boucle.
+MAX_ENGINE_RELAUNCH = 2
+HELLO_ACK_TIMEOUT_S = 60.0
+
+
+def engine_crash_cause(log_text: str) -> str:
+    """Cause d'une mort de l'engine lue à la fin de son journal : perte du GPU (Vulkan DEVICE_LOST, cas du 6/12),
+    signal du gestionnaire de plantage de Godot, ou inconnue."""
+    tail = log_text[-20000:]
+    if re.search(r"VkResult error -4\b|DEVICE_LOST|print_lost_device_info", tail):
+        return "GPU perdu (VK_ERROR_DEVICE_LOST)"
+    m = re.search(r"handle_crash: (?:Program crashed with )?signal (\d+)", tail)
+    if m:
+        return f"plantage de Godot (signal {m.group(1)})"
+    return "cause non lue dans le journal de l'engine"
+
+
+def chain_engine_rows(parts: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Lignes de la sonde de chaque lancement de l'engine mises bout à bout : `t_s` repart de 0 à chaque lancement,
+    il est recalé sur l'heure murale (`unix_s`) du premier lancement pour que les mesures restent dans l'ordre."""
+    out: list[dict[str, Any]] = [dict(r) for r in (parts[0] if parts else [])]
+    base = next((float(r["unix_s"]) - float(r["t_s"]) for r in out
+                 if isinstance(r.get("unix_s"), (int, float)) and isinstance(r.get("t_s"), (int, float))), None)
+    for part in parts[1:]:
+        for r in part:
+            row = dict(r)
+            u = row.get("unix_s")
+            if base is not None and isinstance(u, (int, float)):
+                row["t_s"] = float(u) - base
+            elif out and isinstance(row.get("t_s"), (int, float)):
+                row["t_s"] = float(row["t_s"]) + float(out[-1].get("t_s") or 0.0)
+            out.append(row)
+    return out
 
 
 def row_t_at(rows: list[dict[str, Any]], unix_s: float) -> float | None:
@@ -116,7 +158,7 @@ def in_transition(row: dict[str, Any], marks: list[float], before: float = TRANS
 
 
 class _Stop(Exception):
-    """Arrêt anticipé de l'essai (core absent) : le verdict s'écrit quand même."""
+    """Arrêt anticipé de l'essai (core absent, engine perdu au-delà des relances) : le verdict s'écrit quand même."""
 
 
 class Clock:
@@ -198,6 +240,11 @@ class Endurance:
         self.cmd_id = CMD_BASE
         self.effort_i = 0
         self.t0 = 0.0
+        self.engine = None
+        self.engine_cmd: list[str] = []            # commande de l'engine sans --perf-probe
+        self.engine_runs: list[dict[str, Any]] = []   # lancements : journal, sonde, heure murale
+        self.engine_incidents: list[dict[str, Any]] = []   # morts de l'engine (lot EN1d)
+        self.kill_at = sorted(getattr(args, "tuer_engine_s", None) or [])
 
     # --- outils ---------------------------------------------------------------------------------
 
@@ -229,8 +276,82 @@ class Endurance:
             "t_s": round(self.rel(), 1), "phase": phase, "profil_mo": round(dir_mb(root), 3),
             "journaux_mo": round(dir_mb(root, "*.jsonl"), 3), "fit_mo": round(dir_mb(root, "*.fit"), 3),
             "core_log_mo": round(self.core_log.stat().st_size / 1e6, 3) if self.core_log.exists() else 0.0,
-            "engine_log_mo": round(self.engine_log.stat().st_size / 1e6, 3) if self.engine_log.exists() else 0.0,
+            "engine_log_mo": round(sum(r["log"].stat().st_size for r in self.engine_runs if r["log"].exists()) / 1e6, 3),
         })
+
+    # --- engine et relances (lot EN1d) --------------------------------------------------------------
+
+    def launch_engine(self) -> bool:
+        """Lance l'engine (premier lancement ou relance : journal et sonde à part, la sonde de Godot réécrit ses
+        fichiers) ; vrai s'il se relie au core (hello_ack) dans le délai."""
+        n = len(self.engine_runs)
+        log = self.out / ("engine.log" if n == 0 else f"engine-relance{n}.log")
+        probe_dir = self.out if n == 0 else self.out / f"relance{n}"
+        probe_dir.mkdir(parents=True, exist_ok=True)
+        csv = (probe_dir / "moteur.csv").resolve()
+        self.engine_log = log
+        self.engine_runs.append({"log": log, "csv": csv, "unix": time.time()})
+        self.engine = BenchProc("engine", self.engine_cmd + [f"--perf-probe={csv}"], self.env, log)
+        return self.engine.wait_for(r"hello_ack reçu", HELLO_ACK_TIMEOUT_S) is not None
+
+    def ensure_engine(self, phase: str) -> None:
+        """Engine mort : relancé (au plus `MAX_ENGINE_RELAUNCH` fois), séance reprise ; au-delà, un seul échec et
+        arrêt de l'essai (`_Stop`)."""
+        if self.engine is None or self.engine.p.poll() is None:
+            return
+        rc = self.engine.p.returncode
+        t_death = now()
+        when = datetime.now()
+        try:
+            text = self.engine_log.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        cause = engine_crash_cause(text)
+        n = len(self.engine_incidents) + 1
+        inc: dict[str, Any] = {"heure": when.strftime("%Y-%m-%d %H:%M:%S"), "unix_s": round(when.timestamp(), 1),
+                               "phase": phase, "code": rc, "cause": cause, "journal": self.engine_log.name}
+        self.engine_incidents.append(inc)
+        if n > MAX_ENGINE_RELAUNCH:
+            inc["relance"] = "non : limite atteinte"
+            self.check(False, f"{phase} : engine vivant", f"engine mort une {n}e fois à {inc['heure']} (code {rc}, "
+                       f"{cause}) : plus de {MAX_ENGINE_RELAUNCH} relances, essai arrêté")
+            raise _Stop
+        ok = self.launch_engine()
+        if not ok:
+            inc["relance"] = f"non : pas de hello_ack en {HELLO_ACK_TIMEOUT_S:.0f} s"
+            self.check(False, f"{phase} : engine relancé relié au core",
+                       f"mort à {inc['heure']} (code {rc}, {cause}), relance sans hello_ack en "
+                       f"{HELLO_ACK_TIMEOUT_S:.0f} s : essai arrêté")
+            raise _Stop
+        inc["relance"] = f"reliée au core en {now() - t_death:.1f} s"
+        inc["reprise"] = self.resume_after_relaunch(t_death)
+        self.check(None, f"engine relancé ({phase})",
+                   f"mort à {inc['heure']}, code de sortie {rc}, {cause} ; relance {n} sur {MAX_ENGINE_RELAUNCH} "
+                   f"{inc['relance']}, {inc['reprise']} (non compté comme échec du jeu)")
+
+    def resume_after_relaunch(self, t_death: float) -> str:
+        """Séance mise en pause par le core (`engine_lost`, heartbeat perdu plus de 2 s) : reprise par `resume`,
+        comme le joueur au retour de l'écran ; sinon rien à faire."""
+        time.sleep(1.0)
+        state = self.session_state()
+        if state != "PAUSED":
+            return f"séance non interrompue (état {state})"
+        t = now()
+        self.cmd("resume")
+        run = self.core.wait_for(r"-> RUNNING", 15.0, after=t)
+        if run is None:
+            self.check(False, "séance reprise après la relance de l'engine", "pas de RUNNING en 15 s après resume")
+            return "séance restée en pause"
+        return f"séance reprise après {run[0] - t_death:.0f} s de pause"
+
+    def maybe_kill_engine(self) -> None:
+        """`--tuer-engine-s` : tue l'engine à l'heure demandée (vérification de la relance au banc)."""
+        if self.kill_at and self.engine is not None and self.rel() >= self.kill_at[0]:
+            self.kill_at.pop(0)
+            if self.engine.p.poll() is None:
+                print(f"[banc] engine tué à {self.rel():.0f} s (--tuer-engine-s)", flush=True)
+                self.engine.p.kill()
+                self.engine.p.wait(10.0)
 
     def ride(self, phase: str, seconds: float, until_finished: bool, relaunch: dict[str, Any] | None,
              mode: str | None = None) -> bool:
@@ -262,9 +383,8 @@ class Endurance:
             if self.core.p.poll() is not None:
                 self.check(False, f"{phase} : core vivant", f"code de sortie {self.core.p.returncode}")
                 return False
-            if self.engine is not None and self.engine.p.poll() is not None:
-                self.check(False, f"{phase} : engine vivant", f"code de sortie {self.engine.p.returncode}")
-                return False
+            self.maybe_kill_engine()
+            self.ensure_engine(phase)
         return False
 
     def session_state(self) -> str:
@@ -287,6 +407,7 @@ class Endurance:
         time.sleep(1.0)
 
     def start_session(self, start_args: dict[str, Any], route_id: str = ROUTE_ID) -> tuple[bool, str]:
+        self.ensure_engine("départ")
         self.close_open_session()
         t = now()
         self.cmd("select_route", {"route_id": route_id})
@@ -342,6 +463,7 @@ class Endurance:
             "events": [], "control_file": str(self.control_file)}), encoding="utf-8")
         clock = Clock(tmp / "horloge.json")
         env = {**os.environ, "HOME": str(self.home), "PYTHONUNBUFFERED": "1", "PYTHONPATH": str(REPO / "core" / "src")}
+        self.env = env
         for k in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "OPENRIDE_PROFIL"):
             env.pop(k, None)
         if a.manche_s:
@@ -367,11 +489,10 @@ class Endurance:
                 cmd = rendu_jeu.godot_cmd([a.godot, "--path", str(ENGINE_DIR), "--resolution", a.size,
                                            "--audio-driver", "Dummy"], a.native, *(int(v) for v in a.size.split("x")))
                 cmd += ["--", f"--ipc-state-port={state_port}", f"--ipc-cmd-port={self.cmd_port}",
-                        f"--routes-dir={routes}", "--test-mode", f"--quality={a.quality}",
-                        f"--perf-probe={(self.out / 'moteur.csv').resolve()}"]
-                self.engine = BenchProc("engine", [str(c) for c in cmd], env, self.engine_log)
-                ack = self.engine.wait_for(r"hello_ack reçu", 60.0)
-                self.check(ack is not None, "engine relié au core", "hello_ack reçu" if ack else "pas de hello_ack en 60 s")
+                        f"--routes-dir={routes}", "--test-mode", f"--quality={a.quality}"]
+                self.engine_cmd = [str(c) for c in cmd]
+                ack = self.launch_engine()
+                self.check(ack, "engine relié au core", "hello_ack reçu" if ack else "pas de hello_ack en 60 s")
             sampler.start()
             if a.phase in ("tout", "seance"):
                 self.phase_seance()
@@ -391,92 +512,95 @@ class Endurance:
     def phase_seance(self) -> None:
         a = self.a
         t = self.rel()
-        self.marks.append(time.time())
-        ok, detail = self.start_session({})
-        self.check(ok, "séance : départ", detail)
-        if ok:
-            self.ride("seance", a.seance_min * 60.0, until_finished=False, relaunch={})
-            t_end = now()
+        try:   # partie gardée même si l'essai s'arrête en cours (engine perdu, lot EN1d)
             self.marks.append(time.time())
-            self.cmd("end_session", {"save": True})
-            fin = self.core.wait_for(r"-> FINISHED", 15.0, after=t_end)
-            self.check(fin is not None, "séance : fin enregistrée", "FINISHED après end_session" if fin else "absente en 15 s")
-            time.sleep(3.0)
-        self.sample_files("seance")
-        self.phases.append({"phase": "seance", "debut_s": t, "fin_s": self.rel()})
+            ok, detail = self.start_session({})
+            self.check(ok, "séance : départ", detail)
+            if ok:
+                self.ride("seance", a.seance_min * 60.0, until_finished=False, relaunch={})
+                t_end = now()
+                self.marks.append(time.time())
+                self.cmd("end_session", {"save": True})
+                fin = self.core.wait_for(r"-> FINISHED", 15.0, after=t_end)
+                self.check(fin is not None, "séance : fin enregistrée", "FINISHED après end_session" if fin else "absente en 15 s")
+                time.sleep(3.0)
+            self.sample_files("seance")
+        finally:
+            self.phases.append({"phase": "seance", "debut_s": t, "fin_s": self.rel()})
 
     def phase_saison(self, clock: Clock, debut: date) -> None:
         a = self.a
         t = self.rel()
-        timeout = (a.manche_s or 27 * 60) * 3 + 600
-        weeks = min(WEEKS, a.manches) if a.manches else WEEKS
-        for i in range(weeks):
-            day = debut + timedelta(weeks=i, days=2)
-            clock.go(datetime.combine(day, datetime.min.time()) + timedelta(hours=18))
-            self.cmd("league_status")
-            if i == 0:
-                self.cmd("league_new")
-                for _ in range(20):
-                    if self.league_json():
+        try:   # partie gardée même si l'essai s'arrête en cours (engine perdu, lot EN1d)
+            timeout = (a.manche_s or 27 * 60) * 3 + 600
+            weeks = min(WEEKS, a.manches) if a.manches else WEEKS
+            for i in range(weeks):
+                day = debut + timedelta(weeks=i, days=2)
+                clock.go(datetime.combine(day, datetime.min.time()) + timedelta(hours=18))
+                self.cmd("league_status")
+                if i == 0:
+                    self.cmd("league_new")
+                    for _ in range(20):
+                        if self.league_json():
+                            break
+                        time.sleep(0.5)
+                    if not self.check_league_created():
                         break
-                    time.sleep(0.5)
-                if not self.check_league_created():
-                    break
-            t_week = self.rel()
-            rnd = league.ROUNDS[i] if league is not None else None
-            mode = rnd.mode if rnd is not None else "race"
-            playable = getattr(league, "PLAYABLE_MODES", ("race",))
-            row: dict[str, Any] = {"semaine": i + 1, "jour": day.isoformat(), "mode": mode}
-            if mode not in playable:
-                # Mode pas encore branché dans la ligue (CH3b) : la semaine est simulée pour les rivaux, comme une
-                # semaine non courue ; ce n'est pas un échec de l'essai.
-                row.update(depart=False, detail=f"{rnd.short if rnd else mode} : pas encore jouable dans cette version")
+                t_week = self.rel()
+                rnd = league.ROUNDS[i] if league is not None else None
+                mode = rnd.mode if rnd is not None else "race"
+                playable = getattr(league, "PLAYABLE_MODES", ("race",))
+                row: dict[str, Any] = {"semaine": i + 1, "jour": day.isoformat(), "mode": mode}
+                if mode not in playable:
+                    # Mode pas encore branché dans la ligue (CH3b) : la semaine est simulée pour les rivaux, comme une
+                    # semaine non courue ; ce n'est pas un échec de l'essai.
+                    row.update(depart=False, detail=f"{rnd.short if rnd else mode} : pas encore jouable dans cette version")
+                    self.weeks.append(row)
+                    self.check(None, f"saison : manche {i + 1} ({day.isoformat()})", row["detail"] + ", simulée pour les rivaux")
+                    continue
+                route_id = TERRAIN_ROUTES.get(rnd.terrain if rnd is not None else "boucle", ROUTE_ID)
+                row["parcours"] = route_id
+                self.marks.append(time.time())
+                self.manche_unix[i + 1] = self.marks[-1]
+                ok, detail = self.start_session({"mode": mode, "league": True}, route_id)
+                row.update(depart=ok, detail=detail)
+                if ok:
+                    # Dernier survivant (une arche par rival, 1 km au moins entre deux) et élimination de la piste (un
+                    # rival sorti tous les 4 tours de 250 m) : jusqu'à 11 km quelle que soit `--manche-s`, à ~6 m/s
+                    limit = max(timeout, FIELD * 1000.0 / 6.0 + 600) if mode in ("survivor", "track") else timeout
+                    row["arrivee"] = self.ride(f"manche {i + 1}", limit, until_finished=True, relaunch=None, mode=mode)
+                    self.marks.append(time.time())   # bilan affiché juste après la fin
+                    time.sleep(3.0)
+                    data = self.league_json() or {}
+                    res = (data.get("results") or {}).get(str(i))
+                    row["resultat"] = res
+                    row["duree_min"] = round((self.rel() - t_week) / 60.0, 1)
                 self.weeks.append(row)
-                self.check(None, f"saison : manche {i + 1} ({day.isoformat()})", row["detail"] + ", simulée pour les rivaux")
-                continue
-            route_id = TERRAIN_ROUTES.get(rnd.terrain if rnd is not None else "boucle", ROUTE_ID)
-            row["parcours"] = route_id
-            self.marks.append(time.time())
-            self.manche_unix[i + 1] = self.marks[-1]
-            ok, detail = self.start_session({"mode": mode, "league": True}, route_id)
-            row.update(depart=ok, detail=detail)
-            if ok:
-                # Dernier survivant (une arche par rival, 1 km au moins entre deux) et élimination de la piste (un
-                # rival sorti tous les 4 tours de 250 m) : jusqu'à 11 km quelle que soit `--manche-s`, à ~6 m/s
-                limit = max(timeout, FIELD * 1000.0 / 6.0 + 600) if mode in ("survivor", "track") else timeout
-                row["arrivee"] = self.ride(f"manche {i + 1}", limit, until_finished=True, relaunch=None, mode=mode)
-                self.marks.append(time.time())   # bilan affiché juste après la fin
-                time.sleep(3.0)
-                data = self.league_json() or {}
-                res = (data.get("results") or {}).get(str(i))
-                row["resultat"] = res
-                row["duree_min"] = round((self.rel() - t_week) / 60.0, 1)
-            self.weeks.append(row)
-            self.check(bool(ok and row.get("arrivee") and row.get("resultat")), f"saison : manche {i + 1} ({day.isoformat()})",
-                       f"{detail} ; arrivée en {row.get('duree_min', '?')} min, place "
-                       f"{((row.get('resultat') or {}).get('places') or {}).get('me', '?')}" if ok else detail)
-        if weeks < WEEKS:
-            # `--manches N` (6.0.1, mémoire en Course) : mesure des seules N premières manches ; la saison n'est pas
-            # finie, ses contrôles de fin ne s'appliquent pas.
-            self.check(None, "saison : fin", f"non jugée : {weeks} manche(s) sur {WEEKS} (--manches)")
+                self.check(bool(ok and row.get("arrivee") and row.get("resultat")), f"saison : manche {i + 1} ({day.isoformat()})",
+                           f"{detail} ; arrivée en {row.get('duree_min', '?')} min, place "
+                           f"{((row.get('resultat') or {}).get('places') or {}).get('me', '?')}" if ok else detail)
+            if weeks < WEEKS:
+                # `--manches N` (6.0.1, mémoire en Course) : mesure des seules N premières manches ; la saison n'est pas
+                # finie, ses contrôles de fin ne s'appliquent pas.
+                self.check(None, "saison : fin", f"non jugée : {weeks} manche(s) sur {WEEKS} (--manches)")
+                self.sample_files("saison")
+                return
+            end = debut + timedelta(weeks=WEEKS, days=1)
+            clock.go(datetime.combine(end, datetime.min.time()) + timedelta(hours=9))
+            self.cmd("league_status")
+            time.sleep(3.0)
+            data = self.league_json() or {}
+            results = data.get("results") or {}
+            joueur = sum(1 for r in results.values() if r.get("source") == "joueur")
+            playable_weeks = sum(1 for w in self.weeks if "pas encore jouable" not in str(w.get("detail")))
+            self.check(joueur == playable_weeks and len(results) == WEEKS, "saison : résultats",
+                       f"{joueur} manche(s) courue(s) par le joueur sur {playable_weeks} jouable(s), "
+                       f"{len(results)} sur {WEEKS} au calendrier (les autres simulées)")
+            self.check(data.get("closed") == "fin", "saison : close le lundi qui suit la semaine 8",
+                       f"état {data.get('closed')!r}, dernier jour vu {data.get('last_seen')}")
             self.sample_files("saison")
+        finally:
             self.phases.append({"phase": "saison", "debut_s": t, "fin_s": self.rel()})
-            return
-        end = debut + timedelta(weeks=WEEKS, days=1)
-        clock.go(datetime.combine(end, datetime.min.time()) + timedelta(hours=9))
-        self.cmd("league_status")
-        time.sleep(3.0)
-        data = self.league_json() or {}
-        results = data.get("results") or {}
-        joueur = sum(1 for r in results.values() if r.get("source") == "joueur")
-        playable_weeks = sum(1 for w in self.weeks if "pas encore jouable" not in str(w.get("detail")))
-        self.check(joueur == playable_weeks and len(results) == WEEKS, "saison : résultats",
-                   f"{joueur} manche(s) courue(s) par le joueur sur {playable_weeks} jouable(s), "
-                   f"{len(results)} sur {WEEKS} au calendrier (les autres simulées)")
-        self.check(data.get("closed") == "fin", "saison : close le lundi qui suit la semaine 8",
-                   f"état {data.get('closed')!r}, dernier jour vu {data.get('last_seen')}")
-        self.sample_files("saison")
-        self.phases.append({"phase": "saison", "debut_s": t, "fin_s": self.rel()})
 
     def check_league_created(self) -> bool:
         data = self.league_json()
@@ -494,7 +618,8 @@ class Endurance:
     def finish(self, tmp: Path, sampler: perf_probe.SystemSampler) -> int:
         a = self.a
         if self.engine is not None and (self.out / "moteur.csv").exists():
-            rows = perf_probe.merge(perf_probe.read_engine_csv(self.out / "moteur.csv"), sampler.rows)
+            engine_rows = chain_engine_rows([perf_probe.read_engine_csv(r["csv"]) for r in self.engine_runs])
+            rows = perf_probe.merge(engine_rows, sampler.rows)
             perf_probe.write_report(rows, self.out / "sonde", "Sonde de performance : essai d'endurance",
                                     real_window=a.native, engine_dir=self.out)
         else:
@@ -524,6 +649,13 @@ class Endurance:
             if t5 is not None:
                 slope_from, slope_note = t5, f", depuis la manche {COURT_SLOPE_FROM_MANCHE}"
                 long_enough = span - (t5 - t_min) >= 1200.0
+        # Engine relancé (lot EN1d) : le nouveau Godot repart de sa mémoire de départ ; ses pentes et la comparaison
+        # fin contre début ne se jugent que depuis la dernière relance (chauffe comprise).
+        t_relaunch = row_t_at(rows, self.engine_runs[-1]["unix"]) if len(self.engine_runs) > 1 else None
+        if t_relaunch is not None:
+            slope_from = max(slope_from, t_relaunch + warm)
+            slope_note += ", depuis la relance de l'engine"
+            long_enough = span - (slope_from - t_min) >= 1200.0
         # Mémoire du core.
         core = perf_probe.values(rows, "core_rss_mb")
         if core:
@@ -540,7 +672,7 @@ class Endurance:
                            f"{slope:+.1f} Mo/h (au plus {LIMITS[lim]:.0f}"
                            + ("" if key == "core_rss_mb" else slope_note)
                            + ("" if judged else ", indicatif : moins de 20 min mesurées") + ")")
-        halves = self.first_last(rows, warm, 1800.0)
+        halves = self.first_last([r for r in rows if t_relaunch is None or r.get("t_s", -1) >= t_relaunch], warm, 1800.0)
         if halves:
             first, last = halves
             g1, g2 = perf_probe.values(first, "godot_rss_mb"), perf_probe.values(last, "godot_rss_mb")
@@ -596,7 +728,8 @@ class Endurance:
             self.check(last["core_log_mo"] <= LIMITS["core_log_mb"], "journal du core",
                        f"{last['core_log_mo']:.1f} Mo (au plus {LIMITS['core_log_mb']:g})")
             if self.engine is not None:
-                self.check(last["engine_log_mo"] <= LIMITS["engine_log_mb"], "journal de l'engine",
+                self.check(last["engine_log_mo"] <= LIMITS["engine_log_mb"], "journal de l'engine"
+                           + (" (tous lancements)" if len(self.engine_runs) > 1 else ""),
                            f"{last['engine_log_mo']:.1f} Mo (au plus {LIMITS['engine_log_mb']:g})")
             growth = last["profil_mo"] - first["profil_mo"]
             self.check(growth <= LIMITS["profile_growth_mb"], "profil ~/OpenRide : croissance",
@@ -633,6 +766,8 @@ class Endurance:
             perf_probe.write_csv(rows, self.out / "systeme.csv")
         failed = sum(1 for c in self.checks if c["ok"] is False)
         verdict = "RÉUSSI" if not failed else f"ÉCHEC ({failed})"
+        if self.engine_incidents:
+            verdict += f", engine relancé {sum(1 for i in self.engine_incidents if 'reliée' in str(i.get('relance')))} fois"
         lines = [f"# Essai d'endurance : {verdict}", "",
                  f"Phase {self.a.phase}, qualité {self.a.quality}, séance {self.a.seance_min:g} min"
                  f"{', essai à blanc (--court)' if self.a.court else ''}"
@@ -642,6 +777,15 @@ class Endurance:
         for c in self.checks:
             tag = "OK" if c["ok"] else ("info" if c["ok"] is None else "**ÉCHEC**")
             lines.append(f"| {tag} | {c['label']} | {c['measure'].replace('|', '/')} |")
+        if self.engine_incidents:
+            lines += ["", "## Engine relancé", "",
+                      f"Mort de l'engine en cours d'essai : relancé au plus {MAX_ENGINE_RELAUNCH} fois, séance reprise, "
+                      "non compté comme échec du jeu (au-delà : un échec, essai arrêté).", "",
+                      "| Heure | Partie | Code de sortie | Cause | Relance | Reprise | Journal |",
+                      "| --- | --- | --- | --- | --- | --- | --- |"]
+            for i in self.engine_incidents:
+                lines.append(f"| {i['heure']} | {i['phase']} | {i['code']} | {i['cause']} | {i.get('relance', '-')} | "
+                             f"{i.get('reprise', '-')} | {i['journal']} |")
         if self.weeks:
             lines += ["", "## Saison", "", "| Semaine | Jour simulé | Départ | Durée (min) | Place |", "| --- | --- | --- | --- | --- |"]
             for w in self.weeks:
@@ -651,7 +795,8 @@ class Endurance:
         (self.out / "verdict.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         (self.out / "verdict.json").write_text(json.dumps({"verdict": verdict, "checks": self.checks, "phases": self.phases,
                                                           "semaines": self.weeks, "limites": LIMITS,
-                                                          "changements_unix": self.marks},
+                                                          "changements_unix": self.marks,
+                                                          "engine_relance": self.engine_incidents},
                                                          indent=1, ensure_ascii=False), encoding="utf-8")
 
 
@@ -672,6 +817,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--court", action="store_true", help="essai à blanc : séance de 6 min, manches de 90 s")
     ap.add_argument("--sans-engine", action="store_true", help="core seul (cloud, sans Godot)")
     ap.add_argument("--garder", action="store_true", help="garde le HOME temporaire (profil produit)")
+    ap.add_argument("--tuer-engine-s", type=float, action="append", default=None, metavar="S",
+                    help="tue l'engine à S s de l'essai (répétable) : vérifie sa relance (lot EN1d)")
     ap.add_argument("--out", type=Path, default=None)
     a = ap.parse_args(argv)
     if a.court:
