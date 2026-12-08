@@ -186,6 +186,25 @@ func _test_performance() -> void:
 		"200 bâtiments lus, temps dans le budget (%.2f ms)" % best)
 
 
+## Lot MR8 : l'eau d'une tuile est prise dans tout le monde, pas seulement dans les tronçons proches (mer au large de
+## la Corniche d'Or : arbres plantés dans l'eau). Mer rangée au tronçon 0, tuile à 5 km : elle la reçoit quand même.
+func _test_water_in_rect() -> void:
+	var wd := ProjectSettings.globalize_path("user://test_osm_layers_mr8")
+	DirAccess.make_dir_recursive_absolute(wd.path_join("water"))
+	var sea := '{"id": "mer", "kind": "sea", "level_y": 0.0, "outer": [[4000, 0], [6000, 0], [6000, 2000], [4000, 2000]], "holes": []}'
+	var lake := '{"id": "lac", "kind": "lake", "level_y": 10.0, "outer": [[10, 10], [50, 10], [50, 50]], "holes": []}'
+	for k in [0, 1]:
+		var f := FileAccess.open(wd.path_join("water").path_join("chunk_%d.json" % k), FileAccess.WRITE)
+		f.store_string('{"version": "1.0", "lines": [], "areas": [%s]}' % (sea if k == 0 else lake))
+		f.close()
+	var far := OsmLayers.water_areas_in_rect(wd, Rect2(5000.0, 1000.0, 1000.0, 1000.0))
+	_check(far.size() == 1 and far[0]["id"] == "mer", "eau d'une tuile au large prise dans le tronçon 0 (%d aire)" % far.size())
+	var none := OsmLayers.water_areas_in_rect(wd, Rect2(20000.0, 20000.0, 1000.0, 1000.0))
+	_check(none.is_empty(), "aucune eau pour une tuile qui n'en touche aucune")
+	var near := OsmLayers.water_areas_in_rect(wd, Rect2(0.0, 0.0, 1000.0, 1000.0))
+	_check(near.size() == 1 and near[0]["id"] == "lac", "lac du tronçon 1 pour la tuile qui le contient")
+
+
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 2:
@@ -197,5 +216,6 @@ func _init() -> void:
 	_test_corrupted()
 	_test_chunks_for_window()
 	_test_performance()
+	_test_water_in_rect()
 	print("test_osm_layers : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)

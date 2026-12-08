@@ -58,6 +58,8 @@ const LivingDecor := preload("res://scripts/living_decor.gd")
 const BridgeMesh := preload("res://scripts/bridge_mesh.gd")
 const TunnelMesh := preload("res://scripts/tunnel_mesh.gd")
 const OsmLayers := preload("res://scripts/osm_layers.gd")
+const TreeRenderer := preload("res://scripts/tree_renderer.gd")
+const ExclusionZonesScript := preload("res://scripts/exclusion_zones.gd")
 
 const ROAD_HALF_M := RoadBuilder.ROAD_WIDTH_M * 0.5
 ## Écart minimal au bord de la chaussée (m) : touffe (rayon et brins penchés), tronc d'arbre.
@@ -96,6 +98,44 @@ func _init() -> void:
 			_run(wd, k, theme)
 	print("test_herbe_route : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+## Lot MR8 (8/12, arbres plantés dans la mer au large de la Corniche d'Or) : arbres semés sur chaque tuile que touche
+## la route, retirés de l'eau comme le fait le jeu (eau choisie par `OsmLayers.water_areas_in_rect`, celle que reçoit
+## world_streamer.gd) ; aucun ne doit rester dans une aire d'eau du monde, lue ici tronçon par tronçon, sans l'index.
+func _check_trees_water(tag: String, wd: String, route, height_at: Callable, theme: Dictionary, bounds: Rect2) -> void:
+	var outers := []
+	var holes := []
+	var dir := DirAccess.open(wd.path_join("water"))
+	if dir != null:
+		for f in dir.get_files():
+			if f.begins_with("chunk_") and f.ends_with(".json"):
+				var res := OsmLayers.load_chunk(wd, "water", int(f.trim_prefix("chunk_").trim_suffix(".json")))
+				for w in res.get("areas", []):
+					outers.append(VegetationPlacer._packed_ring(w["outer"]))
+					for h in w.get("holes", []):
+						if typeof(h) == TYPE_ARRAY and (h as Array).size() >= 3:
+							holes.append(VegetationPlacer._packed_ring(h))
+	if outers.is_empty():
+		_check(true, "%s : arbres hors de l'eau (aucune aire d'eau)" % tag)
+		return
+	var water = ExclusionZonesScript.new(outers)
+	var islands = ExclusionZonesScript.new(holes)
+	var placer := VegetationPlacer.new()
+	var bad := []
+	var kept := 0
+	var area := bounds.grow(100.0)
+	for tz in range(floori(area.position.y / 1000.0), floori(area.end.y / 1000.0) + 1):
+		for tx in range(floori(area.position.x / 1000.0), floori(area.end.x / 1000.0) + 1):
+			var trees: PackedVector4Array = placer.place_tile(tx, tz, 1000.0, height_at, route, theme, [])
+			trees = TreeRenderer.exclude_water(trees, OsmLayers.water_areas_in_rect(wd,
+				Rect2(tx * 1000.0, tz * 1000.0, 1000.0, 1000.0)))
+			kept += trees.size()
+			for t in trees:
+				if water.contains(t.x, t.z) and not islands.contains(t.x, t.z):
+					bad.append([1.0, "x = %.0f, z = %.0f (tuile %d, %d)" % [t.x, t.z, tx, tz]])
+	_check(bad.is_empty(), "%s : arbres hors de l'eau (%d gardés, %d dans l'eau)%s" % [
+		tag, kept, bad.size(), "" if bad.is_empty() else " — " + _worst(bad)])
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -141,6 +181,7 @@ func _run(wd: String, k: float, theme: Dictionary) -> void:
 	_check_tufts(tag, route, height_at, road)
 	_check_details(tag, wd, route, height_at, road, theme)
 	_check_trees(tag, route, height_at, road, theme, bounds)
+	_check_trees_water(tag, wd, route, height_at, theme, bounds)
 
 
 static func _route_bounds(route) -> Rect2:

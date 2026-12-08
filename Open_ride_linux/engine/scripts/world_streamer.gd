@@ -387,10 +387,13 @@ func _get_buildings(t: Vector2i) -> Array:
 	return _get_osm_items(t, "buildings")
 
 
-## Aires d'eau OSM des tronçons proches d'une tuile proche (lacs, rivières en surface, mer : arbres exclus,
-## revue E7-05) ; les lignes d'eau (ruisseaux) ne sont pas des aires et ne retirent rien.
+## Aires d'eau OSM qui touchent une tuile proche (lacs, rivières en surface, mer : arbres exclus, revue E7-05),
+## prises dans tout le monde et non plus seulement dans les tronçons proches (lot MR8 : arbres dans la mer au large
+## de la Corniche d'Or) ; les lignes d'eau (ruisseaux) ne sont pas des aires et ne retirent rien.
 func _get_water_areas(t: Vector2i) -> Array:
-	return _get_osm_items(t, "water").filter(func(w): return typeof(w) == TYPE_DICTIONARY and w.has("outer"))
+	if not _has_layer("water") or world_dir == "":
+		return []
+	return OsmLayers.water_areas_in_rect(world_dir, Rect2(t.x * 1000.0, t.y * 1000.0, 1000.0, 1000.0))
 
 
 func _get_osm_items(t: Vector2i, layer: String) -> Array:
