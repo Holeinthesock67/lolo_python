@@ -29,7 +29,10 @@ Réponds en français, en phrases simples.
 
 1. **Comprendre la demande.** Départ, arrivée, lieux de passage, boucle ou non, longueur visée. S'il manque
    l'essentiel (départ ou arrivée), pose UNE question ; sinon choisis la lecture la plus probable et dis-la.
-2. **Trouver les points.** Chaque point est un lieu public nommé (place, col, pont, port, carrefour, sommet routier),
+2. **Trouver les points.** Sur le PC, la commande `python3 scripts/mes_routes.py creer ID --nom N --lieu L --lieu L
+   --region R --pays P --etiquettes a,b` (de `Open_ride_linux/`) fait les étapes 2, 4, 5 et 7 d'un coup : lance-la
+   d'abord avec `--essai`, vérifie le lieu trouvé pour chaque point, puis sans `--essai` ; pour un tour de
+   correction, `--correction "ce qui change et pourquoi"`. Sans accès au PC, à la main : chaque point est un lieu public nommé (place, col, pont, port, carrefour, sommet routier),
    avec des coordonnées trouvées par un outil, jamais de mémoire : recherche Nominatim
    (`https://nominatim.openstreetmap.org/search?format=json&q=...`, une requête par seconde au plus) ou la commande
    de pré-contrôle si elle propose une recherche. Le point doit être SUR une route cyclable permise (pas dans un parc,
@@ -48,7 +51,7 @@ Réponds en français, en phrases simples.
    country = "France"
    side = "depuis Nice"
    waypoints = [[43.6960, 7.2760], [43.7310, 7.4180], [43.7760, 7.5040]]
-   tags = ["côte", "montée"]
+   tags = ["cote", "montee"]   # a-z, chiffres et tiret, sans accent
    # ref_publique : 31 km, 900 m (source : <site>), pour contrôle seulement
    ```
 

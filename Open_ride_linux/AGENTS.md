@@ -8,9 +8,15 @@ pour tout agent, pas seulement pour Claude Code. Lire `CLAUDE.md` avant de coder
 Suivre `docs/PROCEDURE_NOUVELLES_ROUTES.md` (lot MR1) : recettes dans le pack local `~/OpenRide/MesRoutes/`, hors du
 dépôt, sans PR. Commandes principales, depuis `Open_ride_linux/` :
 
+- `python3 scripts/mes_routes.py creer ID --nom N --lieu L --lieu L --region R --pays P` : recette depuis des lieux
+  publics nommés, pré-contrôle et rangement (`--essai` pour voir sans ranger, `--correction` pour un tour) ;
 - `python3 scripts/mes_routes.py liste` : ce qui est à construire, à installer, et l'état de chaque route ;
 - `python3 scripts/mes_routes.py construire --essai` : vérifie que le PC est libre, sans rien lancer ;
-- `python3 scripts/mes_routes.py construire` : ce que fait l'icône « Construire les routes ».
+- `python3 scripts/mes_routes.py construire` : ce que fait l'icône « Construire les routes » ;
+- relecture des captures : critères V1 à V10 de `docs/skills/revue-captures/SKILL.md` (tout agent qui voit les
+  images), routes bonnes mises PRÊTE dans `statut.json` et dans `a_installer.txt` ;
+- `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde` : route PRÊTE ou INSTALLÉE vers un pack du jeu,
+  par une PR en brouillon.
 
 Règles qui ne se discutent pas : points publics seulement, deux tours de correction au plus, rien le samedi de 9 h
 à 12 h ni pendant que le jeu ou un banc tourne, jamais `~/OpenRide/Cache/monde`, aucune donnée personnelle dans le
