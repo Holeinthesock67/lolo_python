@@ -1,6 +1,6 @@
 # MR9 : plus de moto qui touche un cycliste à l'écran
 
-- PR : à venir ; document : docs/OUTILS_DE_TEST.md (rejeu des contacts) ; version : 6.0.1
+- PR : #1368 ; document : docs/OUTILS_DE_TEST.md (rejeu des contacts) ; version : 6.0.1
 - CHANGELOG (section « Corrigé ») :
   - Une moto pouvait toucher un cycliste du décor ou le cycliste à l'écran (banc de la Corniche d'Or de l'Estérel, 8 décembre : 19 images « moto / core ») : le registre de la chaussée garde maintenant une marge en travers entre un véhicule et un cycliste du décor, un petit écart derrière un véhicule devant le cycliste, et envoie à l'engine la vitesse corrigée d'un véhicule poussé devant le cycliste.
 - SUIVI :
