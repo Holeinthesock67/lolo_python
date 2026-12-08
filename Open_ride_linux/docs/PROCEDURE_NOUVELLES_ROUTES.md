@@ -22,7 +22,11 @@ Un agent (Claude, Gemini, Codex…) ou le propriétaire à la main suit les mêm
    source), met les routes bonnes à l'état PRÊTE dans `statut.json` et dans `a_installer.txt` ; le clic suivant les
    installe dans le jeu (pack « Mes routes »).
 4. **Livrer dans un pack du jeu** (facultatif) : `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde`
-   ouvre une PR en brouillon ; la fusion attend le go écrit du propriétaire.
+   ouvre une PR en brouillon ; la fusion attend le go écrit du propriétaire. Après la fusion : icône
+   « OpenRide – Mettre à jour » (`scripts/update.sh`, qui amène la recette), puis dans le jeu **Contenus → pack
+   (« Routes du monde »…) → Installer** : sans paquet construit, le jeu construit les routes manquantes du pack
+   depuis leurs recettes (réseau), sans toucher aux routes déjà installées. La même route reste jouable entre-temps
+   dans « Mes routes ».
 
 Pas de minuteur ni de tâche programmée : rien ne part tout seul. Pas de notification sur le téléphone.
 
