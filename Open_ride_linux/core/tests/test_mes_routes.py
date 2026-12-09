@@ -547,6 +547,39 @@ def test_bilan_says_route_tool_or_network():
     assert "| c | ÉCHEC | route ou jeu" in text
 
 
+# ------------------------------------------------------------- route nouvelle mesurée au premier passage (MR7)
+
+def test_new_route_is_measured_then_its_refs_are_written(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    recipe = pack.recettes / "crete.toml"
+    recipe.write_text('name = "Crête"\nwaypoints = [\n  [43.1, 6.1],\n  [43.2, 6.2],\n]\ntags = ["cote"]\n',
+                      encoding="utf-8")
+    run, calls = _fake_runner(tmp_path)
+
+    def measuring(cmd, log, timeout_s, env):
+        out = run(cmd, log, timeout_s, env)
+        if "route-pack-build" in cmd:
+            log.write_text("  crete : mesure à recopier : ref_length_m = 29500 ; ref_gain_m = 230\n", encoding="utf-8")
+        return out
+    res = mr.Builder(pack, tmp_path / "p", runner=measuring, env={}, has_precheck=False, has_prefetch=False
+                     ).build_route("crete")
+    build = next(c for c in calls if "route-pack-build" in c)
+    assert "--mesurer" in build and res.etat == "À RELIRE", res.raison
+    lines = recipe.read_text(encoding="utf-8").splitlines()
+    assert lines[lines.index("]") + 1].startswith("ref_length_m = 29500") and "ref_gain_m = 230" in lines
+    calls.clear()                                   # passage suivant : contrôlée contre ses références
+    mr.Builder(pack, tmp_path / "p2", runner=run, env={}, has_precheck=False, has_prefetch=False).build_route("crete")
+    assert "--mesurer" not in next(c for c in calls if "route-pack-build" in c)
+
+
+def test_measured_refs_reads_the_last_line(tmp_path):
+    log = tmp_path / "c.log"
+    assert mr.measured_refs(log) is None
+    log.write_text("x\n  a : mesure à recopier : ref_length_m = 100 ; ref_gain_m = 10\n", encoding="utf-8")
+    assert mr.measured_refs(log) == (100, 10)
+    assert mr.has_refs("ref_length_m = 1\n") and not mr.has_refs("# ref_length_m dans un commentaire\n")
+
+
 # ------------------------------------------------------------------------------------- livrer (lot MR5)
 
 RECETTE = '''# Recette écrite par le skill nouvelle-route.
