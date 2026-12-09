@@ -66,6 +66,7 @@ doutes : la revue des captures la cite seulement.
 | Moto ou voiture qui touche un cycliste du décor ou le cycliste à l'écran, contact « moto / core » aux images (Corniche d'Or, 8/12) | Marges véhicule du registre de la chaussée (MR9, #1368) | V3 |
 | Bornes kilométriques et objets du bord qui lévitent | Objets posés au sol (#869) | V4 |
 | Fenêtres de bâtiments enfoncées dans le sol sur une pente | Rez-de-chaussée relevé (#859) | V4 |
+| Arbres plantés dans la mer, au large ou le long de la côte | Eau d'une tuile prise seulement dans les tronçons de route proches (corrigé au lot MR8, 8/12) ; contrôle « arbres hors de l'eau » du contrôle du sol | V4 ; jeu, pas la recette |
 | Troncs d'arbres dessinés devant le feuillage | Faces des cônes et troncs retournées (#762) | V9 |
 | Route qui commence ou finit nulle part | Chaussée prolongée avant le départ et après l'arrivée (#691) | V1 |
 
