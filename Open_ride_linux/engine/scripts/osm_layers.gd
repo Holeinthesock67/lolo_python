@@ -194,6 +194,54 @@ static func load_chunk(world_dir: String, layer: String, k: int, _route = null) 
 	return _load_file(chunk_path(world_dir, layer, k), layer)
 
 
+## Aires d'eau (couche `water`, anneau `outer` : mer, lacs, rivières en surface) de TOUT le monde dont la boîte
+## touche `rect` (lot MR8, 8/12 : arbres plantés dans la mer sur la Corniche d'Or de l'Estérel). Avant, une tuile ne
+## recevait que l'eau des tronçons dont la boîte début-fin, élargie de 100 m, la touchait : une tuile au large, ou
+## longée par un tronçon en virage, n'avait aucune eau et ses arbres restaient dans la mer (6 922 points de mer sur
+## 16 510 sans eau chargée sur cette route). Index construit une fois par monde, sous verrou (tuiles en threads).
+static var _water_world := ""
+static var _water_index: Array = []          # [Rect2 de l'anneau extérieur, aire]
+static var _water_mutex := Mutex.new()
+
+
+static func water_areas_in_rect(world_dir: String, rect: Rect2) -> Array:
+	_water_mutex.lock()
+	if _water_world != world_dir:
+		_water_index = _build_water_index(world_dir)
+		_water_world = world_dir
+	var index := _water_index
+	_water_mutex.unlock()
+	var out := []
+	for e in index:
+		if (e[0] as Rect2).intersects(rect, true):
+			out.append(e[1])
+	return out
+
+
+static func _build_water_index(world_dir: String) -> Array:
+	var index := []
+	var dir := DirAccess.open(world_dir.path_join("water"))
+	if dir == null:
+		return index
+	for f in dir.get_files():
+		if not (f.begins_with("chunk_") and f.ends_with(".json")):
+			continue
+		var res := _load_file(world_dir.path_join("water").path_join(f), "water")
+		if not res["ok"]:
+			continue
+		for w in res.get("areas", []):
+			if typeof(w) != TYPE_DICTIONARY or typeof(w.get("outer")) != TYPE_ARRAY or w["outer"].size() < 3:
+				continue
+			var lo := Vector2(INF, INF)
+			var hi := Vector2(-INF, -INF)
+			for q in w["outer"]:
+				var v := Vector2(float(q[0]), float(q[1]))
+				lo = lo.min(v)
+				hi = hi.max(v)
+			index.append([Rect2(lo, hi - lo), w])
+	return index
+
+
 ## Ponts qui portent la route du tronçon k (22 novembre 2026, sol au relief ×2,5) : talus de la route retirés sur
 ## leur tablier (road_builder.gd), contrôle de l'appui sauté (test_herbe_route.gd). Fichiers des tronçons k − 1 à
 ## k + 1 (un pont à cheval sur deux tronçons est rangé dans l'un des deux) ; liste vide sans couche.
