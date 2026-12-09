@@ -67,6 +67,7 @@ doutes : la revue des captures la cite seulement.
 | Bornes kilométriques et objets du bord qui lévitent | Objets posés au sol (#869) | V4 |
 | Fenêtres de bâtiments enfoncées dans le sol sur une pente | Rez-de-chaussée relevé (#859) | V4 |
 | Arbres plantés dans la mer, au large ou le long de la côte | Eau d'une tuile prise seulement dans les tronçons de route proches (corrigé au lot MR8, 8/12) ; contrôle « arbres hors de l'eau » du contrôle du sol | V4 ; jeu, pas la recette |
+| Points sombres sur la mer au loin, vers l'horizon (Corniche d'Or km 16, 9/12) | Forêts lointaines en imposteurs posées sans regarder l'eau du monde : seuls les grands lacs les écartaient (corrigé au lot MR11) ; contrôle « forêts lointaines hors de l'eau » du contrôle du sol | V4 mineur au loin ; jeu, pas la recette |
 | Troncs d'arbres dessinés devant le feuillage | Faces des cônes et troncs retournées (#762) | V9 |
 | Route qui commence ou finit nulle part | Chaussée prolongée avant le départ et après l'arrivée (#691) | V1 |
 

@@ -60,6 +60,8 @@ const TunnelMesh := preload("res://scripts/tunnel_mesh.gd")
 const OsmLayers := preload("res://scripts/osm_layers.gd")
 const TreeRenderer := preload("res://scripts/tree_renderer.gd")
 const ExclusionZonesScript := preload("res://scripts/exclusion_zones.gd")
+const ForestImpostors := preload("res://scripts/forest_impostors.gd")
+const FarWater := preload("res://scripts/far_water.gd")
 
 const ROAD_HALF_M := RoadBuilder.ROAD_WIDTH_M * 0.5
 ## Écart minimal au bord de la chaussée (m) : touffe (rayon et brins penchés), tronc d'arbre.
@@ -135,6 +137,42 @@ func _check_trees_water(tag: String, wd: String, route, height_at: Callable, the
 				if water.contains(t.x, t.z) and not islands.contains(t.x, t.z):
 					bad.append([1.0, "x = %.0f, z = %.0f (tuile %d, %d)" % [t.x, t.z, tx, tz]])
 	_check(bad.is_empty(), "%s : arbres hors de l'eau (%d gardés, %d dans l'eau)%s" % [
+		tag, kept, bad.size(), "" if bad.is_empty() else " — " + _worst(bad)])
+	_check_far_forest_water(tag, wd, route, theme, water, islands)
+
+
+## Lot MR11 (9/12, Corniche d'Or : points sombres sur la mer au loin) : forêts lointaines en imposteurs posées comme
+## le fait world_streamer.gd sur chaque tuile lointaine du monde (relief creusé sous la route, grands lacs d'EA2) ;
+## aucun bouquet ne doit tomber dans une aire d'eau du monde (mer comprise), hors des îles.
+func _check_far_forest_water(tag: String, wd: String, route, theme: Dictionary, water, islands) -> void:
+	var forest = ForestImpostors.new()
+	forest.water_areas = func(rect: Rect2) -> Array: return OsmLayers.water_areas_in_rect(wd, rect)   # comme world_streamer
+	var bad := []
+	var kept := 0
+	var dir := DirAccess.open(wd.path_join("terrain/far"))
+	if dir != null:
+		for f in dir.get_files():
+			if not (f.begins_with("tile_") and f.ends_with(".f32")):
+				continue
+			var parts := f.trim_prefix("tile_").trim_suffix(".f32").split("_")
+			var tx := int(parts[0])
+			var tz := int(parts[1])
+			var heights := TerrainTiles.load_filled(wd, "far", tx, tz, route)
+			if heights.is_empty():
+				continue
+			heights = TerrainTiles.carve_under_route(heights, "far", tx, tz, route)
+			var data: Dictionary = forest.prepare_tile(tx, tz, heights, route, theme, FarWater.load_levels(wd, tx, tz))
+			for cell in data.get("cells", {}).values():
+				var buf: PackedFloat32Array = cell["buffer"]
+				var n := ForestImpostors.FLOATS_PER_INSTANCE
+				for k in range(buf.size() / n):
+					var x := buf[k * n + 3]
+					var z := buf[k * n + 11]
+					kept += 1
+					if water.contains(x, z) and not islands.contains(x, z):
+						bad.append([1.0, "x = %.0f, z = %.0f (tuile lointaine %d, %d)" % [x, z, tx, tz]])
+	forest.free()
+	_check(bad.is_empty(), "%s : forêts lointaines hors de l'eau (%d bouquets, %d dans l'eau)%s" % [
 		tag, kept, bad.size(), "" if bad.is_empty() else " — " + _worst(bad)])
 
 
