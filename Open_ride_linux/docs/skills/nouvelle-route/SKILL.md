@@ -66,11 +66,15 @@ Réponds en français, en phrases simples.
    reseau ; un point est désigné par son numéro dans la recette) et les `mesures` (longueur, dénivelé, pente).
    Les défauts déjà rencontrés et leur cause sont dans `Open_ride_linux/docs/CATALOGUE_DEFAUTS_ROUTES.md`
    (exemple : point de passage dans un tunnel, relief du dessus pris pour la route).
-   - code 0 : acceptée (lis les alertes de `SORTIE/<id>/precheck.md` et dis-les) ;
+   - code 0 : acceptée (lis les alertes de `SORTIE/<id>/precheck.md` et dis-les). Une alerte (lacets très serrés,
+     tracé qui se croise, voie rapide qui est la vraie route) ne demande JAMAIS de corriger la recette : note-la
+     dans `raison` de `statut.json` comme point à regarder aux images ; seul un refus (code 1) ouvre un tour ;
+   - délai dépassé ou commande qui ne démarre pas : échec de l'environnement, pas de la recette ; ne compte pas
+     dans les tours, range la route avec l'état ENVIRONNEMENT ;
    - code 1 : REFUSÉE, raison dans `SORTIE/<id>/precheck.json` (contrôles à l'état `refus`) → étape 6 ;
    - code 3 : RÉSEAU (Overpass ou MNT indisponible) : pas une faute de recette, ne compte pas dans les tours ;
      range quand même la route (étape 7) avec l'état RÉSEAU, la construction réessaiera ;
-   - code 2 ou commande absente : signale-le ; repli tant que `route-precheck` n'existe pas :
+   - code 2 : signale-le ; repli pour au moins mesurer la route :
      `python3 -m openride_compiler route-pack-build DOSSIER --only <id> --mesurer` (longueur et dénivelé mesurés ;
      refus si pente sur 100 m > 25 %, point à plus de 250 m de toute route permise, ou écart > 15 % avec la
      référence publique). Depuis le cloud, Overpass n'est joignable que par le miroir overpass.kumi.systems.
@@ -98,3 +102,5 @@ fin, avec une ligne par route.
 - Pas de construction, de banc ni de capture ; pas de clic sur l'icône ; rien sur le PC hors de `~/OpenRide/MesRoutes/`.
 - Pas de PR, sauf si le propriétaire demande de livrer une route dans un pack officiel (alors go écrit requis).
 - Pas de coordonnées dans tes messages : désigne un point par son numéro et son nom de lieu.
+- Rien qui dépende de la date : pas de date, de mois ni de saison dans la recette (la date de rédaction en
+  commentaire est la seule exception).
