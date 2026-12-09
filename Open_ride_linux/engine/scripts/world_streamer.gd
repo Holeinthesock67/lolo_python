@@ -73,6 +73,8 @@ var forest_impostors: Node3D = null:
 		forest_impostors = value
 		if value != null:
 			value.streamer_busy = func() -> bool: return not _jobs.is_empty() or not _ready.is_empty()
+			# Lot MR11 : aires d'eau du monde (mer comprise) qui touchent une tuile lointaine, lues dans la tâche de fond
+			value.water_areas = func(rect: Rect2) -> Array: return _water_areas_in(rect)
 ## Lot S1 : tri des tuiles proches selon le champ de la caméra active ; rayon gardé tout autour réglé par
 ## render_quality.gd (ViewCulling.keep_radius_for, distance des ombres du préréglage).
 var culling := false
@@ -391,9 +393,14 @@ func _get_buildings(t: Vector2i) -> Array:
 ## prises dans tout le monde et non plus seulement dans les tronçons proches (lot MR8 : arbres dans la mer au large
 ## de la Corniche d'Or) ; les lignes d'eau (ruisseaux) ne sont pas des aires et ne retirent rien.
 func _get_water_areas(t: Vector2i) -> Array:
+	return _water_areas_in(Rect2(t.x * 1000.0, t.y * 1000.0, 1000.0, 1000.0))
+
+
+## Aires d'eau du monde (mer comprise) qui touchent `rect` (lots MR8 et MR11) ; vide sans couche `water`.
+func _water_areas_in(rect: Rect2) -> Array:
 	if not _has_layer("water") or world_dir == "":
 		return []
-	return OsmLayers.water_areas_in_rect(world_dir, Rect2(t.x * 1000.0, t.y * 1000.0, 1000.0, 1000.0))
+	return OsmLayers.water_areas_in_rect(world_dir, rect)
 
 
 func _get_osm_items(t: Vector2i, layer: String) -> Array:
