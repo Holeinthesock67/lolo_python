@@ -64,6 +64,7 @@ doutes : la revue des captures la cite seulement.
 | Herbe en damier, tuiles non jointives, touffes au-dessus de la route | #537 | V2, V6 |
 | Bornes kilométriques et objets du bord qui lévitent | Objets posés au sol (#869) | V4 |
 | Fenêtres de bâtiments enfoncées dans le sol sur une pente | Rez-de-chaussée relevé (#859) | V4 |
+| Arbres plantés dans la mer, au large ou le long de la côte | Eau d'une tuile prise seulement dans les tronçons de route proches (corrigé au lot MR8, 8/12) ; contrôle « arbres hors de l'eau » du contrôle du sol | V4 ; jeu, pas la recette |
 | Troncs d'arbres dessinés devant le feuillage | Faces des cônes et troncs retournées (#762) | V9 |
 | Route qui commence ou finit nulle part | Chaussée prolongée avant le départ et après l'arrivée (#691) | V1 |
 
