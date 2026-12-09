@@ -34,6 +34,15 @@ OBJECT_HALF_M = 0.4                                      # boîte ou objet posé
 MARGIN_LEN_M = 0.4      # en long : extrapolation de l'engine entre deux listes et arrondi des listes au décimètre (lot AS11)
 RACER_MARGIN_M = 0.0     # entre deux coureurs (roue dans la roue, en diagonale) : le contact seulement, leur placement fait le reste
 MARGIN_WIDTH_M = 0.05   # en travers
+# MR9 : en travers entre un véhicule et un usager qui n'est pas un coureur (cycliste du décor, autre véhicule).
+# L'engine ne reçoit un véhicule qu'une trame sur deux ou trois (`road_part`) et n'extrapole pas son écart à l'axe :
+# à `traffic.LATERAL_MPS` (1,5 m/s), un déboîtement se voit avec 0,1 s de retard, plus les à-coups d'image (banc
+# de la Corniche d'Or, 8/12 : « moto / core », écarts -0,6 et -0,1 m). 0,25 m couvre 0,17 s.
+VEHICLE_MARGIN_WIDTH_M = 0.25
+# MR9 : en long entre un coureur et un véhicule (abri derrière lui, AS6). Sans marge, le véhicule poussé devant le
+# cycliste restait au contact exact, et le moindre écart d'extrapolation de l'engine le montrait touché (rejeu de la
+# Corniche d'Or à 70 km/h : « moto / cycliste à 2 m »). 0,3 m ne change rien à l'abri (portée de plusieurs mètres).
+VEHICLE_MARGIN_LEN_M = 0.3
 LATERAL_COST = 3.0      # un décalage en travers se voit plus qu'un recul de même longueur
 SEARCH_STEPS = 24       # places essayées au plus pour un usager coincé
 ROAD_HALF_M = 3.0       # demi-chaussée de 6 m (`draft.LANE_MAX_M` + `LANE_EDGE_M`)
@@ -114,15 +123,21 @@ def _racers(a: Body, b: Body) -> bool:
 
 
 def margin_len(a: Body, b: Body) -> float:
-    """Marge en long : aucune entre deux coureurs ni entre un coureur et un véhicule (le placement des coureurs les
-    tient roue dans la roue, ou à l'abri derrière le véhicule, lot AS6), sinon `MARGIN_LEN_M`."""
-    if _racers(a, b) or (a.role in RACERS and b.role == "vehicle") or (b.role in RACERS and a.role == "vehicle"):
+    """Marge en long : aucune entre deux coureurs (roue dans la roue), `VEHICLE_MARGIN_LEN_M` entre un coureur et un
+    véhicule (à l'abri derrière lui, lot AS6), sinon `MARGIN_LEN_M`."""
+    if _racers(a, b):
         return RACER_MARGIN_M
+    if (a.role in RACERS and b.role == "vehicle") or (b.role in RACERS and a.role == "vehicle"):
+        return VEHICLE_MARGIN_LEN_M
     return MARGIN_LEN_M
 
 
 def margin_width(a: Body, b: Body) -> float:
-    return RACER_MARGIN_M if _racers(a, b) else MARGIN_WIDTH_M
+    if _racers(a, b):
+        return RACER_MARGIN_M
+    if "vehicle" in (a.role, b.role) and a.role not in RACERS and b.role not in RACERS:
+        return VEHICLE_MARGIN_WIDTH_M
+    return MARGIN_WIDTH_M
 
 
 def overlaps(a: Body, b: Body, margin: bool = True) -> bool:
