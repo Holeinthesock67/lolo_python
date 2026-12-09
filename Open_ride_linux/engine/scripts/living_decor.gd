@@ -568,6 +568,14 @@ func _valley_alt_at(s: float) -> float:
 	return _valley_alt
 
 
+## MR10 : vrai si les usagers de la route (circulation, cyclistes du décor) restent figés : pause, ou séance finie
+## (FINISHED, ERROR). Le core ne les fait plus avancer, mais l'engine extrapolait encore chaque véhicule à sa
+## dernière vitesse : derrière le cycliste arrêté sur l'écran de bilan, une moto qui le suivait le traversait (banc de
+## la Corniche d'Or du 9/12 : « moto / cycliste à 0 m », puis la moto 10 m devant sur la dernière image).
+static func road_frozen(paused: bool, state: Dictionary) -> bool:
+	return paused or str(state.get("session_state", "")) in ["FINISHED", "ERROR"]
+
+
 func step(now_s: float, dt_s: float, cam_pos: Vector3, cam_s: float, rider_v: float, alt_m: float,
 		paused: bool, wind_eval: Dictionary, state: Dictionary = {}, beep_active: bool = false) -> void:
 	_poll_job()
@@ -671,8 +679,9 @@ func step(now_s: float, dt_s: float, cam_pos: Vector3, cam_s: float, rider_v: fl
 	var core_s := traffic.model_s(float(state["s"])) if typeof(state.get("s")) in [TYPE_INT, TYPE_FLOAT] else NAN
 	if typeof(state.get("riders")) == TYPE_ARRAY and typeof(state.get("seq")) in [TYPE_INT, TYPE_FLOAT]:
 		cyclists.sync_core(_core_list(state["riders"]), int(state["seq"]), _model_s, core_s, part, parts)
-	cyclists.update(_model_s, rider_v, dt_s, paused, bots_m, _dir * _rider_lane_m)   # lot AS10 : à sa vraie place (repère du décor)
-	cyclists_view.update(dt_s, paused, _model_s)
+	var road_paused := road_frozen(paused, state)   # MR10 : figés aussi sur l'écran de bilan
+	cyclists.update(_model_s, rider_v, dt_s, road_paused, bots_m, _dir * _rider_lane_m)   # lot AS10 : à sa vraie place (repère du décor)
+	cyclists_view.update(dt_s, road_paused, _model_s)
 	PerfProbe.mark_since("decor", "cyclistes", t_sub)
 	t_sub = Time.get_ticks_usec()
 	# Véhicules de la route (P13), puis routes voisines et champs (P25), figés en pause ; phares (P25)
@@ -683,11 +692,11 @@ func step(now_s: float, dt_s: float, cam_pos: Vector3, cam_s: float, rider_v: fl
 	# Lot AS6 : véhicules proches calculés par le core (liste `vehicles`, une trame sur trois)
 	if typeof(state.get("vehicles")) == TYPE_ARRAY and typeof(state.get("seq")) in [TYPE_INT, TYPE_FLOAT]:
 		traffic.sync_core(_core_list(state["vehicles"]), int(state["seq"]), _model_s, core_s, part, parts)
-	traffic.update(_model_s, rider_v, dt_s, paused, others)
-	if not paused:
+	traffic.update(_model_s, rider_v, dt_s, road_paused, others)
+	if not road_paused:
 		_count_contacts(others)
 	traffic_view.set_lights(headlights)
-	traffic_view.update(paused)
+	traffic_view.update(road_paused)
 	road_traffic.update(cam_pos, dt_s, paused)
 	road_traffic_view.set_lights(headlights)
 	road_traffic_view.update()
