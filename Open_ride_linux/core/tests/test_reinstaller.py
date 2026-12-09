@@ -366,6 +366,7 @@ def sans_lourd(ri, monkeypatch):
         return proj / "core" / ".venv" / "bin" / "python", Path("/bin/true")
     monkeypatch.setattr(ri, "installer_dependances", deps)
     monkeypatch.setattr(ri, "verification_courte", lambda *a, **k: [("Le core démarre", True, "")])
+    monkeypatch.setattr(ri, "verifier_icones", lambda *a, **k: [])
     monkeypatch.setattr(ri, "creer_archive", lambda *a, **k: None)
     return appels
 
@@ -635,3 +636,79 @@ def test_backup_says_when_the_game_copy_is_missing(ri, monkeypatch, capsys):
     bilan = (copie.parent.parent / "derniere-sauvegarde.txt").read_text(encoding="utf-8")
     assert "la copie du jeu manque" in bilan and "Tout est sauvegardé" not in bilan
     assert "sans Internet" in capsys.readouterr().err
+
+
+# --- lot J9-R8 : paquet vraiment archivé, routes livrées remises, icônes vérifiées ------------------------
+
+@pytest.mark.skipif(GIT is None, reason="git absent")
+def test_game_archive_copies_the_package_content_behind_the_compatibility_link(ri, tmp_path, monkeypatch):
+    """Depuis le dossier unique (J9-R4), paquet/ du jeu est un lien vers ~/OpenRide/Paquet : l'archive garde
+    le contenu des packs, pas le seul lien."""
+    import tarfile
+    monkeypatch.setenv("OPENRIDE_DEPOT_URL", str(origine(tmp_path)))
+    jeu = ri.HOME_TEST / "Games" / "lolo_python"
+    git(tmp_path, "clone", "-q", os.environ["OPENRIDE_DEPOT_URL"], str(jeu))
+    ecrire(ri.openride_dir() / "Paquet" / "packs" / "routes_du_monde" / "pack.toml", "monde")
+    (ri.projet() / "paquet").symlink_to(ri.openride_dir() / "Paquet", target_is_directory=True)
+    dest = ri.creer_archive(ri.projet(), ri.Journal("archive"), roues=False)
+    assert dest is not None and ri.lire_archive(dest)["paquet"] is True
+    with tarfile.open(dest / "paquet.tar") as t:
+        membre = t.getmember("paquet/packs/routes_du_monde/pack.toml")
+        assert membre.isfile() and t.extractfile(membre).read() == b"monde"
+
+
+def test_package_folder_falls_back_to_the_single_folder(ri):
+    assert ri.dossier_paquet(ri.projet()) is None
+    ecrire(ri.openride_dir() / "Paquet" / "packs" / "cols" / "pack.toml", "")
+    assert ri.dossier_paquet(ri.projet()) == ri.openride_dir() / "Paquet"
+
+
+def _faux_core(proj: Path, sortie: str, code: int = 0) -> Path:
+    core = ecrire(proj / "core" / ".venv" / "bin" / "openride-core",
+                  f"#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/appels\"\nprintf '%s\\n' {json.dumps(sortie, ensure_ascii=False)}\n"
+                  f"exit {code}\n")
+    core.chmod(0o755)
+    return core
+
+
+@pytest.mark.parametrize("sortie, code, attendu", [
+    ("Routes livrées : toutes installées.", 0, "toutes installées"),
+    ("Routes du monde : Pack installé : 30 route(s) sur 30.", 0, "celles qui manquaient sont installées"),
+    ("Routes du monde : pas maintenant (réseau) ; réessayé à la prochaine mise à jour", 0, "sauf 1 pack(s)"),
+    ("openride-core: error: argument command: invalid choice: 'routes-livrees'", 2, "ne sait pas encore"),
+    ("Traceback", 1, "à réessayer"),
+])
+def test_reinstall_installs_the_missing_delivered_routes(ri, sortie, code, attendu):
+    core = _faux_core(ri.projet(), sortie, code)
+    texte = ri.installer_routes_livrees(ri.projet(), ri.Journal("reinstallation"), ri.Fenetres())
+    assert attendu in texte
+    assert (core.parent / "appels").read_text(encoding="utf-8").split() == ["routes-livrees"]
+
+
+def test_delivered_routes_step_never_blocks_the_reinstall(ri, monkeypatch):
+    assert "introuvable" in ri.installer_routes_livrees(ri.projet(), ri.Journal("r"), ri.Fenetres())
+    core = _faux_core(ri.projet(), "x")
+    monkeypatch.setenv("OPENRIDE_NO_ROUTES", "1")
+    assert "sautée" in ri.installer_routes_livrees(ri.projet(), ri.Journal("r"), ri.Fenetres())
+    assert not (core.parent / "appels").exists()
+
+
+def test_reinstall_summary_lists_the_delivered_routes(ri, sans_lourd, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("OPENRIDE_DEPOT_URL", str(origine(tmp_path)))
+    monkeypatch.setenv("OPENRIDE_REPONSES", json.dumps({"source": "github", "version": "v9.0.0"}))
+    monkeypatch.setattr(ri, "installer_routes_livrees", lambda *a: "Routes livrées : toutes installées")
+    assert ri.reinstaller(ri.Fenetres()) == 0
+    assert "Routes livrées : toutes installées" in capsys.readouterr().out
+
+
+def test_short_check_looks_for_the_update_and_routes_icons(ri):
+    apps = ri.HOME_TEST / ".local" / "share" / "applications"
+    ecrire(ri.projet() / "scripts" / "install-icone-routes.sh", "")
+    verifs = ri.verifier_icones(ri.projet())
+    assert [ok for _, ok, _ in verifs] == [False, False]
+    assert "Mettre à jour" in verifs[0][0] and "Construire les routes" in verifs[1][0]
+    ecrire(apps / "openride-update.desktop", "")
+    ecrire(apps / "openride-mes-routes.desktop", "")
+    assert all(ok for _, ok, _ in ri.verifier_icones(ri.projet()))
+    (ri.projet() / "scripts" / "install-icone-routes.sh").unlink()   # version d'avant MR1 : pas contrôlée
+    assert [n for n, _, _ in ri.verifier_icones(ri.projet())] == ["L'icône « Mettre à jour » est en place"]

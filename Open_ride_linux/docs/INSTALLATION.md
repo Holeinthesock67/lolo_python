@@ -50,7 +50,7 @@ Dans chaque copie de `Donnees/`, on retrouve exactement les dossiers de `~/OpenR
 1. Téléchargez le fichier `Reinstaller-OpenRide` joint à la dernière version sur GitHub (onglet « Releases », rubrique « Assets »). Il arrive dans Téléchargements.
 2. Dans le gestionnaire de fichiers, clic droit sur le fichier, **Propriétés**, cochez **Autoriser l'exécution du fichier comme un programme**. Puis clic droit, **Exécuter comme un programme**.
 3. Choisissez **Jeu de base depuis GitHub**, puis la version proposée par défaut (la dernière version validée).
-4. Le programme dit chaque étape en mots : récupération du jeu, Python et ses bibliothèques, Godot, icônes, vérification courte. À la fin, il écrit « Tout est bon, vous pouvez rouler » ou l'étape qui a échoué et quoi faire.
+4. Le programme dit chaque étape en mots : récupération du jeu, Python et ses bibliothèques, Godot, icônes, routes livrées avec le jeu qui manquent (une panne de réseau ne bloque rien : « Mettre à jour » les remettra), vérification courte (dont les icônes « Mettre à jour » et « Construire les routes »). À la fin, il écrit « Tout est bon, vous pouvez rouler » ou l'étape qui a échoué et quoi faire.
 5. Lancez OpenRide depuis son icône dans le menu des applications, puis appairez le trainer et le Click (guide d'utilisation, chapitre 3).
 
 Il faut Python 3.14 sur le PC (paquets `python3.14` et `python3.14-venv`) : s'il manque, le programme le dit et vous indique quoi installer.

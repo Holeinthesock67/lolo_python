@@ -853,6 +853,15 @@ def _cle_version(version: str) -> tuple[int, ...]:
     return tuple(int(n) for n in re.findall(r"\d+", version))
 
 
+def dossier_paquet(proj: Path) -> Path | None:
+    """Packs livrés (hors git) : `paquet/` du jeu (souvent un lien vers ~/OpenRide/Paquet depuis le lot J9-R4),
+    sinon ~/OpenRide/Paquet ; None s'il n'y en a pas."""
+    for d in (proj / "paquet", openride_dir() / "Paquet"):
+        if d.is_dir():
+            return d
+    return None
+
+
 def creer_archive(proj: Path, journal: Journal, ui: Fenetres | None = None,
                   parent: Path | None = None, roues: bool = True) -> Path | None:
     """Archive datée de la version installée dans `proj` : dépôt réduit à ce commit (`depot.git.tar`), paquet/ (hors git),
@@ -898,12 +907,14 @@ def creer_archive(proj: Path, journal: Journal, ui: Fenetres | None = None,
                             "voir le journal.")
             with tarfile.open(tmp / "depot.git.tar", "w") as tar:
                 tar.add(Path(t) / ".git", arcname=".git")
-        paquet = proj / "paquet"
-        if paquet.is_dir():
+        paquet = dossier_paquet(proj)
+        if paquet is not None:
             if ui:
                 ui.etape(f"Archive de la version {version} : packs livrés (paquet)")
             with tarfile.open(tmp / "paquet.tar", "w") as t:
-                t.add(paquet, arcname="paquet")
+                # le contenu, pas le lien : depuis le dossier unique (lot J9-R4), paquet/ n'est qu'un lien
+                # vers ~/OpenRide/Paquet, et tarfile garderait le lien seul (lot J9-R8)
+                t.add(paquet.resolve(), arcname="paquet")
         for nom in ("versions.toml", figees["python"].get("verrouillees", "requirements-figees.txt"),
                     "constraints.txt"):
             if (proj / nom).is_file():
@@ -1385,7 +1396,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 6   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 7   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
@@ -1634,6 +1645,55 @@ def verification_courte(proj: Path, godot: Path | None, journal: Journal, ui: Fe
     return out
 
 
+ROUTES_DUREE_MAX_S = 3600
+
+
+def installer_routes_livrees(proj: Path, journal: Journal, ui: Fenetres) -> str:
+    """Lot J9-R8 : routes livrées avec le jeu qui manquent, installées comme à la fin de « Mettre à jour »
+    (`openride-core routes-livrees`, lot MR6), pour que la réinstallation soit complète en un seul passage.
+    Ne fait jamais échouer la réinstallation : une route qui n'a pas pu venir (réseau, carte, version du jeu
+    sans cette commande) attend le prochain « Mettre à jour ». OPENRIDE_NO_ROUTES=1 saute l'étape."""
+    if os.environ.get("OPENRIDE_NO_ROUTES") == "1":
+        return "Routes livrées : étape sautée (OPENRIDE_NO_ROUTES=1)"
+    core = proj / "core" / ".venv" / "bin" / "openride-core"
+    if not core.exists():
+        journal.ecrire(f"routes livrées : {core} introuvable, étape sautée")
+        return "Routes livrées : non vérifiées (commande du jeu introuvable) ; « Mettre à jour » les remettra"
+    ui.etape("Routes livrées avec le jeu : installation de celles qui manquent")
+    r = journal.lancer([core, "routes-livrees"], timeout=ROUTES_DUREE_MAX_S)   # 124 si trop long, jamais d'exception
+    sortie = (r.stdout + r.stderr).strip()
+    if r.returncode == 124:
+        return "Routes livrées : pas toutes installées (trop long) ; « Mettre à jour » finira le travail"
+    if r.returncode != 0:
+        if "invalid choice" in sortie or "choix invalide" in sortie:
+            return "Routes livrées : cette version du jeu ne sait pas encore les remettre seule (Contenus → Installer)"
+        return "Routes livrées : à réessayer (voir le journal) ; « Mettre à jour » les remettra"
+    if "toutes installées" in sortie:
+        return "Routes livrées : toutes installées"
+    manque = [l for l in sortie.splitlines() if "pas maintenant" in l]
+    if manque:
+        return (f"Routes livrées : installées, sauf {len(manque)} pack(s) à réessayer au prochain « Mettre à jour »")
+    return "Routes livrées : celles qui manquaient sont installées"
+
+
+ICONES = {"openride-update": "« Mettre à jour »", "openride-mes-routes": "« Construire les routes »"}
+
+
+def verifier_icones(proj: Path) -> list[tuple[str, bool, str]]:
+    """Lot J9-R8 : les icônes « Mettre à jour » et « Construire les routes » sont dans le menu des applications
+    (posées par scripts/install.sh). Une version du jeu sans l'icône des routes (avant le lot MR1) n'est pas
+    contrôlée pour elle."""
+    apps = maison() / ".local" / "share" / "applications"
+    out = []
+    for nom, libelle in ICONES.items():
+        if nom == "openride-mes-routes" and not (proj / "scripts" / "install-icone-routes.sh").is_file():
+            continue
+        ok = (apps / f"{nom}.desktop").is_file()
+        out.append((f"L'icône {libelle} est en place", ok,
+                    "" if ok else "icône absente : relancez « Réinstaller OpenRide », « Réparer sur place »"))
+    return out
+
+
 def compter_profils() -> int:
     d = openride_dir() / "Profils"
     if not d.is_dir():
@@ -1694,6 +1754,8 @@ def reinstaller(ui: Fenetres) -> int:
         # dossier unique (lot J9-R4) : liens des anciens emplacements vers ~/OpenRide, pour toute version
         liens_compatibilite(proj, openride_dir() / "Sauvegardes" / f"avant-reinstallation-{stamp}", journal)
         ecrire_version_json(proj, choix, figees, godot, journal)
+        etape = "routes livrées avec le jeu"
+        faites.append(installer_routes_livrees(proj, journal, ui))   # lot J9-R8
         etape = "archive datée de la version"
         try:
             if choix.source == "disque" and choix.archive is not None:
@@ -1711,7 +1773,7 @@ def reinstaller(ui: Fenetres) -> int:
                         "signalez-le (journal joint).")
         etape = "vérification courte"
         ui.etape("Vérification courte (moins de 2 minutes)")
-        verifs = verification_courte(proj, godot, journal, ui, compter_profils())
+        verifs = verification_courte(proj, godot, journal, ui, compter_profils()) + verifier_icones(proj)
     except Echec as exc:
         ui.fin_etape()
         journal.ecrire(f"ÉCHEC à l'étape « {etape} » : {exc}")
