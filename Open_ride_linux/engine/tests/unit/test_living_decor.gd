@@ -381,6 +381,22 @@ func _run() -> void:
 	_check(before == after, "pause : %d véhicules figés" % before.size())
 	_check(sig_before != 0.0 and dec.frozen_signature() == sig_before,
 		"pause : signature de ce qui se fige inchangée (%.2f, lot P30)" % sig_before)
+	# MR10 : séance finie (écran de bilan) : véhicules et cyclistes du décor figés comme en pause, pas extrapolés
+	# à travers le cycliste arrêté (banc de la Corniche d'Or du 9/12)
+	var riders_before: Array = dec.cyclists.riders().map(func(r): return float(r["s"]))
+	var done_state: Dictionary = state.duplicate()
+	done_state["session_state"] = "FINISHED"
+	for i in range(20):
+		dec.step(now, 0.05, pos2, s, 0.0, float(route.sample(s)["alt_m"]), false, wind, done_state)
+		now += 0.05
+	var after_end: Array = []
+	for v in dec.traffic.vehicles:
+		after_end.append(float(v["s"]))
+	var riders_after: Array = dec.cyclists.riders().map(func(r): return float(r["s"]))
+	_check(before == after_end and riders_before == riders_after,
+		"séance finie : %d véhicules et %d cyclistes du décor figés (MR10)" % [before.size(), riders_before.size()])
+	_check(LivingDecor.road_frozen(false, {"session_state": "ERROR"}) and not LivingDecor.road_frozen(false, {"session_state": "RUNNING"}) \
+		and not LivingDecor.road_frozen(false, {}), "usagers de la route figés seulement en pause ou séance finie (MR10)")
 	var clock_before: float = dec.road_traffic.clock_s
 	dec.step(now, 0.05, pos2, s, 0.0, float(route.sample(s)["alt_m"]), true, wind, state)
 	_check(dec.road_traffic.clock_s == clock_before, "pause : circulation lointaine figée")
