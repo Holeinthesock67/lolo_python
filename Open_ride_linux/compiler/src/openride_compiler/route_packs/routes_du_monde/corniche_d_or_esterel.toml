@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-09 (passage 2026-12-09_1300, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par le skill nouvelle-route le 2026-12-08. Lieux : Saint-Raphaël (vieux port), Agay, Anthéor, Le Trayas, port de Théoule-sur-Mer.
+# 1er tour de correction (2026-12-08) : point 3 (Anthéor) retiré, raison : la route repassait sur elle-même du km 13 au km 18 (alerte repassage, 37,7 km au lieu d environ 30).
+name = "Corniche d'Or de l'Estérel"
+description = "La route du bord de mer entre roches rouges et criques, de Saint-Raphaël à Théoule."
+region = "Var, Alpes-Maritimes"
+country = "France"
+side = "depuis Saint-Raphaël"
+waypoints = [[43.4243, 6.7660], [43.4348, 6.8632], [43.4661, 6.9236], [43.5088, 6.9391]]
+ref_length_m = 29500
+ref_gain_m = 230
+tags = ["cote", "ligne", "mer"]
