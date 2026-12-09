@@ -23,10 +23,11 @@ Un agent (Claude, Gemini, Codex…) ou le propriétaire à la main suit les mêm
    installe dans le jeu (pack « Mes routes »).
 4. **Livrer dans un pack du jeu** (facultatif) : `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde`
    ouvre une PR en brouillon ; la fusion attend le go écrit du propriétaire. Après la fusion : icône
-   « OpenRide – Mettre à jour » (`scripts/update.sh`, qui amène la recette), puis dans le jeu **Contenus → pack
-   (« Routes du monde »…) → Installer** : sans paquet construit, le jeu construit les routes manquantes du pack
-   depuis leurs recettes (réseau), sans toucher aux routes déjà installées. La même route reste jouable entre-temps
-   dans « Mes routes ».
+   « OpenRide – Mettre à jour » (`scripts/update.sh`), qui amène la recette puis, à la fin, installe seule les
+   routes livrées qui manquent (`openride-core routes-livrees`, lot MR6 ; réseau ; jamais d'écrasement d'une route
+   déjà installée ; une panne ne fait pas échouer la mise à jour, la route attend la suivante). En secours, dans le
+   jeu : **Contenus → pack (« Routes du monde »…) → Installer** fait la même chose. La même route reste jouable
+   entre-temps dans « Mes routes ».
 
 Pas de minuteur ni de tâche programmée : rien ne part tout seul. Pas de notification sur le téléphone.
 
@@ -47,8 +48,9 @@ propriétaire.
 | `passages/<date>/` | un dossier par clic : journaux, `bilan.md`, `bilan.json`, images | programme |
 | `paquet/packs/mes_routes/` | dernière construction de chaque route | programme |
 
-Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/Open_ride_linux` :
-`scripts/install-icone-routes.sh` (crée aussi le pack vide ; `--uninstall` la retire).
+L'icône et le pack vide sont posés par `scripts/install.sh` (donc à chaque réinstallation, lot J9-R4). Pour la
+remettre seule, depuis `~/Games/lolo_python/Open_ride_linux` : `scripts/install-icone-routes.sh` (`--uninstall` la
+retire).
 
 ## Commandes
 
@@ -81,7 +83,9 @@ Installation de l'icône, une fois, depuis `/home/utilisateur/Games/lolo_python/
   pré-contrôle géographique sans le jeu (chantier A1, #1273, cloud ou PC). Codes : 0 accepté (alertes possibles),
   1 refusé, 2 erreur interne, 3 réseau. `--reprises-differees 0` évite d'attendre 10, 30 puis 90 min en cas de panne
   (usage interactif et programme de l'icône). Résultat : `DOSSIER/<id>/precheck.json` et `precheck.md`.
-  Tant qu'il n'existe pas : `python3 -m openride_compiler route-pack-build RECETTES --only ID --mesurer`.
+  Mesure seule (longueur et dénivelé, sans les contrôles) : `python3 -m openride_compiler route-pack-build RECETTES
+  --only ID --mesurer`. « Construire les routes » s'en sert seul au premier passage d'une route nouvelle (recette sans
+  `ref_length_m` ni `ref_gain_m`) et recopie les références mesurées dans la recette (lot MR7).
 - `python3 -m openride_compiler pack-check RECETTES PACK_CONSTRUIT --out DOSSIER --only ID` : contrôle sans Godot
   d'une route construite.
 

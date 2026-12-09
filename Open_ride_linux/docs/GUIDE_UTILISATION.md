@@ -29,9 +29,9 @@ Installation, une seule fois, depuis le dossier `Open_ride_linux/` du dépôt (a
 scripts/install.sh
 ```
 
-Le script demande le chemin de Godot 4.7.2 et crée trois icônes dans le menu des applications : **OpenRide**, **OpenRide – Libérer le trainer** et **OpenRide – Mettre à jour**. Il peut être relancé sans risque.
+Le script demande le chemin de Godot 4.7.2 et crée les icônes du menu des applications : **OpenRide**, **OpenRide – Libérer le trainer**, **OpenRide – Mettre à jour**, **OpenRide – Réinstaller** et **OpenRide – Sauvegarder tout sur le disque externe**, plus l'icône **Construire les routes** sur le bureau (pack local « Mes routes », voir `docs/PROCEDURE_NOUVELLES_ROUTES.md`). Il peut être relancé sans risque.
 
-Pour mettre à jour, cliquez sur l'icône **OpenRide – Mettre à jour**. La mise à jour est refusée s'il y a des modifications locales dans le dossier du dépôt ; vos parcours, séances et réglages (dans `~/OpenRide/`) ne sont jamais touchés.
+Pour mettre à jour, cliquez sur l'icône **OpenRide – Mettre à jour**. La mise à jour est refusée s'il y a des modifications locales dans le dossier du dépôt ; vos parcours, séances et réglages (dans `~/OpenRide/`) ne sont jamais touchés. À la fin, les routes livrées avec le jeu qui manquent encore sont installées seules (avec le réseau ; en cas de panne, elles attendent la mise à jour suivante).
 
 ## 3. Premier démarrage et appairage
 
