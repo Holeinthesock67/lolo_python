@@ -62,6 +62,8 @@ doutes : la revue des captures la cite seulement.
 | La route lévite au-dessus du terrain (démonstration sans terrain) | Terrain synthétique et contrôle route/sol dans les deux sens (#708) | V6 |
 | Herbe ou terrain 1 cm au-dessus de la route au changement de pente | Règle unique sol / route (#761) | V2 |
 | Herbe en damier, tuiles non jointives, touffes au-dessus de la route | #537 | V2, V6 |
+| Route nouvelle refusée « références à mesurer » au premier passage de « Construire les routes » (Corniche d'Or de l'Estérel, 8/12) | Mesure automatique au premier passage, références recopiées dans la recette (MR7, #1365) | aucun |
+| Moto ou voiture qui touche un cycliste du décor ou le cycliste à l'écran, contact « moto / core » aux images (Corniche d'Or, 8/12) | Marges véhicule du registre de la chaussée (MR9, #1368) | V3 |
 | Bornes kilométriques et objets du bord qui lévitent | Objets posés au sol (#869) | V4 |
 | Fenêtres de bâtiments enfoncées dans le sol sur une pente | Rez-de-chaussée relevé (#859) | V4 |
 | Troncs d'arbres dessinés devant le feuillage | Faces des cônes et troncs retournées (#762) | V9 |

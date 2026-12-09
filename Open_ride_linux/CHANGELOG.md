@@ -4,11 +4,43 @@ Toutes les évolutions notables, version par version, au format [Keep a Changelo
 Le numéro unique se trouve dans le fichier `VERSION` ; `scripts/bump-version.sh X.Y.Z` le change partout (lot O2).
 Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses lignes dans `docs/changements/<LOT>.md`, recopiées par la passe de doc (`docs/changements/README.md`).
 
+## Non publié
+
+> Passe de doc du 9 décembre (`main` d406899f) : notes MR4 à MR9 de `docs/changements/` recopiées. MR8 (#1367) viendra à la passe suivante.
+
+### Créer et livrer de nouvelles routes (lots MR4 à MR7)
+- `mes_routes.py creer ID --nom N --lieu L …` : recette d'une nouvelle route depuis des lieux publics nommés (OpenStreetMap), pré-contrôlée et rangée, sans agent ; `--correction` pour un tour de correction, deux au plus (lot MR5, #1361).
+- `mes_routes.py livrer ID --pack P` : une route acceptée à la revue des captures est mesurée au relief du pack visé, recopiée dans le pack du dépôt avec ses références, et proposée par une PR en brouillon ; la copie du jeu ne change pas de branche (lot MR5, #1361).
+- Fiche des nouvelles routes en quatre gestes (créer, construire, relire, livrer) pour tout agent (Claude, Gemini…), reprise dans AGENTS.md (lot MR5, #1361).
+- À la fin de « Mettre à jour », les routes livrées avec le jeu qui manquent (pack jamais installé, route ajoutée à un pack) sont installées comme par Contenus → Installer ; une panne de carte ne fait pas échouer la mise à jour. Commande `openride-core routes-livrees [--essai]` (lot MR6, #1362).
+- Une route nouvelle de « Mes routes » (recette sans références, comme l'écrit le skill nouvelle-route) est construite en mode mesure au premier passage, et ses références mesurées sont recopiées dans la recette ; elle était refusée (« références à mesurer », Corniche d'Or de l'Estérel, 8 décembre) (lot MR7, #1365).
+- « Construire les routes » trouve les images du banc de captures dans le dossier du scénario (captures/nominal) : le deuxième essai réel (8 décembre) avait 4 images prises mais un bilan « 0 image(s) sur 3 », route laissée en ENVIRONNEMENT (lot MR4, #1360).
+
+### Décor
+- Une moto pouvait toucher un cycliste du décor ou le cycliste à l'écran (banc de la Corniche d'Or de l'Estérel, 8 décembre : 19 images « moto / core ») : le registre de la chaussée garde maintenant une marge en travers entre un véhicule et un cycliste du décor, un petit écart derrière un véhicule devant le cycliste, et envoie à l'engine la vitesse corrigée d'un véhicule poussé devant le cycliste (lot MR9, #1368).
+
 ## 6.0.0 – 2026-12-08
 
 > **Pourquoi 6.0.0 après 2.0.0.** Les numéros 3.0, 4.0 et 5.0 nommaient des étapes du plan (cahiers `docs/3.0/` à `docs/5.0/`) et n'ont jamais été publiés seuls ; seule une préversion `v2.1.0-beta.1` est sortie entre-temps. Tout ce qui est entré sur `main` depuis la 2.0.0 du 4 novembre est publié d'un coup sous le numéro 6.0.0, celui de la dernière étape du plan (issue #1312). Il n'y aura pas de 5.0.
 >
 > Passe de doc du 5 décembre, complétée le 6 décembre (lots fusionnés du 3 au 6 décembre, `main` 97b98e8d ; le 6 décembre : #1301, #1325 à #1328, #1330, #1331, #1332, #1339) : les 37 notes de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md` puis retirées (`CS4.md` retiré sans recopie : ses lignes étaient déjà là depuis le 3 décembre), et les lots fusionnés sans note (#1310, #1315, #1319, #1320) relevés d'après leurs PR. Passes précédentes : 3 décembre (lots du 27 novembre au 3 décembre) et 27 novembre (lots du 22 au 27 novembre), plus bas dans cette section.
+
+### Complément : lots fusionnés du 6 au 7 décembre, dans la 6.0.0 (notes recopiées le 9 décembre)
+
+- Toutes les données du jeu sont dans `~/OpenRide` : parcours compilés (`Parcours/`), packs livrés (`Paquet/`) et caches du compilateur (`Cache/compilateur/`) y sont déplacés seuls au premier lancement, une fois, après une sauvegarde vérifiée des profils ; contrôle « même nombre de fichiers et même taille » avant et après, bilan en mots ; rien n'est effacé si une étape échoue ; un lien reste aux anciens emplacements pour revenir à une version plus ancienne ; `Cache/monde` n'est jamais touché (lot J9-R4, #1287).
+- Fiche `docs/PROCEDURE_IA_REINSTALLATION.md` pour qu'une IA sauvegarde, réinstalle ou répare OpenRide (citée par `AGENTS.md` et `CLAUDE.md`, copiée sur le disque externe et dans `~/OpenRide/Outils/`) (lot J9-R4, #1287).
+- Copie des skills `nouvelle-route` et `revue-captures` dans le dépôt (`docs/skills/`), dans `~/OpenRide/Outils/skills/` et sur le disque externe à chaque grosse sauvegarde (lot J9-R4, #1287).
+- L'icône « Construire les routes » est remise par `scripts/install.sh`, donc à chaque installation, réinstallation et réparation (avant : script à part, à relancer à la main) (lot J9-R4, #1287).
+- Grosse sauvegarde sur un disque externe **NTFS** (lisible sous Linux et sous Windows, monté par ntfs3 ou ntfs-3g), ext4 toujours accepté, FAT et exFAT refusés avec l'explication ; liens durs essayés pour de vrai sur le disque ; liens symboliques et droits Linux gardés dans `manifeste.json` de chaque copie et refaits à la remise ; noms illisibles sous Windows copiés quand même et dits ; dates arrondies par NTFS tolérées (lot J9-R4, #1287).
+- Le disque peut servir à autre chose : tout est dans le dossier `OpenRide/` de sa racine (ex-`OpenRide-Sauvegarde/`), créé s'il manque ; rien n'est lu, écrit ni effacé en dehors ; `Donnees/derniere.txt` remplace le lien `derniere` (lot J9-R4, #1287).
+- Grosse sauvegarde : quand le dépôt du PC est incomplet (clone partiel), la copie datée du jeu est reprise depuis GitHub au lieu d'être sautée ; si elle manque quand même et qu'aucune version du jeu n'est sur le disque, le bilan dit « Données sauvegardées, mais la copie du jeu manque » au lieu de « Tout est sauvegardé » (lot J9-R7, #1358).
+- Historique : si la liste des séances n'arrive pas (réponse perdue pendant un gel de l'image), le jeu la redemande toutes les 10 s, 6 fois au plus, au lieu de rester sur « Chargement… » (lot HR1, #1348).
+- Diagnostic : la ligne « [bande] » du journal (sonde du lot BG1, #1237) est retirée ; le clignotement de la bande des écarts n'a plus été revu et le fil est fermé (6 décembre). Rien ne change à l'écran (lot B1, #1346).
+- Journal : la ligne « Échauffement » donne toutes les 5 s la puissance et la cadence moyennes des 5 dernières secondes (avant : la puissance de l'instant, sans cadence). Rien ne change à l'écran ni sur le vélo (lot B3, #1345).
+- Documentation : 20 vieux audits, revues, recettes et études d'octobre à mi-novembre rangés dans `docs/archives/` (liens mis à jour) ; mentions périmées du monde ouvert corrigées dans le README et les crédits du guide ; contrat `worldgen_v1.md` et § 13 de `world_format_v1.md` marqués « retiré » (lot MO3) ; `SUIVI_AVANCEMENT.md` allégé de 277 à 166 Ko : les 289 lignes déjà cochées jusqu'au 3 décembre rangées dans `docs/archives/`, toutes les cases ouvertes gardées (lot MD1, #1347).
+- Le banc de captures ne compte plus comme une écriture du jeu le journal que « Construire les routes » écrit dans ~/OpenRide/MesRoutes/passages (faux échec du premier essai réel, 7 décembre) (lot MR3, #1355).
+- Banc : l'essai d'endurance relance l'engine s'il meurt (2 fois au plus), reprend la séance ou la manche et compte l'incident à part (« engine relancé ») ; rien ne change dans le jeu (lot EN1d, #1352).
+- Sonde de performance (`--perf-probe`) : colonnes `obj_total`, `resources`, `orphans` (objets, ressources et nœuds orphelins de Godot) ; essai d'endurance : `--manches N` arrête la saison après N manches (lot ME1, #1349).
 
 ### Retours de l'essai du 5 décembre et confidentialité (lots BR6, GA1, GR1, IN1, MN1, #1325)
 - Dernier survivant : les bots attaquent avant les arches (toujours s'ils sont menacés) et vident leur réserve au fil de la course, au lieu de rouler à l'économie jusqu'au bout ; le bandeau écrit « X attaque » (lot BR6, #1332).

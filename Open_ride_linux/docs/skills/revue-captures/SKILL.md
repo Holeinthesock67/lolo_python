@@ -26,8 +26,15 @@ Réponds en français, en phrases simples.
 - Le pack local sur le PC : `~/OpenRide/MesRoutes/recettes/`, `a_construire.txt`, `a_installer.txt`, `statut.json`.
 - Le jeu de calibration : `/mnt/project-files/routes-auto/calibration/` (`etiquettes.csv`, `ETAT.md`).
 
-Ne relis que les routes À RELIRE ou ÉCHEC du passage. Une route RÉSEAU est déjà remise dans la liste : cite-la
-seulement.
+Ne relis que les routes À RELIRE ou ÉCHEC du passage. Une route RÉSEAU ou ENVIRONNEMENT (délai dépassé, outil
+absent, images manquantes faute de temps) est déjà remise dans la liste : cite-la seulement, avec la cause du bilan,
+sans tour de correction ni planche. Une image prise pendant le chargement (écran noir, décor absent au départ, HUD
+vide) est un échec d'environnement (catalogue E1 à E5), pas un défaut V1 à V10.
+
+Pour chaque défaut, note son **origine** : `recette`, `jeu`, `outil` ou `reseau` (champ `origine` du verdict,
+colonne « Cause » du tableau de statut). Une alerte du pré-contrôle (lacets serrés, tracé qui se croise, voie
+rapide) n'est jamais une faute de recette en soi : regarde ce point sur les images, et ne corrige que si l'image
+montre un défaut.
 
 ## Critères (une seule source : ce tableau)
 
@@ -107,8 +114,10 @@ précédent de la même empreinte (sha256 de l'image).
   remets l'identifiant dans `a_construire.txt`.
 - **Deux tours au plus** par route (compteur `tours` de `statut.json`, partagé avec le skill nouvelle-route).
   Au-delà : **BLOQUÉE**, le propriétaire choisit « réessayer autrement » ou « abandonner ».
-- Défaut du jeu (même défaut sur des routes saines, outil planté, route sous l'herbe partout) : ne touche pas à la
-  recette ; signale-le à part dans ton message, la route attend.
+- Défaut du jeu (même défaut sur des routes saines, outil planté, route sous l'herbe partout, mer à îles, tunnel en
+  virage) : ne touche pas à la recette et ne remets PAS la route dans `a_construire.txt` (elle ne serait que
+  rejouée à chaque clic) ; état DOUTE avec la raison « défaut du jeu : … », signale-le à part dans ton message, la
+  route attend sa correction.
 - Points publics seulement, 4 décimales, aucune donnée personnelle, jamais de coordonnées dans tes messages.
 
 ## Sorties
@@ -121,6 +130,12 @@ précédent de la même empreinte (sha256 de l'image).
    `statut.json` mis à jour (état, raison, tours), routes PRÊTES ajoutées à `a_installer.txt` (le programme les
    installera au prochain clic, ou l'action « Installer seulement les routes validées » de l'icône), recettes
    corrigées et leurs identifiants remis dans `a_construire.txt`.
+   Puis, une fois `verdicts.json` et la planche écrits dans les fichiers du projet, libère la place sur le PC :
+   `python3 scripts/mes_routes.py nettoyer` (depuis `Open_ride_linux/`, avec `--essai` d'abord si tu as un doute).
+   Il efface seul les images des routes installées, refusées, bloquées ou retirées, les dossiers de travail et les
+   images des passages plus anciens que les 3 derniers ; il garde les images des routes À RELIRE, DOUTE ou ÉCHEC,
+   les bilans et les rapports. Donne la place libérée dans ton message. S'il répond qu'un passage est en cours,
+   n'insiste pas.
 4. **Message dans le fil** (obligatoire, c'est le signal de fin) : le tableau de statut en quelques lignes, la planche
    jointe, et ce que le propriétaire a à faire (regarder N doutes ; choisir pour les routes BLOQUÉES ; cliquer
    l'icône pour reconstruire les routes corrigées). Une route PRÊTE n'est pas un go de fusion : rien n'entre dans un
@@ -134,7 +149,8 @@ INSTALLÉE : sur le PC, depuis `Open_ride_linux/`, `python3 scripts/mes_routes.p
 sans `--essai`, avec `--entete` pointant vers un fichier qui contient les lignes d'attribution demandées pour les PR.
 La commande mesure au relief du pack, ouvre une PR en brouillon et note `pack` et `pr` dans `statut.json`. Donne le
 lien dans le fil ; la fusion attend le go écrit du propriétaire et un passage du pack au banc PC
-(`build_pack_base.sh`, `pack-check`).
+(`build_pack_base.sh`, `pack-check`). Après la fusion, l'icône « OpenRide – Mettre à jour » installe seule la route
+dans le jeu (lot MR6) ; rien d'autre à faire.
 
 ## Calibration
 
@@ -150,4 +166,4 @@ tiré au sort, sans bandeau : ne lis jamais la colonne « origine » d'`etiquett
 
 - Pas de banc ni de capture ; pas de clic sur l'icône ; pas de PR pour une route du pack local.
 - Ne touche jamais `~/OpenRide/Cache/monde` ni au jeu installé.
-- N'efface aucune image ni aucun passage.
+- N'efface rien à la main : seule la commande `mes_routes.py nettoyer` efface, avec ses règles.

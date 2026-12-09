@@ -36,7 +36,12 @@ def _commands(text: str) -> list[list[str]]:
 
 def _compiler_commands() -> set[str]:
     block = CLI.read_text(encoding="utf-8").split("COMMANDS = {", 1)[1].split("}", 1)[0]
-    return set(re.findall(r'"([a-z0-9-]+)"\s*:', block))
+    names = set(re.findall(r'"([a-z0-9-]+)"\s*:', block))
+    # route-precheck et route-prefetch (NR1, NR2) sont branchées à part par route_precheck.add_parsers
+    precheck = (CLI.parent / "route_precheck.py").read_text(encoding="utf-8")
+    if "def add_parsers" in precheck:
+        names |= set(re.findall(r'\("(route-[a-z]+)", "', precheck.split("def add_parsers", 1)[1]))
+    return names
 
 
 def _subparsers(parser):

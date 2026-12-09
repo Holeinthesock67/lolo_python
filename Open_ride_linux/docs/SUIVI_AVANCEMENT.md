@@ -2,7 +2,7 @@
 
 > Depuis le 22 novembre 2026, les PR n'écrivent plus dans ce fichier : chaque lot laisse sa ligne dans `docs/changements/<LOT>.md`, recopiée ici par la passe de doc (`docs/changements/README.md`).
 
-Mise à jour : 6 décembre 2026 (version 6.0.0 : notes de `docs/changements/` rassemblées, lots fusionnés du 3 au 6 décembre au §1, recompte des cases au §3) ; précédente : 3 décembre 2026 (passe de doc : notes de `docs/changements/` rassemblées, lots fusionnés du 27 novembre au 3 décembre au §1, PR encore ouvertes notées) ; précédente : 27 novembre 2026 (passe de doc : notes de `docs/changements/` rassemblées, lots fusionnés du 22 au 27 novembre au §1) ; précédente : 19 novembre 2026 (relevé des statuts sur `main` après les fusions du 8 au 19 novembre : cases cochées et numéros de PR, §1 « Fusions du 13 au 19 novembre » ; aucun nombre de tests écrit, voir `scripts/recompte_tests.py`) ; précédente : 27 octobre 2026 (fusions du jour : séries O, P, Q, X, modules purs des séries T et V, contrat 1.4, W0, Y1 ; statuts remis à l'état de `main` et essais restants rassemblés au §3) ; précédente : 24 octobre (cahiers de la série N ; fusions E1, K1 à K5, K8, braquets réactifs et deux boîtiers du Click)
+Mise à jour : 9 décembre 2026 (notes du 6 au 9 décembre rassemblées au §1) ; précédente : 6 décembre 2026 (version 6.0.0 : notes de `docs/changements/` rassemblées, lots fusionnés du 3 au 6 décembre au §1, recompte des cases au §3) ; précédente : 3 décembre 2026 (passe de doc : notes de `docs/changements/` rassemblées, lots fusionnés du 27 novembre au 3 décembre au §1, PR encore ouvertes notées) ; précédente : 27 novembre 2026 (passe de doc : notes de `docs/changements/` rassemblées, lots fusionnés du 22 au 27 novembre au §1) ; précédente : 19 novembre 2026 (relevé des statuts sur `main` après les fusions du 8 au 19 novembre : cases cochées et numéros de PR, §1 « Fusions du 13 au 19 novembre » ; aucun nombre de tests écrit, voir `scripts/recompte_tests.py`) ; précédente : 27 octobre 2026 (fusions du jour : séries O, P, Q, X, modules purs des séries T et V, contrat 1.4, W0, Y1 ; statuts remis à l'état de `main` et essais restants rassemblés au §3) ; précédente : 24 octobre (cahiers de la série N ; fusions E1, K1 à K5, K8, braquets réactifs et deux boîtiers du Click)
 Références : SRS v1.1, Contrat IPC v1, Format `.world` v1, audit du 23 octobre (`docs/archives/AUDIT_2026-10-23.md`)
 Vérification du 24 octobre (`docs/archives/VERIFICATION_2026-10-24.md`) : constats R1, R2 et S1 corrigés.
 Revue de code du 24 octobre (`docs/archives/REVUE_CODE_2026-10-24.md`) : diagnostic du Click à deux boîtiers, message du lanceur, pente NaN et lint corrigés.
@@ -172,6 +172,25 @@ Notes de `docs/changements/` recopiées (case vide : recette, banc PC ou capture
 - [ ] EN1c : critères de l'essai court (mémoire depuis la manche 5, saccades de transition à part) (fusionné le 6 décembre, #1339).
 - [ ] 6.0.1, mémoire en Course : la mémoire statique de Godot monte de ~2,5 Mo/min pendant une Course de 25 min (essai complet du 29/11, ~60 Mo par course, rendus à la fermeture du jeu) ; cause à mesurer (compteurs d'objets, de ressources et de nœuds orphelins de Godot pendant une Course longue) (relevé de #1339).
 - [ ] 6.0.1, vélodrome : gel de 3,5 à 5,8 s à la première épreuve de piste (31 puis 10 pipelines de rendu compilés) ; préchauffer les pipelines de la salle pendant le chargement, comme les portiques du Grand Prix (relevé de #1339).
+
+### Fusions du 6 au 9 décembre (passe de doc du 9 décembre)
+
+Notes de `docs/changements/` recopiées (case vide : recette, banc PC ou essai encore à faire). `main` d406899f.
+
+- [ ] J9-R4 et J9-R5 : dossier unique `~/OpenRide` (déménagement automatique, `install_paths.py`), fiche IA, skills sauvegardées ; essai sur dossier vierge dans le cloud ; reste au PC : déménagement réel après une grosse sauvegarde vérifiée (file des bancs, hors manche du samedi) (#1287).
+- [ ] J9-R7 : constaté à la première sauvegarde réelle du 7 décembre (disque NTFS, données complètes, 0 version du jeu sur le disque) ; à revérifier par une nouvelle sauvegarde après la mise à jour du jeu (#1358).
+- [ ] HR1 : `list_history` relancée sans réponse (comme `league_status`), test instable `historique_ftp` du banc des menus (#1348).
+- [ ] B1 : sonde `strip_watch.gd` retirée (BG1 fermé sans défaut revu, 6 décembre) (#1346).
+- [ ] B3 : ligne « Échauffement : … s, cible … W, puissance … W, cadence … tr/min (moyennes sur 5 s) » au journal (#1345).
+- [ ] MD1 : ménage de la documentation (archives, monde ouvert retiré dans le README, le guide et les contrats) (#1347).
+- [ ] MR3 : `sim_bench.home_changes` ignore `~/OpenRide/MesRoutes/passages` ; essai MR1 du 7/12 (Planche des Belles Filles) : 14 images relues, aucun défaut (#1355).
+- [ ] EN1d : relance de l'engine dans `essai_endurance.py`, ligne et section « Engine relancé » du verdict (#1352).
+- [ ] ME1 : mesure de la mémoire statique de Godot en Course de 25 min (`essai_endurance.py --native --phase saison --manches 1`), sur le PC après la nuit du 6 au 7/12 ; cause à nommer d'après la dérive des compteurs (#1349).
+- [ ] MR4 : `mes_routes.py` compte les images de `captures/` en profondeur (`rglob`) ; le faux runner du test écrit dans `captures/nominal`, comme `sim_bench.py` ; essai MR du 8/12 (Planche des Belles Filles) : banc OK, 4 images (#1360).
+- [ ] MR5 : `mes_routes.py creer` (Nominatim, pré-contrôle, états, tours) et `livrer` (PRÊTE ou INSTALLÉE seulement, pré-contrôle au `pack.toml` du pack, arbre de travail jetable, `--essai`, `--entete`), fiche et AGENTS.md en quatre gestes, skills réduits à ces commandes ; tests `test_mes_routes.py` ; essais réels en `--essai` : Corniche d'Or de l'Estérel créée (29,7 km) et livrée (29 500 m, 230 m au relief IGN) (#1361).
+- [ ] MR6 : `contents.install_missing_packs`, `openride-core routes-livrees`, étape de `scripts/update.sh` (`OPENRIDE_NO_ROUTES`) ; tests `test_routes_livrees.py` ; essai `--essai` sur le PC le 8/12 : Routes du monde et Tours célèbres à compléter (#1362).
+- [ ] MR7 : `mes_routes.py` passe `--mesurer` à `route-pack-build` quand la recette n'a pas de références, puis écrit `ref_length_m` et `ref_gain_m` lus au journal (« mesure à recopier ») ; tests `test_mes_routes.py` ; mesure réelle de la Corniche : 29 500 m, 240 m (#1365).
+- [ ] MR9 : `road_space.VEHICLE_MARGIN_WIDTH_M` (0,25 m, véhicule et usager non coureur), `VEHICLE_MARGIN_LEN_M` (0,3 m, coureur et véhicule) ; `session._road_space_step` écrit `step_mps` d'un véhicule corrigé ; tests `test_road_space.py`. Rejeu `contacts_replay` + `rejeu_contacts.gd` sur la Corniche d'Or (45 à 75 km/h, 0 et 4 bots) : 222 images de contact « moto / cycliste » à 70 km/h avant, 0 après pour les véhicules ; reste 5 images « core / core » à 75 km/h avec 4 bots (cyclistes du décor entre eux, hors banc) (#1368).
 
 ## 2. Ce qui a été testé
 

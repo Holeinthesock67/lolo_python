@@ -17,6 +17,7 @@ Ce mode d'emploi suffit seul pour installer OpenRide, le sauvegarder et le réin
 | `Themes/` | thèmes et biomes installés | oui |
 | `Parcours/` | parcours compilés, démos comprises | oui |
 | `Paquet/` | packs livrés construits sur le PC (Cols célèbres, Tours célèbres…) | oui |
+| `MesRoutes/` | le pack local « Mes routes » : recettes des nouvelles routes, listes, passages de « Construire les routes » | oui |
 | `config.toml` | réglages du PC (graphisme, son, trainer, Click) | oui |
 | `Cache/` | cartes et monde généré (`Cache/monde`), caches du compilateur (`Cache/compilateur` : relief, couverture du sol, OpenStreetMap) | oui, en lecture seule |
 | `Outils/` | le programme « Réinstaller OpenRide », ce LISEZMOI, la fiche pour une IA (`PROCEDURE_IA.md`) et les skills de création de parcours (`skills/`) | oui |
@@ -61,7 +62,8 @@ Il faut Python 3.14 sur le PC (paquets `python3.14` et `python3.14-venv`) : s'il
 
 - si le disque de sauvegarde est branché, la grosse sauvegarde vous est proposée (conseillé : « Sauvegarder d'abord ») ;
 - une sauvegarde rapide de vos données et une copie de chaque profil sont faites sur le PC ;
-- après la mise à jour, une archive datée de la nouvelle version est gardée sur le PC, pour pouvoir la réinstaller sans réseau.
+- après la mise à jour, une archive datée de la nouvelle version est gardée sur le PC, pour pouvoir la réinstaller sans réseau ;
+- à la fin, les routes livrées avec le jeu qui manquent encore (une route ajoutée à un pack, un pack jamais installé) sont installées comme par **Contenus → Installer**, avec le réseau ; une panne ne fait pas échouer la mise à jour, la route attend la suivante.
 
 **Revenir à une version précédente :** lancez **OpenRide – Réinstaller**, choisissez la source (GitHub, disque externe ou archive du PC), puis une version plus ancienne dans la liste. Vos profils restent en place. Pour revenir ensuite à la dernière version, utilisez **Mettre à jour** ou réinstallez la version la plus récente.
 
@@ -133,7 +135,7 @@ Le programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester
 
 ## 7. Outils de création de parcours
 
-Les outils de création de parcours (compilateur, recettes, bancs, et plus tard l'icône « Construire les routes ») vivent dans le dossier du jeu, qui est une copie du dépôt GitHub : une réinstallation les remet avec le jeu, à la même version. Le pack local « Mes routes » est dans `~/OpenRide`, donc dans les sauvegardes.
+Les outils de création de parcours (compilateur, recettes, bancs, et l'icône « Construire les routes ») vivent dans le dossier du jeu, qui est une copie du dépôt GitHub : une réinstallation les remet avec le jeu, à la même version. Le pack local « Mes routes » est dans `~/OpenRide`, donc dans les sauvegardes.
 
 Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude. Une copie de leurs fichiers est gardée à trois endroits : dans le dépôt GitHub (`Open_ride_linux/docs/skills/`), sur le PC (`~/OpenRide/Outils/skills/`) et sur le disque externe (`OpenRide/Outils/skills/`, refaite à chaque grosse sauvegarde). Si le compte les a perdus, réimportez-les dans Claude (**Réglages**, **Capacités**, **Skills**, puis importer le dossier de la skill).
 
