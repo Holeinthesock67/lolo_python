@@ -159,6 +159,24 @@ func _test_placement() -> void:
 		"grand lac : %d bouquets sur l'eau avant, %d après ; rive est inchangée (%d)" % [west_dry, west_wet, east_wet])
 	_check(not ForestImpostors.in_water(levels, 10, 10, 305.0) and ForestImpostors.in_water(levels, 10, 10, 300.0)
 		and not ForestImpostors.in_water(levels, 60, 10, 290.0), "in_water : niveau du lac, rive haute, hors du lac")
+	# MR11 : pas de bouquet dans une aire d'eau du monde (mer sur la moitié ouest, avec une île), hors des îles
+	var sea_ring := [[-100.0, -100.0], [1950.0, -100.0], [1950.0, 5100.0], [-100.0, 5100.0]]
+	var isle := [[500.0, 500.0], [1500.0, 500.0], [1500.0, 1500.0], [500.0, 1500.0]]
+	forest.water_areas = func(_r: Rect2) -> Array: return [{"outer": sea_ring, "holes": [isle]}]
+	var sea := _instances(forest.prepare_tile(0, 0, flat, route, theme))
+	forest.water_areas = Callable()
+	var on_sea := 0
+	var on_isle := 0
+	var on_land := 0
+	for it in sea:
+		if it[0] >= 500.0 and it[0] <= 1500.0 and it[2] >= 500.0 and it[2] <= 1500.0:
+			on_isle += 1
+		elif it[0] < 1930.0:
+			on_sea += 1
+		elif it[0] > 2100.0:
+			on_land += 1
+	_check(on_sea == 0 and on_isle > 10 and on_land == east_dry,
+		"mer du monde : %d bouquets sur l'eau, %d sur l'île, terre inchangée (%d) (MR11)" % [on_sea, on_isle, on_land])
 	# Coupé ou sans hauteurs
 	forest.enabled = false
 	_check(forest.prepare_tile(0, 0, flat, route, theme).is_empty(), "--forest=off : aucune préparation")

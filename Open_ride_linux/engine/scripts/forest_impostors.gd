@@ -35,6 +35,7 @@ const QualityPresets := preload("res://scripts/quality_presets.gd")
 const ImpostorShader := preload("res://shaders/tree_impostor.gdshader")
 const PerfProbe := preload("res://scripts/perf_probe.gd")
 const BgTasks := preload("res://scripts/bg_tasks.gd")
+const ExclusionZones := preload("res://scripts/exclusion_zones.gd")
 
 ## Début des imposteurs : fin du LOD 1 des arbres proches (tree_renderer.gd LOD1_MAX_DIST_M).
 const BEGIN_M := 1500.0
@@ -69,6 +70,10 @@ const WARM_SIZE_M := 0.002
 var biome_model = null
 ## (x, z) -> vrai près de l'eau (oasis des déserts) ; invalide : aucun palmier au désert (comme tree_renderer).
 var near_water := Callable()
+## Lot MR11 : (Rect2) -> aires d'eau du monde qui touchent ce rectangle ({outer, holes}, mer comprise, comme
+## world_streamer._get_water_areas) ; aucun bouquet dans l'eau, hors des îles. Invalide : seuls les grands lacs d'EA2
+## (`water_levels`) sont évités (Corniche d'Or, 9/12 : forêts lointaines en points sombres sur la mer).
+var water_areas := Callable()
 ## Faux : aucune forêt lointaine (`--forest=off`, essai au banc).
 var enabled := true
 ## Temps du dernier prepare_tile, en ms, et nombre de bouquets.
@@ -336,6 +341,13 @@ func prepare_tile(tile_x: int, tile_z: int, heights: PackedFloat32Array, route, 
 	var looks := {}        # cache de VegetationPlacer.look_at (biome et paysage de la tuile)
 	var crowns := {}       # indice d'espèce -> crown_look
 	var forced: String = model.forced if biomes_on else ""
+	var waters: Array = water_areas.call(tile) if water_areas.is_valid() else []
+	var water_zones = null
+	var island_zones = null
+	if not waters.is_empty():
+		var zs := water_zones_of(waters)
+		water_zones = zs[0]
+		island_zones = zs[1]
 	# Grilles du bruit de densité (mêmes nœuds et mêmes opérations que VegetationPlacer._place_noise)
 	var ns := VegetationPlacer.NOISE_SCALE_M
 	var ns2 := VegetationPlacer.NOISE_SCALE2_M
@@ -386,6 +398,8 @@ func prepare_tile(tile_x: int, tile_z: int, heights: PackedFloat32Array, route, 
 				continue
 			if not water_levels.is_empty() and in_water(water_levels, ci, cj, y):
 				continue
+			if water_zones != null and water_zones.contains(px, pz) and not island_zones.contains(px, pz):
+				continue   # MR11 : mer, lac ou rivière du monde
 			# Espèce et densité du point (biome tiré selon les poids, comme VegetationPlacer.assign_species)
 			var look_c: Dictionary = generic
 			var density := theme_density
@@ -466,6 +480,25 @@ func prepare_tile(tile_x: int, tile_z: int, heights: PackedFloat32Array, route, 
 			"center": Vector3(x0 + (cx + 0.5) * CELL_M, 0.5 * (y_lo + y_hi), z0 + (cz + 0.5) * CELL_M)}
 	last_profile = {"total_ms": (Time.get_ticks_usec() - t_start) / 1000.0, "bouquets": total, "candidats": per_side * per_side}
 	return {"tile_key": Vector2i(tile_x, tile_z), "cells": cells, "count": total}
+
+
+## Lot MR11 : [eau, îles] en ExclusionZones à partir des aires d'eau ({outer, holes}), comme TreeRenderer.exclude_water.
+static func water_zones_of(waters: Array) -> Array:
+	var outers := []
+	var holes := []
+	for w in waters:
+		if typeof(w) != TYPE_DICTIONARY or typeof(w.get("outer", null)) != TYPE_ARRAY:
+			continue
+		var ring := VegetationPlacer._packed_ring(w["outer"])
+		if ring.size() < 3:
+			continue
+		outers.append(ring)
+		var hs = w.get("holes", [])
+		if typeof(hs) == TYPE_ARRAY:
+			for h in hs:
+				if typeof(h) == TYPE_ARRAY and (h as Array).size() >= 3:
+					holes.append(VegetationPlacer._packed_ring(h))
+	return [ExclusionZones.new(outers), ExclusionZones.new(holes)]
 
 
 ## Vrai si le bouquet de hauteur `y` de la maille (ci, cj) est dans un grand lac : un coin de la maille dans l'eau
