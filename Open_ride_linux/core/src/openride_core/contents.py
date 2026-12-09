@@ -576,6 +576,31 @@ def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], No
     return f"Pack installé : {done} {unit}(s) sur {total}" + (f", {refused} refusé(s)." if refused else ".") + note
 
 
+def install_missing_packs(dirs: ContentDirs, packs: list[str] | None = None, essai: bool = False,
+                          install: Callable[[ContentDirs, str, Callable[[int], None]], str] | None = None
+                          ) -> list[tuple[str, str, str]]:
+    """Lot MR6 (demande du 8/12) : à la fin de « Mettre à jour », routes livrées avec le jeu qui manquent encore
+    (pack pas encore installé, ou route ajoutée à un pack par une mise à jour). Même chemin que Contenus →
+    Installer (`install_base_pack`) : copie depuis le paquet, sinon construction depuis les recettes (réseau),
+    jamais d'écrasement d'un parcours compilé. Renvoie (pack, état avant, phrase) par pack non complet ; une
+    panne (réseau, compilateur) n'arrête pas les autres packs et laisse le pack pour la mise à jour suivante."""
+    install = install or install_base_pack
+    done: list[tuple[str, str, str]] = []
+    for pack in packs if packs is not None else base_packs():
+        item = pack_item(dirs, pack)
+        if item is None or item["state"] == "installed":
+            continue
+        label = item["label"]
+        if essai:
+            done.append((pack, item["state"], f"{label} : à compléter"))
+            continue
+        try:
+            done.append((pack, item["state"], f"{label} : {install(dirs, pack, lambda pct: None)}"))
+        except (ContentError, OSError, subprocess.SubprocessError) as exc:
+            done.append((pack, item["state"], f"{label} : pas maintenant ({exc}) ; réessayé à la prochaine mise à jour"))
+    return done
+
+
 def install_archive(a: dict[str, Any], dirs: ContentDirs, progress: Callable[[int], None]) -> str:
     if a["kind"] == "theme":
         args = ["theme-install", str(a["path"])]

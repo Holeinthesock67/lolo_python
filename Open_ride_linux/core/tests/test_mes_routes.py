@@ -578,3 +578,151 @@ def test_measured_refs_reads_the_last_line(tmp_path):
     log.write_text("x\n  a : mesure à recopier : ref_length_m = 100 ; ref_gain_m = 10\n", encoding="utf-8")
     assert mr.measured_refs(log) == (100, 10)
     assert mr.has_refs("ref_length_m = 1\n") and not mr.has_refs("# ref_length_m dans un commentaire\n")
+
+
+# ------------------------------------------------------------------------------------- livrer (lot MR5)
+
+RECETTE = '''# Recette écrite par le skill nouvelle-route.
+name = "Corniche"
+side = "depuis A"
+waypoints = [
+  [43.4243, 6.7660],
+  [43.5088, 6.9391],
+]
+ref_length_m = 1
+tags = ["cote", "ligne"]
+'''
+
+
+def test_delivered_recipe_puts_measured_refs_after_waypoints():
+    out = mr.delivered_recipe(RECETTE, 29500, 230, "Livrée.")
+    lines = out.splitlines()
+    assert lines[0] == "# Livrée."
+    assert "ref_length_m = 1" not in out
+    i = lines.index("]")
+    assert lines[i + 1: i + 3] == ["ref_length_m = 29500", "ref_gain_m = 230"]
+    assert lines[-1] == 'tags = ["cote", "ligne"]'
+
+
+def test_delivered_recipe_needs_waypoints():
+    with pytest.raises(ValueError):
+        mr.delivered_recipe('name = "x"\n', 1000, 10, "n")
+
+
+def test_measure_value_rounds_like_the_compiler():
+    assert mr.measure_value(29536) == 29500 and mr.measure_value(237) == 240 and mr.measure_value(3) == 10
+
+
+def _deliverable(tmp_path, etat):
+    pack = _pack(tmp_path, ("corniche",))
+    (pack.recettes / "corniche.toml").write_text(RECETTE, encoding="utf-8")
+    mr.save_status(pack, {"corniche": {"etat": etat, "tours": 0, "passage": "2026-12-08_0900"}})
+    return pack
+
+
+@pytest.mark.parametrize("etat", ["À RELIRE", "DOUTE", "ÉCHEC", "ENVIRONNEMENT"])
+def test_livrer_refuses_a_route_not_accepted(tmp_path, capsys, etat):
+    pack = _deliverable(tmp_path, etat)
+    called = []
+    assert mr.cmd_livrer(pack, "corniche", "routes_du_monde", essai=True,
+                         measure=lambda *a: called.append(a) or (1000, 10, "")) == 1
+    assert not called and "captures acceptées" in capsys.readouterr().out
+
+
+def test_livrer_refuses_unknown_pack_and_existing_name(tmp_path, capsys):
+    pack = _deliverable(tmp_path, "PRÊTE")
+    assert mr.cmd_livrer(pack, "corniche", "pas_de_pack", essai=True, measure=lambda *a: (1000, 10, "")) == 1
+    assert "pack inconnu" in capsys.readouterr().out
+    (pack.recettes / "alpe_d_huez.toml").write_text(RECETTE, encoding="utf-8")
+    mr.save_status(pack, {"alpe_d_huez": {"etat": "PRÊTE"}})
+    assert mr.cmd_livrer(pack, "alpe_d_huez", "routes_du_monde", essai=True, measure=lambda *a: (1000, 10, "")) == 1
+    assert "existe déjà" in capsys.readouterr().out
+
+
+def test_livrer_essai_shows_the_recipe_without_git(tmp_path, capsys, monkeypatch):
+    pack = _deliverable(tmp_path, "PRÊTE")
+    monkeypatch.setattr(mr, "git", lambda *a: pytest.fail("pas de git en essai"))
+    seen = []
+
+    def measure(recipe, pack_toml, rid, work, project):
+        seen.append(pack_toml)
+        return 29500, 230, "89 % en voie rapide"
+    assert mr.cmd_livrer(pack, "corniche", "routes_du_monde", essai=True, measure=measure) == 0
+    out = capsys.readouterr().out
+    assert seen[0].parent.name == "routes_du_monde"          # relief du pack visé, pas celui de « Mes routes »
+    assert "ref_length_m = 29500" in out and "passage 2026-12-08_0900" in out and "voie rapide" in out
+
+
+def test_livrer_network_failure_is_not_delivered(tmp_path, capsys):
+    pack = _deliverable(tmp_path, "PRÊTE")
+
+    def measure(*a):
+        raise RuntimeError("réseau indisponible")
+    assert mr.cmd_livrer(pack, "corniche", "routes_du_monde", essai=True, measure=measure) == 1
+    assert "pas livrée" in capsys.readouterr().out
+
+
+# -------------------------------------------------------------------------------------- creer (lot MR5)
+
+def _geo(q):
+    return {"Port A": (43.42424, 6.76543, "Port A, Ville"), "Col B": (43.5, 6.9, "Col B")}.get(q)
+
+
+def _pre(code, controles=(), mesures=None):
+    def run(src, rid, out, project):
+        assert (src / "pack.toml").is_file() and (src / f"{rid}.toml").is_file()
+        return code, {"controles": list(controles), "mesures": mesures or {"length_m": 29536, "gain_m": 237}}, "fin"
+    return run
+
+
+def _creer(pack, code=0, controles=(), **kw):
+    args = dict(rid="corniche", name='Corniche "d\'Or"', lieux=["Port A", "Col B"], region="Var", country="France",
+                tags=["cote", "ligne"], geocode=_geo, precheck=_pre(code, controles))
+    args.update(kw)
+    return mr.cmd_creer(pack, **args)
+
+
+def test_creer_writes_recipe_and_ranks_it(tmp_path, capsys):
+    pack = _pack(tmp_path, ())
+    alert = {"code": "voies", "etat": "alerte", "raison": "89 % en voie rapide"}
+    assert _creer(pack, controles=[alert]) == 0
+    text = (pack.recettes / "corniche.toml").read_text(encoding="utf-8")
+    assert "waypoints = [[43.4242, 6.7654], [43.5000, 6.9000]]" in text
+    assert 'name = "Corniche \\"d\'Or\\""' in text and 'side = "depuis Port A"' in text
+    assert "ref_length_m" not in text and "Lieux : Port A ; Col B." in text
+    assert mr.read_list(pack.a_construire) == ["corniche"]
+    st = mr.load_status(pack)["corniche"]
+    assert st["etat"] == "À FAIRE" and st["tours"] == 0 and "voie rapide" in st["raison"]
+    assert "29.5 km" in capsys.readouterr().out
+
+
+def test_creer_accepts_coordinates_and_refuses_bad_input(tmp_path):
+    pack = _pack(tmp_path, ())
+    assert _creer(pack, lieux=["43.1,6.2", "Col B"], geocode=lambda q: pytest.fail(q) if q != "Col B" else _geo(q)) == 0
+    assert _creer(pack, rid="Corniche-É") == 2
+    assert _creer(pack, rid="autre", tags=["côte"]) == 2
+    assert _creer(pack, rid="autre", lieux=["Port A"]) == 2
+    assert _creer(pack, rid="autre", lieux=["Port A", "Nulle part"]) == 1
+    assert _creer(pack) == 2                       # existe déjà : passer par --correction
+    assert not (pack.recettes / "autre.toml").exists()
+
+
+def test_creer_refusal_then_two_corrections_then_blocked(tmp_path, capsys):
+    pack = _pack(tmp_path, ())
+    refus = [{"code": "proximite", "etat": "refus", "raison": "point 2 à 357 m de toute route"}]
+    assert _creer(pack, code=1, controles=refus) == 1
+    assert mr.load_status(pack)["corniche"]["etat"] == "REFUSÉE" and not mr.read_list(pack.a_construire)
+    assert _creer(pack, code=1, controles=refus, correction="point 2 déplacé sur le quai") == 1
+    assert _creer(pack, code=1, controles=refus, correction="point 2 retiré") == 1
+    st = mr.load_status(pack)["corniche"]
+    assert st["etat"] == "BLOQUÉE" and st["tours"] == 2
+    text = (pack.recettes / "corniche.toml").read_text(encoding="utf-8")
+    assert "Tour de correction 1" in text and "Tour de correction 2" in text
+    assert _creer(pack, correction="encore") == 1 and "propriétaire" in capsys.readouterr().out
+
+
+def test_creer_network_is_ranked_and_essai_writes_nothing(tmp_path):
+    pack = _pack(tmp_path, ())
+    assert _creer(pack, essai=True) == 0 and not (pack.recettes / "corniche.toml").exists()
+    assert _creer(pack, code=3) == 0
+    assert mr.load_status(pack)["corniche"]["etat"] == "RÉSEAU" and mr.read_list(pack.a_construire) == ["corniche"]

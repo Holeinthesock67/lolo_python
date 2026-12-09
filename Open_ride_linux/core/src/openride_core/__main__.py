@@ -57,6 +57,9 @@ Sous-commandes disponibles à ce stade :
                                       côte et mer, alpin ; tour gravel avec --recette) et circuit en
                                       boucle dans le dossier des parcours (lots U19 et O38 ;
                                       compilateur requis)
+    openride-core routes-livrees [--essai] [--pack ID] [--json]
+                                      routes livrées avec le jeu qui manquent, installées comme par
+                                      Contenus → Installer (lancé à la fin de « Mettre à jour », lot MR6)
     openride-core velodromes [--out DOSSIER] [--json]
                                       piste du vélodrome (250 m, bois, virages relevés) écrite par le
                                       core dans le dossier des parcours (série VD, lot VD2)
@@ -490,6 +493,22 @@ def cmd_demo_biomes(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_routes_livrees(args: argparse.Namespace) -> int:
+    """Routes livrées avec le jeu qui manquent (lot MR6) : installées, ou listées avec --essai."""
+    from . import config as config_mod
+    from .contents import ContentDirs, install_missing_packs
+
+    dirs = ContentDirs(config_mod.WORKOUTS_DIR, config_mod.PLANS_DIR, config_mod.ROUTES_DIR, gpx=config_mod.GPX_DIR)
+    rows = install_missing_packs(dirs, packs=args.pack or None, essai=args.essai)
+    if args.json:
+        print(json.dumps([{"pack": p, "avant": a, "resultat": t} for p, a, t in rows], ensure_ascii=False, indent=2))
+    elif rows:
+        print("\n".join(t for _, _, t in rows))
+    else:
+        print("Routes livrées : toutes installées.")
+    return 0
+
+
 def cmd_velodromes(args: argparse.Namespace) -> int:
     from . import config as config_mod
     from . import velodrome
@@ -658,6 +677,11 @@ def build_parser() -> argparse.ArgumentParser:
     dmb.add_argument("--json", action="store_true", help="sortie JSON (parts des biomes et des surfaces)")
     dmb.add_argument("--recette", action="store_true",
                      help="variante des bancs et des recettes : noms techniques (lot O37), jamais dans le jeu de base")
+    rl = sub.add_parser("routes-livrees", help="installe les routes livrées avec le jeu qui manquent (packs du "
+                                              "paquet ou des recettes ; réseau ; jamais d'écrasement, lot MR6)")
+    rl.add_argument("--essai", action="store_true", help="liste les packs incomplets, sans rien installer")
+    rl.add_argument("--pack", action="append", help="un pack seulement (répétable), par son identifiant")
+    rl.add_argument("--json", action="store_true")
     vel = sub.add_parser("velodromes", help="piste du vélodrome écrite par le core dans le dossier des parcours "
                                             "(série VD, lot VD2)")
     vel.add_argument("--out", type=Path, help="dossier de sortie (défaut : ~/OpenRide/Parcours)")
@@ -723,7 +747,7 @@ def main(argv: list[str] | None = None) -> int:
             "fit-check": cmd_fit_check,
             "history": cmd_history, "coach": cmd_coach, "devices": cmd_devices,
             "plan": cmd_plan, "settings": cmd_settings, "ftp-test": cmd_ftp_test,
-            "demo-biomes": cmd_demo_biomes, "velodromes": cmd_velodromes,
+            "demo-biomes": cmd_demo_biomes, "velodromes": cmd_velodromes, "routes-livrees": cmd_routes_livrees,
             "profil": cmd_profil, "diagnostic": cmd_diagnostic}[args.command](args)
 
 

@@ -126,6 +126,16 @@ précédent de la même empreinte (sha256 de l'image).
    l'icône pour reconstruire les routes corrigées). Une route PRÊTE n'est pas un go de fusion : rien n'entre dans un
    pack officiel ni dans `main` sans son go écrit.
 
+## Intégrer une route au jeu
+
+Sur demande (« intègre la route X au jeu », « livre X dans les routes du monde »), pour une route PRÊTE ou
+INSTALLÉE : sur le PC, depuis `Open_ride_linux/`, `python3 scripts/mes_routes.py livrer <id> --pack <pack> --essai`
+(pack `routes_du_monde` par défaut ; `cols_celebres` pour un col), relis la recette montrée, puis la même commande
+sans `--essai`, avec `--entete` pointant vers un fichier qui contient les lignes d'attribution demandées pour les PR.
+La commande mesure au relief du pack, ouvre une PR en brouillon et note `pack` et `pr` dans `statut.json`. Donne le
+lien dans le fil ; la fusion attend le go écrit du propriétaire et un passage du pack au banc PC
+(`build_pack_base.sh`, `pack-check`).
+
 ## Calibration
 
 Sur demande (« calibre la revue ») : relis les 60 images de `calibration/images/` SANS ouvrir `etiquettes.csv`,
