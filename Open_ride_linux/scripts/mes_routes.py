@@ -455,7 +455,13 @@ class Builder:
             return res
 
         if self.has_prefetch:   # A2 : cache OSM et MNT rempli d'abord, une panne réseau = RÉSEAU tout de suite
-            code, _ = self._step(res, "réseau", comp + ["route-prefetch", rec, "--only", rid], 30, d / "reseau.log")
+            # Sans reprise différée (10/12 : deux attentes de 30 min sous un délai de 51 min) ; mêmes codes que le
+            # pré-contrôle : 1 recette refusée (Wachau, point à 718 m de toute route, était classée RÉSEAU), 3 réseau.
+            code, late = self._step(res, "réseau", comp + ["route-prefetch", rec, "--only", rid,
+                                                           "--reprises-differees", "0"], 30, d / "reseau.log")
+            if code == 1 and not late:
+                res.etat, res.raison = "REFUSÉE", res.etapes[-1].detail
+                return res
             if code != 0:
                 res.etat, res.raison = "RÉSEAU", res.etapes[-1].detail
                 return res

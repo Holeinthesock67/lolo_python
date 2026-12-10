@@ -829,3 +829,21 @@ def test_lot_passes_target_length(tmp_path):
                    'longueur_km = 30\n', encoding="utf-8")
     assert mr.cmd_creer_lot(pack, lot, creer=lambda *a, **k: seen.append(k) or 0) == 0
     assert seen[0]["target_km"] == 30 and seen[0]["out_and_back"] is None
+
+
+def test_builder_prefetch_refusal_is_not_network(tmp_path):
+    """route-prefetch rend 1 pour une recette refusée : REFUSÉE, pas RÉSEAU ; sans reprise différée (10/12)."""
+    pack = _pack(tmp_path, ("crete",))
+    calls = []
+
+    def run(cmd, log, timeout, env):
+        calls.append(cmd)
+        log.write_text("crete : REFUSÉE : point 2 de la recette hors de toute route permise\n", encoding="utf-8")
+        return 1, False
+    res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=True, has_prefetch=True
+                     ).build_route("crete")
+    assert res.etat == "REFUSÉE" and "hors de toute route" in res.raison and len(calls) == 1
+    assert calls[0][calls[0].index("--reprises-differees") + 1] == "0"
+    res = mr.Builder(pack, tmp_path / "p2", runner=lambda *a: (3, False), env={}, has_precheck=True,
+                     has_prefetch=True).build_route("crete")
+    assert res.etat == "RÉSEAU"
