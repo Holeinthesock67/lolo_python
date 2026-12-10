@@ -6,6 +6,7 @@ test `plane` (5 % de pente vers le nord) : une route qui monte de 1 km vers le n
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 import json
 import math
 import re
@@ -492,3 +493,13 @@ def test_irohazaka_ends_before_the_tunnel() -> None:
     """PC2d : arrivée au plateau d'Akechidaira, avant le tunnel qui faisait prendre le MNT pour toute la route."""
     r = {r.id: r for r in rr.load_recipes(rr.pack_dir("cols_celebres"))}["irohazaka"]
     assert r.waypoints[-1] == (36.7355, 139.5144) and (r.ref_length_m, r.ref_gain_m) == (7600, 440)
+
+
+def test_reference_tolerance_never_below_rounding_step() -> None:
+    """Route plate : 5 % de 120 m font 6 m, moins que l'arrondi à 10 m de la référence (Loire, Camargue, 10/12)."""
+    assert rr.tolerance_m(120.0) == 10.0 and rr.tolerance_m(400.0) == 20.0
+    assert rr.tolerance_m(1500.0) == 100.0 and rr.tolerance_m(30000.0) == 1500.0
+    r = SimpleNamespace(id="plate", ref_length_m=30000.0, ref_gain_m=120.0)
+    rr.check_reference(r, 30000.0, 113.0)   # 7 m d'écart : admis
+    with pytest.raises(CompileError, match=r"dénivelé 105 m au lieu de 120 m ± 10 m"):
+        rr.check_reference(r, 30000.0, 105.0)

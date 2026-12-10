@@ -435,14 +435,21 @@ class BuiltClimb:
     gain_m: float
 
 
+def tolerance_m(ref_m: float, tolerance: float = TOLERANCE) -> float:
+    """Écart admis autour d'une référence : `tolerance` de la référence, et jamais moins que le pas d'arrondi de
+    `measure_value` (10 m sous 1 km, 100 m au-delà). Sur une route plate (20 à 120 m de dénivelé), 5 % ne fait
+    que 1 à 6 m, moins que l'arrondi de la référence mesurée : la trace était refusée à tort (Camargue, Loire, 10/12)."""
+    return max(tolerance * float(ref_m), 10.0 if ref_m < 1000 else 100.0)
+
+
 def check_reference(recipe: Recipe, length_m: float, gain_m: float, tolerance: float = TOLERANCE) -> None:
     if recipe.ref_length_m is None or recipe.ref_gain_m is None:
         raise CompileError(f"{recipe.id} : références à mesurer (route-pack-build --mesurer, puis recopier "
                            "ref_length_m et ref_gain_m dans la recette)")
     problems = []
     for label, got, ref in (("longueur", length_m, recipe.ref_length_m), ("dénivelé", gain_m, recipe.ref_gain_m)):
-        if abs(got - ref) > tolerance * ref:
-            problems.append(f"{label} {got:.0f} m au lieu de {ref:.0f} m ± {tolerance * 100:.0f} %")
+        if abs(got - ref) > tolerance_m(ref, tolerance):
+            problems.append(f"{label} {got:.0f} m au lieu de {ref:.0f} m ± {tolerance_m(ref, tolerance):.0f} m")
     if problems:
         raise CompileError(f"{recipe.id} : trace refusée ({' ; '.join(problems)}) : point de passage à corriger")
 

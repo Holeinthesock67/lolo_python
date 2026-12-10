@@ -596,11 +596,14 @@ def _check_water(world: Path, layers: dict, route: dict | None, problems: list[s
                     bad_pt = True
                     break
             if not bad_pt and route is not None and axis is not None:
-                mx = sum(p[0] for p in pts) / len(pts)
-                mz = sum(p[1] for p in pts) / len(pts)
-                expected_k, _ = nearest_chunk_and_y(mx, mz, route, axis, C.OSM_BAND_M)
-                if expected_k != k:
-                    problems.append(f"{label} : tronçon {k} incohérent avec la position (attendu {expected_k})")
+                # Règle du producteur : chaque sommet va au tronçon de son point de route le plus proche. Le
+                # centre du morceau ne suffit pas quand la route repasse près d'elle-même (aller-retour, routes
+                # parallèles) : il peut être plus près de l'autre passage que chacun des sommets.
+                near = {nearest_chunk_and_y(float(p[0]), float(p[1]), route, axis, C.OSM_BAND_M)[0] for p in pts}
+                if k not in near:
+                    expected = sorted(v for v in near if v is not None)
+                    problems.append(f"{label} : tronçon {k} incohérent avec la position "
+                                    f"(attendu {expected[0] if len(expected) == 1 else expected})")
         for item in areas:
             if not isinstance(item, dict):
                 problems.append(f"water/{chunk_file.name} : zone non objet")

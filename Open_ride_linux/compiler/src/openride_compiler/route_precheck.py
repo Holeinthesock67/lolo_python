@@ -448,9 +448,9 @@ def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], p
         res.add("reference", ALERT, f"références à mesurer : mesuré {length:.0f} m et {gain:.0f} m de dénivelé "
                                     "(à recopier dans ref_length_m et ref_gain_m après relecture)")
     else:
-        bad = [f"{label} {got:.0f} m au lieu de {ref:.0f} m ± {rr.TOLERANCE * 100:.0f} %"
+        bad = [f"{label} {got:.0f} m au lieu de {ref:.0f} m ± {rr.tolerance_m(ref):.0f} m"
                for label, got, ref in (("longueur", length, ref_len), ("dénivelé", gain, ref_gain))
-               if abs(got - ref) > rr.TOLERANCE * ref]
+               if abs(got - ref) > rr.tolerance_m(ref)]
         res.add("reference", REFUSE if bad else OK,
                 (" ; ".join(bad) + " : point de passage à corriger") if bad else
                 f"longueur {length:.0f} m et dénivelé {gain:.0f} m à ± {rr.TOLERANCE * 100:.0f} % de la recette")
