@@ -35,7 +35,9 @@ func _tunnel(x0: float = 0.0) -> Dictionary:
 
 
 func _test_geometry() -> void:
+	TunnelMesh.themed = false   # intérieur gris et lampes d'avant le lot TU1
 	var m := TunnelMesh.build([_tunnel()])
+	TunnelMesh.themed = true
 	var shell: Dictionary = m["shell"]
 	var v: PackedVector3Array = shell["vertices"]
 	var nrm: PackedVector3Array = shell["normals"]
@@ -266,8 +268,63 @@ func _test_cut_in_bend() -> void:
 	_check(not TunnelMesh.cut_contains(cut, Vector3(end.x, 102.0, end.y) + Vector3(cos(h), 0.0, sin(h)) * 15.0),
 		"au-delà de l'approche du portail : gardé")
 
+## Lot TU1 : intérieur à thème (partie `inner`, UV le long du tube et du profil, cadre des portails), pas de lampes,
+## thème stable pour un tunnel et un décalage, qui change avec le décalage (le jour).
+func _test_themes() -> void:
+	TunnelMesh.themed = true
+	TunnelMesh.theme_shift = 0
+	var m := TunnelMesh.build([_tunnel()])
+	var inner: Dictionary = m["inner"]
+	var v: PackedVector3Array = inner["vertices"]
+	var uvs: PackedVector2Array = inner["uvs"]
+	var uvs2: PackedVector2Array = inner["uvs2"]
+	var cols: PackedColorArray = inner["colors"]
+	_check(v.size() > 0 and v.size() == uvs.size() and v.size() == uvs2.size() and v.size() == cols.size()
+		and (inner["indices"] as PackedInt32Array).size() % 3 == 0, "intérieur à thème : tableaux cohérents (%d sommets)" % v.size())
+	_check(int(m["lamp_count"]) == 0 and (m["lamps"]["vertices"] as PackedVector3Array).is_empty(),
+		"tunnel à thème : pas de lampes jaunes")
+	var smax := 0.0
+	var vmax := 0.0
+	var tube := 0
+	var frame := 0
+	for i in v.size():
+		smax = maxf(smax, uvs[i].x)
+		vmax = maxf(vmax, uvs[i].y)
+		if cols[i].a > 0.5:
+			tube += 1
+		else:
+			frame += 1
+	var prof := TunnelMesh.profile_lengths(TunnelMesh.inner_profile(4.0))
+	var plen := prof[prof.size() - 1]
+	_check(is_equal_approx(smax, 120.0), "UV.x : 0 à 120 m le long du tube (%.2f)" % smax)
+	_check(is_equal_approx(vmax, plen) and is_equal_approx(uvs2[0].x, plen),
+		"UV.y et UV2.x : longueur du profil intérieur (%.2f m)" % plen)
+	_check(tube > 0 and frame > 0, "tube (alpha 1) et cadre des deux portails (alpha 0) : %d / %d sommets" % [tube, frame])
+	var t: int = (m["themes"] as Array)[0]
+	_check(t >= 0 and t < TunnelMesh.THEMES.size() and is_equal_approx(cols[0].r, (t + 0.5) / 8.0),
+		"thème %s écrit dans la couleur" % TunnelMesh.THEMES[t])
+	_check(int((TunnelMesh.build([_tunnel()])["themes"] as Array)[0]) == t, "même tunnel, même décalage : même thème")
+	var seen := {}
+	for shift in range(TunnelMesh.THEMES.size()):
+		TunnelMesh.theme_shift = shift
+		seen[TunnelMesh.theme_of(_tunnel())] = true
+	_check(seen.size() == TunnelMesh.THEMES.size(), "les quatre thèmes reviennent d'un jour à l'autre")
+	var other := _tunnel()
+	other["s0_m"] = 5321.0
+	var seeds_differ := not is_equal_approx(TunnelMesh.seed_of(_tunnel()), TunnelMesh.seed_of(other))
+	_check(seeds_differ, "graine propre à chaque tunnel (même identifiant sur deux parcours)")
+	TunnelMesh.theme_shift = -1
+	var t_day := TunnelMesh.theme_of(_tunnel())
+	_check(t_day >= 0 and t_day < TunnelMesh.THEMES.size(), "décalage du jour : thème valide")
+	var mat := TunnelMesh.make_theme_material("low")
+	_check(int(mat.get_shader_parameter("detail")) == 0, "low : motifs de base")
+	TunnelMesh.set_theme_detail(mat, "high")
+	_check(int(mat.get_shader_parameter("detail")) == 2, "high : tout le détail")
+
+
 func _init() -> void:
 	_test_geometry()
+	_test_themes()
 	_test_cut()
 	_test_cut_in_bend()
 	_test_registry()
