@@ -219,16 +219,16 @@ def test_other_ftp_reuses_cache_without_rereading(tmp_path: Path, monkeypatch: p
     _write_mock_journal(act / ".journal" / "2026-10-20_18-00_demo.jsonl", T_WEEK2_TUE, seconds=60)
     history.compute_history(act, ftp=250.0, cache_path=cache_file)
 
-    fresh = history.compute_history(act, ftp=241.0, cache_path=tmp_path / "vide.json")
+    fresh = history.compute_history(act, ftp=263.0, cache_path=tmp_path / "vide.json")
     calls = []
     real_load = history.load_session
     monkeypatch.setattr(history, "load_session", lambda p: calls.append(p) or real_load(p))
-    again = history.compute_history(act, ftp=241.0, cache_path=cache_file)
+    again = history.compute_history(act, ftp=263.0, cache_path=cache_file)
     assert calls == []
     assert again["sessions"] == fresh["sessions"] and again["weeks"] == fresh["weeks"]
     entries = json.loads(cache_file.read_text(encoding="utf-8"))["entries"]
-    assert {e["ftp_w"] for e in entries.values()} == {241.0}   # cache réécrit à la nouvelle FTP
-    history.compute_history(act, ftp=241.0, cache_path=cache_file)
+    assert {e["ftp_w"] for e in entries.values()} == {263.0}   # cache réécrit à la nouvelle FTP
+    history.compute_history(act, ftp=263.0, cache_path=cache_file)
     assert calls == []
 
 
