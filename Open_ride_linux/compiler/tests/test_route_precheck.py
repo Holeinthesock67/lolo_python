@@ -413,3 +413,47 @@ def test_cli_route_prefetch_uses_the_night_layers(tmp_path: Path, monkeypatch, c
     assert seen == [("route", "terrain")]
     rep = json.loads((out / "col-test" / "precheck.json").read_text(encoding="utf-8"))
     assert "taille_world_octets" in rep["mesures"] and any(c["code"] == "densite" for c in rep["controles"])
+
+
+# --- Aller-retour sur la même chaussée (Camargue, 10/12) --------------------------------------------------------
+
+def _out_and_back(tmp_path: Path, extra: str = "") -> PC.PrecheckResult:
+    """Départ au sud, demi-tour 3 km au nord (point 2), arrivée 1 km au nord : 2 km refaits sur la même route."""
+    pts = [at(0), at(3000), at(1000)]
+    coords = {i: at(500 * i) for i in range(7)}
+    road = {"elements": [way(10, list(range(7)), coords)]}
+    wps = ", ".join(f"[{la:.4f}, {lo:.4f}]" for la, lo in pts)
+    path = tmp_path / "recettes" / "camargue_test.toml"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f'name = "Aller-retour"\nregion = "Gard"\ncountry = "France"\nwaypoints = [{wps}]\n'
+                    f'tags = ["plat"]\n{extra}', encoding="utf-8")
+    return PC.precheck_recipe(rr.load_recipe(path), fetcher(road), PROVIDER, zones=[])
+
+
+def test_out_and_back_is_refused_with_the_turning_point(tmp_path: Path) -> None:
+    res = _out_and_back(tmp_path)
+    assert states(res)["aller_retour"] == PC.REFUSE and res.statut == PC.STATUS_REFUSED
+    reason = next(c.raison for c in res.controles if c.code == "aller_retour")
+    assert "au point 2" in reason and "aller_retour = true" in reason
+    assert 1600 <= res.mesures["aller_retour_m"] <= 2000
+
+
+def test_wanted_out_and_back_is_accepted(tmp_path: Path) -> None:
+    res = _out_and_back(tmp_path, "aller_retour = true\n")
+    assert states(res)["aller_retour"] == PC.OK
+
+
+def test_straight_route_and_hairpins_are_not_out_and_back(tmp_path: Path) -> None:
+    assert states(check(tmp_path))["aller_retour"] == PC.OK
+    # Deux lacets voisins à 15 m l'un de l'autre, mais 15 m plus haut : pas la même chaussée.
+    pts = [at(n) for n in range(0, 1001, 10)] + [at(n, 15) for n in range(1000, -1, -10)]
+    s = np.concatenate(([0.0], np.cumsum([rr.haversine_m(*a, *b) for a, b in zip(pts, pts[1:])])))
+    alt = np.arange(len(pts)) * 0.5
+    assert PC.retrace(pts, s, alt)[0] == 0.0
+    shared, turn = PC.retrace(pts, s, np.zeros(len(pts)))   # même altitude : aller-retour
+    assert shared > 600 and turn == pytest.approx(1007, abs=20)
+
+
+def test_target_length_alerts_beyond_twenty_percent(tmp_path: Path) -> None:
+    assert states(check(tmp_path, longueur_visee_km=2.1))["budget"] == PC.OK
+    assert states(check(tmp_path, longueur_visee_km=3.0))["budget"] == PC.ALERT

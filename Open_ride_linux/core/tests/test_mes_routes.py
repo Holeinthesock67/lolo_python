@@ -805,3 +805,27 @@ def test_recapturer_redoes_checks_without_building(tmp_path):
     assert mr.load_status(pack)["crete"]["etat"] == "À RELIRE"
     assert mr.cmd_construire(pack, now=_clock(t0), builder_factory=fb, pgrep=_no_proc, do_push=False,
                              checks_only=["autre"]) == 1                 # pas de monde construit
+
+
+def test_creer_writes_target_length_and_keeps_it_on_correction(tmp_path):
+    """Longueur visée et aller-retour voulu écrits dans la recette, gardés au tour de correction (10/12)."""
+    pack = _pack(tmp_path, ())
+    refus = [{"code": "aller_retour", "etat": "refus", "raison": "la route refait 4,7 km sur la même chaussée"}]
+    assert _creer(pack, code=1, controles=refus, target_km=30) == 1
+    path = pack.recettes / "corniche.toml"
+    assert "longueur_visee_km = 30" in path.read_text(encoding="utf-8")
+    assert "aller_retour" not in path.read_text(encoding="utf-8")
+    assert _creer(pack, correction="point 2 retiré (aller-retour)", out_and_back=True) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "longueur_visee_km = 30" in text and "aller_retour = true" in text
+    assert "Tour de correction 1" in text
+
+
+def test_lot_passes_target_length(tmp_path):
+    pack = _pack(tmp_path, ())
+    seen = []
+    lot = tmp_path / "lot.toml"
+    lot.write_text('[[route]]\nid = "a"\nnom = "A"\nlieux = ["Port A", "Col B"]\nregion = "Var"\npays = "France"\n'
+                   'longueur_km = 30\n', encoding="utf-8")
+    assert mr.cmd_creer_lot(pack, lot, creer=lambda *a, **k: seen.append(k) or 0) == 0
+    assert seen[0]["target_km"] == 30 and seen[0]["out_and_back"] is None

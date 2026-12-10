@@ -1212,7 +1212,8 @@ def toml_str(value: str) -> str:
 
 
 def recipe_text(name: str, lieux: list[str], points: list[tuple[float, float]], region: str, country: str,
-                side: str, description: str, tags: list[str], history: list[str]) -> str:
+                side: str, description: str, tags: list[str], history: list[str], target_km: float | None = None,
+                out_and_back: bool = False) -> str:
     wps = ", ".join(f"[{lat:.4f}, {lon:.4f}]" for lat, lon in points)
     lines = [f"# Recette écrite par « mes_routes.py creer » le {dt.date.today().isoformat()}. Lieux : "
              + " ; ".join(lieux) + "."]
@@ -1220,11 +1221,16 @@ def recipe_text(name: str, lieux: list[str], points: list[tuple[float, float]], 
     lines += [f"name = {toml_str(name)}", f"description = {toml_str(description)}", f"region = {toml_str(region)}",
               f"country = {toml_str(country)}", f"side = {toml_str(side)}", f"waypoints = [{wps}]",
               "tags = [" + ", ".join(toml_str(t) for t in tags) + "]"]
+    if target_km:
+        lines.append(f"longueur_visee_km = {float(target_km):g}")
+    if out_and_back:
+        lines.append("aller_retour = true")
     return "\n".join(lines) + "\n"
 
 
 def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, country: str, side: str = "",
               description: str = "", tags: list[str] | None = None, correction: str = "", essai: bool = False,
+              target_km: float | None = None, out_and_back: bool | None = None,
               geocode: Callable[..., tuple[float, float, str] | None] = nominatim,
               precheck: Callable[..., tuple[int, dict, str]] = run_precheck,
               find_country: Callable[[str], str | None] = country_code, wait: Callable[[Pack], bool] = wait_for_passage
@@ -1281,12 +1287,19 @@ def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, co
         names.append(lieu if parse_point(lieu) is None else f"point {i}")
     history = []
     if path.exists():
+        import tomllib
+        try:   # un tour de correction garde la longueur visée et l'aller-retour voulu de la recette
+            old = tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError:
+            old = {}
+        target_km = target_km if target_km is not None else old.get("longueur_visee_km")
+        out_and_back = out_and_back if out_and_back is not None else bool(old.get("aller_retour", False))
         history = [ln[2:] for ln in path.read_text(encoding="utf-8").splitlines()
                    if ln.startswith("# ") and "tour de correction" in ln.lower()]
     if correction:
         history.append(f"Tour de correction {tours} ({dt.date.today().isoformat()}) : {correction}")
     text = recipe_text(name, names, points, region, country, side or f"depuis {names[0].split(',')[0]}",
-                       description or name, tags, history)
+                       description or name, tags, history, target_km=target_km, out_and_back=bool(out_and_back))
     work = Path(tempfile.mkdtemp(prefix=f"creer-{rid}-"))
     src = work / "recettes"
     src.mkdir()
@@ -1329,12 +1342,12 @@ def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, co
 
 
 
-LOT_KEYS = {"id", "nom", "lieux", "region", "pays", "depart", "description", "etiquettes"}
+LOT_KEYS = {"id", "nom", "lieux", "region", "pays", "depart", "description", "etiquettes", "longueur_km", "aller_retour"}
 
 
 def cmd_creer_lot(pack: Pack, path: Path, essai: bool = False, creer: Callable[..., int] | None = None) -> int:
     """Lot MR12 (10/12, 20 routes d'un coup) : un fichier TOML de tables [[route]] (id, nom, lieux, region, pays, et
-    depart, description, etiquettes au choix), chacune passée à « creer » l'une après l'autre ; une route refusée
+    depart, description, etiquettes, longueur_km, aller_retour au choix), chacune passée à « creer » l'une après l'autre ; une route refusée
     n'arrête pas les autres. Compte rendu final, une ligne par route. Codes : 0 toutes rangées, 1 sinon, 2 fichier
     invalide."""
     import tomllib
@@ -1355,7 +1368,8 @@ def cmd_creer_lot(pack: Pack, path: Path, essai: bool = False, creer: Callable[.
         tags = [t.strip() for t in (tags.split(",") if isinstance(tags, str) else tags) if t.strip()]
         print(f"=== {r['id']}", flush=True)
         code = creer(pack, r["id"], r["nom"], [str(x) for x in r["lieux"]], r["region"], r["pays"],
-                     side=r.get("depart", ""), description=r.get("description", ""), tags=tags, essai=essai)
+                     side=r.get("depart", ""), description=r.get("description", ""), tags=tags, essai=essai,
+                     target_km=r.get("longueur_km"), out_and_back=r.get("aller_retour"))
         etat = load_status(pack).get(r["id"], {}).get("etat", "") if not essai else ""
         report.append((r["id"], code, etat))
     print("--- compte rendu du lot ---")
@@ -1425,6 +1439,10 @@ def build_parser() -> argparse.ArgumentParser:
     cr.add_argument("--depart", default="", help="côté de la montée (« depuis Nice ») ; défaut : premier lieu")
     cr.add_argument("--description", default="", help="une phrase pour le menu du jeu")
     cr.add_argument("--etiquettes", default="", help="séparées par des virgules : cote,ligne,mer")
+    cr.add_argument("--longueur-km", type=float, default=None,
+                    help="longueur visée (km) : alerte au pré-contrôle au-delà de ± 20 %%")
+    cr.add_argument("--aller-retour", action="store_true",
+                    help="la route refait voulu la même chaussée (sinon refusée au-delà de 1 km refait)")
     cr.add_argument("--correction", default="", help="tour de correction : ce qui change et pourquoi")
     cr.add_argument("--essai", action="store_true", help="pré-contrôle et montre la recette, sans rien ranger")
     lv = sub.add_parser("livrer", help="route acceptée → pack du jeu, par une PR en brouillon")
@@ -1473,7 +1491,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         return cmd_creer(pack, a.route, a.nom, a.lieu, a.region, a.pays, side=a.depart, description=a.description,
                          tags=[t.strip() for t in a.etiquettes.split(",") if t.strip()], correction=a.correction,
-                         essai=a.essai)
+                         essai=a.essai, target_km=a.longueur_km, out_and_back=True if a.aller_retour else None)
     if a.cmd == "livrer":
         return cmd_livrer(pack, a.route, a.pack, essai=a.essai, header=a.entete)
     if a.cmd == "nettoyer":

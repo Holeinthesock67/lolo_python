@@ -72,9 +72,12 @@ retire).
   limitée au pays annoncé (`--pays` en toutes lettres ; un lieu homonyme d'un autre pays n'est plus pris), les
   pannes de Nominatim sont réessayées (30 s puis 2 min), et la commande attend la fin d'un passage « Construire
   les routes » en cours (un pré-contrôle pendant les captures écrivait dans `~/OpenRide`).
+  `--longueur-km N` écrit la longueur demandée (`longueur_visee_km`) : le pré-contrôle alerte au-delà de ± 20 %.
+  `--aller-retour` écrit `aller_retour = true` quand la route doit refaire la même chaussée (cul-de-sac voulu) ;
+  sinon un aller-retour de plus de 1 km est refusé. Un tour de correction garde ces deux réglages.
 - `python3 scripts/mes_routes.py creer --lot FICHIER.toml [--essai]` (lot MR12) : plusieurs routes d'un coup, une
   table `[[route]]` par route (`id`, `nom`, `lieux` en liste, `region`, `pays` ; `depart`, `description`,
-  `etiquettes` au choix), chacune passée à `creer` l'une après l'autre ; une route refusée n'arrête pas les autres ;
+  `etiquettes`, `longueur_km`, `aller_retour` au choix), chacune passée à `creer` l'une après l'autre ; une route refusée n'arrête pas les autres ;
   compte rendu final, une ligne par route. Les corrections se font ensuite route par route (`creer ID --correction`).
 - `python3 scripts/mes_routes.py recapturer ID [ID…]` (lot MR12) : refait contrôles et images (pack-check, sol,
   route à l'image, captures) de routes déjà construites, sans les reconstruire, dans un nouveau passage avec son
@@ -129,6 +132,13 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
   une boucle).
 - `id` = nom du fichier, en minuscules et `_` (`cretes_nice_menton.toml`).
 - Une référence publique de longueur et de dénivelé (`ref_publique`) peut être notée en commentaire, pour contrôle.
+- **Pas de cul-de-sac entre deux points :** un lieu au bout d'une route sans issue (port, plage, presqu'île) placé
+  entre deux autres fait faire un aller-retour sur la même chaussée et allonge la route sans le dire (Camargue,
+  10/12 : le Grau-du-Roi entre Aigues-Mortes et les Saintes-Maries, 41 km au lieu de 30). Le pré-contrôle le refuse
+  au-delà de 1 km refait (contrôle `aller_retour`, qui nomme le point du demi-tour) : retirer ce point, ou le mettre
+  en départ ou en arrivée. Un aller-retour voulu s'écrit `aller_retour = true`.
+- Toujours donner la longueur demandée (`--longueur-km`, ou `longueur_km` dans un lot) : elle se contrôle alors
+  au pré-contrôle au lieu d'être découverte aux images.
 
 ## Corriger une recette refusée
 
