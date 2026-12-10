@@ -63,7 +63,7 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Position : « lat=48.12345 », « lon : 7.0412 », et la forme JSON ou GDScript « "lat": 48.12 » (revue E1-07)
     (re.compile(r"(?i)\b(lat(?:itude)?|lon(?:gitude)?|lng)\b([\"']?\s*[:=]?\s*)-?\d{1,3}(?:[.,]\d+)?"),
      r"\1\2<position>"),
-    # Couple de coordonnées « 48.8712, 7.1234 » (au moins trois décimales chacune)
+    # Couple de coordonnées « 45.1234, 5.6789 » (au moins trois décimales chacune)
     (re.compile(r"-?\b\d{1,3}\.\d{3,}\s*[,; ]\s*-?\d{1,3}\.\d{3,}\b"), "<position>"),
     # Adresse IPv4 (hors boucle locale)
     (re.compile(r"\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b"), "<ip>"),
