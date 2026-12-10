@@ -513,6 +513,28 @@ class Builder:
             res.raison = "compilation : " + res.etapes[-1].detail
             return res
         world = self._store(worlds[0], gpx[0])
+        return self._checks(res, world)
+
+    def recheck_route(self, rid: str) -> RouteResult:
+        """Lot MR12 (10/12) : contrôles et images d'une route déjà construite (rangée dans paquet/), sans la
+        reconstruire : une capture ratée pour une raison extérieure (fichier changé pendant le banc, départ lent)
+        ne coûte plus la construction entière."""
+        res = RouteResult(rid)
+        (self.out / rid).mkdir(parents=True, exist_ok=True)
+        world = find_world(self.pack, rid)
+        if world is None:
+            res.etat, res.raison = "ÉCHEC", "pas de monde construit dans paquet/ : relancer « construire »"
+            return res
+        try:
+            return self._checks(res, world)
+        finally:
+            self.timing.save()
+
+    def _checks(self, res: RouteResult, world: Path) -> RouteResult:
+        """Contrôles chiffrés et images d'un monde rangé dans paquet/ ; état final de la route."""
+        rid, d = res.rid, self.out / res.rid
+        comp = [self.py, "-m", "openride_compiler"]
+        rec = str(self.pack.recettes)
         res.world = world.name
         try:
             res.longueur_m = float(json.loads((world / "route.json").read_text(encoding="utf-8"))["length_m"])
@@ -842,13 +864,20 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
                    builder_factory: Callable[[Pack, Path], Builder] | None = None,
                    pgrep: Callable[[], str] | None = None, do_push: bool = True,
                    usage: Callable[[Path], "shutil._ntuple_diskusage"] | None = None,
-                   check_network: bool = True) -> int:
+                   check_network: bool = True, checks_only: list[str] | None = None) -> int:
+    """Passage « Construire les routes ». `checks_only` (commande « recapturer », lot MR12) : contrôles et images de
+    ces routes déjà construites, sans construction ni installation ; la liste « à construire » ne change pas."""
     now = now or (lambda: dt.datetime.now().astimezone())
-    title = "Construire les routes"
+    title = "Refaire les images" if checks_only is not None else "Construire les routes"
     if not pack.recettes.is_dir():
         init_pack(pack)
-    todo = read_list(pack.a_construire)
-    to_install = read_list(pack.a_installer)
+    todo = list(checks_only) if checks_only is not None else read_list(pack.a_construire)
+    to_install = [] if checks_only is not None else read_list(pack.a_installer)
+    if checks_only is not None:
+        missing = [r for r in todo if find_world(pack, r) is None]
+        if missing:
+            print(f"{title} : pas de monde construit pour {', '.join(missing)} (relancer « construire »)")
+            return 1
     first = estimate_minutes(pack, todo[0]) if todo else 0
     reason = guard(now(), first, pgrep)
     if reason:
@@ -869,10 +898,10 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
             print(f"{title} : un passage est déjà en cours")
             notify(title, "Un passage est déjà en cours.", warning=True)
             return 1
-        if todo:
+        if todo and checks_only is None:
             clean(pack)   # d'abord la place des passages finis, puis le contrôle de l'espace libre
             reason = free_space_reason(pack.root, usage=usage) or (overpass_reason() if check_network else None)
-            if reason:
+            if reason:   # (recapturer : ni réseau ni place de construction nécessaires)
                 print(f"{title} : pas de démarrage, {reason}")
                 notify(title, f"Pas de démarrage : {reason}.", warning=True)
                 return 1
@@ -903,7 +932,7 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
                     break
             status.setdefault(rid, {}).update(etat="EN COURS", passage=out.name)
             save_status(pack, status)
-            res = builder.build_route(rid)
+            res = builder.recheck_route(rid) if checks_only is not None else builder.build_route(rid)
             results.append(res)
             st = status.setdefault(rid, {})
             if res.etat == "ENVIRONNEMENT":
@@ -919,8 +948,9 @@ def cmd_construire(pack: Pack, essai: bool = False, now: Callable[[], dt.datetim
             save_status(pack, status)
             # Une route passée (même en échec : la revue corrige) sort de la liste ; RÉSEAU et ENVIRONNEMENT restent.
             left = [r for r in left if r != rid or res.etat in RETRY]
-            write_list(pack.a_construire, left + [r for r in read_list(pack.a_construire) if r not in todo],
-                       LIST_HEADER)
+            if checks_only is None:
+                write_list(pack.a_construire, left + [r for r in read_list(pack.a_construire) if r not in todo],
+                           LIST_HEADER)
         ended = now()
         left = [r for r in todo if r not in {x.rid for x in results}] + [x.rid for x in results if x.etat in RETRY]
         text = bilan_markdown(results, started, ended, installed, stopped, left)
@@ -1110,18 +1140,66 @@ USER_AGENT = "openride-mes-routes/1.0"          # nom d'outil générique, sans 
 MAX_TOURS = 2                                   # règle du 28/11 : deux tours de correction au plus
 
 
-def nominatim(query: str, timeout_s: float = 20.0) -> tuple[float, float, str] | None:
-    """Premier résultat de Nominatim pour un lieu public nommé : (lat, lon, nom affiché), ou None."""
+NOMINATIM_RETRIES = (30, 120)                   # lot MR12 : réessais après une panne (503 du 9/12), en secondes
+
+
+def _nominatim_get(params: dict, timeout_s: float, retries: tuple[int, ...] = NOMINATIM_RETRIES) -> list:
+    import urllib.error
     import urllib.parse
     import urllib.request
-    url = NOMINATIM_URL + "?" + urllib.parse.urlencode({"format": "json", "limit": 1, "q": query})
+    url = NOMINATIM_URL + "?" + urllib.parse.urlencode({"format": "json", **params})
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout_s) as r:
-        data = json.loads(r.read().decode("utf-8"))
-    time.sleep(1.1)                             # règle d'usage de Nominatim : une requête par seconde au plus
+    for wait in (*retries, None):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_s) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            time.sleep(1.1)                     # règle d'usage de Nominatim : une requête par seconde au plus
+            return data
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if wait is None:
+                raise
+            time.sleep(wait)
+    return []
+
+
+def country_code(country: str, timeout_s: float = 20.0) -> str | None:
+    """Code ISO à deux lettres d'un pays nommé (« Espagne » → « es ») par Nominatim, ou None."""
+    data = _nominatim_get({"limit": 1, "q": country, "featureType": "country", "addressdetails": 1}, timeout_s)
+    if not data:
+        return None
+    return str(data[0].get("address", {}).get("country_code", "")).lower() or None
+
+
+def nominatim(query: str, timeout_s: float = 20.0, country: str | None = None) -> tuple[float, float, str] | None:
+    """Premier résultat de Nominatim pour un lieu public nommé : (lat, lon, nom affiché), ou None. `country` (code
+    ISO) : recherche limitée à ce pays (lot MR12 : « Port de Sa Calobra » trouvé à Collioure, 9/12)."""
+    params = {"limit": 1, "q": query}
+    if country:
+        params["countrycodes"] = country
+    data = _nominatim_get(params, timeout_s)
     if not data:
         return None
     return float(data[0]["lat"]), float(data[0]["lon"]), str(data[0].get("display_name", query))
+
+
+def wait_for_passage(pack: Pack, max_wait_s: float = 8 * 3600, step_s: float = 60.0,
+                     sleep: Callable[[float], None] = time.sleep) -> bool:
+    """Lot MR12 : attend la fin d'un passage « Construire les routes » (verrou du pack). Un pré-contrôle pendant
+    les captures écrit dans ~/OpenRide (relief téléchargé, statut.json) et fait échouer « HOME réel inchangé »
+    (Ardèche, 10/12). Vrai si le pack est libre, faux après `max_wait_s`."""
+    waited = 0.0
+    told = False
+    while True:
+        with Lock(pack.root / ".verrou") as free:
+            if free:
+                return True
+        if waited >= max_wait_s:
+            return False
+        if not told:
+            print("un passage « Construire les routes » est en cours : attente de sa fin…", flush=True)
+            told = True
+        sleep(step_s)
+        waited += step_s
 
 
 def parse_point(text: str) -> tuple[float, float] | None:
@@ -1147,8 +1225,10 @@ def recipe_text(name: str, lieux: list[str], points: list[tuple[float, float]], 
 
 def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, country: str, side: str = "",
               description: str = "", tags: list[str] | None = None, correction: str = "", essai: bool = False,
-              geocode: Callable[[str], tuple[float, float, str] | None] = nominatim,
-              precheck: Callable[..., tuple[int, dict, str]] = run_precheck) -> int:
+              geocode: Callable[..., tuple[float, float, str] | None] = nominatim,
+              precheck: Callable[..., tuple[int, dict, str]] = run_precheck,
+              find_country: Callable[[str], str | None] = country_code, wait: Callable[[Pack], bool] = wait_for_passage
+              ) -> int:
     """Écrit `recettes/<rid>.toml` depuis des lieux publics, la pré-contrôle et la range. Codes : 0 rangée (À FAIRE,
     RÉSEAU ou ENVIRONNEMENT), 1 refusée (corriger, puis relancer avec --correction), 2 demande invalide."""
     tags = tags or []
@@ -1170,17 +1250,30 @@ def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, co
         print(f"{rid} : déjà {MAX_TOURS} tours de correction (règle du 28/11) : réessayer autrement ou abandonner, "
               "au choix du propriétaire")
         return 1
+    if not wait(pack):
+        print("un passage « Construire les routes » tourne toujours : réessayer plus tard")
+        return 1
     points, names = [], []
+    cc: str | None = None
+    if any(parse_point(lieu) is None for lieu in lieux):
+        try:
+            cc = find_country(country)
+        except Exception as e:   # noqa: BLE001 : toute panne de Nominatim est une panne réseau
+            print(f"pays ({country}) : recherche impossible ({e}) ; réessayer plus tard")
+            return 1
+        if cc is None:
+            print(f"pays introuvable : {country} (nom du pays en toutes lettres, « Espagne »)")
+            return 2
     for i, lieu in enumerate(lieux, 1):
         p = parse_point(lieu)
         if p is None:
             try:
-                found = geocode(lieu)
+                found = geocode(lieu, country=cc)
             except Exception as e:   # noqa: BLE001 : toute panne de Nominatim est une panne réseau
                 print(f"point {i} ({lieu}) : recherche impossible ({e}) ; réessayer plus tard")
                 return 1
             if found is None:
-                print(f"point {i} ({lieu}) : lieu introuvable ; préciser le nom (ville, pays)")
+                print(f"point {i} ({lieu}) : lieu introuvable en {country} ; préciser le nom (ville, région)")
                 return 1
             p = found[:2]
             print(f"point {i} : {lieu} → {found[2][:90]}")
@@ -1236,6 +1329,46 @@ def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, co
 
 
 
+LOT_KEYS = {"id", "nom", "lieux", "region", "pays", "depart", "description", "etiquettes"}
+
+
+def cmd_creer_lot(pack: Pack, path: Path, essai: bool = False, creer: Callable[..., int] | None = None) -> int:
+    """Lot MR12 (10/12, 20 routes d'un coup) : un fichier TOML de tables [[route]] (id, nom, lieux, region, pays, et
+    depart, description, etiquettes au choix), chacune passée à « creer » l'une après l'autre ; une route refusée
+    n'arrête pas les autres. Compte rendu final, une ligne par route. Codes : 0 toutes rangées, 1 sinon, 2 fichier
+    invalide."""
+    import tomllib
+    creer = creer or cmd_creer
+    try:
+        routes = tomllib.loads(path.read_text(encoding="utf-8")).get("route", [])
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        print(f"lot illisible : {path} ({e})")
+        return 2
+    bad = [i for i, r in enumerate(routes, 1) if not isinstance(r, dict) or not {"id", "nom", "lieux", "region", "pays"}
+           <= set(r) or set(r) - LOT_KEYS or not isinstance(r.get("lieux"), list)]
+    if not routes or bad:
+        print(f"lot invalide : routes {bad or 'absentes'} (clés : {', '.join(sorted(LOT_KEYS))} ; lieux en liste)")
+        return 2
+    report = []
+    for r in routes:
+        tags = r.get("etiquettes", [])
+        tags = [t.strip() for t in (tags.split(",") if isinstance(tags, str) else tags) if t.strip()]
+        print(f"=== {r['id']}", flush=True)
+        code = creer(pack, r["id"], r["nom"], [str(x) for x in r["lieux"]], r["region"], r["pays"],
+                     side=r.get("depart", ""), description=r.get("description", ""), tags=tags, essai=essai)
+        etat = load_status(pack).get(r["id"], {}).get("etat", "") if not essai else ""
+        report.append((r["id"], code, etat))
+    print("--- compte rendu du lot ---")
+    for rid, code, etat in report:
+        what = {0: "rangée" if not essai else "acceptée (essai)", 1: "refusée ou recherche impossible",
+                2: "demande invalide"}.get(code, f"code {code}")
+        print(f"{rid} : {what}" + (f" ({etat})" if etat else ""))
+    ok = sum(1 for _, c, _ in report if c == 0)
+    print(f"{ok} route(s) sur {len(report)} rangée(s)" + ("" if ok == len(report) else
+          " ; les autres : corriger avec « creer ID --correction » (deux tours au plus)"))
+    return 0 if ok == len(report) else 1
+
+
 def cmd_installer(pack: Pack, pgrep: Callable[[], str] | None = None) -> int:
     ids = read_list(pack.a_installer)
     if not ids:
@@ -1280,12 +1413,15 @@ def build_parser() -> argparse.ArgumentParser:
                    help="démarre même si aucun serveur Overpass ne répond (cartes déjà en cache)")
     sub.add_parser("installer", help="installe dans le jeu les routes de a_installer.txt")
     cr = sub.add_parser("creer", help="écrit une recette depuis des lieux publics, la pré-contrôle et la range")
-    cr.add_argument("route", help="identifiant (minuscules, chiffres, _), nom du fichier recettes/<id>.toml")
-    cr.add_argument("--nom", required=True, help="nom affiché dans le jeu")
-    cr.add_argument("--lieu", action="append", required=True,
+    cr.add_argument("route", nargs="?", default=None,
+                    help="identifiant (minuscules, chiffres, _), nom du fichier recettes/<id>.toml")
+    cr.add_argument("--lot", type=Path, default=None,
+                    help="fichier TOML de tables [[route]] (id, nom, lieux, region, pays…) : plusieurs routes d'un coup")
+    cr.add_argument("--nom", help="nom affiché dans le jeu")
+    cr.add_argument("--lieu", action="append",
                     help="lieu public nommé (« Port de Théoule-sur-Mer ») ou « lat,lon » ; dans l'ordre, 2 à 8")
-    cr.add_argument("--region", required=True)
-    cr.add_argument("--pays", required=True)
+    cr.add_argument("--region")
+    cr.add_argument("--pays")
     cr.add_argument("--depart", default="", help="côté de la montée (« depuis Nice ») ; défaut : premier lieu")
     cr.add_argument("--description", default="", help="une phrase pour le menu du jeu")
     cr.add_argument("--etiquettes", default="", help="séparées par des virgules : cote,ligne,mer")
@@ -1296,6 +1432,10 @@ def build_parser() -> argparse.ArgumentParser:
     lv.add_argument("--pack", default="routes_du_monde", help="pack du dépôt (défaut : routes_du_monde)")
     lv.add_argument("--essai", action="store_true", help="mesure et montre la recette, sans branche ni PR")
     lv.add_argument("--entete", type=Path, default=None, help="texte mis en tête du corps de la PR")
+    rc = sub.add_parser("recapturer", help="refait contrôles et images de routes déjà construites, sans les "
+                                           "reconstruire (capture ratée pour une raison extérieure)")
+    rc.add_argument("routes", nargs="+", help="identifiants des routes")
+    rc.add_argument("--sans-poussage", action="store_true", help="ne pousse pas les résultats")
     n = sub.add_parser("nettoyer", help="libère la place : images des routes finies, vieux passages, mondes refusés")
     n.add_argument("--essai", action="store_true", help="dit ce qui serait effacé, sans rien effacer")
     n.add_argument("--garder", type=int, default=KEEP_PASSAGES, help="passages gardés en entier (défaut 3)")
@@ -1318,7 +1458,19 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if reason else 0
     if a.cmd == "installer":
         return cmd_installer(pack)
+    if a.cmd == "recapturer":
+        return cmd_construire(pack, do_push=not a.sans_poussage, check_network=False, checks_only=a.routes)
+    if a.cmd == "creer" and a.lot is not None:
+        if a.route or a.correction:
+            print("--lot : sans identifiant ni --correction (une correction se fait route par route)")
+            return 2
+        return cmd_creer_lot(pack, a.lot, essai=a.essai)
     if a.cmd == "creer":
+        missing = [o for o, v in (("identifiant", a.route), ("--nom", a.nom), ("--lieu", a.lieu),
+                                  ("--region", a.region), ("--pays", a.pays)) if not v]
+        if missing:
+            print(f"creer : il manque {', '.join(missing)} (ou --lot FICHIER)")
+            return 2
         return cmd_creer(pack, a.route, a.nom, a.lieu, a.region, a.pays, side=a.depart, description=a.description,
                          tags=[t.strip() for t in a.etiquettes.split(",") if t.strip()], correction=a.correction,
                          essai=a.essai)

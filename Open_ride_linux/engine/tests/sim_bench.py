@@ -1334,14 +1334,23 @@ def home_changes(before: dict, after: dict, out: Path, home: Path) -> list[str]:
     # Passages de « Construire les routes » (scripts/mes_routes.py) : le programme y écrit le journal du banc
     # pendant qu'il tourne (essai MR1 du 7/12 : faux échec « HOME réel inchangé » sur captures.log).
     passages = (home / "OpenRide" / "MesRoutes" / "passages").resolve()
-    expected = {out, *out.parents, (home / "OpenRide").resolve()}
+    # Lot MR12 (10/12) : écrits par d'autres outils que le jeu pendant le banc, faux échecs des captures de Lavaux
+    # et de l'Ardèche : caches du compilateur (relief et cartes téléchargés par un pré-contrôle « creer ») et
+    # listes du scanner de confidentialité (privacy_denylist*.txt, mises à jour par le crochet du dépôt).
+    compiler_cache = (home / "OpenRide" / "Cache" / "compilateur").resolve()
+    expected = {out, *out.parents, (home / "OpenRide").resolve(), (home / "OpenRide" / "Cache").resolve()}
     changed = set()
     for p, _ in set(before.items()) ^ set(after.items()):
         r = Path(p).resolve()
         if not (r.is_relative_to(out) or r.is_relative_to(reports) or r.is_relative_to(passages)
-                or r in expected):
+                or r.is_relative_to(compiler_cache) or _privacy_list(r, home) or r in expected):
             changed.add(p)
     return sorted(changed)
+
+def _privacy_list(r: Path, home: Path) -> bool:
+    """Liste du scanner de confidentialité à la racine de ~/OpenRide (privacy_denylist*.txt, lot MR12)."""
+    return r.parent == (home / "OpenRide").resolve() and r.name.startswith("privacy_denylist") and r.suffix == ".txt"
+
 
 ## Section [render] du config.toml du banc : la qualité, et les saisons, le jour et la nuit, le mois s'ils sont
 ## demandés (banc rS1 du 14 novembre : le banc mesurait toujours l'été, réglages coupés). Une seule section

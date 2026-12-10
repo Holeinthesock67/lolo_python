@@ -132,6 +132,20 @@ def test_bridge_flag_and_endpoint_run_keep_dem() -> None:
     assert rr.bridge_off_ground(pts, alt, [True, True, False, False, False, False]) == alt
 
 
+def test_tunnel_approach_under_a_cliff_is_interpolated() -> None:
+    """Cap de Formentor (9/12) : le MNT lit la falaise au-dessus de la tranchée d'abord du tunnel (+100 m en 100 m) ;
+    l'abord est interpolé avec le tunnel. Une pente ordinaire avant un pont (5 %) garde son point d'appui."""
+    pts = [at(i * 20.0) for i in range(12)]
+    #       sol      abord sous la falaise        tunnel             sol
+    alt = [100.0, 101.0, 102.0, 130.0, 170.0, 200.0, 210.0, 205.0, 190.0, 110.0, 111.0, 112.0]
+    flags = [False] * 6 + [True, True] + [False] * 4
+    out = rr.bridge_off_ground(pts, alt, flags)
+    assert out[0] == pytest.approx(100.0) and out[11] == pytest.approx(112.0)
+    assert max(abs(b - a) / 20.0 * 100.0 for a, b in zip(out, out[1:])) < 10.0     # plus de marche à l'abord (150 % avant)
+    gentle = [100.0 + i for i in range(12)]
+    assert rr.bridge_off_ground(pts, gentle, flags) == pytest.approx(gentle)
+
+
 def test_checked_gain_ignores_hairpin_noise() -> None:
     """Lacets : ± 6 m d'oscillation tous les 60 m ne comptent pas, la vraie montée reste mesurée."""
     alt = [i * 0.8 + 6.0 * math.sin(i * 2 * math.pi / 6) for i in range(1000)]   # 800 m sur 10 km

@@ -359,9 +359,32 @@ def resample(points: list[tuple[float, float]], step_m: float = STEP_M) -> list[
     return resample_flagged(points, [False] * (len(points) - 1), step_m)[0]
 
 
+PORTAL_M = 150.0        # lot MR12 : portée de la recherche d'un point d'appui hors de l'abord d'un tunnel ou d'un pont
+PORTAL_GRADE_PCT = 15.0  # pente d'un pas, à l'abord interpolé, au-delà de laquelle le point d'appui est cherché plus loin
+
+
+def _max_step_grade(s: list[float], alt: list[float], lo: int, hi: int) -> float:
+    return max((abs(alt[k + 1] - alt[k]) / (s[k + 1] - s[k]) * 100.0 for k in range(lo, hi)
+                if s[k + 1] - s[k] > 0.5), default=0.0)
+
+
+def _interpolated(s: list[float], alt: list[float], a: int, b: int) -> list[float]:
+    out = list(alt)
+    for k in range(a + 1, b):
+        t = (s[k] - s[a]) / (s[b] - s[a])
+        out[k] = alt[a] + (alt[b] - alt[a]) * t
+    return out
+
+
 def bridge_off_ground(points: list[tuple[float, float]], alt: list[float], flags: list[bool]) -> list[float]:
     """Altitude interpolée (selon la distance) entre les deux points au sol qui encadrent chaque
-    suite de points en tunnel ou sur un pont ; une suite touchant une extrémité garde le MNT."""
+    suite de points en tunnel ou sur un pont ; une suite touchant une extrémité garde le MNT.
+
+    Lot MR12 (cap de Formentor, 9/12) : à l'abord d'un tunnel, la tranchée sous la falaise est plus étroite que la
+    maille du MNT, qui y lit la montagne du dessus (100 m de mieux en 140 m, « pente 33 % » au pré-contrôle). Quand
+    l'abord interpolé garde un pas de plus de `PORTAL_GRADE_PCT`, les points d'appui sont cherchés jusqu'à `PORTAL_M`
+    de part et d'autre, là où la pente la plus forte des abords devient la plus faible (au plus près à égalité). Un
+    tunnel ou un pont ordinaire, sous ce seuil, ne change pas."""
     out = list(alt)
     s = [0.0]
     for a, b in zip(points, points[1:]):
@@ -376,9 +399,23 @@ def bridge_off_ground(points: list[tuple[float, float]], alt: list[float], flags
             j += 1
         a, b = i - 1, j          # points au sol encadrant la suite [i, j)
         if a >= 0 and b < n and s[b] > s[a]:
-            for k in range(i, j):
-                t = (s[k] - s[a]) / (s[b] - s[a])
-                out[k] = out[a] + (out[b] - out[a]) * t
+            cand_a = [a]
+            while cand_a[-1] > 0 and not flags[cand_a[-1] - 1] and s[a] - s[cand_a[-1] - 1] <= PORTAL_M:
+                cand_a.append(cand_a[-1] - 1)
+            cand_b = [b]
+            while cand_b[-1] < n - 1 and not flags[cand_b[-1] + 1] and s[cand_b[-1] + 1] - s[b] <= PORTAL_M:
+                cand_b.append(cand_b[-1] + 1)
+            lo, hi = cand_a[-1], cand_b[-1]
+            best = (_max_step_grade(s, _interpolated(s, out, a, b), lo, hi), 0.0, a, b)
+            if best[0] > PORTAL_GRADE_PCT:
+                for ka in cand_a:
+                    for kb in cand_b:
+                        g = _max_step_grade(s, _interpolated(s, out, ka, kb), lo, hi)
+                        cand = (round(g, 1), (s[a] - s[ka]) + (s[kb] - s[b]), ka, kb)
+                        if cand < best:
+                            best = cand
+            a, b = best[2], best[3]
+            out = _interpolated(s, out, a, b)
         i = j
     return out
 

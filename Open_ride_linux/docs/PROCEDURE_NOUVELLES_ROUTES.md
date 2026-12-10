@@ -68,7 +68,17 @@ retire).
   pré-contrôle au relief de « Mes routes », montrée sans rien ranger ; sans `--essai`, recette écrite, état dans
   `statut.json` (À FAIRE, RÉSEAU, ENVIRONNEMENT, REFUSÉE, BLOQUÉE) et rangement dans `a_construire.txt` si elle
   n'est pas refusée. `--correction TEXTE` : tour de correction d'une recette existante (compté, noté en tête de la
-  recette ; au-delà de deux, refus). Codes : 0 rangée, 1 refusée, 2 demande invalide.
+  recette ; au-delà de deux, refus). Codes : 0 rangée, 1 refusée, 2 demande invalide. Lot MR12 : la recherche est
+  limitée au pays annoncé (`--pays` en toutes lettres ; un lieu homonyme d'un autre pays n'est plus pris), les
+  pannes de Nominatim sont réessayées (30 s puis 2 min), et la commande attend la fin d'un passage « Construire
+  les routes » en cours (un pré-contrôle pendant les captures écrivait dans `~/OpenRide`).
+- `python3 scripts/mes_routes.py creer --lot FICHIER.toml [--essai]` (lot MR12) : plusieurs routes d'un coup, une
+  table `[[route]]` par route (`id`, `nom`, `lieux` en liste, `region`, `pays` ; `depart`, `description`,
+  `etiquettes` au choix), chacune passée à `creer` l'une après l'autre ; une route refusée n'arrête pas les autres ;
+  compte rendu final, une ligne par route. Les corrections se font ensuite route par route (`creer ID --correction`).
+- `python3 scripts/mes_routes.py recapturer ID [ID…]` (lot MR12) : refait contrôles et images (pack-check, sol,
+  route à l'image, captures) de routes déjà construites, sans les reconstruire, dans un nouveau passage avec son
+  bilan ; pour une capture ratée pour une raison extérieure à la route. La liste « à construire » ne change pas.
 - `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde --essai` : pour une route PRÊTE ou INSTALLÉE
   (captures acceptées), refait le pré-contrôle avec le `pack.toml` du pack visé (son relief), recopie la longueur et
   le dénivelé mesurés et montre la recette du pack ; sans `--essai`, l'écrit dans un arbre de travail jetable tiré de

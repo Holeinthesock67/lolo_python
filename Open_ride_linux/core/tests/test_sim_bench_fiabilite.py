@@ -208,6 +208,26 @@ def test_home_check_ignores_route_builder_passages(tmp_path: Path):
         str(home / "OpenRide" / "MesRoutes" / "statut.json")]
 
 
+def test_home_check_ignores_compiler_cache_and_privacy_lists(tmp_path: Path):
+    """Lot MR12 (10/12) : captures de Lavaux et de l'Ardèche en échec, un pré-contrôle « creer » avait téléchargé du
+    relief dans ~/OpenRide/Cache/compilateur et le crochet de confidentialité avait réécrit sa liste. Ni l'un ni
+    l'autre n'est une écriture du jeu ; le reste de ~/OpenRide/Cache (monde du jeu) compte toujours."""
+    home = tmp_path
+    out = home / "OpenRide" / "MesRoutes" / "passages" / "p" / "r" / "captures"
+    out.mkdir(parents=True)
+    (home / "OpenRide" / "Cache" / "monde").mkdir(parents=True)
+    (home / "OpenRide" / "privacy_denylist_complet.txt").write_text("a\n", encoding="utf-8")
+    before = sb.snapshot_home(home)
+    dem = home / "OpenRide" / "Cache" / "compilateur" / "dem" / "copernicus_glo30"
+    dem.mkdir(parents=True)
+    (dem / "tuile.tif").write_bytes(b"x")
+    (home / "OpenRide" / "privacy_denylist_complet.txt").write_text("a\nb\n", encoding="utf-8")
+    assert sb.home_changes(before, sb.snapshot_home(home), out, home) == []
+    (home / "OpenRide" / "Cache" / "monde" / "w.bin").write_bytes(b"x")
+    assert sb.home_changes(before, sb.snapshot_home(home), out, home) == [
+        str(home / "OpenRide" / "Cache" / "monde"), str(home / "OpenRide" / "Cache" / "monde" / "w.bin")]
+
+
 def test_x_input_method_warnings_of_the_desktop_are_tolerated():
     """Avertissements de la méthode de saisie X du bureau (7am du 29 octobre), hors OpenRide."""
     vc = _load("visual_check")
