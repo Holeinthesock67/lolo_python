@@ -18,6 +18,10 @@ extends RefCounted
 ##   pas de vraies lumières, budget GPU).
 ## `cut` : tronçons du volume où le terrain n'est pas dessiné (tunnel_cut.gd, shader du terrain) : le tube et
 ## l'approche, bornés au milieu de la coque pour que le bord du trou reste caché dans le béton.
+## Tunnels à thème (lot TU1, 10/12, « embellir les tunnels contre l'ennui ») : l'intérieur du tube et le tableau des
+## portails vont dans la partie `inner` (sommets, normales, couleurs, UV, UV2), dessinée par
+## shaders/tunnel_theme.gdshader ; chaque tunnel reçoit un des THEMES (`theme_of`), toujours le même dans la journée
+## et qui change d'un jour à l'autre. Les lampes jaunes ne sont plus posées dans un tunnel à thème (`themed`).
 ## Calcul pur, dans la tâche de fond d'un tronçon (osm_streamer.gd). Pas de class_name (charger par preload).
 
 const BridgeMesh := preload("res://scripts/bridge_mesh.gd")
@@ -47,6 +51,18 @@ const PORTAL_COLOR := Color(0.64, 0.63, 0.60)
 const SIDEWALK_COLOR := Color(0.47, 0.47, 0.46)
 const LAMP_COLOR := Color(1.0, 0.86, 0.58)
 
+## Thèmes de l'intérieur (lot TU1), dans l'ordre des numéros de tunnel_theme.gdshader.
+const THEMES := ["neon", "aquarium", "hyperespace", "cristaux"]
+const ThemeShader := preload("res://shaders/tunnel_theme.gdshader")
+## Détail du shader par préréglage de qualité (0 : motifs de base, 2 : tout).
+const THEME_DETAIL := {"low": 0, "medium": 1, "high": 2}
+
+## Faux : intérieur gris et lampes d'avant le lot TU1.
+static var themed := true
+## Décalage des thèmes ajouté à celui de chaque tunnel ; -1 : le jour (les thèmes changent chaque jour). Les tests et
+## les bancs le fixent pour des images reproductibles.
+static var theme_shift := -1
+
 ## Flottants par tronçon de découpe : a (x, y, z, haut_a), b (x, y, z, haut_b), (demi-largeur, voûte, plancher, 0).
 const CUT_FLOATS := 12
 const JOINT_OVERLAP := 1.0     # prolongement du volume de découpe aux jointures, en largeurs du tube
@@ -56,6 +72,34 @@ static func make_material() -> StandardMaterial3D:
 	var mat := BridgeMesh.make_material()
 	mat.roughness = 0.95
 	return mat
+
+
+## Matériau de l'intérieur à thème (lot TU1), détail selon le préréglage (low, medium, high).
+static func make_theme_material(preset: String = "high") -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = ThemeShader
+	set_theme_detail(mat, preset)
+	return mat
+
+
+static func set_theme_detail(mat: ShaderMaterial, preset: String) -> void:
+	if mat != null:
+		mat.set_shader_parameter("detail", int(THEME_DETAIL.get(preset, 1)))
+
+
+## Graine d'un tunnel (0 à 1) : son identifiant et son entrée, pour que les tunnels « t0 » de deux parcours diffèrent.
+static func seed_of(item: Dictionary) -> float:
+	var pts: Array = item.get("points", [])
+	var key := "%s|%s|%s" % [str(item.get("id", "")), str(item.get("s0_m", "")), str(pts[0] if pts.size() > 0 else "")]
+	return float(hash(key) & 0xFFF) / 4096.0
+
+
+## Numéro du thème d'un tunnel (index de THEMES).
+static func theme_of(item: Dictionary) -> int:
+	var shift := theme_shift
+	if shift < 0:
+		shift = int(Time.get_unix_time_from_system() / 86400.0)
+	return (int(seed_of(item) * 4096.0) + shift) % THEMES.size()
 
 
 static func make_lamp_material() -> StandardMaterial3D:
@@ -71,11 +115,65 @@ static func _new_out() -> Dictionary:
 		"indices": PackedInt32Array()}
 
 
-## Construit les tunnels. Renvoie {shell: {vertices, normals, colors, indices}, lamps: {…}, cut:
-## PackedFloat32Array, built, skipped, lamp_count}.
+static func _new_inner() -> Dictionary:
+	var d := _new_out()
+	d["uvs"] = PackedVector2Array()
+	d["uvs2"] = PackedVector2Array()
+	return d
+
+
+## Quadrilatère de l'intérieur à thème : comme BridgeMesh._quad, avec les UV (s, v) de chaque coin et l'UV2 commun.
+static func _quad_uv(out: Dictionary, q: Array, uv: Array, col: Color, uv2: Vector2, outward: Vector3) -> void:
+	var a: Vector3 = q[0]
+	var b: Vector3 = q[1]
+	var c: Vector3 = q[2]
+	var d: Vector3 = q[3]
+	var nrm := (b - a).cross(c - a)
+	if nrm.length() < 1e-9:
+		nrm = (c - a).cross(d - a)
+	if nrm.length() < 1e-9:
+		return
+	nrm = nrm.normalized()
+	var order := [0, 1, 2, 3]
+	if nrm.dot(outward) < 0.0:
+		nrm = -nrm
+	else:
+		order = [0, 3, 2, 1]
+	var verts: PackedVector3Array = out["vertices"]
+	var normals: PackedVector3Array = out["normals"]
+	var colors: PackedColorArray = out["colors"]
+	var uvs: PackedVector2Array = out["uvs"]
+	var uvs2: PackedVector2Array = out["uvs2"]
+	var idx: PackedInt32Array = out["indices"]
+	var base := verts.size()
+	for o in order:
+		verts.append(q[o])
+		normals.append(nrm)
+		colors.append(col)
+		uvs.append(uv[o])
+		uvs2.append(uv2)
+	idx.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+	out["vertices"] = verts
+	out["normals"] = normals
+	out["colors"] = colors
+	out["uvs"] = uvs
+	out["uvs2"] = uvs2
+	out["indices"] = idx
+
+
+## Abscisses le long du profil intérieur (m), du pied gauche au pied droit.
+static func profile_lengths(prof: PackedVector2Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array([0.0])
+	for k in range(1, prof.size()):
+		out.append(out[k - 1] + prof[k].distance_to(prof[k - 1]))
+	return out
+
+
+## Construit les tunnels. Renvoie {shell: {vertices, normals, colors, indices}, lamps: {…}, inner: {…, uvs, uvs2},
+## cut: PackedFloat32Array, built, skipped, lamp_count, themes: [numéro du thème de chaque tunnel construit]}.
 static func build(items: Array) -> Dictionary:
-	var out := {"shell": _new_out(), "lamps": _new_out(), "cut": PackedFloat32Array(), "built": 0, "skipped": 0,
-		"lamp_count": 0}
+	var out := {"shell": _new_out(), "lamps": _new_out(), "inner": _new_inner(), "cut": PackedFloat32Array(),
+		"built": 0, "skipped": 0, "lamp_count": 0, "themes": []}
 	for item in items:
 		if typeof(item) != TYPE_DICTIONARY:
 			out["skipped"] = int(out["skipped"]) + 1
@@ -85,7 +183,10 @@ static func build(items: Array) -> Dictionary:
 			out["skipped"] = int(out["skipped"]) + 1
 			continue
 		var hw := float(item.get("half_width_m", 3.0))
-		_tunnel(out, pts, hw)
+		var theme := theme_of(item) if themed else -1
+		if themed:
+			(out["themes"] as Array).append(theme)
+		_tunnel(out, pts, hw, theme, seed_of(item))
 		out["built"] = int(out["built"]) + 1
 	return out
 
@@ -115,13 +216,18 @@ static func _at(p: Vector3, r: Vector3, q: Vector2) -> Vector3:
 	return p + r * q.x + Vector3.UP * q.y
 
 
-static func _tunnel(out: Dictionary, pts: PackedVector3Array, hw: float) -> void:
+static func _tunnel(out: Dictionary, pts: PackedVector3Array, hw: float, theme: int = -1, seed: float = 0.0) -> void:
 	var shell: Dictionary = out["shell"]
+	var inner_out: Dictionary = out["inner"]
 	var rights := BridgeMesh._rights(pts)
 	var w := hw + SIDEWALK_M
 	var inner := inner_profile(w)
 	var outer := outer_profile(w)
+	var vs := profile_lengths(inner)
+	var uv2 := Vector2(vs[vs.size() - 1], seed)
+	var tcol := Color((float(theme) + 0.5) / 8.0, 0.0, 0.0, 1.0)
 	var up := Vector3.UP
+	var s_acc := 0.0
 	for i in range(pts.size() - 1):
 		var p0 := pts[i]
 		var p1 := pts[i + 1]
@@ -136,7 +242,14 @@ static func _tunnel(out: Dictionary, pts: PackedVector3Array, hw: float) -> void
 			var mid := (qa + qb) * 0.5
 			var c := pm + up * minf(mid.y, WALL_H_M)
 			var m := _at(pm, rm, mid)
-			BridgeMesh._quad(shell, _at(p0, r0, qa), _at(p0, r0, qb), _at(p1, r1, qb), _at(p1, r1, qa), INNER_COLOR, c - m)
+			if theme >= 0:
+				var s1 := s_acc + Vector2(p1.x - p0.x, p1.z - p0.z).length()
+				_quad_uv(inner_out, [_at(p0, r0, qa), _at(p0, r0, qb), _at(p1, r1, qb), _at(p1, r1, qa)],
+					[Vector2(s_acc, vs[k]), Vector2(s_acc, vs[k + 1]), Vector2(s1, vs[k + 1]), Vector2(s1, vs[k])],
+					tcol, uv2, c - m)
+			else:
+				BridgeMesh._quad(shell, _at(p0, r0, qa), _at(p0, r0, qb), _at(p1, r1, qb), _at(p1, r1, qa), INNER_COLOR, c - m)
+		s_acc += Vector2(p1.x - p0.x, p1.z - p0.z).length()
 		for k in range(outer.size() - 1):
 			var qa := outer[k]
 			var qb := outer[k + 1]
@@ -167,7 +280,8 @@ static func _tunnel(out: Dictionary, pts: PackedVector3Array, hw: float) -> void
 			if i < pts.size() - 2:
 				cb = p1 + d01 * (ext / len01)
 		_cut_segment(out["cut"], ca, cb, w, WALL_H_M, WALL_H_M, VAULT_RISE_M + SHELL_M * 0.5)
-	_lamps(out, pts, rights, w)
+	if theme < 0:
+		_lamps(out, pts, rights, w)
 	var n := pts.size()
 	for end in [0, n - 1]:
 		var p := pts[end]
@@ -175,12 +289,15 @@ static func _tunnel(out: Dictionary, pts: PackedVector3Array, hw: float) -> void
 		var nb := pts[1] if end == 0 else pts[n - 2]
 		var away := Vector3(p.x - nb.x, 0.0, p.z - nb.z).normalized()
 		var slope := (p.y - nb.y) / maxf(Vector2(p.x - nb.x, p.z - nb.z).length(), 1e-6)
-		_portal(shell, p, r, away, w, inner)
+		_portal(shell, p, r, away, w, inner, inner_out if theme >= 0 else {}, Color(tcol.r, 0.0, 0.0, 0.0), uv2, vs)
 		_apron(out, p + away * PORTAL_DEPTH_M + up * slope * PORTAL_DEPTH_M, r, away, slope, w)
 
 
 ## Tête de portail : face avant (vers le dehors) et arrière, tranches, ouverture au profil intérieur.
-static func _portal(shell: Dictionary, p: Vector3, r: Vector3, away: Vector3, w: float, inner: PackedVector2Array) -> void:
+## Tunnel à thème (`inner_out` non vide) : le tableau de l'ouverture va dans l'intérieur, en cadre lumineux (alpha 0).
+static func _portal(shell: Dictionary, p: Vector3, r: Vector3, away: Vector3, w: float, inner: PackedVector2Array,
+		inner_out: Dictionary = {}, fcol: Color = Color.BLACK, uv2: Vector2 = Vector2.ZERO,
+		vs: PackedFloat32Array = PackedFloat32Array()) -> void:
 	var up := Vector3.UP
 	var pw := w + SHELL_M + PORTAL_SIDE_M
 	var top := WALL_H_M + VAULT_RISE_M + SHELL_M + PORTAL_ABOVE_M
@@ -209,7 +326,12 @@ static func _portal(shell: Dictionary, p: Vector3, r: Vector3, away: Vector3, w:
 		var mid := (qa + qb) * 0.5
 		var c := p + up * minf(mid.y, WALL_H_M)
 		var m := _at(p, r, mid)
-		BridgeMesh._quad(shell, _at(p, r, qa), _at(front, r, qa), _at(front, r, qb), _at(p, r, qb), PORTAL_COLOR, c - m)
+		if not inner_out.is_empty():
+			_quad_uv(inner_out, [_at(p, r, qa), _at(front, r, qa), _at(front, r, qb), _at(p, r, qb)],
+				[Vector2(0.0, vs[k]), Vector2(PORTAL_DEPTH_M, vs[k]), Vector2(PORTAL_DEPTH_M, vs[k + 1]),
+				Vector2(0.0, vs[k + 1])], fcol, uv2, c - m)
+		else:
+			BridgeMesh._quad(shell, _at(p, r, qa), _at(front, r, qa), _at(front, r, qb), _at(p, r, qb), PORTAL_COLOR, c - m)
 
 
 ## Murs d'approche devant un portail, de `o` (face avant de la tête) sur APRON_M dans la direction `away`, la

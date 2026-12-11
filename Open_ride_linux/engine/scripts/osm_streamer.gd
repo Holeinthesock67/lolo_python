@@ -73,6 +73,7 @@ var _beach_material: ShaderMaterial
 var _bridge_material: StandardMaterial3D   # lot EA4 : tablier, garde-corps et piles
 var _tunnel_material: StandardMaterial3D   # lot EA5 : tube, portails et murs d'approche
 var _tunnel_lamp_material: StandardMaterial3D
+var _tunnel_theme_material: ShaderMaterial    # lot TU1 : intérieur à thème (tunnel_theme.gdshader)
 var _horizon: MeshInstance3D = null
 var _shores_by_chunk: Dictionary = {}  # k -> Array[PackedVector2Array] (lignes de côte, lot U9)
 
@@ -112,6 +113,7 @@ const WARM_FORMATS := {
 	"bridges": ["normals", "colors"],
 	"tunnels": ["normals", "colors"],        # lot EA5 : tube, portails et murs (tunnel_mesh.gd « shell »)
 	"tunnel_lamps": ["normals", "colors"],   # lot EA5 : lampes (tunnel_mesh.gd « lamps »)
+	"tunnel_inner": ["normals", "colors", "uvs", "uvs2"],   # lot TU1 : intérieur à thème (tunnel_mesh.gd « inner »)
 }
 const WARM_FRAMES := 5
 const WARM_DIST_M := 2.0
@@ -137,6 +139,7 @@ func _init_materials() -> void:
 	_bridge_material = BridgeMesh.make_material()
 	_tunnel_material = TunnelMesh.make_material()
 	_tunnel_lamp_material = TunnelMesh.make_lamp_material()
+	_tunnel_theme_material = TunnelMesh.make_theme_material(preset_name)
 
 
 ## Triangle minuscule au format de sommets de `kind` (WARM_FORMATS), tableaux prêts pour add_surface_from_arrays.
@@ -254,6 +257,8 @@ func _material_for(kind: String) -> Material:
 			return _tunnel_material
 		"tunnel_lamps":
 			return _tunnel_lamp_material
+		"tunnel_inner":
+			return _tunnel_theme_material
 	return _water_material
 
 
@@ -262,6 +267,7 @@ func set_preset(preset: String) -> void:
 	var vis_end := QualityPresets.building_visibility_end_m(preset)
 	if _building_material != null:
 		BuildingMesh.apply_preset(_building_material, preset)
+	TunnelMesh.set_theme_detail(_tunnel_theme_material, preset)
 	for k in _chunk_instances:
 		for mi in _chunk_instances[k]:
 			if is_instance_valid(mi) and (mi as MeshInstance3D).name.begins_with("osm_buildings"):
@@ -592,7 +598,7 @@ func _build_chunk_job(job: Dictionary) -> void:
 					meshes_data.append({"kind": "bridges", "arrays": arr})
 	PerfProbe.task("osm_ponts", str(k), (Time.get_ticks_usec() - t_bridges) / 1000.0)
 
-	# Tunnels (lot EA5) : tube, portails, murs d'approche et lampes ; volume où le terrain n'est pas dessiné
+	# Tunnels (lot EA5) : tube, portails, murs d'approche et lampes ; intérieur à thème (lot TU1) ; volume où le terrain n'est pas dessiné
 	var t_tunnels := Time.get_ticks_usec()
 	var tunnel_cut := PackedFloat32Array()
 	if layers.has("tunnels"):
@@ -603,7 +609,7 @@ func _build_chunk_job(job: Dictionary) -> void:
 				tu_items = scale_bridges(tu_items, r_disp)
 			var tu_mesh := TunnelMesh.build(tu_items)
 			if int(tu_mesh.get("built", 0)) > 0:
-				for part in [["shell", "tunnels"], ["lamps", "tunnel_lamps"]]:
+				for part in [["shell", "tunnels"], ["lamps", "tunnel_lamps"], ["inner", "tunnel_inner"]]:
 					var arr := _arrays_from_mesh_dict(tu_mesh[part[0]])
 					if not arr.is_empty():
 						meshes_data.append({"kind": part[1], "arrays": arr})

@@ -96,6 +96,7 @@ func _greenish(c: Color) -> bool:
 
 
 func _run() -> void:
+	TunnelMesh.themed = false   # intérieur gris d'avant le lot TU1 : le test regarde le trou du terrain
 	var cut: PackedFloat32Array = TunnelMesh.build([_tunnel_item()])["cut"]
 	TunnelCut.clear()
 	TunnelCut.set_chunk(0, cut)
