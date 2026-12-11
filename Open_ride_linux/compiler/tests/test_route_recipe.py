@@ -6,6 +6,7 @@ test `plane` (5 % de pente vers le nord) : une route qui monte de 1 km vers le n
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 import json
 import math
 import re
@@ -130,6 +131,20 @@ def test_bridge_flag_and_endpoint_run_keep_dem() -> None:
     assert rr.bridge_off_ground(pts, alt, [False, False, True, True, False, False]) == \
         pytest.approx([0.0, 10.0, 20.0, 30.0, 40.0, 50.0], abs=0.01)
     assert rr.bridge_off_ground(pts, alt, [True, True, False, False, False, False]) == alt
+
+
+def test_tunnel_approach_under_a_cliff_is_interpolated() -> None:
+    """Cap de Formentor (9/12) : le MNT lit la falaise au-dessus de la tranchée d'abord du tunnel (+100 m en 100 m) ;
+    l'abord est interpolé avec le tunnel. Une pente ordinaire avant un pont (5 %) garde son point d'appui."""
+    pts = [at(i * 20.0) for i in range(12)]
+    #       sol      abord sous la falaise        tunnel             sol
+    alt = [100.0, 101.0, 102.0, 130.0, 170.0, 200.0, 210.0, 205.0, 190.0, 110.0, 111.0, 112.0]
+    flags = [False] * 6 + [True, True] + [False] * 4
+    out = rr.bridge_off_ground(pts, alt, flags)
+    assert out[0] == pytest.approx(100.0) and out[11] == pytest.approx(112.0)
+    assert max(abs(b - a) / 20.0 * 100.0 for a, b in zip(out, out[1:])) < 10.0     # plus de marche à l'abord (150 % avant)
+    gentle = [100.0 + i for i in range(12)]
+    assert rr.bridge_off_ground(pts, gentle, flags) == pytest.approx(gentle)
 
 
 def test_checked_gain_ignores_hairpin_noise() -> None:
@@ -478,3 +493,13 @@ def test_irohazaka_ends_before_the_tunnel() -> None:
     """PC2d : arrivée au plateau d'Akechidaira, avant le tunnel qui faisait prendre le MNT pour toute la route."""
     r = {r.id: r for r in rr.load_recipes(rr.pack_dir("cols_celebres"))}["irohazaka"]
     assert r.waypoints[-1] == (36.7355, 139.5144) and (r.ref_length_m, r.ref_gain_m) == (7600, 440)
+
+
+def test_reference_tolerance_never_below_rounding_step() -> None:
+    """Route plate : 5 % de 120 m font 6 m, moins que l'arrondi à 10 m de la référence (Loire, Camargue, 10/12)."""
+    assert rr.tolerance_m(120.0) == 10.0 and rr.tolerance_m(400.0) == 20.0
+    assert rr.tolerance_m(1500.0) == 100.0 and rr.tolerance_m(30000.0) == 1500.0
+    r = SimpleNamespace(id="plate", ref_length_m=30000.0, ref_gain_m=120.0)
+    rr.check_reference(r, 30000.0, 113.0)   # 7 m d'écart : admis
+    with pytest.raises(CompileError, match=r"dénivelé 105 m au lieu de 120 m ± 10 m"):
+        rr.check_reference(r, 30000.0, 105.0)

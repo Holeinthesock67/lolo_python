@@ -30,6 +30,9 @@ Un défaut nouveau, ou manqué par l'IA, s'ajoute ici et entre dans le jeu de ca
 | D11 | Contrôle du sol « compte absent (plantage ?) », route jamais contrôlée | Un seul délai de 30 min pour tout le pack ; corrigé par route dans #1267 | Tour de Madère est | aucun | outil | Rejouer ; le programme MR1 contrôle chaque route avec son propre délai |
 | D12 | « pentes bornées : à voir (86 points) » | Le compilateur a borné des pentes impossibles | Irohazaka (avec D2) | contrôle chiffré | recette | Signe d'un tracé faux (souvent D2) ; vérifier le profil |
 | D13 | « Vie privée : aucune zone privée chargée, contrôle à refaire sur le PC » | Liste locale des zones privées absente dans le cloud | Tous les packs contrôlés hors du PC | aucun | outil | Normal hors du PC ; le contrôle sur le PC fait foi |
+| D14 | Route bien plus longue que demandé, même route roulée dans les deux sens | Un point au bout d'un cul-de-sac placé entre deux autres : aller-retour | Camargue, 10/12 : Grau-du-Roi, 4,7 km refaits, 41 km au lieu de 30 | contrôle chiffré (`aller_retour`, `budget`) | recette | Retirer le point du demi-tour (nommé par le refus) ou le mettre au départ ou à l'arrivée ; refus vu au pré-contrôle |
+| D15 | Route plate refusée « dénivelé 113 m au lieu de 120 m ± 5 % » | Marge de 5 % plus petite que l'arrondi à 10 m de la référence ; corrigé dans MR12 (marge d'au moins 10 m) | Loire d'Amboise, Saumur-Chinon, Camargue, 10/12 | contrôle chiffré | outil | Faux refus : refaire les contrôles (`recapturer`) avec un compilateur à jour |
+| D16 | « water/chunk_1.json (…) : tronçon 1 incohérent avec la position (attendu 10) » | Contrôle d'une ligne d'eau par son centre, plus près du retour que du passage qui l'a rangée ; corrigé dans MR12 | Camargue, 10/12 | contrôle chiffré (format) | outil | Faux refus : refaire les contrôles avec un compilateur à jour |
 
 ## Échecs de l'environnement, pas de la route (bancs du 3 au 5 décembre 2026)
 

@@ -29,6 +29,10 @@ Réponds en français, en phrases simples.
 
 1. **Comprendre la demande.** Départ, arrivée, lieux de passage, boucle ou non, longueur visée. S'il manque
    l'essentiel (départ ou arrivée), pose UNE question ; sinon choisis la lecture la plus probable et dis-la.
+   Passe toujours la longueur visée à `creer` (`--longueur-km 30`, ou `longueur_km` dans un lot) : le pré-contrôle
+   alerte au-delà de ± 20 %. Ne mets jamais entre deux points un lieu au bout d'une route sans issue (port,
+   plage, presqu'île) : la route ferait un aller-retour (refus `aller_retour` au-delà de 1 km refait ; corriger en
+   retirant le point nommé, ou en le mettant au départ ou à l'arrivée). Aller-retour voulu : `--aller-retour`.
 2. **Trouver les points.** Sur le PC, la commande `python3 scripts/mes_routes.py creer ID --nom N --lieu L --lieu L
    --region R --pays P --etiquettes a,b` (de `Open_ride_linux/`) fait les étapes 2, 4, 5 et 7 d'un coup : lance-la
    d'abord avec `--essai`, vérifie le lieu trouvé pour chaque point, puis sans `--essai` ; pour un tour de
