@@ -137,7 +137,8 @@ def test_k3_04_large_areas_along_the_road_are_kept(tmp_path: Path, monkeypatch, 
     veg = []
     for p in (world / "vegetation").glob("chunk_*.json"):
         veg += json.loads(p.read_text(encoding="utf-8"))["areas"]
-    assert [v["id"] for v in veg] == ["w2"]
+    # la forêt de 2 km est gardée, découpée par carré de 1 km du couloir comme le lac (MR13, 11/12)
+    assert {v["id"].split("_c")[0] for v in veg} == {"w2"} and len(veg) >= 2
     assert verify_world(world) == []
 
 
@@ -236,3 +237,25 @@ def test_large_lake_is_cut_into_corridor_squares(tmp_path: Path, monkeypatch, hi
     assert len(chunks) >= 2
     assert verify_world(world) == []
 
+
+
+def test_large_forest_is_cut_into_corridor_squares(tmp_path: Path, monkeypatch, hill_dem) -> None:
+    """Wachau, 11/12 : une forêt de 13 228 sommets tombait entière dans un seul tronçon ; l'engine restait des
+    minutes à construire la tuile et ne chargeait plus la route pendant 14 km. Une zone de végétation plus large
+    que 1 km est découpée par carré de 1 km du couloir, comme les grands lacs ; une petite reste entière."""
+    forest = area(1, rect(50.0, 4050.0, -2900.0, -100.0), landuse="forest")
+    grove = area(2, rect(60.0, 300.0, -600.0, -400.0), landuse="forest")
+    world = build(tmp_path, monkeypatch, "route,terrain,vegetation", [forest, grove], ways=[])
+    items = []
+    for p in sorted((world / "vegetation").glob("chunk_*.json")):
+        items += json.loads(p.read_text(encoding="utf-8"))["areas"]
+    pieces = [a for a in items if a["id"].startswith("w1_c")]
+    assert len(pieces) >= 3 and not any(a["id"] == "w1" for a in items)
+    assert [a["id"] for a in items if a["id"].startswith("w2")] == ["w2"]
+    for a in pieces:
+        xs = [p[0] for p in a["outer"]]
+        zs = [p[1] for p in a["outer"]]
+        assert max(xs) - min(xs) <= 1000.0 + 1e-6 and max(zs) - min(zs) <= 1000.0 + 1e-6
+        assert a["kind"] == "wood" or a["kind"] == next(i["kind"] for i in items if i["id"] == "w2")
+    assert len(list((world / "vegetation").glob("chunk_*.json"))) >= 2
+    assert verify_world(world) == []
