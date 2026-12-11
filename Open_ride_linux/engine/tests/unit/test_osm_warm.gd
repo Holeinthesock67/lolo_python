@@ -54,7 +54,10 @@ func _real_arrays() -> Dictionary:
 	var bridge := {"id": "br", "kind": "bridge", "length_m": 120.0, "half_width_m": 3.0, "points": pts,
 		"piers": [[0.0, -40.0, 100.0, 68.5]]}
 	var tunnel := {"id": "t0", "kind": "tunnel", "length_m": 120.0, "half_width_m": 3.0, "points": pts}
+	TunnelMesh.themed = false   # lampes d'avant le lot TU1 (encore préchauffées)
 	var tu: Dictionary = TunnelMesh.build([tunnel])
+	TunnelMesh.themed = true
+	var tu_theme: Dictionary = TunnelMesh.build([tunnel])
 	var flat := func(_x: float, _z: float) -> float: return 0.0
 	var blue := func(_x: float, _z: float) -> Color: return Color(0.1, 0.5, 0.6)
 	return {
@@ -68,6 +71,7 @@ func _real_arrays() -> Dictionary:
 		"bridges": BridgeMesh.build([bridge]),
 		"tunnels": tu["shell"],
 		"tunnel_lamps": tu["lamps"],
+		"tunnel_inner": tu_theme["inner"],
 	}
 
 
@@ -80,7 +84,7 @@ func _test_formats() -> void:
 		_check(_slots(arr) == _slots(OsmStreamer.warm_arrays(warm_kind)),
 			"%s : format du préchauffage = format du constructeur (%s / %s)" % [kind, _slots(arr),
 				_slots(OsmStreamer.warm_arrays(warm_kind))])
-	_check(OsmStreamer.WARM_FORMATS.size() == 9, "neuf sortes de nœuds de tronçon préchauffées")
+	_check(OsmStreamer.WARM_FORMATS.size() == 10, "dix sortes de nœuds de tronçon préchauffées")
 
 
 func _test_warm_up() -> void:
@@ -89,9 +93,9 @@ func _test_warm_up() -> void:
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	_check(osm.warm_up(null) == 0 and not osm.is_warming(), "sans caméra : rien")
-	_check(osm.warm_up(cam) == 9 and osm.is_warming(), "une sorte par matériau posée devant la caméra")
+	_check(osm.warm_up(cam) == 10 and osm.is_warming(), "une sorte par matériau posée devant la caméra")
 	var warm: Node3D = cam.get_node("OsmWarm")
-	var ok := warm != null and warm.get_child_count() == 9
+	var ok := warm != null and warm.get_child_count() == 10
 	for mi in (warm.get_children() if warm != null else []):
 		var kind := str(mi.name).trim_prefix("warm_")
 		ok = ok and (mi as MeshInstance3D).material_override == osm._material_for(kind)
@@ -103,7 +107,7 @@ func _test_warm_up() -> void:
 	_check(osm.is_warming(), "encore là avant WARM_FRAMES images")
 	osm.integrate(0)
 	_check(not osm.is_warming(), "retiré après WARM_FRAMES images")
-	_check(osm.warm_up(cam) == 9 and osm.warm_up(cam) == 9 and cam.get_children().filter(
+	_check(osm.warm_up(cam) == 10 and osm.warm_up(cam) == 10 and cam.get_children().filter(
 		func(n): return not n.is_queued_for_deletion()).size() == 1, "nouveau préchauffage : l'ancien est retiré")
 	osm.free()
 	cam.free()
