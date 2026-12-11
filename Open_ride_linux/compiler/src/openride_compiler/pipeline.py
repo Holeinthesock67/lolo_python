@@ -87,6 +87,54 @@ def _smooth_altitude(alt_raw: np.ndarray, s: np.ndarray) -> np.ndarray:
     return alt
 
 
+REPASS_SAME_ROAD_M = 8.0     # deux passages sur la même chaussée (largeur d'une route, voies comprises)
+REPASS_MIN_GAP_M = 100.0     # écart d'abscisse minimal : deux passages, pas deux points voisins
+REPASS_MAX_DALT_M = 3.0      # au-delà, croisement à deux niveaux voulu (pont, lacet en spirale) : laissé
+REPASS_TAPER_M = 100.0       # raccord de part et d'autre d'un repassage
+
+
+def _unify_repasses(alt: np.ndarray, x: np.ndarray, z: np.ndarray, s: np.ndarray) -> tuple[np.ndarray, int]:
+    """Lot MR16 (lac de Garde, Sirmione, 11/12) : la route repasse au même endroit (aller-retour court, boucle dans
+    un bourg) ; le lissage donnait aux deux passages des altitudes différentes de 1 à 2 m, d'où deux chaussées et
+    deux tunnels décalés en hauteur (bande noire à l'écran). Les deux passages prennent leur altitude moyenne,
+    raccordée sur 100 m de part et d'autre. Un écart de plus de 3 m est un vrai passage à deux niveaux, laissé.
+    Rend l'altitude et le nombre de points ramenés."""
+    from scipy.spatial import cKDTree
+
+    pts = np.column_stack((x, z))
+    pairs = cKDTree(pts).query_pairs(REPASS_SAME_ROAD_M, output_type="ndarray")
+    if len(pairs) == 0:
+        return alt, 0
+    i, j = pairs[:, 0], pairs[:, 1]
+    keep = (np.abs(s[i] - s[j]) > REPASS_MIN_GAP_M) & (np.abs(alt[i] - alt[j]) <= REPASS_MAX_DALT_M)
+    i, j = i[keep], j[keep]
+    if len(i) == 0:
+        return alt, 0
+    total = np.zeros(len(alt))
+    count = np.zeros(len(alt))
+    for a, b in ((i, j), (j, i)):   # cible de chaque point : moyenne avec tous ses autres passages
+        np.add.at(total, a, alt[b])
+        np.add.at(count, a, 1.0)
+    matched = np.flatnonzero(count)
+    target = (alt[matched] * count[matched] + total[matched]) / (2.0 * count[matched])
+    d = np.zeros(len(alt))
+    d[matched] = target - alt[matched]
+    # raccord : entre deux points ramenés proches, interpolation ; ailleurs, décroissance sur REPASS_TAPER_M
+    sm, dm = s[matched], d[matched]
+    k = np.searchsorted(sm, s)
+    lo, hi = np.clip(k - 1, 0, len(sm) - 1), np.clip(k, 0, len(sm) - 1)
+    for n in np.flatnonzero(count == 0):
+        a, b = lo[n], hi[n]
+        da, db = s[n] - sm[a], sm[b] - s[n]
+        if a != b and da > 0 and db > 0 and sm[b] - sm[a] <= 2 * REPASS_TAPER_M:
+            d[n] = dm[a] + (dm[b] - dm[a]) * da / (sm[b] - sm[a])
+        else:
+            wa = max(0.0, 1.0 - abs(da) / REPASS_TAPER_M)
+            wb = max(0.0, 1.0 - abs(db) / REPASS_TAPER_M)
+            d[n] = dm[a] * wa if wa >= wb else dm[b] * wb
+    return alt + d, len(matched)
+
+
 def _grade(alt: np.ndarray, s: np.ndarray, loop: bool) -> np.ndarray:
     """Pente en % par différences centrées (environ 20 m), simples aux extrémités d'un tracé ouvert.
 
@@ -220,6 +268,7 @@ def compile_route(points: list[GpxPoint], out_and_back: bool = False,
     alt_raw, alt_source, alt_check = _route_altitude(alt_gpx, out_lat, out_lon, provider)
 
     alt = _smooth_altitude(alt_raw, s)
+    alt, _ = _unify_repasses(alt, x, z, s)
     if loop:
         alt[-1] = alt[0]
 
