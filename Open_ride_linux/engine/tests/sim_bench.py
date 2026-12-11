@@ -1338,12 +1338,18 @@ def home_changes(before: dict, after: dict, out: Path, home: Path) -> list[str]:
     # et de l'Ardèche : caches du compilateur (relief et cartes téléchargés par un pré-contrôle « creer ») et
     # listes du scanner de confidentialité (privacy_denylist*.txt, mises à jour par le crochet du dépôt).
     compiler_cache = (home / "OpenRide" / "Cache" / "compilateur").resolve()
-    expected = {out, *out.parents, (home / "OpenRide").resolve(), (home / "OpenRide" / "Cache").resolve()}
+    # Lot MR15 (11/12, Saumur) : listes, statut et recettes de « Mes routes », écrits par les outils de création
+    # (pas par le jeu) pendant qu'un banc tourne ; paquet/ et le reste du dossier restent surveillés.
+    mes_routes = (home / "OpenRide" / "MesRoutes").resolve()
+    mr_tools = {mes_routes, mes_routes / "a_construire.txt", mes_routes / "a_installer.txt", mes_routes / "statut.json",
+                mes_routes / "recettes"}
+    expected = {out, *out.parents, (home / "OpenRide").resolve(), (home / "OpenRide" / "Cache").resolve(), *mr_tools}
     changed = set()
     for p, _ in set(before.items()) ^ set(after.items()):
         r = Path(p).resolve()
         if not (r.is_relative_to(out) or r.is_relative_to(reports) or r.is_relative_to(passages)
-                or r.is_relative_to(compiler_cache) or _privacy_list(r, home) or r in expected):
+                or r.is_relative_to(compiler_cache) or _privacy_list(r, home) or r in expected
+                or r.is_relative_to(mes_routes / "recettes")):
             changed.add(p)
     return sorted(changed)
 
