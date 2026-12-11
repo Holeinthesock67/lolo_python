@@ -211,8 +211,7 @@ def test_two_passes_on_the_same_road_get_one_altitude():
     """Lot MR16 (lac de Garde, Sirmione, 11/12) : deux passages au même endroit à 1 à 2 m d'écart donnaient deux
     chaussées et deux tunnels décalés en hauteur (bande noire à l'écran). Ils prennent la même altitude."""
     route = compile_route(_repass_route(2.0)[0]).route
-    x, z, alt, s = (np.array(route[k]) for k in ("x", "z", "alt_m", "grade_pct"))
-    s = np.arange(len(x)) * 10.0
+    x, z, alt = (np.array(route[k]) for k in ("x", "z", "alt_m"))
     for k in range(len(x)):
         near = np.flatnonzero((np.hypot(x - x[k], z - z[k]) < 8.0) & (np.abs(np.arange(len(x)) - k) * 10 > 100))
         if len(near) and -950 < z[k] < -650:            # loin des bords du raccord
