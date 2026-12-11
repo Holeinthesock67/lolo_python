@@ -189,3 +189,40 @@ def test_smoothing_matches_scipy_on_regular_grid():
     s2 = s.copy(); s2[-1] = 493.0
     out = _smooth_altitude(raw, s2)
     assert np.array_equal(out[:-6], savgol_filter(raw, 11, 2, mode="interp")[:-6])
+
+
+def _repass_route(dz_back: float) -> tuple[list[GpxPoint], np.ndarray]:
+    """1 km vers le nord, demi-tour par une petite boucle, 400 m de retour sur la même chaussée (altitude du GPX
+    plus haute de `dz_back` au retour), puis 600 m vers l'est."""
+    xs, zs, es = [], [], []
+    for n in range(0, 1001, 10):                       # aller : z de 0 à -1000, montée de 2 %
+        xs.append(0.0); zs.append(-float(n)); es.append(100.0 + 0.02 * n)
+    for a in np.linspace(0.0, math.pi, 12)[1:-1]:      # boucle de 3 m de rayon
+        xs.append(3.0 - 3.0 * math.cos(a)); zs.append(-1000.0 - 3.0 * math.sin(a)); es.append(120.0)
+    for n in range(1000, 599, -10):                    # retour à 6 m à l'est, même chaussée
+        xs.append(6.0); zs.append(-float(n)); es.append(100.0 + 0.02 * n + dz_back)
+    for n in range(10, 601, 10):                       # départ vers l'est
+        xs.append(6.0 + n); zs.append(-600.0); es.append(112.0 + dz_back)
+    lat, lon = to_latlon(xs, zs)
+    return [GpxPoint(float(a), float(b), e) for a, b, e in zip(lat, lon, es)], np.array(zs)
+
+
+def test_two_passes_on_the_same_road_get_one_altitude():
+    """Lot MR16 (lac de Garde, Sirmione, 11/12) : deux passages au même endroit à 1 à 2 m d'écart donnaient deux
+    chaussées et deux tunnels décalés en hauteur (bande noire à l'écran). Ils prennent la même altitude."""
+    route = compile_route(_repass_route(2.0)[0]).route
+    x, z, alt = (np.array(route[k]) for k in ("x", "z", "alt_m"))
+    for k in range(len(x)):
+        near = np.flatnonzero((np.hypot(x - x[k], z - z[k]) < 8.0) & (np.abs(np.arange(len(x)) - k) * 10 > 100))
+        if len(near) and -950 < z[k] < -650:            # loin des bords du raccord
+            assert np.abs(alt[near] - alt[k]).max() < 0.15, (k, alt[near], alt[k])
+    assert np.abs(np.array(route["grade_pct"])).max() < 10.0   # raccord sans marche
+
+
+def test_two_level_crossing_is_left_alone():
+    """Plus de 3 m d'écart : vrai passage à deux niveaux (pont, spirale), altitudes gardées."""
+    route = compile_route(_repass_route(8.0)[0]).route
+    x, z, alt = (np.array(route[k]) for k in ("x", "z", "alt_m"))
+    k = int(np.argmin(np.abs(z + 800.0) + np.abs(x)))
+    j = int(np.argmin(np.abs(z + 800.0) + np.abs(x - 6.0)))
+    assert alt[j] - alt[k] > 6.0
