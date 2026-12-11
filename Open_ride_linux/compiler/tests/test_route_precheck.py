@@ -417,11 +417,11 @@ def test_cli_route_prefetch_uses_the_night_layers(tmp_path: Path, monkeypatch, c
 
 # --- Aller-retour sur la même chaussée (Camargue, 10/12) --------------------------------------------------------
 
-def _out_and_back(tmp_path: Path, extra: str = "") -> PC.PrecheckResult:
+def _out_and_back(tmp_path: Path, extra: str = "", pts: list | None = None, nodes: int = 7) -> PC.PrecheckResult:
     """Départ au sud, demi-tour 3 km au nord (point 2), arrivée 1 km au nord : 2 km refaits sur la même route."""
-    pts = [at(0), at(3000), at(1000)]
-    coords = {i: at(500 * i) for i in range(7)}
-    road = {"elements": [way(10, list(range(7)), coords)]}
+    pts = pts or [at(0), at(3000), at(1000)]
+    coords = {i: at(500 * i) for i in range(nodes)}
+    road = {"elements": [way(10, list(range(nodes)), coords)]}
     wps = ", ".join(f"[{la:.4f}, {lo:.4f}]" for la, lo in pts)
     path = tmp_path / "recettes" / "camargue_test.toml"
     path.parent.mkdir(exist_ok=True)
@@ -436,6 +436,14 @@ def test_out_and_back_is_refused_with_the_turning_point(tmp_path: Path) -> None:
     reason = next(c.raison for c in res.controles if c.code == "aller_retour")
     assert "au point 2" in reason and "aller_retour = true" in reason
     assert 1600 <= res.mesures["aller_retour_m"] <= 2000
+
+
+def test_short_spur_to_a_named_place_is_only_an_alert(tmp_path: Path) -> None:
+    """Île de Ré, 11/12 : détour de 2,5 km vers La Flotte sur 15,7 km, voulu. Jusqu'à 3 km et 20 % de la route :
+    alerte ; au-delà (Camargue, 4,7 km sur 41 km ; ou 2 km sur 5 km ci-dessus) : refus."""
+    res = _out_and_back(tmp_path, pts=[at(0), at(8000), at(6400)], nodes=17)   # 1,6 km sur 9,6 km
+    assert states(res)["aller_retour"] == PC.ALERT and res.statut != PC.STATUS_REFUSED
+    assert "point 2" in next(c.raison for c in res.controles if c.code == "aller_retour")
 
 
 def test_wanted_out_and_back_is_accepted(tmp_path: Path) -> None:
