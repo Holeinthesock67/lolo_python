@@ -807,6 +807,27 @@ def test_recapturer_redoes_checks_without_building(tmp_path):
                              checks_only=["autre"]) == 1                 # pas de monde construit
 
 
+def test_contact_only_capture_failure_goes_to_review(tmp_path):
+    """Baie de Somme, 11/12 : seul échec des captures, une moto qui frôle le cycliste (contact de la circulation,
+    défaut du jeu suivi par la série AS) ; la route passe à la relecture avec une note. Un autre échec compte."""
+    pack = _pack(tmp_path, ("crete",))
+    run, _ = _fake_runner(tmp_path)
+
+    def contact(cmd, log, timeout_s, env, extra=""):
+        code, late = run(cmd, log, timeout_s, env)
+        if Path(cmd[1]).name == "sim_bench.py":
+            log.write_text("[ÉCHEC] décor : aucun contact sur la route : 1 (dernier : moto / cycliste à 0 m)\n" + extra
+                           + "RÉSULTAT : ÉCHEC (1 vérification(s))\n", encoding="utf-8")
+            return 1, False
+        return code, late
+    res = mr.Builder(pack, tmp_path / "p1", runner=contact, env={}, has_precheck=False,
+                     has_prefetch=False).build_route("crete")
+    assert res.etat == "À RELIRE" and "contact de la circulation" in res.raison and "moto" in res.raison
+    res = mr.Builder(pack, tmp_path / "p2", runner=lambda *a: contact(*a, extra="[ÉCHEC] pire image : 140 ms\n"),
+                     env={}, has_precheck=False, has_prefetch=False).recheck_route("crete")
+    assert res.etat == "ÉCHEC"
+
+
 def test_creer_writes_target_length_and_keeps_it_on_correction(tmp_path):
     """Longueur visée et aller-retour voulu écrits dans la recette, gardés au tour de correction (10/12)."""
     pack = _pack(tmp_path, ())

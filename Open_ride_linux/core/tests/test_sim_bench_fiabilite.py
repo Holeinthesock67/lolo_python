@@ -195,17 +195,24 @@ def test_home_check_ignores_reports_of_another_bench_run(tmp_path: Path):
 
 def test_home_check_ignores_route_builder_passages(tmp_path: Path):
     """Essai MR1 du 7/12 : « Construire les routes » écrit captures.log à côté du dossier --out du banc, dans
-    ~/OpenRide/MesRoutes/passages ; ce n'est pas une écriture du jeu. Le reste de MesRoutes compte toujours."""
+    ~/OpenRide/MesRoutes/passages ; ce n'est pas une écriture du jeu. Lot MR15 (11/12, Saumur) : listes, statut et
+    recettes non plus (écrits par les outils de création pendant le banc). Le reste de MesRoutes (paquet/) compte."""
     home = tmp_path
-    d = home / "OpenRide" / "MesRoutes" / "passages" / "2026-12-07_1037" / "essai"
+    mr_dir = home / "OpenRide" / "MesRoutes"
+    d = mr_dir / "passages" / "2026-12-07_1037" / "essai"
     (d / "captures").mkdir(parents=True)
-    (home / "OpenRide" / "MesRoutes" / "statut.json").write_text("{}", encoding="utf-8")
+    (mr_dir / "recettes").mkdir()
+    (mr_dir / "paquet").mkdir()
+    for f in ("statut.json", "a_construire.txt", "a_installer.txt", "recettes/re.toml"):
+        (mr_dir / f).write_text("x", encoding="utf-8")
     before = sb.snapshot_home(home)
     (d / "captures.log").write_text("[OK] démarrage du core\n", encoding="utf-8")
+    for f in ("statut.json", "a_construire.txt", "a_installer.txt", "recettes/re.toml", "recettes/neuve.toml"):
+        (mr_dir / f).write_text("y", encoding="utf-8")
     assert sb.home_changes(before, sb.snapshot_home(home), d / "captures", home) == []
-    (home / "OpenRide" / "MesRoutes" / "statut.json").write_text('{"x": 1}', encoding="utf-8")
+    (mr_dir / "paquet" / "pack.toml").write_text("x", encoding="utf-8")
     assert sb.home_changes(before, sb.snapshot_home(home), d / "captures", home) == [
-        str(home / "OpenRide" / "MesRoutes" / "statut.json")]
+        str(mr_dir / "paquet"), str(mr_dir / "paquet" / "pack.toml")]
 
 
 def test_home_check_ignores_compiler_cache_and_privacy_lists(tmp_path: Path):
