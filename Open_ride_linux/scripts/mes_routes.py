@@ -331,6 +331,15 @@ def last_line(log: Path, pattern: str = r".") -> str:
     return lines[-1].strip()[:240] if lines else ""
 
 
+def contacts_only(log: Path) -> bool:
+    """Vrai si les seules vérifications ratées du banc des captures sont des contacts sur la route (lot MR15),
+    comme la classe CONTACTS de scripts/file_bancs.py."""
+    if not log.is_file():
+        return False
+    fails = [ln for ln in log.read_text(encoding="utf-8", errors="replace").splitlines() if ln.startswith("[ÉCHEC]")]
+    return bool(fails) and all("aucun contact sur la route" in ln for ln in fails)
+
+
 def tool_env() -> dict:
     env = dict(os.environ)
     src = f"{PROJECT_DIR / 'compiler' / 'src'}{os.pathsep}{PROJECT_DIR / 'core' / 'src'}"
@@ -582,6 +591,15 @@ class Builder:
             s = res.etapes[-1]
             s.ok, s.environnement = False, True
             s.detail = f"{got} image(s) sur {len(at)} avant le plafond de {ceiling // 60} min (départ lent ?)"
+        notes = []
+        if code == 1 and not late and contacts_only(d / "captures.log"):
+            # Lot MR15 (11/12, Baie de Somme) : un contact de la circulation (moto qui frôle le cycliste) est un défaut
+            # du jeu suivi par la série AS, non bloquant pour la file des bancs (file_bancs : CONTACTS) ; la route
+            # elle-même est bonne, elle passe à la relecture avec une note.
+            s = res.etapes[-1]
+            s.ok = True
+            seen = last_line(d / "captures.log", "aucun contact sur la route").split(" : ", 2)[-1]
+            notes.append(f"contact de la circulation aux captures, défaut du jeu, non bloquant ({seen})")
         failed = [s for s in res.etapes if not s.ok]
         if failed and all(s.environnement for s in failed):
             res.etat = "ENVIRONNEMENT"
@@ -591,7 +609,8 @@ class Builder:
             res.raison = "; ".join(f"{s.etape} : {s.detail}" + (" (environnement)" if s.environnement else "")
                                    for s in failed)
         else:
-            res.etat, res.raison = "À RELIRE", "contrôles chiffrés passés, images à relire (skill revue-captures)"
+            res.etat, res.raison = "À RELIRE", "; ".join(
+                ["contrôles chiffrés passés, images à relire (skill revue-captures)"] + notes)
         return res
 
     def _store(self, world: Path, gpx: Path) -> Path:
