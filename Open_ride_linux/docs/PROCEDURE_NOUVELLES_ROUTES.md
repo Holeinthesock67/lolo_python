@@ -137,6 +137,8 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
   10/12 : le Grau-du-Roi entre Aigues-Mortes et les Saintes-Maries, 41 km au lieu de 30). Le pré-contrôle le refuse
   au-delà de 1 km refait (contrôle `aller_retour`, qui nomme le point du demi-tour) : retirer ce point, ou le mettre
   en départ ou en arrivée. Un aller-retour voulu s'écrit `aller_retour = true`.
+  Un détour court vers un lieu nommé (au plus 3 km refaits et 20 % de la route, La Flotte sur l'île de Ré) donne
+  seulement une alerte : il est gardé, à regarder aux images.
 - Toujours donner la longueur demandée (`--longueur-km`, ou `longueur_km` dans un lot) : elle se contrôle alors
   au pré-contrôle au lieu d'être découverte aux images.
 

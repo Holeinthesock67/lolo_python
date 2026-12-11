@@ -15,7 +15,7 @@ pour chaque recette si elle est acceptée, acceptée avec alertes, refusée (rai
 - tunnels (plus long, part de la route) : alerte au-delà de 1 km ou de 10 % ; ponts : nombre et plus long ;
 - voies : part en voie rapide (trunk, primary) au-delà de 20 % : alerte ; part non revêtue ;
 - aller_retour : la route refait plus de 1 km sur la même chaussée (cul-de-sac pris en aller-retour) : refus, sauf
-  `aller_retour = true` dans la recette ;
+  `aller_retour = true` dans la recette ; détour court (au plus 3 km et 20 % de la route) : alerte seulement ;
 - budget : longueur hors de la plage donnée (`--longueur-km MIN,MAX`), ou à plus de 20 % de `longueur_visee_km` de
   la recette : alerte ;
 - vie privée : aucun point dans une zone de la liste locale (`zone: lat, lon, rayon_km` dans `PRIVACY_DENYLIST`
@@ -77,6 +77,8 @@ RETRACE_DIST_M = 20.0             # deux passages sur la même chaussée (un sen
 RETRACE_ALT_M = 3.0               # même altitude : deux lacets voisins, eux, sont à des altitudes différentes
 RETRACE_MIN_GAP_M = 300.0         # écart d'abscisse minimal entre l'aller et le retour
 RETRACE_REFUSE_M = 1000.0         # au-delà, aller-retour refusé sauf `aller_retour = true` (Camargue 4,7 km, 10/12)
+RETRACE_SPUR_MAX_M = 3000.0       # détour court vers un lieu nommé : alerte seulement (La Flotte sur l'île de Ré,
+RETRACE_SPUR_MAX_SHARE = 0.2      # 2,5 km sur 15,7 km, voulu par le propriétaire le 11/12) ; jusqu'à 3 km et 20 %
 TARGET_TOLERANCE = 0.2            # longueur visée de la recette : alerte au-delà de ± 20 %
 # Densité du décor (bilan du 4/12, Madère km 30 : tuiles en attente). Seuils provisoires, à calibrer sur les
 # mesures des routes du plan C (écrites dans le rapport de chaque route).
@@ -531,10 +533,16 @@ def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], p
         legs_m = np.cumsum([0.0] + [rr.path_length_m([g.coords[n] for n in leg]) for leg in routed.legs])
         inner = range(1, len(legs_m) - 1) or range(len(legs_m))
         k = min(inner, key=lambda i: abs(legs_m[i] - turn_s))
-        res.add("aller_retour", REFUSE, f"la route refait {_num(shared / 1000)} km sur la même chaussée (demi-tour "
-                                        f"vers le {_km(turn_s)}, au point {k + 1}) : retirer ce point ou le déplacer "
-                                        "pour ne pas revenir sur ses pas ; aller-retour voulu : "
-                                        "« aller_retour = true » dans la recette", km=turn_s / 1000.0)
+        spur = shared <= RETRACE_SPUR_MAX_M and shared <= RETRACE_SPUR_MAX_SHARE * float(s[-1])
+        if spur:   # détour court vers le lieu du point : sans doute voulu, à regarder aux images
+            res.add("aller_retour", ALERT, f"détour de {_num(shared / 1000)} km en aller-retour vers le point {k + 1} "
+                                           f"(demi-tour vers le {_km(turn_s)}) : gardé, sans doute voulu ; sinon "
+                                           "retirer ce point", km=turn_s / 1000.0)
+        else:
+            res.add("aller_retour", REFUSE, f"la route refait {_num(shared / 1000)} km sur la même chaussée (demi-tour "
+                                            f"vers le {_km(turn_s)}, au point {k + 1}) : retirer ce point ou le "
+                                            "déplacer pour ne pas revenir sur ses pas ; aller-retour voulu : "
+                                            "« aller_retour = true » dans la recette", km=turn_s / 1000.0)
     elif shared > RETRACE_REFUSE_M:
         res.add("aller_retour", OK, f"aller-retour voulu par la recette ({_num(shared / 1000)} km refaits)")
     else:
