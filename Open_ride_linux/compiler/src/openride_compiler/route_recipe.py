@@ -63,7 +63,7 @@ UNPAVED = {"unpaved", "gravel", "fine_gravel", "dirt", "earth", "ground", "grass
            "pebblestone", "rock"}
 PAVED_TRACK = ("asphalt", "paved", "concrete")   # piste ou sentier retenu seulement avec ce revêtement
 RECIPE_KEYS = {"name", "description", "region", "country", "tags", "waypoints", "ref_length_m", "ref_gain_m",
-               "side", "unpaved", "credits", "hors_paquet"}
+               "side", "unpaved", "credits", "hors_paquet", "aller_retour", "longueur_visee_km"}
 
 
 @dataclass
@@ -80,6 +80,8 @@ class Recipe:
     side: str = ""
     unpaved: bool = False
     held: str = ""                  # `hors_paquet = "raison"` : route refusée gardée hors du paquet (3/12)
+    out_and_back: bool = False      # `aller_retour = true` : la route refait voulu la même chaussée (10/12)
+    target_km: float | None = None  # `longueur_visee_km` : longueur demandée, contrôlée au pré-contrôle (10/12)
 
 
 def load_recipe(path: Path) -> Recipe:
@@ -120,6 +122,11 @@ def load_recipe(path: Path) -> Recipe:
     held = data.get("hors_paquet", "")
     if not isinstance(held, str) or ("hors_paquet" in data and not held.strip()):
         raise bad("hors_paquet : raison écrite attendue (route refusée gardée hors du paquet)")
+    if "aller_retour" in data and not isinstance(data["aller_retour"], bool):
+        raise bad("aller_retour : true ou false attendu")
+    target = data.get("longueur_visee_km")
+    if target is not None and (not isinstance(target, (int, float)) or isinstance(target, bool) or target <= 0):
+        raise bad("longueur_visee_km : nombre positif attendu")
     tags = data.get("tags", [])
     try:
         check_library({"tags": tags, "region": f"{data['region']}, {data['country']}"})
@@ -130,7 +137,9 @@ def load_recipe(path: Path) -> Recipe:
                   ref_length_m=float(data["ref_length_m"]) if present else None,
                   ref_gain_m=float(data["ref_gain_m"]) if present else None, tags=sorted({t.lower() for t in tags}),
                   description=str(data.get("description", "")).strip(), side=str(data.get("side", "")).strip(),
-                  unpaved=bool(data.get("unpaved", False)), held=held.strip())
+                  unpaved=bool(data.get("unpaved", False)), held=held.strip(),
+                  out_and_back=bool(data.get("aller_retour", False)),
+                  target_km=float(target) if target is not None else None)
 
 
 def pack_dir(name_or_path: str | Path) -> Path:
@@ -359,9 +368,32 @@ def resample(points: list[tuple[float, float]], step_m: float = STEP_M) -> list[
     return resample_flagged(points, [False] * (len(points) - 1), step_m)[0]
 
 
+PORTAL_M = 150.0        # lot MR12 : portée de la recherche d'un point d'appui hors de l'abord d'un tunnel ou d'un pont
+PORTAL_GRADE_PCT = 15.0  # pente d'un pas, à l'abord interpolé, au-delà de laquelle le point d'appui est cherché plus loin
+
+
+def _max_step_grade(s: list[float], alt: list[float], lo: int, hi: int) -> float:
+    return max((abs(alt[k + 1] - alt[k]) / (s[k + 1] - s[k]) * 100.0 for k in range(lo, hi)
+                if s[k + 1] - s[k] > 0.5), default=0.0)
+
+
+def _interpolated(s: list[float], alt: list[float], a: int, b: int) -> list[float]:
+    out = list(alt)
+    for k in range(a + 1, b):
+        t = (s[k] - s[a]) / (s[b] - s[a])
+        out[k] = alt[a] + (alt[b] - alt[a]) * t
+    return out
+
+
 def bridge_off_ground(points: list[tuple[float, float]], alt: list[float], flags: list[bool]) -> list[float]:
     """Altitude interpolée (selon la distance) entre les deux points au sol qui encadrent chaque
-    suite de points en tunnel ou sur un pont ; une suite touchant une extrémité garde le MNT."""
+    suite de points en tunnel ou sur un pont ; une suite touchant une extrémité garde le MNT.
+
+    Lot MR12 (cap de Formentor, 9/12) : à l'abord d'un tunnel, la tranchée sous la falaise est plus étroite que la
+    maille du MNT, qui y lit la montagne du dessus (100 m de mieux en 140 m, « pente 33 % » au pré-contrôle). Quand
+    l'abord interpolé garde un pas de plus de `PORTAL_GRADE_PCT`, les points d'appui sont cherchés jusqu'à `PORTAL_M`
+    de part et d'autre, là où la pente la plus forte des abords devient la plus faible (au plus près à égalité). Un
+    tunnel ou un pont ordinaire, sous ce seuil, ne change pas."""
     out = list(alt)
     s = [0.0]
     for a, b in zip(points, points[1:]):
@@ -376,9 +408,23 @@ def bridge_off_ground(points: list[tuple[float, float]], alt: list[float], flags
             j += 1
         a, b = i - 1, j          # points au sol encadrant la suite [i, j)
         if a >= 0 and b < n and s[b] > s[a]:
-            for k in range(i, j):
-                t = (s[k] - s[a]) / (s[b] - s[a])
-                out[k] = out[a] + (out[b] - out[a]) * t
+            cand_a = [a]
+            while cand_a[-1] > 0 and not flags[cand_a[-1] - 1] and s[a] - s[cand_a[-1] - 1] <= PORTAL_M:
+                cand_a.append(cand_a[-1] - 1)
+            cand_b = [b]
+            while cand_b[-1] < n - 1 and not flags[cand_b[-1] + 1] and s[cand_b[-1] + 1] - s[b] <= PORTAL_M:
+                cand_b.append(cand_b[-1] + 1)
+            lo, hi = cand_a[-1], cand_b[-1]
+            best = (_max_step_grade(s, _interpolated(s, out, a, b), lo, hi), 0.0, a, b)
+            if best[0] > PORTAL_GRADE_PCT:
+                for ka in cand_a:
+                    for kb in cand_b:
+                        g = _max_step_grade(s, _interpolated(s, out, ka, kb), lo, hi)
+                        cand = (round(g, 1), (s[a] - s[ka]) + (s[kb] - s[b]), ka, kb)
+                        if cand < best:
+                            best = cand
+            a, b = best[2], best[3]
+            out = _interpolated(s, out, a, b)
         i = j
     return out
 
@@ -398,14 +444,21 @@ class BuiltClimb:
     gain_m: float
 
 
+def tolerance_m(ref_m: float, tolerance: float = TOLERANCE) -> float:
+    """Écart admis autour d'une référence : `tolerance` de la référence, et jamais moins que le pas d'arrondi de
+    `measure_value` (10 m sous 1 km, 100 m au-delà). Sur une route plate (20 à 120 m de dénivelé), 5 % ne fait
+    que 1 à 6 m, moins que l'arrondi de la référence mesurée : la trace était refusée à tort (Camargue, Loire, 10/12)."""
+    return max(tolerance * float(ref_m), 10.0 if ref_m < 1000 else 100.0)
+
+
 def check_reference(recipe: Recipe, length_m: float, gain_m: float, tolerance: float = TOLERANCE) -> None:
     if recipe.ref_length_m is None or recipe.ref_gain_m is None:
         raise CompileError(f"{recipe.id} : références à mesurer (route-pack-build --mesurer, puis recopier "
                            "ref_length_m et ref_gain_m dans la recette)")
     problems = []
     for label, got, ref in (("longueur", length_m, recipe.ref_length_m), ("dénivelé", gain_m, recipe.ref_gain_m)):
-        if abs(got - ref) > tolerance * ref:
-            problems.append(f"{label} {got:.0f} m au lieu de {ref:.0f} m ± {tolerance * 100:.0f} %")
+        if abs(got - ref) > tolerance_m(ref, tolerance):
+            problems.append(f"{label} {got:.0f} m au lieu de {ref:.0f} m ± {tolerance_m(ref, tolerance):.0f} m")
     if problems:
         raise CompileError(f"{recipe.id} : trace refusée ({' ; '.join(problems)}) : point de passage à corriger")
 

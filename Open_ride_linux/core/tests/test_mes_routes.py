@@ -664,7 +664,8 @@ def test_livrer_network_failure_is_not_delivered(tmp_path, capsys):
 
 # -------------------------------------------------------------------------------------- creer (lot MR5)
 
-def _geo(q):
+def _geo(q, country=None):
+    assert country == "fr", country                # recherche limitée au pays annoncé (lot MR12)
     return {"Port A": (43.42424, 6.76543, "Port A, Ville"), "Col B": (43.5, 6.9, "Col B")}.get(q)
 
 
@@ -677,7 +678,8 @@ def _pre(code, controles=(), mesures=None):
 
 def _creer(pack, code=0, controles=(), **kw):
     args = dict(rid="corniche", name='Corniche "d\'Or"', lieux=["Port A", "Col B"], region="Var", country="France",
-                tags=["cote", "ligne"], geocode=_geo, precheck=_pre(code, controles))
+                tags=["cote", "ligne"], geocode=_geo, precheck=_pre(code, controles), find_country=lambda c: "fr",
+                wait=lambda p: True)
     args.update(kw)
     return mr.cmd_creer(pack, **args)
 
@@ -698,7 +700,7 @@ def test_creer_writes_recipe_and_ranks_it(tmp_path, capsys):
 
 def test_creer_accepts_coordinates_and_refuses_bad_input(tmp_path):
     pack = _pack(tmp_path, ())
-    assert _creer(pack, lieux=["43.1,6.2", "Col B"], geocode=lambda q: pytest.fail(q) if q != "Col B" else _geo(q)) == 0
+    assert _creer(pack, lieux=["43.1,6.2", "Col B"], geocode=lambda q, country=None: pytest.fail(q) if q != "Col B" else _geo(q, country)) == 0
     assert _creer(pack, rid="Corniche-É") == 2
     assert _creer(pack, rid="autre", tags=["côte"]) == 2
     assert _creer(pack, rid="autre", lieux=["Port A"]) == 2
@@ -726,3 +728,122 @@ def test_creer_network_is_ranked_and_essai_writes_nothing(tmp_path):
     assert _creer(pack, essai=True) == 0 and not (pack.recettes / "corniche.toml").exists()
     assert _creer(pack, code=3) == 0
     assert mr.load_status(pack)["corniche"]["etat"] == "RÉSEAU" and mr.read_list(pack.a_construire) == ["corniche"]
+
+
+# ------------------------------------------------------------------------------- améliorations (lot MR12, 10/12)
+
+def test_creer_refuses_unknown_country_and_waits_for_a_passage(tmp_path, capsys):
+    """Sa Calobra trouvée à Collioure (9/12) : la recherche est limitée au pays annoncé, un pays inconnu est une
+    demande invalide. Un passage en cours (verrou) : « creer » attend, et abandonne après l'attente maximale."""
+    pack = _pack(tmp_path, ())
+    assert _creer(pack, find_country=lambda c: None) == 2 and "pays introuvable" in capsys.readouterr().out
+    assert _creer(pack, wait=lambda p: False) == 1 and not (pack.recettes / "corniche.toml").exists()
+    naps = []
+    with mr.Lock(pack.root / ".verrou") as held:
+        assert held
+        assert mr.wait_for_passage(pack, max_wait_s=120, step_s=60, sleep=naps.append) is False
+    assert naps == [60, 60] and "attente" in capsys.readouterr().out
+    assert mr.wait_for_passage(pack, sleep=pytest.fail) is True
+
+
+def test_creer_lot_runs_every_route_and_reports(tmp_path, capsys):
+    pack = _pack(tmp_path, ())
+    lot = tmp_path / "lot.toml"
+    lot.write_text("""
+[[route]]
+id = "corniche"
+nom = "Corniche"
+lieux = ["Port A", "Col B"]
+region = "Var"
+pays = "France"
+etiquettes = "cote,ligne"
+
+[[route]]
+id = "nulle"
+nom = "Nulle"
+lieux = ["Port A", "Nulle part"]
+region = "Var"
+pays = "France"
+""", encoding="utf-8")
+    seen = []
+
+    def creer(pack, rid, *a, **kw):
+        seen.append((rid, kw["tags"]))
+        return _creer(pack, rid=rid, name=a[0], lieux=a[1], tags=kw["tags"], essai=kw["essai"])
+    assert mr.cmd_creer_lot(pack, lot, creer=creer) == 1
+    assert seen == [("corniche", ["cote", "ligne"]), ("nulle", [])]
+    out = capsys.readouterr().out
+    assert "corniche : rangée (À FAIRE)" in out and "nulle : refusée" in out and "1 route(s) sur 2" in out
+    lot.write_text('[[route]]\nid = "x"\n', encoding="utf-8")
+    assert mr.cmd_creer_lot(pack, lot) == 2
+
+
+def test_recapturer_redoes_checks_without_building(tmp_path):
+    """Captures de Lavaux en échec pour une raison extérieure (10/12) : contrôles et images refaits sur le monde
+    rangé dans paquet/, sans construction ; la liste « à construire » ne change pas."""
+    pack = _pack(tmp_path, ("crete", "autre"))
+    run, calls = _fake_runner(tmp_path)
+    mr.Builder(pack, tmp_path / "p1", runner=run, env={}, has_precheck=False, has_prefetch=False).build_route("crete")
+    calls.clear()
+    b = mr.Builder(pack, tmp_path / "p2", runner=run, env={}, has_precheck=False, has_prefetch=False)
+    res = b.recheck_route("crete")
+    assert res.etat == "À RELIRE", res.raison
+    assert [s.etape for s in res.etapes] == ["pack-check", "sol", "points du tour", "route à l'image",
+                                             "verdict du tour", "captures"]
+    assert not any(c for c in calls if "route-pack-build" in c or "build" in c)
+    assert b.recheck_route("autre").etat == "ÉCHEC"                     # jamais construite
+    t0 = dt.datetime(2026, 12, 3, 21, 0, tzinfo=PARIS)
+
+    class Rechecker(FakeBuilder):
+        def recheck_route(self, rid):
+            self.seen.append(("images", rid))
+            return mr.RouteResult(rid, etat="À RELIRE")
+    fb = Rechecker({})
+    assert mr.cmd_construire(pack, now=_clock(t0), builder_factory=fb, pgrep=_no_proc, do_push=False,
+                             checks_only=["crete"]) == 0
+    assert fb.seen == [("images", "crete")] and mr.read_list(pack.a_construire) == ["crete", "autre"]
+    assert mr.load_status(pack)["crete"]["etat"] == "À RELIRE"
+    assert mr.cmd_construire(pack, now=_clock(t0), builder_factory=fb, pgrep=_no_proc, do_push=False,
+                             checks_only=["autre"]) == 1                 # pas de monde construit
+
+
+def test_creer_writes_target_length_and_keeps_it_on_correction(tmp_path):
+    """Longueur visée et aller-retour voulu écrits dans la recette, gardés au tour de correction (10/12)."""
+    pack = _pack(tmp_path, ())
+    refus = [{"code": "aller_retour", "etat": "refus", "raison": "la route refait 4,7 km sur la même chaussée"}]
+    assert _creer(pack, code=1, controles=refus, target_km=30) == 1
+    path = pack.recettes / "corniche.toml"
+    assert "longueur_visee_km = 30" in path.read_text(encoding="utf-8")
+    assert "aller_retour" not in path.read_text(encoding="utf-8")
+    assert _creer(pack, correction="point 2 retiré (aller-retour)", out_and_back=True) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "longueur_visee_km = 30" in text and "aller_retour = true" in text
+    assert "Tour de correction 1" in text
+
+
+def test_lot_passes_target_length(tmp_path):
+    pack = _pack(tmp_path, ())
+    seen = []
+    lot = tmp_path / "lot.toml"
+    lot.write_text('[[route]]\nid = "a"\nnom = "A"\nlieux = ["Port A", "Col B"]\nregion = "Var"\npays = "France"\n'
+                   'longueur_km = 30\n', encoding="utf-8")
+    assert mr.cmd_creer_lot(pack, lot, creer=lambda *a, **k: seen.append(k) or 0) == 0
+    assert seen[0]["target_km"] == 30 and seen[0]["out_and_back"] is None
+
+
+def test_builder_prefetch_refusal_is_not_network(tmp_path):
+    """route-prefetch rend 1 pour une recette refusée : REFUSÉE, pas RÉSEAU ; sans reprise différée (10/12)."""
+    pack = _pack(tmp_path, ("crete",))
+    calls = []
+
+    def run(cmd, log, timeout, env):
+        calls.append(cmd)
+        log.write_text("crete : REFUSÉE : point 2 de la recette hors de toute route permise\n", encoding="utf-8")
+        return 1, False
+    res = mr.Builder(pack, tmp_path / "p", runner=run, env={}, has_precheck=True, has_prefetch=True
+                     ).build_route("crete")
+    assert res.etat == "REFUSÉE" and "hors de toute route" in res.raison and len(calls) == 1
+    assert calls[0][calls[0].index("--reprises-differees") + 1] == "0"
+    res = mr.Builder(pack, tmp_path / "p2", runner=lambda *a: (3, False), env={}, has_precheck=True,
+                     has_prefetch=True).build_route("crete")
+    assert res.etat == "RÉSEAU"

@@ -14,7 +14,10 @@ pour chaque recette si elle est acceptée, acceptée avec alertes, refusée (rai
   marches (plus de 40 % entre deux points voisins) : refus ;
 - tunnels (plus long, part de la route) : alerte au-delà de 1 km ou de 10 % ; ponts : nombre et plus long ;
 - voies : part en voie rapide (trunk, primary) au-delà de 20 % : alerte ; part non revêtue ;
-- budget : longueur hors de la plage donnée (`--longueur-km MIN,MAX`) : alerte ;
+- aller_retour : la route refait plus de 1 km sur la même chaussée (cul-de-sac pris en aller-retour) : refus, sauf
+  `aller_retour = true` dans la recette ;
+- budget : longueur hors de la plage donnée (`--longueur-km MIN,MAX`), ou à plus de 20 % de `longueur_visee_km` de
+  la recette : alerte ;
 - vie privée : aucun point dans une zone de la liste locale (`zone: lat, lon, rayon_km` dans `PRIVACY_DENYLIST`
   ou `~/OpenRide/privacy_denylist.txt`, jamais dans le dépôt) : refus, sans dire laquelle.
 
@@ -70,6 +73,11 @@ FAST_ROADS = ("trunk", "trunk_link", "primary", "primary_link")
 REPASS_DIST_M = 15.0
 REPASS_MIN_GAP_M = 100.0          # écart d'abscisse minimal : deux passages, pas deux points voisins
 REPASS_ALT_M = 1.0
+RETRACE_DIST_M = 20.0             # deux passages sur la même chaussée (un sens, puis l'autre)
+RETRACE_ALT_M = 3.0               # même altitude : deux lacets voisins, eux, sont à des altitudes différentes
+RETRACE_MIN_GAP_M = 300.0         # écart d'abscisse minimal entre l'aller et le retour
+RETRACE_REFUSE_M = 1000.0         # au-delà, aller-retour refusé sauf `aller_retour = true` (Camargue 4,7 km, 10/12)
+TARGET_TOLERANCE = 0.2            # longueur visée de la recette : alerte au-delà de ± 20 %
 # Densité du décor (bilan du 4/12, Madère km 30 : tuiles en attente). Seuils provisoires, à calibrer sur les
 # mesures des routes du plan C (écrites dans le rapport de chaque route).
 DENSITY_BUILDINGS_PER_KM = 800
@@ -337,6 +345,41 @@ def repass_places(pts: list[tuple[float, float]], s: np.ndarray, alt: np.ndarray
     return places
 
 
+def retrace(pts: list[tuple[float, float]], s: np.ndarray, alt: np.ndarray, dist_m: float = RETRACE_DIST_M,
+            min_gap_m: float = RETRACE_MIN_GAP_M, alt_m: float = RETRACE_ALT_M) -> tuple[float, float]:
+    """Longueur de route refaite sur une chaussée déjà roulée (un point à moins de `dist_m` d'un point passé au moins
+    `min_gap_m` plus tôt, à moins de `alt_m` d'altitude) et abscisse du demi-tour (milieu médian des paires aller-retour). (0, 0) sinon.
+    Le repassage à une autre altitude (pont, lacet) a son propre contrôle ; ici, même chaussée ou presque : un
+    cul-de-sac pris en aller-retour (Grau-du-Roi dans la Camargue, 10/12) allonge la route sans le dire."""
+    n = len(pts)
+    if n < 3:
+        return 0.0, 0.0
+    lat0 = math.radians(pts[0][0])
+    y = np.array([p[0] for p in pts]) * (math.pi / 180.0) * rr.EARTH_R
+    x = np.array([p[1] for p in pts]) * (math.pi / 180.0) * rr.EARTH_R * math.cos(lat0)
+    cell = np.floor(np.column_stack((x, y)) / dist_m).astype(np.int64)
+    grid: dict[tuple[int, int], list[int]] = {}
+    for i, (cx, cy) in enumerate(cell):
+        grid.setdefault((int(cx), int(cy)), []).append(i)
+    again = np.zeros(n, dtype=bool)
+    mids: list[float] = []
+    for j in range(n):
+        cx, cy = int(cell[j][0]), int(cell[j][1])
+        best = None
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for i in grid.get((cx + dx, cy + dy), ()):
+                    if (s[j] - s[i] >= min_gap_m and math.hypot(x[j] - x[i], y[j] - y[i]) <= dist_m
+                            and abs(float(alt[j] - alt[i])) <= alt_m):
+                        best = i if best is None or s[i] > s[best] else best
+        if best is not None:
+            again[j] = True
+            mids.append((float(s[best]) + float(s[j])) / 2.0)
+    step = np.diff(s, append=s[-1])
+    shared = float(step[again].sum())
+    return shared, (float(np.median(mids)) if mids else 0.0)
+
+
 def relief_state(provider: ElevationProvider) -> tuple[str, str | None]:
     """Nom du relief lu et, s'il a dû se replier (service injoignable ou coupé), le relief de repli."""
     name = str(getattr(provider, "name", type(provider).__name__))
@@ -448,9 +491,9 @@ def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], p
         res.add("reference", ALERT, f"références à mesurer : mesuré {length:.0f} m et {gain:.0f} m de dénivelé "
                                     "(à recopier dans ref_length_m et ref_gain_m après relecture)")
     else:
-        bad = [f"{label} {got:.0f} m au lieu de {ref:.0f} m ± {rr.TOLERANCE * 100:.0f} %"
+        bad = [f"{label} {got:.0f} m au lieu de {ref:.0f} m ± {rr.tolerance_m(ref):.0f} m"
                for label, got, ref in (("longueur", length, ref_len), ("dénivelé", gain, ref_gain))
-               if abs(got - ref) > rr.TOLERANCE * ref]
+               if abs(got - ref) > rr.tolerance_m(ref)]
         res.add("reference", REFUSE if bad else OK,
                 (" ; ".join(bad) + " : point de passage à corriger") if bad else
                 f"longueur {length:.0f} m et dénivelé {gain:.0f} m à ± {rr.TOLERANCE * 100:.0f} % de la recette")
@@ -480,6 +523,22 @@ def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], p
                                     "passages ; point de passage à déplacer pour ne pas repasser", km=a / 1000.0)
     else:
         res.add("repassage", OK, "la route ne repasse pas près d'elle-même à une autre altitude")
+
+    # Aller-retour : la route refait la même chaussée (cul-de-sac pris en aller-retour).
+    shared, turn_s = retrace(pts, s, game)
+    res.mesures["aller_retour_m"] = round(shared)
+    if shared > RETRACE_REFUSE_M and not getattr(recipe, "out_and_back", False):
+        legs_m = np.cumsum([0.0] + [rr.path_length_m([g.coords[n] for n in leg]) for leg in routed.legs])
+        inner = range(1, len(legs_m) - 1) or range(len(legs_m))
+        k = min(inner, key=lambda i: abs(legs_m[i] - turn_s))
+        res.add("aller_retour", REFUSE, f"la route refait {_num(shared / 1000)} km sur la même chaussée (demi-tour "
+                                        f"vers le {_km(turn_s)}, au point {k + 1}) : retirer ce point ou le déplacer "
+                                        "pour ne pas revenir sur ses pas ; aller-retour voulu : "
+                                        "« aller_retour = true » dans la recette", km=turn_s / 1000.0)
+    elif shared > RETRACE_REFUSE_M:
+        res.add("aller_retour", OK, f"aller-retour voulu par la recette ({_num(shared / 1000)} km refaits)")
+    else:
+        res.add("aller_retour", OK, "la route ne revient pas sur ses pas")
 
     # Tunnels et ponts.
     t_runs = _runs(tunnel)
@@ -514,7 +573,10 @@ def precheck_recipe(recipe: rr.Recipe, fetch: Callable[[str], dict[str, Any]], p
             voies + (f" (alerte au-delà de {FAST_ALERT_SHARE * 100:.0f} % de voie rapide)"
                      if fast_share > FAST_ALERT_SHARE else ""))
 
-    # Budget de longueur.
+    # Budget de longueur : plage de la commande, sinon longueur visée de la recette (± 20 %).
+    target = getattr(recipe, "target_km", None)
+    if not length_km and target:
+        length_km = (target * (1 - TARGET_TOLERANCE), target * (1 + TARGET_TOLERANCE))
     if length_km:
         lo, hi = length_km
         out = not (lo * 1000 <= length <= hi * 1000)
