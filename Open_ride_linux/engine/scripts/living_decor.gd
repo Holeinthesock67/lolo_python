@@ -149,6 +149,13 @@ const CONTACT_M := 300.0
 ## comme un contact (banc du Dernier survivant, 3 novembre).
 const CONTACT_BIKE_HALF_M := 0.85
 var surface_here := "paved"        # lot U22 : surface effective sous le cycliste (world_streamer.surface_at)
+## MR15 (captures de la Baie de Somme, 11/12 : « moto / cycliste à 0 m ») : pas des usagers de la route (circulation,
+## cyclistes du décor) à l'horloge des trames, celle du cycliste affiché (camera_follow.gd), et non au `delta` de Godot,
+## plafonné à 8 pas de physique (0,124 s pour une image de 518 ms, celle d'une capture d'écran) : la moto qui roulait
+## 6,5 m devant le cycliste, à sa vitesse, n'avançait que de 2 m quand lui en faisait 8,6. Borné pour une longue
+## suspension (les listes du core les recalent ensuite).
+const ROAD_STEP_MAX_S := 2.0
+var _road_now_s := NAN
 var contacts := 0                  # lot P32 : contacts vus sur la route (images × paires), doit rester à 0
 var last_contact := ""             # lot P32 : qui touchait qui la dernière fois, pour le rapport des tests
 var bot_places: Array = []         # places affichées des bots [{s, lateral}] (bots_view_model.places(), lot Z2)
@@ -680,7 +687,9 @@ func step(now_s: float, dt_s: float, cam_pos: Vector3, cam_s: float, rider_v: fl
 	if typeof(state.get("riders")) == TYPE_ARRAY and typeof(state.get("seq")) in [TYPE_INT, TYPE_FLOAT]:
 		cyclists.sync_core(_core_list(state["riders"]), int(state["seq"]), _model_s, core_s, part, parts)
 	var road_paused := road_frozen(paused, state)   # MR10 : figés aussi sur l'écran de bilan
-	cyclists.update(_model_s, rider_v, dt_s, road_paused, bots_m, _dir * _rider_lane_m)   # lot AS10 : à sa vraie place (repère du décor)
+	var road_dt := road_step_s(dt_s, now_s - _road_now_s if not is_nan(_road_now_s) else 0.0)   # MR15
+	_road_now_s = now_s
+	cyclists.update(_model_s, rider_v, road_dt, road_paused, bots_m, _dir * _rider_lane_m)   # lot AS10 : à sa vraie place (repère du décor)
 	cyclists_view.update(dt_s, road_paused, _model_s)
 	PerfProbe.mark_since("decor", "cyclistes", t_sub)
 	t_sub = Time.get_ticks_usec()
@@ -692,7 +701,7 @@ func step(now_s: float, dt_s: float, cam_pos: Vector3, cam_s: float, rider_v: fl
 	# Lot AS6 : véhicules proches calculés par le core (liste `vehicles`, une trame sur trois)
 	if typeof(state.get("vehicles")) == TYPE_ARRAY and typeof(state.get("seq")) in [TYPE_INT, TYPE_FLOAT]:
 		traffic.sync_core(_core_list(state["vehicles"]), int(state["seq"]), _model_s, core_s, part, parts)
-	traffic.update(_model_s, rider_v, dt_s, road_paused, others)
+	traffic.update(_model_s, rider_v, road_dt, road_paused, others)
 	if not road_paused:
 		_count_contacts(others)
 	traffic_view.set_lights(headlights)
@@ -730,6 +739,14 @@ func step(now_s: float, dt_s: float, cam_pos: Vector3, cam_s: float, rider_v: fl
 ## Météo imposée (mode test des tests graphiques) : même forme que `weather` du thème 1.2.
 func set_weather(w: Dictionary) -> void:
 	weather = WeatherModel.from_theme({"weather": w, "terrain": theme.get("terrain", {})}) if enabled else WeatherModel.clear()
+
+
+## MR15 : pas des usagers de la route pour une image : le temps écoulé à l'horloge des trames `wall_s` (borné à
+## ROAD_STEP_MAX_S), jamais moins que le `delta` de Godot `dt_s` ; nul quand la scène est figée (`dt_s` nul).
+static func road_step_s(dt_s: float, wall_s: float) -> float:
+	if dt_s <= 0.0:
+		return 0.0
+	return maxf(dt_s, minf(wall_s, ROAD_STEP_MAX_S))
 
 
 ## Somme des positions de ce qui se fige en pause (véhicules de la route et lointains, cyclistes du décor,

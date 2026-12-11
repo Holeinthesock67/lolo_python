@@ -470,6 +470,52 @@ func _run() -> void:
 	_check(real_ws.road_material_for(3) is StandardMaterial3D, "world_streamer : sans décor vivant, matériau de la 1.0")
 	real_ws.free()
 
+	# 9. MR15 (captures de la Baie de Somme, 11/12 : « moto / cycliste à 0 m ») : image lente de 518 ms (capture
+	# d'écran) ; Godot ne donne alors que 0,124 s de `delta` (plafond de ses pas), mais le cycliste affiché avance
+	# à l'horloge des trames (8,6 m à 60 km/h). Les usagers de la route avancent à la même horloge : la moto qui
+	# roule 6,5 m devant lui, à sa vitesse, reste devant.
+	var hparts := _decor("medium", true, theme, Environment.new())
+	var hdec = hparts[0]
+	var v60 := 60.0 / 3.6
+	var hs := 1500.0
+	var hnow := 100.0
+	var hseq := 1
+	var hstate := {"seq": hseq, "s": hs, "lane_m": 1.5, "dir": 1, "road_part": [0, 1],
+		"vehicles": [{"id": "m1", "kind": "moto", "color": 0, "s": hs + 6.45, "dir": 1, "v": v60, "lane_m": 1.5}]}
+	var rel_before := NAN
+	var rel_after := NAN
+	var contacts_before := 0
+	for i in range(31):
+		var hitch := i == 30   # image lente : aucune nouvelle trame lue, delta plafonné par Godot
+		var wall := 0.518 if hitch else 1.0 / 60.0
+		if not hitch:
+			hseq += 1
+			hstate = hstate.duplicate(true)
+			hstate["seq"] = hseq
+			hstate["s"] = hs + v60 * wall
+			hstate["vehicles"][0]["s"] = hs + v60 * wall + 6.45
+		else:
+			for v in hdec.traffic.vehicles:
+				if str(v["id"]) == "m1":
+					rel_before = float(v["s"]) - hdec.traffic.model_s(hs)
+			contacts_before = hdec.contacts
+		hnow += wall
+		hs += v60 * wall
+		hdec.step(hnow, 0.124 if hitch else wall, route.sample_point(hs) + Vector3(0.0, 1.4, 0.0), hs, v60,
+			float(route.sample(hs)["alt_m"]), false, wind, hstate)
+	for v in hdec.traffic.vehicles:
+		if str(v["id"]) == "m1":
+			rel_after = float(v["s"]) - hdec.traffic.model_s(hs)
+	_check(hdec.contacts == contacts_before and absf(rel_after - rel_before) < 0.2,
+		"image lente de 518 ms (delta 0,124 s) : la moto reste à %.2f m devant le cycliste (%.2f avant), %d contact(s) %s (MR15)"
+		% [rel_after, rel_before, hdec.contacts - contacts_before, hdec.last_contact])
+	_check(is_equal_approx(LivingDecor.road_step_s(0.124, 0.518), 0.518) and is_equal_approx(LivingDecor.road_step_s(0.05, 0.0), 0.05)
+		and LivingDecor.road_step_s(0.0, 0.3) == 0.0 and LivingDecor.road_step_s(0.1, 60.0) == LivingDecor.ROAD_STEP_MAX_S,
+		"pas des usagers de la route : horloge des trames, au moins le delta de Godot, nul figé, borné (MR15)")
+	for nd in hparts:
+		if nd is Node:
+			(nd as Node).queue_free()
+
 	# Lot AC6 (banc w24 du 26/11) : décor prêt à froid, ses vues restent cachées le temps des doublures de leurs shaders.
 	var wparts := _decor_warm(theme, env)
 	var wdec = wparts[0]
