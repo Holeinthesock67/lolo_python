@@ -535,6 +535,13 @@ def _run_compiler(args: list[str], on_line: Callable[[str], None] = lambda line:
     return "\n".join(lines)
 
 
+def require_local_map() -> None:
+    """Avant une construction par le réseau (lot MR20) : la carte OpenStreetMap locale doit pouvoir servir
+    (`openride-compiler carte-locale`, Docker). Sinon ContentError avec la raison écrite : jamais de repli vers les
+    serveurs Overpass publics (overpass-api.de a banni nos requêtes le 12/12)."""
+    _run_compiler(["carte-locale"])
+
+
 _BUILD_ERRORS_RE = re.compile(r"Résumé : \d+ compilé\(s\), \d+ ignoré\(s\), (\d+) en erreur")
 
 
@@ -558,6 +565,7 @@ def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], No
             raise ContentError(str(exc)) from exc
         have = pack_bundle.installed_count(bundle, dirs.routes)
         return f"Pack installé : {have} {unit}(s) sur {len(bundle.routes)}."
+    require_local_map()
     pkg = _compiler_package()
     total = max(1, len([p for p in (pkg / "route_packs" / pack).glob("*.toml") if p.name != "pack.toml"])
                 if pkg else 1)
@@ -613,6 +621,10 @@ def install_archive(a: dict[str, Any], dirs: ContentDirs, progress: Callable[[in
         return f"Thème « {a['name']} » installé : il se choisit dans Réglages › Graphisme." + note
     _run_compiler(["route-pack-install", str(a["path"]), "--gpx-dir", str(dirs.gpx)])
     progress(50)
+    try:
+        require_local_map()
+    except ContentError as exc:   # traces installées ; compilées au prochain lancement (lot N11) ou essai
+        return f"Pack de parcours « {a['name']} » installé, pas encore compilé : {exc}."
     note = _compile_routes(dirs)
     return f"Pack de parcours « {a['name']} » installé et compilé." + note
 

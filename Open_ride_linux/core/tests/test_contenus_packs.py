@@ -25,6 +25,9 @@ if args[0] == "route-pack-build":
         (gpx / f"col{i}.gpx").write_text("<gpx/>")
     print("  refusé : col3 : point hors route", file=sys.stderr)
     sys.exit(1)
+if args[0] == "carte-locale" and Path(sys.argv[0]).with_name("sans_docker").exists():
+    print("carte locale indisponible : Docker absent : installer Docker", file=sys.stderr)
+    sys.exit(3)
 if args[0] == "theme-install":
     (opt("--themes-dir") / "foret").mkdir(parents=True)
     (opt("--themes-dir") / "foret" / "theme.json").write_text("{}")
@@ -97,7 +100,7 @@ def test_cols_pack_built_installed_and_compiled(tmp_path, monkeypatch):
     assert job.message == "Pack installé : 3 col(s) sur 4, 1 refusé(s)."
     assert seen[:3] == [20, 40, 60] and 80 in seen
     names = [json.loads(line)[0] for line in calls.read_text().splitlines()]
-    assert names == ["route-pack-build", "build-all"]
+    assert names == ["carte-locale", "route-pack-build", "build-all"]   # carte locale vérifiée d'abord (MR20)
     items = by_id(svc)
     assert items[COLS_ID]["state"] == "partial" and "routes:cols_celebres" not in [
         i for i in items if i != COLS_ID]   # pas de seconde ligne pour le pack des cols
@@ -112,7 +115,7 @@ def test_archives_installed(tmp_path, monkeypatch):
         svc.run(job)
         assert not job.failed, job.message
     names = [json.loads(line)[0] for line in calls.read_text().splitlines()]
-    assert names == ["theme-install", "route-pack-install", "build-all"]
+    assert names == ["theme-install", "route-pack-install", "carte-locale", "build-all"]
     after = by_id(svc)
     assert not [i for i in after if i.startswith("archive:")]   # remplacées par les lignes installées
     assert after["theme:foret"]["label"] == "Thème « foret »" and after["theme:foret"]["state"] == "installed"
@@ -134,3 +137,14 @@ def test_without_compiler(tmp_path, monkeypatch):
     svc, _ = setup(tmp_path, monkeypatch)
     monkeypatch.setattr(contents, "_compiler_package", lambda: None)
     assert COLS_ID not in by_id(svc)
+
+
+def test_without_docker_the_pack_waits_and_nothing_is_built(tmp_path, monkeypatch):
+    """Lot MR20 : sans carte locale (Docker absent), rien n'est construit ni demandé aux serveurs publics ; la mise
+    à jour (`install_missing_packs`) dit pourquoi et réessaie la fois suivante."""
+    svc, calls = setup(tmp_path, monkeypatch)
+    (tmp_path / "sans_docker").write_text("")
+    done = contents.install_missing_packs(svc.dirs, packs=[COLS_ID.removeprefix("routes:")])
+    names = [json.loads(line)[0] for line in calls.read_text().splitlines()]
+    assert names == ["carte-locale"]
+    assert len(done) == 1 and "Docker absent" in done[0][2] and "prochaine mise à jour" in done[0][2]

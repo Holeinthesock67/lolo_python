@@ -39,7 +39,7 @@ from . import __version__
 from . import constants as C
 from .cache import Log, stderr_log
 from .elevation import CopernicusGlo30Provider, ElevationProvider
-from .errors import EXIT_INPUT, EXIT_INTERNAL, EXIT_OK, CompileError
+from .errors import EXIT_INPUT, EXIT_INTERNAL, EXIT_NETWORK, EXIT_OK, CompileError
 from .frame import LocalFrame
 from . import biomes as BIO
 from . import regional as REG
@@ -247,6 +247,10 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--ftp", type=float, help="puissance de la durée estimée (défaut : FTP de config.toml, "
                     "sinon 200 W)")
     ls.add_argument("--json", action="store_true", help="sortie JSON (fiches complètes)")
+
+    cl = sub.add_parser("carte-locale",
+                        help="dit si la carte OpenStreetMap locale peut servir (Docker), lot MR20 ; code 3 sinon")
+    cl.add_argument("--json", action="store_true", help="sortie JSON")
 
     rpi = sub.add_parser("route-pack-install",
                          help="installe un pack de parcours (dossier ou .zip de traces et de fiches .toml)")
@@ -1068,6 +1072,22 @@ def cmd_list(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_carte_locale(args: argparse.Namespace) -> int:
+    """État de la carte OpenStreetMap locale (lot MR20) : 0 utilisable ou non utilisée, 3 indisponible."""
+    from . import osm_local_auto as A
+    if not A.local_mode():
+        state, why = "non utilisée", "serveurs Overpass choisis à la main (OPENRIDE_OVERPASS_URLS ou OPENRIDE_OSM_LOCAL=0)"
+    else:
+        why = A.unavailable_reason()
+        state = "indisponible" if why else "prête"
+        why = why or "Docker utilisable"
+    if args.json:
+        print(json.dumps({"etat": state, "raison": why}, ensure_ascii=False))
+    else:
+        print(f"carte locale {state} : {why}")
+    return EXIT_NETWORK if state == "indisponible" else EXIT_OK
+
+
 def cmd_route_pack_install(args: argparse.Namespace) -> int:
     from .route_pack import install_pack
     name, count, target = install_pack(args.source, Path(args.gpx_dir).expanduser(), name=args.name,
@@ -1191,6 +1211,7 @@ COMMANDS = {
     "region-update": region.cmd_region_update,
     "region-list": region.cmd_region_list,
     "route-pack-install": cmd_route_pack_install,
+    "carte-locale": cmd_carte_locale,
     "route-pack-build": cmd_route_pack_build,
     "pack-check": cmd_pack_check,
     "route-pack-list": cmd_route_pack_list,

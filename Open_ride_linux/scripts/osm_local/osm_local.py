@@ -12,6 +12,9 @@ construction des routes ne dépend plus d'aucun serveur Overpass public. Process
    découpage et sa base, quelques dizaines de Mo, dans ~/OpenRide/Cache/osm_local/zones/ID/ avec zone.json (région, date, MD5, rectangle).
 2. `servir ID` : serveur Overpass local de cette base sur 127.0.0.1:8642 (conteneur Docker), adresse à donner au
    compilateur par OPENRIDE_OVERPASS_URLS ; `arreter` l'arrête.
+   Le compilateur lui-même (lot MR20 : Contenus → Installer, fin de « Mettre à jour » et de « Réinstaller ») prend
+   sa carte ici sans adresse donnée : zone « auto-… » préparée autour de la route, servie par un second conteneur
+   (`openride-osm-auto`, port 8643) pour ne jamais gêner « Construire les routes » (openride_compiler.osm_local_auto).
 3. `couvre ID MONDE` : le parcours construit (route.json) et sa bande restent dans le rectangle préparé, sinon le
    décor serait vide sans erreur (code 1).
 
@@ -36,7 +39,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OSM3S_VERSION = "0.7.62.11"
-IMAGE = f"openride-osm-local:{OSM3S_VERSION}"
+
+
+def _image_tag() -> str:
+    """Étiquette de l'image : version d'osm-3s + empreinte du Dockerfile et de serveur.py (lot MR20) : un
+    changement de ces fichiers fait reconstruire l'image au lieu de garder l'ancienne."""
+    h = hashlib.sha256()
+    for name in ("Dockerfile", "serveur.py"):
+        f = HERE / name
+        h.update(f.read_bytes() if f.is_file() else b"")
+    return f"openride-osm-local:{OSM3S_VERSION}-{h.hexdigest()[:10]}"
+
+
+IMAGE = _image_tag()
 PORT = 8642
 URL = f"http://127.0.0.1:{PORT}/api/interpreter"
 CONTAINER = "openride-osm-local"
@@ -158,6 +173,31 @@ def _md5(path: Path) -> str:
 
 # --- Docker ----------------------------------------------------------------------------------------------------
 
+DOCKER_AIDE = ("installer Docker (sudo apt install docker.io) puis l'utiliser sans sudo "
+               "(sudo usermod -aG docker $USER, puis redémarrer la session) ; docs/INSTALLATION.md §7")
+
+
+def docker_reason() -> str | None:
+    """Raison écrite pour laquelle Docker n'est pas utilisable (absent, service arrêté, droits), ou None (lot MR20)."""
+    if shutil.which("docker") is None:
+        return f"Docker absent : {DOCKER_AIDE}"
+    try:
+        r = subprocess.run(["docker", "version", "--format", "{{.Server.Version}}"], capture_output=True, text=True,
+                           timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"Docker ne répond pas ({exc}) : {DOCKER_AIDE}"
+    if r.returncode != 0:
+        last = ((r.stderr or "") + (r.stdout or "")).strip().splitlines()
+        why = last[-1][:160] if last else f"code {r.returncode}"
+        return f"Docker inutilisable ({why}) : {DOCKER_AIDE}"
+    return None
+
+
+def require_docker() -> None:
+    why = docker_reason()
+    if why:
+        raise SystemExit(why)
+
 def _docker(*args: str, check: bool = True, **kw) -> subprocess.CompletedProcess:
     return subprocess.run(["docker", *args], check=check, **kw)
 
@@ -192,16 +232,22 @@ def zone_dir(rid: str) -> Path:
 
 
 def preparer(rid: str, force: bool = False, garder_region: bool = False,
-             bbox: tuple[float, float, float, float] | None = None, recipe: Path | None = None) -> Path:
+             bbox: tuple[float, float, float, float] | None = None, recipe: Path | None = None,
+             proche: tuple[float, float, float, float] | None = None) -> Path:
+    """Zone `rid` : rectangle `bbox` (sinon celui de la recette, `MARGE_KM`) ; couche complète sur `proche` (sinon
+    la recette à `PROCHE_KM`, ou tout le rectangle quand `bbox` est donné seul)."""
     z = zone_dir(rid)
-    proche = None if bbox else recipe_bbox(rid, PROCHE_KM, recipe=recipe)
+    if proche is None and not bbox:
+        proche = recipe_bbox(rid, PROCHE_KM, recipe=recipe)
     bbox = bbox or recipe_bbox(rid, recipe=recipe)
     info_path = z / "zone.json"
     if info_path.is_file() and not force:
         info = json.loads(info_path.read_text(encoding="utf-8"))
-        if contains(info["rectangle"], bbox) and (z / "db" / "nodes.map").exists():
+        if (contains(info["rectangle"], bbox) and contains(info.get("proche", info["rectangle"]), proche or bbox)
+                and (z / "db" / "nodes.map").exists()):
             print(f"{rid} : zone déjà prête ({info['region']}, extrait du {info['extrait_du']})")
             return z
+    require_docker()
     ensure_image()
     purge_regions()
     regions = pick_regions(load_index(), bbox)
@@ -211,14 +257,20 @@ def preparer(rid: str, force: bool = False, garder_region: bool = False,
         url = region["urls"]["pbf"]
         pbf = cache_root() / "regions" / Path(url).name
         print(f"{rid} : région {region['id']} ({url})")
-        if not pbf.is_file() or force:   # extrait gardé REGION_MAX_AGE_S : un lot de routes d'une même région
+        # Somme MD5 lue avec l'extrait et gardée à côté (lot MR20) : Geofabrik republie chaque jour, un extrait
+        # gardé (REGION_MAX_AGE_S) se vérifie contre la somme de son jour, pas contre celle du nouvel extrait.
+        md5_file = pbf.with_name(pbf.name + ".md5")
+        if not pbf.is_file() or not md5_file.is_file() or force:
+            md5_req = urllib.request.Request(url + ".md5", headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(md5_req, timeout=60) as r:
+                want = r.read().decode().split()[0]
             _download(url, pbf)
-        md5_req = urllib.request.Request(url + ".md5", headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(md5_req, timeout=60) as r:
-            want = r.read().decode().split()[0]
+            md5_file.write_text(want + "\n", encoding="utf-8")
+        want = md5_file.read_text(encoding="utf-8").split()[0]
         got = _md5(pbf)
         if got != want:
             pbf.unlink(missing_ok=True)
+            md5_file.unlink(missing_ok=True)
             raise SystemExit(f"extrait {pbf.name} abîmé (MD5 {got} au lieu de {want}) : relancer")
         pbfs.append(pbf)
         sums.append(want)
@@ -254,24 +306,57 @@ def preparer(rid: str, force: bool = False, garder_region: bool = False,
     return z
 
 
-def arreter() -> None:
-    _docker("rm", "-f", CONTAINER, check=False, capture_output=True)
+def find_zone(bbox: tuple[float, float, float, float], coast: bool = False) -> Path | None:
+    """Zone prête qui couvre `bbox` (lot MR20) : sa couche proche pour une requête du décor ou des routes, son
+    rectangle pour une requête de la côte. La plus petite si plusieurs ; None sinon. Les zones de « Mes routes »
+    servent aussi."""
+    best: tuple[float, Path] | None = None
+    for info_path in sorted((cache_root() / "zones").glob("*/zone.json")):
+        z = info_path.parent
+        try:
+            info = json.loads(info_path.read_text(encoding="utf-8"))
+            area = info["rectangle"] if coast else info.get("proche", info["rectangle"])
+        except (OSError, ValueError, KeyError):
+            continue
+        if contains(area, bbox) and (z / "db" / "nodes.map").exists():
+            size = (area[2] - area[0]) * (area[3] - area[1])
+            if best is None or size < best[0]:
+                best = (size, z)
+    return best[1] if best else None
 
 
-def servir(rid: str, wait_s: float = 30.0) -> str:
+AUTO_PREFIX = "auto-"
+AUTO_MAX_AGE_S = 60 * 86400     # zone du compilateur pas servie depuis deux mois : effacée (place disque)
+
+
+def purge_auto_zones(max_age_s: float = AUTO_MAX_AGE_S) -> None:
+    for info_path in (cache_root() / "zones").glob(f"{AUTO_PREFIX}*/zone.json"):
+        if time.time() - info_path.stat().st_mtime > max_age_s:
+            shutil.rmtree(info_path.parent, ignore_errors=True)
+
+
+def arreter(name: str = CONTAINER) -> None:
+    _docker("rm", "-f", name, check=False, capture_output=True)
+
+
+def servir(rid: str, wait_s: float = 30.0, port: int = PORT, name: str = CONTAINER) -> str:
+    """Sert la zone `rid` sur 127.0.0.1:`port` dans le conteneur `name` (celui de « Mes routes » par défaut)."""
     z = zone_dir(rid)
     if not (z / "zone.json").is_file():
         raise SystemExit(f"{rid} : zone pas préparée (osm_local.py preparer {rid})")
-    arreter()
-    _docker("run", "-d", "--rm", "--name", CONTAINER, "--user", f"{os.getuid()}:{os.getgid()}",
-            "-p", f"127.0.0.1:{PORT}:{PORT}", "-v", f"{z / 'db'}:/db", IMAGE, capture_output=True)
+    require_docker()
+    arreter(name)
+    _docker("run", "-d", "--rm", "--name", name, "--user", f"{os.getuid()}:{os.getgid()}",
+            "-p", f"127.0.0.1:{port}:{PORT}", "-v", f"{z / 'db'}:/db", IMAGE, capture_output=True)
+    os.utime(z / "zone.json")     # date du dernier service (purge_auto_zones)
+    url = f"http://127.0.0.1:{port}/api/interpreter"
     deadline = time.monotonic() + wait_s
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=2) as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as r:
                 if r.status == 200:
-                    print(URL)
-                    return URL
+                    print(url)
+                    return url
         except OSError:
             time.sleep(0.5)
     raise SystemExit("serveur Overpass local muet")
@@ -300,6 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("route")
     sub.add_parser("arreter")
     sub.add_parser("image")
+    sub.add_parser("docker", help="dit si Docker est utilisable (code 1 sinon)")
     c = sub.add_parser("couvre")
     c.add_argument("route")
     c.add_argument("monde", type=Path)
@@ -311,7 +397,12 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "arreter":
         arreter()
     elif a.cmd == "image":
+        require_docker()
         ensure_image()
+    elif a.cmd == "docker":
+        why = docker_reason()
+        print(why or "Docker utilisable")
+        return 1 if why else 0
     elif a.cmd == "couvre":
         return 0 if couvre(a.route, a.monde) else 1
     return 0

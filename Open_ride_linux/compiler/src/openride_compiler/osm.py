@@ -14,6 +14,9 @@
   et le délai croissant (2, 4, 8 s) ne vient qu'après un tour de tous les serveurs. Le serveur qui a répondu
   est essayé en premier ensuite. La clé du cache reste l'empreinte de la requête : une réponse d'un miroir
   sert aussi pour les autres. Après le dernier tour, ``NetworkError`` (état RÉSEAU, pas une faute de route).
+- Carte locale par défaut (lot MR20, 12/12 : overpass-api.de a banni nos requêtes) : sans serveur nommé
+  (``OPENRIDE_OVERPASS_URLS``) ni ``OPENRIDE_OSM_LOCAL=0``, une requête absente du cache part vers une zone de carte
+  locale servie sur 127.0.0.1 (``osm_local_auto``), jamais vers un serveur public ; sans Docker, ``NetworkError``.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from typing import Any, Callable
 import numpy as np
 
 from . import install_paths
+from . import osm_local_auto
 from . import constants as C
 from .cache import RETRIES, RETRY_DELAYS_S, TIMEOUT_S, Log, stderr_log
 from .errors import CacheMissError, CompileError, NetworkError
@@ -249,6 +253,11 @@ class OverpassClient:
     ) -> None:
         self.cache_dir = Path(cache_dir) if cache_dir is not None else osm_cache_dir()
         self.offline = offline
+        # Carte locale (lot MR20) : seulement sans serveur donné ici ni dans l'environnement.
+        self.local: osm_local_auto.LocalMap | None = None
+        if endpoint is None and not endpoints and osm_local_auto.local_mode():
+            self.local = osm_local_auto.LocalMap(log)
+            endpoints = (osm_local_auto.AUTO_URL,)
         if endpoint is not None:
             self.endpoints: tuple[str, ...] = (endpoint,)
         else:
@@ -291,6 +300,9 @@ class OverpassClient:
             raise CacheMissError(
                 f"réponse Overpass absente du cache ({dest.name}) et réseau interdit (--offline)"
             )
+
+        if self.local is not None:   # zone de carte locale qui couvre la requête, servie (NetworkError sinon)
+            self.local.ensure(query)
 
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(f".{dest.name}.tmp-{os.getpid()}")
@@ -363,9 +375,19 @@ class OverpassClient:
             raise IncompleteOverpassAnswer(f"réponse incomplète : {remark[:120]}")
         return parsed, raw
 
+    def hint_route(self, route: dict[str, Any], frame: LocalFrame) -> None:
+        """Carte locale (lot MR20) : la zone préparée pour cette route la couvre entière, côte comprise."""
+        if self.local is None:
+            return
+        from .coast import coast_bbox
+        boxes = chunk_bboxes(route, frame, band_m=BIOME_BAND_M)
+        near = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+        self.local.hint(near, coast_bbox(route, frame))
+
     def fetch_coast(self, route: dict[str, Any], frame: LocalFrame) -> list[dict[str, Any]]:
         """Réponse Overpass de la côte sur l'étendue des tuiles lointaines du terrain (lot U3)."""
         from .coast import coast_bbox
+        self.hint_route(route, frame)
         return [self.fetch_query(build_coast_query(coast_bbox(route, frame)))]
 
     def fetch_for_route(
@@ -374,6 +396,7 @@ class OverpassClient:
         frame: LocalFrame,
         chunks_per_packet: int = CHUNKS_PER_PACKET,
     ) -> list[dict[str, Any]]:
+        self.hint_route(route, frame)
         bboxes = chunk_bboxes(route, frame)
         responses: list[dict[str, Any]] = []
         for i in range(0, len(bboxes), chunks_per_packet):
@@ -389,6 +412,7 @@ class OverpassClient:
         chunks_per_packet: int = CHUNKS_PER_PACKET,
     ) -> list[dict[str, Any]]:
         """Réponses Overpass des polygones de la couche biome (lot U2), par paquets de tronçons."""
+        self.hint_route(route, frame)
         bboxes = chunk_bboxes(route, frame, band_m=BIOME_BAND_M)
         return [self.fetch_query(build_biome_query(bboxes[i:i + chunks_per_packet]))
                 for i in range(0, len(bboxes), chunks_per_packet)]

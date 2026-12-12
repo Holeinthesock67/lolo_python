@@ -353,9 +353,11 @@ OSM_LOCAL_URL = "http://127.0.0.1:8642/api/interpreter"
 
 
 def osm_local_default(environ: dict) -> bool:
+    """Carte locale sauf choix explicite (OPENRIDE_OSM_LOCAL=0 ou serveurs nommés). Sans Docker, la carte locale
+    reste choisie et refuse avec la raison écrite (lot MR20) : jamais de repli silencieux vers les serveurs publics."""
     if environ.get("OPENRIDE_OSM_LOCAL") is not None:
-        return environ["OPENRIDE_OSM_LOCAL"] == "1"
-    return not environ.get("OPENRIDE_OVERPASS_URLS") and OSM_LOCAL.is_file() and shutil.which("docker") is not None
+        return environ["OPENRIDE_OSM_LOCAL"] != "0"
+    return not environ.get("OPENRIDE_OVERPASS_URLS") and OSM_LOCAL.is_file()
 
 
 def tool_env() -> dict:

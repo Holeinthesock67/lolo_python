@@ -76,7 +76,52 @@ def test_local_map_is_the_default_unless_servers_are_named(monkeypatch):
     assert mr.osm_local_default({"OPENRIDE_OVERPASS_URLS": "https://x/api"}) is False
     assert mr.osm_local_default({"OPENRIDE_OSM_LOCAL": "0"}) is False
     monkeypatch.setattr(mr.shutil, "which", lambda name: None)
-    assert mr.osm_local_default({}) is False
+    # MR20 : sans Docker, la carte locale reste choisie et refuse avec la raison écrite (jamais de repli public)
+    assert mr.osm_local_default({}) is True
+    assert ol.docker_reason().startswith("Docker absent")
+
+
+def test_no_docker_stops_preparing_with_the_written_help(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path))
+    monkeypatch.setattr(ol.shutil, "which", lambda name: None)
+    with pytest.raises(SystemExit, match="Docker absent.*usermod"):
+        ol.preparer("r", bbox=(45.0, 6.0, 45.1, 6.1))
+
+
+def test_kept_region_extract_is_checked_against_the_md5_of_its_own_day(tmp_path, monkeypatch):
+    """Geofabrik republie chaque jour : l'extrait gardé se vérifie contre la somme gardée avec lui (MR20)."""
+    import hashlib
+    import pytest
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path))
+    pbf = tmp_path / "regions" / "a-latest.osm.pbf"
+    pbf.parent.mkdir(parents=True)
+    pbf.write_bytes(b"extrait d'hier")
+    (tmp_path / "regions" / "a-latest.osm.pbf.md5").write_text(hashlib.md5(b"extrait d'hier").hexdigest() + "\n")
+    monkeypatch.setattr(ol, "require_docker", lambda: None)
+    monkeypatch.setattr(ol, "ensure_image", lambda: None)
+    monkeypatch.setattr(ol, "pick_regions", lambda index, bbox: [{"id": "a", "urls": {"pbf": "https://g/a-latest.osm.pbf"}}])
+    monkeypatch.setattr(ol, "load_index", lambda: {})
+    monkeypatch.setattr(ol.urllib.request, "urlopen", lambda *a, **k: pytest.fail("réseau appelé"))
+    done = []
+    monkeypatch.setattr(ol, "_run_in_image", lambda mounts, script: done.append(script))
+    z = ol.preparer("r", bbox=(45.0, 6.0, 45.1, 6.1), garder_region=True)
+    assert done and json.loads((z / "zone.json").read_text())["md5"] == [hashlib.md5(b"extrait d'hier").hexdigest()]
+
+
+def test_image_tag_follows_the_docker_files():
+    assert ol.IMAGE.startswith(f"openride-osm-local:{ol.OSM3S_VERSION}-") and ol.IMAGE == ol._image_tag()
+
+
+def test_find_zone_uses_the_near_layer_except_for_the_coast(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path))
+    z = tmp_path / "zones" / "r"
+    (z / "db").mkdir(parents=True)
+    (z / "db" / "nodes.map").write_bytes(b"")
+    (z / "zone.json").write_text(json.dumps({"rectangle": [44.0, 5.0, 46.0, 7.0], "proche": [44.8, 5.8, 45.2, 6.2]}))
+    assert ol.find_zone((44.9, 5.9, 45.1, 6.1)) == z
+    assert ol.find_zone((44.2, 5.2, 45.1, 6.1)) is None
+    assert ol.find_zone((44.2, 5.2, 45.1, 6.1), coast=True) == z
 
 
 def test_builder_prepares_and_serves_the_local_map_before_the_network_steps(tmp_path):
