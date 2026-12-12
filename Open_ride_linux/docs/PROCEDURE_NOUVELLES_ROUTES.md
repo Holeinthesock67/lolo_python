@@ -172,8 +172,18 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
 - **Rien ne dépend de la date du jour.** Saison et soleil des captures fixés (`--seasons off --day-night off`) ;
   une recette ne contient ni date ni mois ; un contrôle qui changerait selon le jour de la semaine est un défaut de
   l'outil. Seul le garde-fou du samedi lit l'heure, et les tests lui passent une heure fixe.
-- **Réseau vérifié avant de démarrer.** Si aucun serveur Overpass ne répond, le clic ne démarre pas et le dit
-  (`construire --sans-controle-reseau` passe outre quand les cartes sont déjà en cache).
+- **Carte OpenStreetMap locale (MR18, 12/12).** overpass-api.de a banni nos requêtes le 12/12 (volume des lots de
+  routes) : aucune requête ne part plus vers un serveur Overpass public. Pour chaque route, `creer` et `construire`
+  préparent une zone locale (`scripts/osm_local/osm_local.py preparer ID`) : région Geofabrik la plus petite qui
+  contient les points de passage plus 15 km, extrait vérifié (MD5), découpé, base Overpass de ce découpage
+  (conteneur Docker `openride-osm-local`, osm-3s officiel, version figée), puis serveur local sur 127.0.0.1:8642
+  le temps de la route. Zones dans `~/OpenRide/Cache/osm_local/zones/` (quelques dizaines de Mo chacune, avec
+  zone.json : région, date de l'extrait, MD5) ; extraits de région gardés deux jours puis effacés. Une panne de
+  la carte locale donne RÉSEAU. Mettre une carte à jour : `osm_local.py preparer ID --force`.
+  `OPENRIDE_OSM_LOCAL=0` (ou `OPENRIDE_OVERPASS_URLS`) revient aux serveurs nommés.
+- **Réseau vérifié avant de démarrer** (serveurs publics seulement, sans carte locale). Si aucun serveur Overpass ne
+  répond, le clic ne démarre pas et le dit (`construire --sans-controle-reseau` passe outre quand les cartes sont
+  déjà en cache).
 - **Le bilan dit la cause** de chaque route : recette (REFUSÉE), réseau (RÉSEAU), PC ou outil (ENVIRONNEMENT), route
   ou jeu (ÉCHEC, la revue des captures tranche).
 
