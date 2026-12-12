@@ -23,17 +23,22 @@ def _square(w, s, e, n):
     return {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}
 
 
-def test_smallest_geofabrik_region_holding_the_rectangle_is_picked():
+def test_smallest_geofabrik_regions_covering_the_rectangle_are_picked():
+    def feat(rid, box, parent=None):
+        return {"geometry": _square(*box), "properties": {"id": rid, "parent": parent, "urls": {"pbf": f"u/{rid}"}}}
     index = {"features": [
-        {"geometry": _square(-10, 35, 30, 70), "properties": {"id": "europe", "urls": {"pbf": "u/europe.osm.pbf"}}},
-        {"geometry": _square(3, 50, 8, 54), "properties": {"id": "netherlands", "urls": {"pbf": "u/nl.osm.pbf"}}},
-        {"geometry": _square(4.5, 52.2, 5.3, 53.0), "properties": {"id": "noord-holland",
-                                                                   "urls": {"pbf": "u/nh.osm.pbf"}}},
+        feat("europe", (-10, 35, 30, 70)),
+        feat("netherlands", (3, 50, 8, 54), "europe"),
+        feat("noord-holland", (4.5, 52.2, 5.3, 53.0), "netherlands"),
+        feat("flevoland", (5.3, 52.2, 6.0, 53.0), "netherlands"),
         {"geometry": None, "properties": {"id": "vide", "urls": {}}},
     ]}
-    assert ol.pick_region(index, (52.4, 4.9, 52.6, 5.1))["id"] == "noord-holland"
-    # rectangle à cheval sur la limite de la province : le pays entier
-    assert ol.pick_region(index, (52.1, 4.9, 52.6, 5.1))["id"] == "netherlands"
+    ids = lambda bbox: sorted(r["id"] for r in ol.pick_regions(index, bbox))   # noqa: E731
+    assert ids((52.4, 4.9, 52.6, 5.1)) == ["noord-holland"]
+    # à cheval sur deux provinces voisines : les deux, pas le pays entier
+    assert ids((52.4, 5.1, 52.6, 5.5)) == ["flevoland", "noord-holland"]
+    # en partie hors des provinces : le pays seul (la province, déjà dedans, est retirée)
+    assert ids((52.1, 4.9, 52.6, 5.1)) == ["netherlands"]
 
 
 def test_rectangle_has_the_margin_in_kilometres():

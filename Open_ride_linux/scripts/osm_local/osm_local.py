@@ -4,11 +4,11 @@
 overpass-api.de a banni nos requêtes le 12/12 (« permanently banned ») et ses deux miroirs étaient en panne : la
 construction des routes ne dépend plus d'aucun serveur Overpass public. Processus, le même à chaque route :
 
-1. `preparer ID` : rectangle de la recette (points de passage + `MARGE_KM`), région Geofabrik la plus petite qui le
-   contient (index officiel), extrait de la région téléchargé et vérifié (somme MD5 de Geofabrik), découpé par
+1. `preparer ID` : rectangle de la recette (points de passage + `MARGE_KM`), régions Geofabrik les plus petites qui le
+   couvrent (index officiel, une ou plusieurs voisines), extraits téléchargés et vérifiés (somme MD5 de Geofabrik), découpé par
    osmium (chemins et multipolygones complets) en deux couches : proche (`PROCHE_KM`, tags des requêtes du
    compilateur) et lointaine (`MARGE_KM`, côte seule), puis base Overpass (osm-3s officiel) de ce découpage.
-   L'extrait de la région est gardé deux jours (routes suivantes de la même région), puis effacé : reste le
+   Les extraits de région sont gardés deux jours (routes suivantes de la même région), puis effacé : reste le
    découpage et sa base, quelques dizaines de Mo, dans ~/OpenRide/Cache/osm_local/zones/ID/ avec zone.json (région, date, MD5, rectangle).
 2. `servir ID` : serveur Overpass local de cette base sur 127.0.0.1:8642 (conteneur Docker), adresse à donner au
    compilateur par OPENRIDE_OVERPASS_URLS ; `arreter` l'arrête.
@@ -100,22 +100,36 @@ def _area(geom: dict) -> float:
     return total
 
 
-def pick_region(index: dict, bbox: tuple[float, float, float, float]) -> dict:
-    """Région Geofabrik la plus petite (aire du polygone) qui contient les quatre coins et le centre du rectangle."""
+def _bounds(geom: dict) -> tuple[float, float, float, float]:
+    polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
+    xs = [x for poly in polys for x, _ in poly[0]]
+    ys = [y for poly in polys for _, y in poly[0]]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def pick_regions(index: dict, bbox: tuple[float, float, float, float], grid: int = 15) -> list[dict]:
+    """Régions Geofabrik qui couvrent le rectangle : pour chaque point d'une grille `grid` x `grid` (pas de 3 à 4 km),
+    la plus petite région qui le contient ; une région dont la région mère est aussi prise est retirée. Marais
+    poitevin (12/12) : deux régions voisines (0,2 et 0,3 Go) au lieu de la France entière (4,9 Go)."""
     s, w, n, e = bbox
-    probes = [(w, s), (w, n), (e, s), (e, n), ((w + e) / 2, (s + n) / 2)]
-    best = None
+    feats = []
     for f in index["features"]:
         geom, props = f.get("geometry"), f["properties"]
-        if not geom or "pbf" not in props.get("urls", {}):
-            continue
-        if all(_in_geometry(x, y, geom) for x, y in probes):
-            a = _area(geom)
-            if best is None or a < best[0]:
-                best = (a, props)
-    if best is None:
-        raise SystemExit(f"aucune région Geofabrik ne contient le rectangle {bbox}")
-    return best[1]
+        if geom and "pbf" in props.get("urls", {}):
+            bx0, by0, bx1, by1 = _bounds(geom)
+            if bx0 <= e and bx1 >= w and by0 <= n and by1 >= s:
+                feats.append((_area(geom), (bx0, by0, bx1, by1), geom, props))
+    feats.sort(key=lambda f: f[0])
+    chosen: dict[str, dict] = {}
+    for i in range(grid):
+        for j in range(grid):
+            x, y = w + (e - w) * i / (grid - 1), s + (n - s) * j / (grid - 1)
+            hit = next((p for _, (bx0, by0, bx1, by1), g, p in feats
+                        if bx0 <= x <= bx1 and by0 <= y <= by1 and _in_geometry(x, y, g)), None)
+            if hit is None:
+                raise SystemExit(f"aucune région Geofabrik ne contient le point {y:.3f}, {x:.3f} du rectangle")
+            chosen.setdefault(hit["id"], hit)
+    return [p for p in chosen.values() if p.get("parent") not in chosen]
 
 
 def _download(url: str, dest: Path) -> None:
@@ -190,20 +204,24 @@ def preparer(rid: str, force: bool = False, garder_region: bool = False,
             return z
     ensure_image()
     purge_regions()
-    region = pick_region(load_index(), bbox)
-    url = region["urls"]["pbf"]
-    pbf = cache_root() / "regions" / Path(url).name
+    regions = pick_regions(load_index(), bbox)
     t0 = time.monotonic()
-    print(f"{rid} : région {region['id']} ({url})")
-    if not pbf.is_file() or force:   # extrait gardé REGION_MAX_AGE_S : un lot de routes d'une même région
-        _download(url, pbf)
-    md5_req = urllib.request.Request(url + ".md5", headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(md5_req, timeout=60) as r:
-        want = r.read().decode().split()[0]
-    got = _md5(pbf)
-    if got != want:
-        pbf.unlink(missing_ok=True)
-        raise SystemExit(f"extrait {pbf.name} abîmé (MD5 {got} au lieu de {want}) : relancer")
+    pbfs, sums = [], []
+    for region in regions:
+        url = region["urls"]["pbf"]
+        pbf = cache_root() / "regions" / Path(url).name
+        print(f"{rid} : région {region['id']} ({url})")
+        if not pbf.is_file() or force:   # extrait gardé REGION_MAX_AGE_S : un lot de routes d'une même région
+            _download(url, pbf)
+        md5_req = urllib.request.Request(url + ".md5", headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(md5_req, timeout=60) as r:
+            want = r.read().decode().split()[0]
+        got = _md5(pbf)
+        if got != want:
+            pbf.unlink(missing_ok=True)
+            raise SystemExit(f"extrait {pbf.name} abîmé (MD5 {got} au lieu de {want}) : relancer")
+        pbfs.append(pbf)
+        sums.append(want)
     if z.exists():
         shutil.rmtree(z)
     (z / "db").mkdir(parents=True)
@@ -212,8 +230,10 @@ def preparer(rid: str, force: bool = False, garder_region: bool = False,
     tags = " ".join(f"nwr/{k}" for k in CLES)
     # Deux couches (base de 3,5 Go pour Waterland sans elles, 91 Mo avec) : proche complète, lointaine côte seule,
     # puis identifiants renumérotés (les index d'Overpass sont dimensionnés sur le plus grand identifiant OSM).
-    _run_in_image({pbf.parent: "/regions", z: "/zone"}, (
-        f"cd /zone && osmium extract -s smart -b {w},{s},{e},{n} /regions/{pbf.name} -o loin0.osm.pbf && "
+    _run_in_image({cache_root() / "regions": "/regions", z: "/zone"}, (
+        "cd /zone && " + " && ".join(f"osmium extract -s smart -b {w},{s},{e},{n} /regions/{p.name} -o r{i}.osm.pbf"
+                                     for i, p in enumerate(pbfs))
+        + f" && osmium merge r*.osm.pbf -o loin0.osm.pbf && rm r*.osm.pbf && "
         f"osmium extract -s smart -b {pw},{ps},{pe},{pn} loin0.osm.pbf -o proche0.osm.pbf && "
         f"osmium tags-filter proche0.osm.pbf {tags} -o proche.osm.pbf && "
         f"osmium tags-filter loin0.osm.pbf nwr/{COTE} -o loin.osm.pbf && "
@@ -221,8 +241,9 @@ def preparer(rid: str, force: bool = False, garder_region: bool = False,
         "osmium renumber fusion.osm.pbf -o zone.osm.pbf && rm loin0.osm.pbf proche0.osm.pbf proche.osm.pbf "
         "loin.osm.pbf fusion.osm.pbf && osmium cat zone.osm.pbf -f osm -o - | update_database --db-dir=/zone/db/ "
         "--compression-method=lz4 --map-compression-method=lz4 > /dev/null && rm zone.osm.pbf"))
-    when = dt.datetime.fromtimestamp(pbf.stat().st_mtime, dt.timezone.utc).date().isoformat()
-    info = {"route": rid, "region": region["id"], "url": url, "md5": want, "extrait_du": when,
+    when = min(dt.datetime.fromtimestamp(p.stat().st_mtime, dt.timezone.utc).date().isoformat() for p in pbfs)
+    info = {"route": rid, "region": " + ".join(r["id"] for r in regions), "urls": [r["urls"]["pbf"] for r in regions],
+            "md5": sums, "extrait_du": when,
             "rectangle": list(bbox), "proche": list(proche or bbox), "osm3s": OSM3S_VERSION, "prepare_le": dt.date.today().isoformat(),
             "duree_s": round(time.monotonic() - t0)}
     info_path.write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
