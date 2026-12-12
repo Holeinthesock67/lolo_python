@@ -42,6 +42,12 @@ Réponds en français, en phrases simples.
    de pré-contrôle si elle propose une recherche. Le point doit être SUR une route cyclable permise (pas dans un parc,
    un tunnel autoroutier, une voie rapide). Arrondis à **4 décimales**. 3 à 8 points suffisent ; ajoute un point de
    passage seulement pour forcer le bon itinéraire.
+   Leçons du 12/12 : un centre de village, de parc ou de plage tombe souvent à plus de 250 m de la route ; nomme un
+   lieu posé sur la route (parc de plage en bord de route, établissement, port, pont, carrefour) et retire un
+   village à l'écart qui ferait un aller-retour. Précise l'île ou le comté d'un nom courant (« Waikoloa Beach
+   Resort, Hawaii County ») : `creer` refuse un point trouvé trop loin du précédent (homonyme). Une route dont le
+   seul passage est une piste cyclable (Afsluitdijk) est refusée : propose autre chose. Les essais (`--essai`) ne
+   comptent pas de tour : corrige les lieux en essai, puis crée pour de bon.
 3. **Vie privée.** Refuse tout point qui ne soit pas un lieu public, toute trace personnelle (FIT, GPX, TCX), tout
    domicile ou lieu proche du domicile du propriétaire ; ne mets aucun nom réel, poids, FTP, Wi-Fi, adresse Bluetooth
    ni matériel dans la recette. Si la demande vise un lieu privé, dis-le et propose un lieu public voisin.
@@ -76,12 +82,14 @@ Réponds en français, en phrases simples.
    - délai dépassé ou commande qui ne démarre pas : échec de l'environnement, pas de la recette ; ne compte pas
      dans les tours, range la route avec l'état ENVIRONNEMENT ;
    - code 1 : REFUSÉE, raison dans `SORTIE/<id>/precheck.json` (contrôles à l'état `refus`) → étape 6 ;
-   - code 3 : RÉSEAU (Overpass ou MNT indisponible) : pas une faute de recette, ne compte pas dans les tours ;
+   - code 3 : RÉSEAU (carte locale, Geofabrik ou MNT indisponible) : pas une faute de recette, ne compte pas dans les tours ;
      range quand même la route (étape 7) avec l'état RÉSEAU, la construction réessaiera ;
    - code 2 : signale-le ; repli pour au moins mesurer la route :
      `python3 -m openride_compiler route-pack-build DOSSIER --only <id> --mesurer` (longueur et dénivelé mesurés ;
      refus si pente sur 100 m > 25 %, point à plus de 250 m de toute route permise, ou écart > 15 % avec la
-     référence publique). Depuis le cloud, Overpass n'est joignable que par le miroir overpass.kumi.systems.
+     référence publique). Carte OpenStreetMap : sur le PC, `creer` et `construire` la prennent en local (lot MR18, extrait
+     Geofabrik découpé et servi par `scripts/osm_local/osm_local.py`, Docker) ; overpass-api.de a banni nos requêtes
+     le 12/12 : n'envoie jamais de série de requêtes vers un serveur Overpass public.
 6. **Corriger, deux tours au plus** (règle du 28/11). Un tour = déplacer UN point vers un lieu public sur une route
    permise (ou en retirer un), puis rejouer le pré-contrôle. Note chaque tour en commentaire en tête de la recette
    (« 1er tour de correction (date) : point 3 déplacé du parc sur le quai, raison : 357 m de toute route »).
