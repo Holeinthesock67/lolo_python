@@ -129,7 +129,8 @@ def real_caches_env() -> dict[str, str]:
     """Caches du compilateur (relief, WorldCover, OSM) du vrai dossier personnel."""
     base = REAL_HOME / ".cache" / "openride"
     return {"OPENRIDE_DEM_CACHE": str(base / "dem"), "OPENRIDE_LANDCOVER_CACHE": str(base / "landcover"),
-            "OPENRIDE_OSM_CACHE": str(base / "osm")}
+            "OPENRIDE_OSM_CACHE": str(base / "osm"),
+            "OPENRIDE_OSM_LOCAL": "0"}   # MR20 : caches réels seulement, jamais la carte locale Docker
 
 
 # Cache du monde ouvert séparé (file des bancs, 19 novembre) : `OPENRIDE_BANC_CACHES=DOSSIER` fait lire et écrire

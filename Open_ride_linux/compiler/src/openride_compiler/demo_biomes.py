@@ -1950,7 +1950,8 @@ def _offline_compiler(payload: bytes, terrain, cache: Path):
     from . import cli
     from .elevation import SyntheticProvider
     saved = (socket.socket.connect, socket.create_connection, urllib.request.urlopen, cli.make_provider,
-             {k: os.environ.get(k) for k in ("OPENRIDE_DEM_CACHE", "OPENRIDE_OSM_CACHE")})
+             {k: os.environ.get(k) for k in ("OPENRIDE_DEM_CACHE", "OPENRIDE_OSM_CACHE", "OPENRIDE_OSM_LOCAL")})
+    os.environ["OPENRIDE_OSM_LOCAL"] = "0"   # MR20 : réponse Overpass fabriquée, jamais la carte locale Docker
     os.environ["OPENRIDE_DEM_CACHE"] = str(cache / "dem-cache")
     os.environ["OPENRIDE_OSM_CACHE"] = str(cache / "osm-cache")
     # Revue de code K4-02 : la coupure du réseau ne vaut que pour le fil qui compile. Dans le core, cette
