@@ -86,5 +86,11 @@ if ! bash "${SCRIPT_DIR}/install-icone-routes.sh"; then
     say "attention : l'icône « Construire les routes » n'a pas pu être installée ; relancez scripts/install-icone-routes.sh."
 fi
 
+# 7. Docker pour la carte OpenStreetMap locale (lot MR20) : nouvelles routes et routes livrées absentes du paquet.
+# Jamais installé ici (sudo) : dit en mots ; sans lui, ces routes attendent, rien ne part vers un serveur public.
+if ! docker_msg="$("${PYTHON}" "${SCRIPT_DIR}/osm_local/osm_local.py" docker 2>&1)"; then
+    say "attention : carte locale indisponible (${docker_msg}). Le jeu marche ; seules les routes à construire attendent."
+fi
+
 say "terminé. Lancez OpenRide depuis le menu des applications, puis configurez vos appareils :"
 say "  openride-core devices --save"

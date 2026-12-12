@@ -102,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     os.environ["OPENRIDE_DEM_CACHE"] = str(out / "dem-cache")
     os.environ["OPENRIDE_OSM_CACHE"] = str(out / "osm-cache")
+    os.environ["OPENRIDE_OSM_LOCAL"] = "0"   # MR20 : Overpass fabriqué hors ligne, jamais la carte locale Docker
     socket.socket.connect = _no_network          # type: ignore[method-assign]
     socket.create_connection = _no_network       # type: ignore[assignment]
     payload = _overpass()
