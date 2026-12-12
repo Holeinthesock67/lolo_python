@@ -134,10 +134,6 @@ var _menu_dirty := false   # contenu du menu à redessiner à la prochaine image
 var _menu_sig := 0
 var _menu_dev_sig := 0
 var _menu_dev_ms := 0
-## Redessins encore dus après un changement : la mise à l'échelle du bilan (`SummaryView.fit`) mesure des
-## conteneurs dont la taille ne se fixe qu'aux images suivantes ; quelques redessins la laissent converger.
-const MENU_SETTLE_FRAMES := 4
-var _menu_settle := 0
 const MENU_DEVICES_HZ := 4
 const MENU_MAX_FPS := 30   # images/s sous un menu plein écran (lot PF1, _cap_menu_fps)
 ## Mises à jour du menu depuis la dernière ligne [perf-menu] (toutes les 30 s, avec [perf-rendu]).
@@ -1265,14 +1261,9 @@ func _flush_menu() -> void:
 		menu_view.size])
 	var dev_sig := hash(menu_view.devices.model.rows(_last_state)) if str(st["screen"]) in MenuView.DEVICES_SCREENS else 0
 	var now_ms := Time.get_ticks_msec()
-	if sig != _menu_sig:
-		_menu_settle = MENU_SETTLE_FRAMES
-	elif _menu_settle > 0:
-		_menu_settle -= 1
-	elif dev_sig == _menu_dev_sig or now_ms - _menu_dev_ms < 1000 / MENU_DEVICES_HZ:
+	if sig == _menu_sig and (dev_sig == _menu_dev_sig or now_ms - _menu_dev_ms < 1000 / MENU_DEVICES_HZ):
 		_menu_dirty = dev_sig != _menu_dev_sig   # pastilles changées trop tôt : redessinées à une image suivante
 		return
-	_menu_dirty = _menu_dirty or _menu_settle > 0
 	_menu_sig = sig
 	_menu_dev_sig = dev_sig
 	_menu_dev_ms = now_ms
