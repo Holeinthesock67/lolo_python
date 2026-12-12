@@ -15,6 +15,7 @@ signal changed(text: String)
 ## clé -> {text, until_us} ; until_us = 0 pour un message sans échéance.
 var _messages: Dictionary = {}
 var _order: Array[String] = []
+var _styled_alert := false   # style posé : alerte ou information (lot PF1)
 
 
 func _ready() -> void:
@@ -70,7 +71,10 @@ func _refresh() -> void:
 		lines.append(_messages[key]["text"])
 	text = "\n".join(lines)
 	visible = not lines.is_empty()
-	add_theme_stylebox_override("normal", _style(is_alert()))
+	var alert := is_alert()
+	if alert != _styled_alert or not has_theme_stylebox_override("normal"):   # lot PF1 : style refait au changement seul
+		_styled_alert = alert
+		add_theme_stylebox_override("normal", _style(alert))
 	changed.emit(text)
 
 

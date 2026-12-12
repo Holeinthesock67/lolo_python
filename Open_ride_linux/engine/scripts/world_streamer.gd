@@ -45,12 +45,20 @@ const TunnelCut := preload("res://scripts/tunnel_cut.gd")
 
 const LOOKAHEAD_S := 10.0
 const NEAR_RADIUS_M := 1500.0
+## Lot PF1 : pas de la caméra et écart de vitesse qui font recalculer la fenêtre des tuiles (update_window).
+const WINDOW_STEP_M := 10.0
+const WINDOW_STEP_V := 1.0
 const FAR_RADIUS_M := 12000.0
 const MAX_NEW_PER_FRAME := 2
 const MAX_RUNNING_TASKS := 4
 const FLAT_GROUND_BELOW_M := 5.0
 const FLAT_GROUND_COLOR := Color(0.33, 0.42, 0.28)
 
+## Lot PF1 : dernière fenêtre calculée (update_window) : réglages, caméra, point de la route et vitesse.
+var _win_key: Array = []
+var _win_cam := Vector3.INF
+var _win_s := INF
+var _win_v := INF
 var route = null
 var world_dir := ""
 var has_terrain := false
@@ -603,12 +611,23 @@ func far_window(cam_x: float, cam_z: float) -> Array:
 func update_window(s_pos: float, v: float, cam_pos: Vector3) -> void:
 	if route == null:
 		return
-	var wanted := {}
 	var views := _views(s_pos, v, cam_pos)
 	_view_now = views[0] if not views.is_empty() else {}
 	_s_now = s_pos
 	if not culling:
 		views = []
+	# Lot PF1 (audit perf du 12/12) : sans tri par la vue (défaut), la fenêtre voulue ne dépend que de la position,
+	# de la vitesse et du sens ; refaite quand la caméra a bougé de WINDOW_STEP_M (tuiles de 1 000 m, rayon 1 500 m),
+	# pas à chaque image. Les tâches, elles, continuent de partir à chaque image.
+	if not culling and _window_valid(s_pos, v, cam_pos):
+		_start_jobs()
+		_place_ground_and_budget(cam_pos, views)
+		return   # tronçons OSM (1 000 m) : fenêtre refaite avec celle des tuiles
+	_win_key = [_generation, direction, far_radius_m, chunks_ahead, chunks_behind, has_terrain]
+	_win_cam = cam_pos
+	_win_s = s_pos
+	_win_v = v
+	var wanted := {}
 	for k in road_window(s_pos, v):
 		wanted["road:%d" % k] = {"kind": "road", "k": k, "dist": 0.0}
 	if has_terrain:
@@ -630,11 +649,27 @@ func update_window(s_pos: float, v: float, cam_pos: Vector3) -> void:
 			_free_instance(key)
 	_ready = _ready.filter(func(r): return _wanted.has(r["key"]))
 	_start_jobs()
+	_place_ground_and_budget(cam_pos, views)
+	_update_osm_window(s_pos, v)
+
+
+## Fenêtre des tuiles encore bonne (lot PF1) : même parcours, sens, rayons et préréglage, caméra et point de la route
+## à moins de WINDOW_STEP_M, vitesse à moins de WINDOW_STEP_V (le point regardé devant avance de v × LOOKAHEAD_S).
+func _window_valid(s_pos: float, v: float, cam_pos: Vector3) -> bool:
+	return _win_key == [_generation, direction, far_radius_m, chunks_ahead, chunks_behind, has_terrain] \
+		and cam_pos.distance_to(_win_cam) < WINDOW_STEP_M and absf(s_pos - _win_s) < WINDOW_STEP_M \
+		and absf(v - _win_v) < WINDOW_STEP_V
+
+
+func _place_ground_and_budget(cam_pos: Vector3, views: Array) -> void:
 	if _ground != null:
 		_ground.position = Vector3(cam_pos.x, _ground.position.y, cam_pos.z)
 	if tree_renderer != null:
 		tree_renderer.enforce_budget(cam_pos, views[0] if not views.is_empty() else {})
 		tree_renderer.update_shadows(cam_pos)
+
+
+func _update_osm_window(s_pos: float, v: float) -> void:
 	if osm_streamer != null and route != null:
 		var osm_behind := float(chunks_behind) * 1000.0
 		var osm_ahead := float(chunks_ahead) * 1000.0 + v * LOOKAHEAD_S

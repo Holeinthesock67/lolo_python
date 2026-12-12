@@ -155,14 +155,7 @@ static func apply_image(img: Dictionary, light: DirectionalLight3D, env: Environ
 	if env.ssil_enabled:
 		RenderingServer.environment_set_ssil_quality(SSIL_QUALITY[ssil], half, 0.5, 4, 50.0, 300.0)
 
-	var vol := str(img["fog_volumetric"])
-	env.volumetric_fog_enabled = forward_plus and VOLUMETRIC.has(vol)
-	if env.volumetric_fog_enabled:
-		RenderingServer.environment_set_volumetric_fog_volume_size(int(VOLUMETRIC[vol]["grid"]), VOLUMETRIC_DEPTH)
-		RenderingServer.environment_set_volumetric_fog_filter_active(true)
-		env.volumetric_fog_length = VOLUMETRIC[vol]["length_m"]
-		env.volumetric_fog_anisotropy = VOLUMETRIC[vol]["anisotropy"]
-		env.volumetric_fog_ambient_inject = VOLUMETRIC_AMBIENT_INJECT
+	apply_volumetric(env, str(img["fog_volumetric"]), forward_plus)
 
 	env.glow_enabled = bool(img["glow"])
 	env.glow_intensity = GLOW["intensity"]
@@ -187,6 +180,18 @@ static func apply_image(img: Dictionary, light: DirectionalLight3D, env: Environ
 	RenderingServer.directional_shadow_atlas_set_size(int(img["shadow_atlas"]), true)
 	light.directional_shadow_mode = (DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(img["shadow_splits"]) == 4
 		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
+
+
+## Brume volumétrique `vol` ("off", "light", "full") : grille, portée et réglages ; aussi posée par le garde-fou de
+## charge quand il passe la brume « full » en « light » (load_guard.gd, lot PF1).
+static func apply_volumetric(env: Environment, vol: String, forward_plus: bool) -> void:
+	env.volumetric_fog_enabled = forward_plus and VOLUMETRIC.has(vol)
+	if env.volumetric_fog_enabled:
+		RenderingServer.environment_set_volumetric_fog_volume_size(int(VOLUMETRIC[vol]["grid"]), VOLUMETRIC_DEPTH)
+		RenderingServer.environment_set_volumetric_fog_filter_active(true)
+		env.volumetric_fog_length = VOLUMETRIC[vol]["length_m"]
+		env.volumetric_fog_anisotropy = VOLUMETRIC[vol]["anisotropy"]
+		env.volumetric_fog_ambient_inject = VOLUMETRIC_AMBIENT_INJECT
 
 
 ## Occlusion ambiante et filtre des ombres du soleil de la qualité d'image : partie d'apply_image que le style

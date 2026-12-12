@@ -39,6 +39,7 @@ var lines_label: Label
 var table_box: VBoxContainer
 var podium_box: VBoxContainer
 var _tiles: Array[PanelContainer] = []
+var _table_rows: Array = []   # lignes du classement affichées (_set_table)
 var _sheet: Dictionary = {}
 var _shown_once := false
 
@@ -164,6 +165,9 @@ func _has_fitness() -> bool:
 ## Tableau du classement (ligue d'hiver, maquette CH0 02) : place, pastille du maillot, nom et caractère écrits,
 ## points et manches courues ; la ligne du cycliste est encadrée (mot « Toi » écrit, pas la couleur seule).
 func _set_table(rows: Array) -> void:
+	if rows == _table_rows and table_box.get_child_count() == rows.size():
+		return   # lot PF1 : mêmes lignes, rien à reconstruire
+	_table_rows = rows.duplicate(true)
 	for c in table_box.get_children():
 		table_box.remove_child(c)
 		c.queue_free()
