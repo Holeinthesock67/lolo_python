@@ -17,8 +17,9 @@ from test_draft import IPC_DIR, FlatRoute, flat_params, make_session, run
 def test_saving_by_hand_40_kmh():
     """Critère 2 : 40 km/h, abri 0,30, CdA 0,32, sans vent, au niveau de la mer."""
     v = 40.0 / 3.6
-    by_hand = 0.5 * 1.225 * 0.32 * 0.30 * v ** 3   # ρ₀ = 1,225 kg/m³ : 80,7 W
-    assert draft_saving_w(v, 0.0, PhysicsParams(cda_m2=0.32), 0.30) == pytest.approx(by_hand, abs=2.0)
+    by_hand = 0.5 * 1.225 * 0.32 * 0.30 * v ** 3   # ρ₀ = 1,225 kg/m³ : 80,7 W à la roue
+    # aux pédales (audit du 12 décembre) : ÷ rendement de transmission 0,97, soit 83,2 W
+    assert draft_saving_w(v, 0.0, PhysicsParams(cda_m2=0.32), 0.30) == pytest.approx(by_hand / 0.97, abs=0.5)
     assert round(by_hand) == 81
 
 
@@ -49,7 +50,7 @@ def test_state_carries_draft_w_in_the_wheel(tmp_path, monkeypatch):
     run(s, 30.0)   # dans la roue (à 20 s, les deux vélos se chevauchent en 1D : abri nul, lot AS2)
     frame = s.state.to_dict()
     assert frame["draft"] >= d.SAVED_W_MIN_DRAFT
-    expected = draft_saving_w(s.physics.v, s.state.alt, s.physics.p, s._draft)
+    expected = draft_saving_w(s.physics.v, s.state.alt, s.physics.p, s._draft_used)
     assert isinstance(frame["draft_w"], int) and frame["draft_w"] == pytest.approx(expected, abs=1.0)
     assert frame["draft_w"] > 20
     assert not list(validator.iter_errors(frame))
@@ -83,7 +84,7 @@ def test_summary_time_and_energy_match_journal(tmp_path, monkeypatch):
     run(s, 120.0)
     records = [ln for ln in s._rec.lines if ln.get("kind") == "record"]
     by_journal_j = sum(r.get("draft_w", 0) for r in records)
-    in_wheel_s = sum(1 for r in records if r["draft"] >= 0.0225)
+    in_wheel_s = sum(1 for r in records if r["draft"] >= d.SHELTER_MIN and r["speed"] >= d.SHELTER_MIN_SPEED_MPS)
     assert by_journal_j > 2000 and in_wheel_s >= 80
 
     summary = compute_summary(Session(records, [], "jsonl"), cfg.rider.ftp_w)

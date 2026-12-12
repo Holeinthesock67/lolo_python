@@ -99,8 +99,8 @@ class Record:
     head_mps: float | None = None      # vent de face (m/s, positif de face), None vent coupé (lot P2)
     cross_mps: float | None = None     # vent de travers (m/s, positif venant de droite), None vent coupé (lot P34)
     wind_grade_pct: float | None = None  # supplément de pente dû au vent et à l'abri (SIM), lots P2 et P3
-    draft: float | None = None         # abri derrière un bot (0 à 0,45), None sans bot (lot P3)
-    draft_w: int | None = None         # watts économisés à l'abri (W), None sous 0,02 d'abri (lot AS5)
+    draft: float | None = None         # abri de la physique (0 à 0,60 : bots, véhicule), None en solo (lot P3)
+    draft_w: int | None = None         # watts économisés aux pédales (W), None sous draft.SHELTER_MIN (lot AS5)
     hr_frozen: bool | None = None      # True : FC relayée par le trainer figée, ignorée (lot Q5)
     erg_kind: str | None = None        # ERG d'une session libre : `free` ou `cadence`, None sinon (lot O18)
     cadence_target_rpm: int | None = None  # cadence cible de l'ERG cadence (tr/min), None sinon (lot O18)
