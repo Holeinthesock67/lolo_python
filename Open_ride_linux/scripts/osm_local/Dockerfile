@@ -8,10 +8,13 @@ FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad
 ARG OSM3S_VERSION=0.7.62.11
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential ca-certificates libexpat1-dev zlib1g-dev liblz4-dev osmium-tool python3 \
+        autoconf automake libtool \
     && rm -rf /var/lib/apt/lists/*
 COPY osm3s.tgz /tmp/osm3s.tgz
+# Archive officielle (configure prêt) ou, en repli, sources GitHub de l'étiquette (dossier src/, autoreconf).
 RUN mkdir /src && tar xzf /tmp/osm3s.tgz -C /src --strip-components=1 \
-    && cd /src && ./configure --prefix=/opt/osm3s --enable-lz4 && make -j"$(nproc)" install \
+    && if [ -x /src/configure ]; then cd /src; else cd /src/src && autoreconf -fi; fi \
+    && ./configure --prefix=/opt/osm3s --enable-lz4 && make -j"$(nproc)" install \
     && rm -rf /src /tmp/osm3s.tgz
 ENV PATH=/opt/osm3s/bin:$PATH
 COPY serveur.py /opt/serveur.py

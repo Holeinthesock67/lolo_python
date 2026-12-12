@@ -250,10 +250,11 @@ def test_502_switches_to_the_next_mirror_at_once(tmp_path: Path) -> None:
     sleeps: list[float] = []
     c, fake = client(tmp_path, [http_error(502), GOOD, GOOD], sleeps)
     assert c.fetch_query("q1")["elements"]
-    assert [osm._host(u) for u in fake.calls] == ["overpass-api.de", "overpass.kumi.systems"]
+    # overpass-api.de retiré des miroirs (lot MR20 : il nous a bannis le 12/12)
+    assert [osm._host(u) for u in fake.calls] == ["overpass.kumi.systems", "overpass.private.coffee"]
     assert sleeps == [] and c.mirror_switches == 1
     c.fetch_query("q2")                                  # le serveur qui a répondu passe en premier
-    assert osm._host(fake.calls[-1]) == "overpass.kumi.systems"
+    assert osm._host(fake.calls[-1]) == "overpass.private.coffee"
     used = []
     with osm.record_used() as used:
         c.fetch_query("q1")                              # en cache : servi sans réseau, noté pour l'archive
@@ -275,7 +276,7 @@ def test_all_mirrors_down_is_a_network_error_after_backoff(tmp_path: Path) -> No
     sleeps: list[float] = []
     n = len(osm.DEFAULT_OVERPASS_URLS) * (osm.RETRIES + 1)
     c, fake = client(tmp_path, [http_error(504)] * n, sleeps)
-    with pytest.raises(NetworkError, match="3 serveur"):
+    with pytest.raises(NetworkError, match=f"{len(osm.DEFAULT_OVERPASS_URLS)} serveur"):
         c.fetch_query("q")
     assert len(fake.calls) == n and sleeps == [2.0, 4.0, 8.0]
 

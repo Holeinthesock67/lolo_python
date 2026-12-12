@@ -18,7 +18,7 @@ dépôt, sans PR. Commandes principales, depuis `Open_ride_linux/` :
 - `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde` : route PRÊTE ou INSTALLÉE vers un pack du jeu,
   par une PR en brouillon.
 
-Carte OpenStreetMap : locale seulement (lots MR18 et MR20), extrait Geofabrik servi par Docker (`scripts/osm_local/`,
+Carte OpenStreetMap : locale seulement (lots MR18 et MR20), extrait Geofabrik servi par Docker (`scripts/osm_local/osm_local.py`,
 prérequis : Docker utilisable sans `sudo`, voir `docs/INSTALLATION.md`). Le compilateur s'en sert seul, commandes
 directes comprises (`openride-compiler carte-locale` dit si elle est prête) ; sans Docker, refus écrit. N'envoie
 jamais de série de requêtes vers un serveur Overpass public. Autres commandes : `mes_routes.py recapturer ID`

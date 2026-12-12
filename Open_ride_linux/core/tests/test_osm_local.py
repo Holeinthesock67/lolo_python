@@ -244,7 +244,7 @@ def test_osm3s_archive_is_pinned_on_first_download_then_checked(tmp_path, monkey
     payload = [b"archive v1"]
     monkeypatch.setattr(ol, "_download", lambda url, dest: dest.write_bytes(payload[0]) and "2026-12-12")
     ol.osm3s_archive(tmp_path)
-    assert (tmp_path / "ol" / f"osm3s_v{ol.OSM3S_VERSION}.sha256").is_file()
+    assert (tmp_path / "ol" / f"osm3s_v{ol.OSM3S_VERSION}-officielle.sha256").is_file()
     ol.osm3s_archive(tmp_path)                       # même archive : acceptée
     payload[0] = b"archive changee"
     with pytest.raises(SystemExit, match="SHA-256"):
@@ -261,3 +261,21 @@ def test_unused_zones_are_purged_but_not_the_current_one(tmp_path, monkeypatch):
         os.utime(tmp_path / "zones" / rid / "zone.json", (0, 0))
     ol.purge_zones(keep="courante")
     assert sorted(p.name for p in (tmp_path / "zones").iterdir()) == ["courante", "recente"]
+
+
+def test_osm3s_falls_back_to_github_when_the_official_site_refuses(tmp_path, monkeypatch):
+    import urllib.error
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path / "ol"))
+    seen = []
+
+    def download(url, dest):
+        seen.append(url)
+        if "dev.overpass-api.de" in url:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)
+        dest.write_bytes(b"sources")
+        return "2026-12-12"
+
+    monkeypatch.setattr(ol, "_download", download)
+    ol.osm3s_archive(tmp_path)
+    assert "codeload.github.com/drolbr/Overpass-API" in seen[-1]
+    assert (tmp_path / "ol" / f"osm3s_v{ol.OSM3S_VERSION}-github.sha256").is_file()

@@ -46,6 +46,9 @@ OSM3S_VERSION = "0.7.62.11"
 # la recopier ici la fige pour tous les PC.
 OSM3S_SHA256 = ""
 OSM3S_URL = f"https://dev.overpass-api.de/releases/osm-3s_v{OSM3S_VERSION}.tar.gz"
+# Repli si dev.overpass-api.de refuse le téléchargement (même organisme qu'overpass-api.de, qui nous a bannis) :
+# sources de l'étiquette sur GitHub, à préparer par autoreconf dans l'image (Dockerfile).
+OSM3S_GITHUB_URL = f"https://codeload.github.com/drolbr/Overpass-API/tar.gz/refs/tags/v{OSM3S_VERSION}"
 
 
 def _image_tag() -> str:
@@ -68,20 +71,29 @@ def _sha256(path: Path) -> str:
 
 
 def osm3s_archive(dest: Path) -> Path:
-    """Archive osm-3s téléchargée dans `dest` et vérifiée : empreinte figée (`OSM3S_SHA256`), sinon celle notée au
-    premier téléchargement sur ce PC. SystemExit si elle diffère."""
+    """Archive osm-3s téléchargée dans `dest` et vérifiée : empreinte figée (`OSM3S_SHA256`, archive officielle),
+    sinon celle notée au premier téléchargement sur ce PC (une par source). SystemExit si elle diffère. Repli sur
+    les sources GitHub si dev.overpass-api.de refuse (lot MR20)."""
+    import urllib.error
     tgz = dest / "osm3s.tgz"
-    _download(OSM3S_URL, tgz)
+    try:
+        _download(OSM3S_URL, tgz)
+        source, pinned = "officielle", OSM3S_SHA256
+    except (urllib.error.URLError, OSError) as exc:
+        print(f"archive osm-3s : dev.overpass-api.de refuse ({exc}) ; sources GitHub de l'étiquette v{OSM3S_VERSION}")
+        _download(OSM3S_GITHUB_URL, tgz)
+        source, pinned = "github", ""
     got = _sha256(tgz)
-    noted = cache_root() / f"osm3s_v{OSM3S_VERSION}.sha256"
-    want = OSM3S_SHA256 or (noted.read_text(encoding="utf-8").split()[0] if noted.is_file() else "")
+    noted = cache_root() / f"osm3s_v{OSM3S_VERSION}-{source}.sha256"
+    want = pinned or (noted.read_text(encoding="utf-8").split()[0] if noted.is_file() else "")
     if want and got != want:
-        raise SystemExit(f"archive osm-3s {OSM3S_VERSION} différente de celle attendue (SHA-256 {got} au lieu de "
-                         f"{want}) : image non construite")
+        raise SystemExit(f"archive osm-3s {OSM3S_VERSION} ({source}) différente de celle attendue (SHA-256 {got} au "
+                         f"lieu de {want}) : image non construite")
     if not want:
         noted.parent.mkdir(parents=True, exist_ok=True)
         noted.write_text(got + "\n", encoding="utf-8")
-        print(f"archive osm-3s {OSM3S_VERSION} : SHA-256 {got} notée dans {noted} (à recopier dans OSM3S_SHA256)")
+        print(f"archive osm-3s {OSM3S_VERSION} ({source}) : SHA-256 {got} notée dans {noted}"
+              + (" (à recopier dans OSM3S_SHA256)" if source == "officielle" else ""))
     return tgz
 
 
