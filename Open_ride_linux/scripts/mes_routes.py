@@ -1300,6 +1300,20 @@ def recipe_text(name: str, lieux: list[str], points: list[tuple[float, float]], 
     return "\n".join(lines) + "\n"
 
 
+def far_leg(points: list[tuple[float, float]], target_km: float | None) -> tuple[int, float] | None:
+    """(indice, km) du premier écart à vol d'oiseau entre deux points qui dépasse la longueur visée (100 km sans
+    longueur visée, 20 km au moins), ou None : un lieu homonyme trouvé ailleurs donne un écart énorme."""
+    import math
+    limit = max(20.0, float(target_km)) if target_km else 100.0
+    for i in range(1, len(points)):
+        (a, b), (c, d) = points[i - 1], points[i]
+        x = math.radians(d - b) * math.cos(math.radians((a + c) / 2))
+        km = 6371.0 * math.hypot(x, math.radians(c - a))
+        if km > limit:
+            return i, km
+    return None
+
+
 def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, country: str, side: str = "",
               description: str = "", tags: list[str] | None = None, correction: str = "", essai: bool = False,
               target_km: float | None = None, out_and_back: bool | None = None,
@@ -1357,6 +1371,12 @@ def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, co
             print(f"point {i} : {lieu} → {found[2][:90]}")
         points.append((round(p[0], 4), round(p[1], 4)))
         names.append(lieu if parse_point(lieu) is None else f"point {i}")
+    far = far_leg(points, target_km)
+    if far:   # MR19 : homonyme sur une autre île (« Waikoloa Beach » trouvé à Maui pour Kona, 12/12)
+        i, km = far
+        print(f"point {i + 1} ({names[i]}) trouvé à {km:.0f} km à vol d'oiseau du point {i} : homonyme ailleurs ? "
+              "préciser le nom (ville, île, comté)")
+        return 1
     history = []
     if path.exists():
         import tomllib
