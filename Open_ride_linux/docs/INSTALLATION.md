@@ -56,6 +56,8 @@ Dans chaque copie de `Donnees/`, on retrouve exactement les dossiers de `~/OpenR
 
 Il faut Python 3.14 sur le PC (paquets `python3.14` et `python3.14-venv`) : s'il manque, le programme le dit et vous indique quoi installer.
 
+Pour construire des routes (nouvelles routes, ou routes livrées absentes du paquet du jeu), il faut aussi **Docker**, utilisable sans `sudo` : `sudo apt install docker.io`, puis `sudo usermod -aG docker $USER` et redémarrer la session. Le programme ne l'installe pas ; s'il manque, l'installation le dit et le jeu marche quand même : seules ces routes attendent (chapitre 7).
+
 ## 3. Mettre à jour, revenir en arrière
 
 **Mettre à jour :** cliquez sur l'icône **OpenRide – Mettre à jour**. Fermez le jeu avant (sinon une fenêtre propose de le fermer proprement). Avant de changer quoi que ce soit :
@@ -137,7 +139,7 @@ Le programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester
 
 Les outils de création de parcours (compilateur, recettes, bancs, et l'icône « Construire les routes ») vivent dans le dossier du jeu, qui est une copie du dépôt GitHub : une réinstallation les remet avec le jeu, à la même version. Le pack local « Mes routes » est dans `~/OpenRide`, donc dans les sauvegardes.
 
-**Carte OpenStreetMap locale (depuis la 6.0.1).** « Construire les routes » et `mes_routes.py creer` prennent la carte de chaque nouvelle route dans un extrait régional de Geofabrik, découpé autour de la route et servi sur le PC par un conteneur Docker le temps de la route (`scripts/osm_local/`) : Docker doit être installé et utilisable sans `sudo`. Les zones vont dans `~/OpenRide/Cache/osm_local/` (quelques dizaines de Mo chacune). Les serveurs Overpass publics ne sont plus interrogés par ces outils : overpass-api.de a banni nos requêtes le 12 décembre 2026. L'installation d'un pack (Contenus → Installer, fin de « Mettre à jour » et de « Réinstaller ») passe encore par ces serveurs publics pour une route absente du cache : si elle est refusée, la route reste à installer, sans faire échouer la mise à jour. Détail : `docs/PROCEDURE_NOUVELLES_ROUTES.md`.
+**Carte OpenStreetMap locale (depuis la 6.0.1).** « Construire les routes » et `mes_routes.py creer` prennent la carte de chaque nouvelle route dans un extrait régional de Geofabrik, découpé autour de la route et servi sur le PC par un conteneur Docker le temps de la route (`scripts/osm_local/`) : Docker doit être installé et utilisable sans `sudo`. Les zones vont dans `~/OpenRide/Cache/osm_local/` (quelques dizaines de Mo chacune). Depuis le lot MR20, tout le compilateur fait de même : l'installation d'un pack (Contenus → Installer, fin de « Mettre à jour » et de « Réinstaller »), une route livrée dans un pack après la construction du paquet, la compilation d'une trace et les commandes directes (`route-precheck`, `route-pack-build`) prennent leur carte dans une zone locale servie par un second conteneur (`openride-osm-auto`, port 8643). Aucun serveur Overpass public n'est plus interrogé : overpass-api.de a banni nos requêtes le 12 décembre 2026. Sans Docker, la route reste à installer avec la raison écrite (« carte locale indisponible : Docker absent… »), sans faire échouer la mise à jour, et rien ne part vers un serveur public. État : `openride-compiler carte-locale`. Les zones pas servies depuis deux mois sont effacées. Une trace GPX importée ou compilée au lancement ne télécharge jamais d'extrait : sa couche biome prend une zone déjà prête, sinon se classe sans OpenStreetMap. Détail : `docs/PROCEDURE_NOUVELLES_ROUTES.md`.
 
 Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude. Une copie de leurs fichiers est gardée à trois endroits : dans le dépôt GitHub (`Open_ride_linux/docs/skills/`), sur le PC (`~/OpenRide/Outils/skills/`) et sur le disque externe (`OpenRide/Outils/skills/`, refaite à chaque grosse sauvegarde). Si le compte les a perdus, réimportez-les dans Claude (**Réglages**, **Capacités**, **Skills**, puis importer le dossier de la skill).
 
@@ -146,6 +148,8 @@ Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude.
 ## 8. Dépannage
 
 **Le trainer ou le Click ne répondent pas.** Fermez les autres applications (Zwift, téléphone), puis icône **OpenRide – Libérer le trainer**. Vérifiez que le Bluetooth du PC est allumé. Diagnostic : `openride-ble-diag scan` (liste les appareils vus) ; plus de détails au chapitre 9 du guide d'utilisation.
+
+**« carte locale indisponible : Docker absent » (routes à installer qui attendent).** Les routes à construire prennent leur carte OpenStreetMap dans un conteneur Docker (chapitre 7). Dans un terminal : `sudo apt install docker.io`, puis `sudo usermod -aG docker $USER`, puis fermez la session et rouvrez-la. `openride-compiler carte-locale` doit répondre « carte locale prête ». La première construction télécharge et compile l'image (quelques minutes, réseau nécessaire). Le désinstalleur ne retire pas cette image : `docker image ls openride-osm-local` la montre, `docker image rm` l'efface.
 
 **Le jeu est lent ou saccade.** Passez la qualité graphique en basse (**Réglages › Graphisme**), puis redémarrez le PC. Le banc de performance des trois qualités se lance depuis le dossier du jeu : `python3 engine/tests/perf_reference.py run --qualite low,medium,high`.
 

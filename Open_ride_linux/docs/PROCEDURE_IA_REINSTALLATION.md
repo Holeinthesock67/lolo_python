@@ -61,6 +61,7 @@ Dans les commandes ci-dessous, `R` désigne le programme : `R=~/OpenRide/Outils/
 
 1. Les outils (compilateur, recettes, bancs) sont dans le dossier du jeu, qui est le dépôt : rien à faire après une réinstallation. Pour l'historique complet (travail sur une branche) : `git -C ~/Games/lolo_python fetch --unshallow` (réseau).
 2. Les skills `nouvelle-route` et `revue-captures` : copies dans le dépôt (`Open_ride_linux/docs/skills/`), dans `~/OpenRide/Outils/skills/` et sur le disque externe (`OpenRide/Outils/skills/`). Si le compte Claude du propriétaire les a perdues, lui dire de les réimporter (Claude, **Réglages › Capacités › Skills**, importer le dossier de la skill) ; une IA ne les importe pas seule dans son compte.
+3. Carte OpenStreetMap locale (lots MR18 et MR20) : « Construire les routes » et les routes livrées absentes du paquet demandent Docker utilisable sans `sudo` ; ni la réinstallation ni `install.sh` ne l'installent (ils le disent). Vérifier : `openride-compiler carte-locale` répond « carte locale prête ». Sinon, voir le tableau du chapitre 4. Jamais de repli vers un serveur Overpass public (bannissement du 12/12) : ne pas poser `OPENRIDE_OSM_LOCAL=0`.
 
 ## 3. Contrôle final
 
@@ -78,5 +79,6 @@ Dans les commandes ci-dessous, `R` désigne le programme : `R=~/OpenRide/Outils/
 | Pas de réseau | « GitHub est injoignable » | source disque externe ou archive du PC |
 | Mauvaise version de Python | message sur `python3.14` | `sudo apt install python3.14 python3.14-venv` (demander au propriétaire, mot de passe) |
 | Mauvaise version de Godot | empreinte refusée | relancer : le programme retélécharge le binaire figé de `versions.toml` ou le prend dans l'archive |
+| Docker absent ou refusé (routes à construire en attente) | « carte locale indisponible : Docker absent… » ou « Docker inutilisable » | demander au propriétaire `sudo apt install docker.io` puis `sudo usermod -aG docker $USER` et une nouvelle session (mot de passe) ; puis `openride-compiler carte-locale` |
 | Bluetooth : trainer ou Click introuvable | (dans le jeu) | `openride-ble-diag scan` ; chapitre 8 du LISEZMOI ; ne jamais coller de nom ni d'adresse d'appareil dans le dépôt |
 | Regroupement dans `~/OpenRide` incomplet au premier lancement | fenêtre « n'est pas complet. Rien n'a été effacé » | lire `~/OpenRide/Logs/` (lignes `openride :`) ; le jeu marche avec les anciens emplacements ; ne rien déplacer à la main, relancer le jeu une fois la cause levée |

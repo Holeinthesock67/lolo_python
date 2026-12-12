@@ -69,6 +69,9 @@ def isoler_environnement() -> tuple[Path, Path]:
     le dossier des programmes muets."""
     for var in [v for v in os.environ if v.startswith("OPENRIDE_") and v not in VARIABLES_GARDEES]:
         del os.environ[var]     # un réglage du shell du joueur (OPENRIDE_LANDCOVER_CACHE…) ne vise pas son vrai dossier
+    # Carte OpenStreetMap locale (lot MR20) coupée : un test ne lance jamais Docker ; les tests du client Overpass
+    # visent les miroirs (doublure `urlopen`), ceux de la carte locale remettent OPENRIDE_OSM_LOCAL=1.
+    os.environ["OPENRIDE_OSM_LOCAL"] = "0"
     home = Path(tempfile.mkdtemp(prefix="openride-tests-home-")).resolve()
     for var, sub in (("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"),
                      ("XDG_CACHE_HOME", ".cache"), ("XDG_STATE_HOME", ".local/state")):

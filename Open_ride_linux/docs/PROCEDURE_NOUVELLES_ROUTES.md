@@ -96,6 +96,8 @@ retire).
   pré-contrôle géographique sans le jeu (chantier A1, #1273, cloud ou PC). Codes : 0 accepté (alertes possibles),
   1 refusé, 2 erreur interne, 3 réseau. `--reprises-differees 0` évite d'attendre 10, 30 puis 90 min en cas de panne
   (usage interactif et programme de l'icône). Résultat : `DOSSIER/<id>/precheck.json` et `precheck.md`.
+  Carte : ces commandes directes prennent seules la carte locale (lot MR20, zone `auto-…`, conteneur
+  `openride-osm-auto`) ; Docker absent = code 3 avec la raison, jamais de repli public.
   Mesure seule (longueur et dénivelé, sans les contrôles) : `python3 -m openride_compiler route-pack-build RECETTES
   --only ID --mesurer`. « Construire les routes » s'en sert seul au premier passage d'une route nouvelle (recette sans
   `ref_length_m` ni `ref_gain_m`) et recopie les références mesurées dans la recette (lot MR7).
@@ -160,10 +162,11 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
   pré-contrôle. Noter le tour en commentaire en tête de la recette (« 1er tour de correction (date) : … »).
 - **Deux tours au plus** (règle du 28/11). Au-delà, la route passe **BLOQUÉE** dans `statut.json` et le propriétaire
   choisit : réessayer autrement ou abandonner.
-- Une panne réseau (carte locale qui ne se prépare pas, Geofabrik ou MNT indisponible, ou Overpass 429 à 504 avec
-  des serveurs nommés) donne l'état **RÉSEAU** : ce n'est pas une faute de recette,
+- Une panne réseau (téléchargement Geofabrik ou MNT indisponible, ou Overpass 429 à 504 avec des serveurs nommés)
+  donne l'état **RÉSEAU** : ce n'est pas une faute de recette,
   elle ne compte pas dans les deux tours, la route reste dans la liste et repasse au clic suivant.
-- Un échec de l'environnement (étape coupée par son délai, images manquantes faute de temps, outil absent) donne
+- Un échec de l'environnement (étape coupée par son délai, images manquantes faute de temps, outil absent, carte
+  locale indisponible : Docker absent ou sans droits, image ou disque en panne, lot MR20) donne
   l'état **ENVIRONNEMENT** : pas une faute de recette non plus, la route reste dans la liste ; au deuxième de suite,
   elle passe ÉCHEC pour que quelqu'un regarde.
 - Une **alerte** du pré-contrôle (lacets très serrés, tracé qui se croise, voie rapide qui est la vraie route) ne
@@ -190,9 +193,16 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
   contient les points de passage plus 15 km, extrait vérifié (MD5), découpé, base Overpass de ce découpage
   (conteneur Docker `openride-osm-local`, osm-3s officiel, version figée), puis serveur local sur 127.0.0.1:8642
   le temps de la route. Zones dans `~/OpenRide/Cache/osm_local/zones/` (quelques dizaines de Mo chacune, avec
-  zone.json : région, date de l'extrait, MD5) ; extraits de région gardés deux jours puis effacés. Une panne de
-  la carte locale donne RÉSEAU. Mettre une carte à jour : `osm_local.py preparer ID --force`.
-  `OPENRIDE_OSM_LOCAL=0` (ou `OPENRIDE_OVERPASS_URLS`) revient aux serveurs nommés.
+  zone.json : région, date de publication de l'extrait, MD5) ; extraits de région gardés deux jours (avec la somme
+  MD5 et la date lues au téléchargement) puis effacés ; zones pas servies depuis deux mois effacées. Les réponses
+  de la carte vont dans le cache de la zone (`zones/ID/osm_cache`), jamais dans le cache commun. Après la
+  compilation, `couvre` vérifie que le parcours reste dans la zone ; sinon la zone est élargie au parcours construit
+  et la route reconstruite une fois (ÉCHEC si elle en sort encore). Une panne de téléchargement donne RÉSEAU ;
+  Docker absent, sans droits, image ou disque en panne donnent ENVIRONNEMENT (compté : ÉCHEC au deuxième de suite).
+  Un seul `creer` ou `construire` à la fois sur le serveur (verrou). Image Docker figée (base par empreinte, archive
+  osm-3s vérifiée par SHA-256), reconstruite quand le Dockerfile ou `serveur.py` changent. Mettre une carte à jour :
+  `osm_local.py preparer ID --force`. `OPENRIDE_OSM_LOCAL=0` (miroirs publics, à éviter) ou `OPENRIDE_OVERPASS_URLS`
+  reviennent aux serveurs nommés ; sans Docker, rien ne repart en silence vers un serveur public (lot MR20).
 - **Réseau vérifié avant de démarrer** (serveurs publics seulement, sans carte locale). Si aucun serveur Overpass ne
   répond, le clic ne démarre pas et le dit (`construire --sans-controle-reseau` passe outre quand les cartes sont
   déjà en cache).
@@ -210,8 +220,6 @@ INSTALLÉE, RETIRÉE (retirée par le propriétaire, effacée au nettoyage).
 - **Jeu ouvert**, banc en cours ou file des bancs (`scripts/file_bancs.py`) : le programme refuse de démarrer, et
   s'arrête entre deux routes si l'un d'eux arrive.
 - **Samedi de 9 h à 12 h** (manche du championnat) : refus, et une route qui déborderait sur 9 h n'est pas commencée.
-- Pendant le plan C et la fin de la v6.0.0 : le PC sert d'abord à la file des bancs ; ne pas cliquer avant la fin du
-  plan C.
 - Pendant un passage, ne pas toucher l'écran : les bancs ouvrent leurs fenêtres (`--native`).
 - Le programme ne lit ni n'écrit jamais `~/OpenRide/Cache/monde`.
 

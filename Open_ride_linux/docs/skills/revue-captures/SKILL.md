@@ -19,7 +19,7 @@ Réponds en français, en phrases simples.
   `mes-routes-*` à la racine de `/mnt/project-files/`, sans parcourir tout le dossier), sinon le dossier
   `~/OpenRide/MesRoutes/passages/<date>/` du PC par l'accès au dossier `~/OpenRide`. Prends le plus récent ; si le
   propriétaire nomme un passage, prends celui-là. Extrais l'archive dans un dossier de travail neuf.
-- `bilan.json` : par route, `etat` (À RELIRE, ÉCHEC, RÉSEAU, REFUSÉE), `raison`, `world`, `longueur_m`, étapes.
+- `bilan.json` : par route, `etat` (À RELIRE, ÉCHEC, RÉSEAU, ENVIRONNEMENT, REFUSÉE), `raison`, `world`, `longueur_m`, étapes.
 - Par route `<id>/` : `controle/` (rapport pack-check), `sol/resume.txt`, `presence/` (tour visuel : images tous
   les 2 km, aux ponts, au départ, à l'arrivée et aux points du paysage, et `points.json`), `captures/` (images en
   roulant à 25, 50, 75 % et fin).
@@ -71,8 +71,8 @@ réseau), plus ce qui ressemble à un défaut mais est normal. En résumé :
 - traînées sombres sur pente enneigée (Khardung La km 36), points sombres flottants (Abra Málaga km 24 à 28) :
   mineurs ; grande ombre avec sa cause visible (Abra Málaga km 6) : saine ;
 - faux refus d'outils (tabliers de pont collés à la route, délai de captures trop court, contrôle du sol sans compte)
-  et panne de carte (Overpass 502, ou carte locale MR18 qui ne se prépare pas : état RÉSEAU) : la route n'est pas en
-  cause.
+  et panne de carte (téléchargement Geofabrik : état RÉSEAU ; Docker ou disque : état ENVIRONNEMENT) : la route
+  n'est pas en cause.
 
 Un défaut nouveau, ou que tu as manqué, s'ajoute au catalogue (PR, go du propriétaire) et au jeu de calibration.
 

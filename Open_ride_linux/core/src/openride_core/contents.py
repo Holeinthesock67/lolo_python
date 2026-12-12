@@ -355,8 +355,9 @@ def pack_item(dirs: ContentDirs, pack: str) -> dict[str, Any] | None:
     words = _words(pack)
     bundle = _bundle(pack)
     if bundle is not None and dirs.gpx is not None:
+        extra = recipes_beyond_bundle(pack, bundle, dirs)
         have = pack_bundle.installed_count(bundle, dirs.routes)
-        total = len(bundle.routes)
+        total = len(bundle.routes) + len(extra)
         state = "installed" if have >= total else ("partial" if have else "missing")
         target = _installed_pack(dirs.gpx, bundle.name)
         size = (_dir_bytes(target) if target else 0) + sum(
@@ -364,7 +365,7 @@ def pack_item(dirs: ContentDirs, pack: str) -> dict[str, Any] | None:
         return {"id": pack_content_id(pack), "kind": "route_pack", "label": f"Pack « {bundle.name} »",
                 "detail": f"{_count(total, words.what_one, words.what_many)} ({words.examples}), {words.shipped}."
                           + _credits_detail(bundle.credits),
-                "state": state, "network": False, "size_mb": _mb(size) if size else _mb(bundle.total_bytes),
+                "state": state, "network": bool(extra), "size_mb": _mb(size) if size else _mb(bundle.total_bytes),
                 "progress_pct": None, "pack_name": bundle.name}
     pkg = _compiler_package()
     if pkg is None or dirs.gpx is None:
@@ -383,6 +384,59 @@ def pack_item(dirs: ContentDirs, pack: str) -> dict[str, Any] | None:
             "state": state, "network": True,
             "size_mb": _mb(_dir_bytes(target)) if target else None, "progress_pct": None,
             "pack_name": name}   # retiré du message : sert à ne pas lister le pack une seconde fois
+
+
+def recipes_beyond_bundle(pack: str, bundle: pack_bundle.BundledPack, dirs: ContentDirs) -> list[str]:
+    """Lot MR20 (audit du 12/12) : recettes du pack arrivées après la construction du paquet (route ajoutée par
+    `mes_routes.py livrer`) et pas encore compilées chez le joueur. Sans elles, le pack paraissait « installé » et la
+    route n'arrivait jamais. Une recette déjà connue du paquet (refusée à sa construction comprise) n'est jamais
+    reprise : le manifeste liste ses recettes (`recettes`) ; un manifeste plus ancien, sans cette liste, compare la
+    date du dernier commit de la recette à sa date de construction (`built`). Recettes `hors_paquet` exclues."""
+    shipped = {r.id for r in bundle.routes}
+    known = bundle.manifest.get("recettes") if isinstance(bundle.manifest, dict) else None
+    built = str(bundle.manifest.get("built", "")) if isinstance(bundle.manifest, dict) else ""
+    extra: list[str] = []
+    for path in pack_bundle.recipe_files(pack):
+        rid = pack_bundle.route_id(path.name)
+        if rid in shipped or (dirs.routes / f"{rid}.world" / "manifest.json").is_file():
+            continue
+        if isinstance(known, list):
+            if rid in known:
+                continue
+        elif not built or not _committed_after(path, built):
+            continue
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not str(data.get("hors_paquet", "")).strip():
+            extra.append(rid)
+    return extra
+
+
+_COMMIT_DAYS: dict[tuple[str, float], bool] = {}
+
+
+def _committed_after(path: Path, day: str) -> bool:
+    """Vrai si le dernier commit de `path` est d'un jour postérieur à `day` (AAAA-MM-JJ) ; faux sans git. Gardé en
+    mémoire par fichier et date de modification : un seul `git log` par recette, pas un à chaque liste."""
+    try:
+        key = (f"{path}|{day}", path.stat().st_mtime)
+    except OSError:
+        return False
+    if key not in _COMMIT_DAYS:
+        _COMMIT_DAYS[key] = _git_committed_after(path, day)
+    return _COMMIT_DAYS[key]
+
+
+def _git_committed_after(path: Path, day: str) -> bool:
+    try:
+        r = subprocess.run(["git", "log", "-1", "--format=%cs", "--", path.name], cwd=path.parent,
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    date = r.stdout.strip()
+    return r.returncode == 0 and len(date) == 10 and date > day
 
 
 def _archive_kind(path: Path) -> tuple[str, str, int] | None:
@@ -535,6 +589,13 @@ def _run_compiler(args: list[str], on_line: Callable[[str], None] = lambda line:
     return "\n".join(lines)
 
 
+def require_local_map() -> None:
+    """Avant une construction par le réseau (lot MR20) : la carte OpenStreetMap locale doit pouvoir servir
+    (`openride-compiler carte-locale`, Docker). Sinon ContentError avec la raison écrite : jamais de repli vers les
+    serveurs Overpass publics (overpass-api.de a banni nos requêtes le 12/12)."""
+    _run_compiler(["carte-locale"])
+
+
 _BUILD_ERRORS_RE = re.compile(r"Résumé : \d+ compilé\(s\), \d+ ignoré\(s\), (\d+) en erreur")
 
 
@@ -556,8 +617,12 @@ def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], No
             pack_bundle.install(bundle, dirs.gpx, dirs.routes, progress)
         except pack_bundle.BundleError as exc:
             raise ContentError(str(exc)) from exc
-        have = pack_bundle.installed_count(bundle, dirs.routes)
-        return f"Pack installé : {have} {unit}(s) sur {len(bundle.routes)}."
+        extra = recipes_beyond_bundle(pack, bundle, dirs)
+        note = _build_beyond_bundle(pack, bundle, dirs, extra) if extra else ""
+        have = pack_bundle.installed_count(bundle, dirs.routes) + sum(
+            (dirs.routes / f"{rid}.world" / "manifest.json").is_file() for rid in extra)
+        return f"Pack installé : {have} {unit}(s) sur {len(bundle.routes) + len(extra)}." + note
+    require_local_map()
     pkg = _compiler_package()
     total = max(1, len([p for p in (pkg / "route_packs" / pack).glob("*.toml") if p.name != "pack.toml"])
                 if pkg else 1)
@@ -574,6 +639,25 @@ def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], No
     note = _compile_routes(dirs)
     done = total - refused
     return f"Pack installé : {done} {unit}(s) sur {total}" + (f", {refused} refusé(s)." if refused else ".") + note
+
+
+def _build_beyond_bundle(pack: str, bundle: pack_bundle.BundledPack, dirs: ContentDirs, extra: list[str]) -> str:
+    """Construit sur la carte locale les routes du pack absentes du paquet (lot MR20), range leurs traces dans le
+    dossier du pack installé, puis les compile. ContentError sans carte locale (rien n'est construit)."""
+    require_local_map()
+    folder = _installed_pack(dirs.gpx, bundle.name)
+    if folder is None:
+        raise ContentError(f"dossier du pack « {bundle.name} » introuvable dans les traces")
+    with tempfile.TemporaryDirectory(prefix=".routes-hors-paquet-", dir=dirs.gpx) as tmp:
+        out = _run_compiler(["route-pack-build", pack, "--only", ",".join(extra), "--out", tmp])
+        for built in sorted(Path(tmp).glob("*/*.gpx")):
+            sidecar = built.with_suffix(".toml")
+            shutil.copy2(built, folder / built.name)
+            if sidecar.is_file():
+                shutil.copy2(sidecar, folder / sidecar.name)
+    refused = sum(1 for ln in out.splitlines() if ln.strip().startswith("refusé"))
+    note = _compile_routes(dirs)
+    return (f" {refused} route(s) hors du paquet refusée(s)." if refused else "") + note
 
 
 def install_missing_packs(dirs: ContentDirs, packs: list[str] | None = None, essai: bool = False,
@@ -613,6 +697,10 @@ def install_archive(a: dict[str, Any], dirs: ContentDirs, progress: Callable[[in
         return f"Thème « {a['name']} » installé : il se choisit dans Réglages › Graphisme." + note
     _run_compiler(["route-pack-install", str(a["path"]), "--gpx-dir", str(dirs.gpx)])
     progress(50)
+    try:
+        require_local_map()
+    except ContentError as exc:   # traces installées ; compilées au prochain lancement (lot N11) ou essai
+        return f"Pack de parcours « {a['name']} » installé, pas encore compilé : {exc}."
     note = _compile_routes(dirs)
     return f"Pack de parcours « {a['name']} » installé et compilé." + note
 

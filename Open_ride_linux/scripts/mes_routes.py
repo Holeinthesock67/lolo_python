@@ -35,6 +35,7 @@ Fin signalée par une notification du bureau, un son et une fenêtre de bilan. N
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import fcntl
 import json
@@ -230,8 +231,9 @@ def guard(now: dt.datetime, minutes_needed: float = 0, pgrep: Callable[[], str] 
     return None
 
 
-OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
-                 "https://overpass.private.coffee/api/interpreter")   # mêmes miroirs que le compilateur (lot NR2)
+# Mêmes miroirs que le compilateur (lot NR2), seulement avec OPENRIDE_OSM_LOCAL=0 ; overpass-api.de retiré (il a
+# banni nos requêtes le 12/12, lot MR20).
+OVERPASS_URLS = ("https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 
 
 def overpass_reason(timeout_s: float = 15.0) -> str | None:
@@ -353,9 +355,42 @@ OSM_LOCAL_URL = "http://127.0.0.1:8642/api/interpreter"
 
 
 def osm_local_default(environ: dict) -> bool:
+    """Carte locale sauf choix explicite (OPENRIDE_OSM_LOCAL=0 ou serveurs nommés). Sans Docker, la carte locale
+    reste choisie et refuse avec la raison écrite (lot MR20) : jamais de repli silencieux vers les serveurs publics."""
     if environ.get("OPENRIDE_OSM_LOCAL") is not None:
-        return environ["OPENRIDE_OSM_LOCAL"] == "1"
-    return not environ.get("OPENRIDE_OVERPASS_URLS") and OSM_LOCAL.is_file() and shutil.which("docker") is not None
+        return environ["OPENRIDE_OSM_LOCAL"] != "0"
+    return not environ.get("OPENRIDE_OVERPASS_URLS") and OSM_LOCAL.is_file()
+
+
+def osm_local_root() -> Path:
+    """Dossier de la carte locale (même règle que scripts/osm_local/osm_local.py : OPENRIDE_OSM_LOCAL_DIR)."""
+    return Path(os.environ.get("OPENRIDE_OSM_LOCAL_DIR", OPENRIDE_HOME / "Cache" / "osm_local"))
+
+
+def zone_osm_cache(rid: str) -> Path:
+    """Cache des réponses Overpass propre à la zone de la route (lot MR20, audit du 12/12) : une réponse de la carte
+    locale (partielle hors de la zone) ne va jamais dans le cache commun du compilateur, et s'efface avec la zone
+    quand elle est refaite (zone élargie)."""
+    return osm_local_root() / "zones" / rid / "osm_cache"
+
+
+@contextlib.contextmanager
+def map_server_lock(wait: Callable[[str], None] = lambda msg: print(msg, flush=True)):
+    """Un seul « creer » ou « construire » à la fois sur le serveur de carte locale (conteneur et port communs ;
+    audit du 12/12 : deux « creer » en même temps s'arrêtaient le serveur l'un de l'autre)."""
+    import fcntl
+    root = osm_local_root()
+    root.mkdir(parents=True, exist_ok=True)
+    with open(root / "serveur.lock", "a+") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            wait("carte locale : une autre création de route s'en sert, attente de sa fin")
+            fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def tool_env() -> dict:
@@ -466,8 +501,10 @@ class Builder:
     def build_route(self, rid: str) -> RouteResult:
         """Une route, puis son dossier de travail effacé quoi qu'il arrive : la route utile est déjà rangée dans
         paquet/ par _store, le reste (build complet, copie du .world) ne sert plus (demande du 4/12 : disque)."""
+        local = self.env.get("OPENRIDE_OSM_LOCAL") == "1"
         try:
-            return self._build_route(rid)
+            with map_server_lock() if local else contextlib.nullcontext():
+                return self._build_route(rid)
         finally:
             if self.env.get("OPENRIDE_OSM_LOCAL") == "1":
                 self.run([self.py, str(OSM_LOCAL), "arreter"], self.out / rid / "carte_locale_arret.log", 120,
@@ -475,7 +512,7 @@ class Builder:
             self.timing.save()
             shutil.rmtree(self.out / rid / "travail", ignore_errors=True)
 
-    def _build_route(self, rid: str) -> RouteResult:
+    def _build_route(self, rid: str, widen_from: Path | None = None) -> RouteResult:
         res = RouteResult(rid)
         d = self.out / rid
         d.mkdir(parents=True, exist_ok=True)
@@ -485,16 +522,29 @@ class Builder:
             res.etat, res.raison = "ÉCHEC", f"recette absente : recettes/{rid}.toml"
             return res
 
-        if self.env.get("OPENRIDE_OSM_LOCAL") == "1":   # MR18 : zone de carte locale, puis son serveur
-            code, _ = self._step(res, "carte locale", [self.py, str(OSM_LOCAL), "preparer", rid], 60,
-                                 d / "carte_locale.log")
+        local = self.env.get("OPENRIDE_OSM_LOCAL") == "1"
+        if local:   # MR18 : zone de carte locale, puis son serveur
+            if widen_from is not None:   # zone refaite : son serveur de la première passe d'abord arrêté
+                self.run([self.py, str(OSM_LOCAL), "arreter"], d / "carte_locale_arret.log", 120, self.env)
+            prep = [self.py, str(OSM_LOCAL), "preparer", rid] + (["--monde", str(widen_from)] if widen_from else [])
+            code, _ = self._step(res, "carte locale", prep, 60, d / "carte_locale.log")
+            log = d / "carte_locale.log"
             if code == 0:
                 code, _ = self._step(res, "serveur carte", [self.py, str(OSM_LOCAL), "servir", rid], 2,
                                      d / "serveur_carte.log")
+                log = d / "serveur_carte.log"
             if code != 0:
-                res.etat, res.raison = "RÉSEAU", "carte locale : " + res.etapes[-1].detail
+                # MR20 (audit du 12/12) : téléchargement Geofabrik en panne = RÉSEAU ; Docker, disque, image =
+                # ENVIRONNEMENT, compté (deux fois de suite : ÉCHEC à regarder) au lieu d'être réessayé sans fin.
+                if network_failure(log):
+                    res.etat = "RÉSEAU"
+                else:
+                    res.etat = "ENVIRONNEMENT"
+                    res.etapes[-1].environnement = True
+                res.raison = "carte locale : " + res.etapes[-1].detail
                 return res
             self.env["OPENRIDE_OVERPASS_URLS"] = OSM_LOCAL_URL
+            self.env["OPENRIDE_OSM_CACHE"] = str(zone_osm_cache(rid))
         if self.has_prefetch:   # A2 : cache OSM et MNT rempli d'abord, une panne réseau = RÉSEAU tout de suite
             # Sans reprise différée (10/12 : deux attentes de 30 min sous un délai de 51 min) ; mêmes codes que le
             # pré-contrôle : 1 recette refusée (Wachau, point à 718 m de toute route, était classée RÉSEAU), 3 réseau.
@@ -559,6 +609,18 @@ class Builder:
                         else "ENVIRONNEMENT" if res.etapes[-1].environnement else "ÉCHEC")
             res.raison = "compilation : " + res.etapes[-1].detail
             return res
+        if local:   # MR20 (audit du 12/12) : décor vide sans erreur si la route sort de la zone préparée
+            code, _ = self._step(res, "route dans la zone", [self.py, str(OSM_LOCAL), "couvre", rid, str(worlds[0])],
+                                 2, d / "carte_locale.log")
+            if code != 0 and widen_from is None:   # zone élargie au parcours construit, route reconstruite une fois
+                keep = d / "monde_hors_zone"
+                shutil.rmtree(keep, ignore_errors=True)
+                keep.mkdir(parents=True)
+                shutil.copy2(worlds[0] / "route.json", keep / "route.json")
+                return self._build_route(rid, widen_from=keep)
+            if code != 0:
+                res.etat, res.raison = "ÉCHEC", "parcours hors de la zone de carte locale, même élargie"
+                return res
         world = self._store(worlds[0], gpx[0])
         return self._checks(res, world)
 
@@ -676,7 +738,10 @@ def network_failure(log: Path) -> bool:
     if not log.is_file():
         return False
     text = log.read_text(encoding="utf-8", errors="replace")
-    return bool(re.search(r"\b(429|502|503|504)\b|Timeout|timed out|Connection|réseau|Temporary failure", text))
+    # Codes HTTP seulement dans leur contexte (audit du 12/12 : « 504 m » dans un journal donnait un faux RÉSEAU).
+    return bool(re.search(r"(?:HTTP(?: Error)?|Overpass|code|status|statut)\s*:?\s*(?:429|502|503|504)\b|Too Many Requests|"
+                          r"Bad Gateway|Service Unavailable|Gateway Time-?out|Timeout|timed out|Connection|réseau|"
+                          r"Temporary failure|Name or service not known|URLError", text))
 
 
 # ---------------------------------------------------------------------------------------------------- installation
@@ -1075,15 +1140,28 @@ def run_precheck(src: Path, rid: str, out: Path, project: Path,
     env = dict(os.environ)
     env["PYTHONPATH"] = f"{project / 'compiler' / 'src'}{os.pathsep}{project / 'core' / 'src'}"
     local = osm_local_default(env)
+    with map_server_lock() if local else contextlib.nullcontext():
+        return _run_precheck(src, rid, out, project, run, env, local)
+
+
+def _run_precheck(src: Path, rid: str, out: Path, project: Path, run: Callable[..., subprocess.CompletedProcess],
+                  env: dict, local: bool) -> tuple[int, dict, str]:
     if local:   # MR18 : zone de carte locale de la recette en cours, puis son serveur
         prep = run([python_bin(), str(OSM_LOCAL), "preparer", rid, "--recette", str(src / f"{rid}.toml")],
                    capture_output=True, text=True, timeout=3600)
         if prep.returncode == 0:
             prep = run([python_bin(), str(OSM_LOCAL), "servir", rid], capture_output=True, text=True, timeout=120)
         if prep.returncode != 0:
-            lines = ((prep.stdout or "") + (prep.stderr or "")).strip().splitlines()
-            return 3, {}, "carte locale : " + (lines[-1] if lines else f"code {prep.returncode}")
+            text = ((prep.stdout or "") + (prep.stderr or "")).strip()
+            lines = text.splitlines()
+            # MR20 : panne de téléchargement = 3 (RÉSEAU) ; Docker, disque, image = 2 (ENVIRONNEMENT, compté)
+            with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False, encoding="utf-8") as f:
+                f.write(text)
+            netw = network_failure(Path(f.name))
+            Path(f.name).unlink(missing_ok=True)
+            return (3 if netw else 2), {}, "carte locale : " + (lines[-1] if lines else f"code {prep.returncode}")
         env["OPENRIDE_OVERPASS_URLS"] = OSM_LOCAL_URL
+        env["OPENRIDE_OSM_CACHE"] = str(zone_osm_cache(rid))
     try:
         r = run([python_bin(), "-m", "openride_compiler", "route-precheck", str(src), "--only", rid, "--out", str(out),
                  "--reprises-differees", "0"], capture_output=True, text=True, cwd=project, env=env, timeout=1800)
