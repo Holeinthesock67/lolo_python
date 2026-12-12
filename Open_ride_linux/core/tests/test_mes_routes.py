@@ -3,6 +3,7 @@
 import datetime as dt
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -868,3 +869,23 @@ def test_builder_prefetch_refusal_is_not_network(tmp_path):
     res = mr.Builder(pack, tmp_path / "p2", runner=lambda *a: (3, False), env={}, has_precheck=True,
                      has_prefetch=True).build_route("crete")
     assert res.etat == "RÉSEAU"
+
+
+def test_saturday_window_can_be_lifted(monkeypatch):
+    """MR17 (12/12) : pas de manche ce samedi, le propriétaire libère le PC (« construire --sans-samedi »)."""
+    sat = dt.datetime(2026, 12, 12, 8, 15, tzinfo=PARIS)
+    assert mr.saturday_reason(sat, 120) is not None
+    monkeypatch.setenv("OPENRIDE_SANS_SAMEDI", "1")
+    assert mr.saturday_reason(sat, 120) is None
+    assert mr.saturday_reason(sat.replace(hour=10), 0) is None
+
+
+def test_correction_keeps_the_description(tmp_path):
+    """MR17 (12/12, Moselle) : un tour de correction sans --description garde celle de la recette."""
+    pack = _pack(tmp_path, ())
+    assert _creer(pack, code=0) == 0
+    path = pack.recettes / "corniche.toml"
+    path.write_text(re.sub(r"(?m)^description = .*$", 'description = "Une phrase écrite à la main."',
+                           path.read_text(encoding="utf-8")), encoding="utf-8")
+    assert _creer(pack, code=0, correction="point 2 déplacé") == 0
+    assert 'description = "Une phrase écrite à la main."' in path.read_text(encoding="utf-8")

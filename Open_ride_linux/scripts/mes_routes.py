@@ -202,6 +202,8 @@ def saturday_reason(now: dt.datetime, minutes_needed: float = 0) -> str | None:
 
     `minutes_needed` : un travail qui déborderait sur la fenêtre est aussi refusé.
     """
+    if os.environ.get("OPENRIDE_SANS_SAMEDI") == "1":   # MR17 : pas de manche ce samedi (option --sans-samedi)
+        return None
     end = now + dt.timedelta(minutes=minutes_needed)
     day = now.date()
     while day <= end.date():
@@ -1319,6 +1321,8 @@ def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, co
             old = {}
         target_km = target_km if target_km is not None else old.get("longueur_visee_km")
         out_and_back = out_and_back if out_and_back is not None else bool(old.get("aller_retour", False))
+        # MR17 (12/12, Moselle) : la description écrite au premier tour n'est plus remplacée par le nom
+        description = description or str(old.get("description", "") or "")
         history = [ln[2:] for ln in path.read_text(encoding="utf-8").splitlines()
                    if ln.startswith("# ") and "tour de correction" in ln.lower()]
     if correction:
@@ -1448,6 +1452,8 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("construire", help="programme de l'icône : installe, construit, contrôle et capture")
     c.add_argument("--essai", action="store_true", help="garde-fous et liste seulement, rien n'est lancé")
     c.add_argument("--sans-poussage", action="store_true", help="ne pousse pas les résultats")
+    c.add_argument("--sans-samedi", action="store_true",
+                   help="pas de manche ce samedi : ne garde pas le PC de 9 h à 12 h")
     c.add_argument("--sans-controle-reseau", action="store_true",
                    help="démarre même si aucun serveur Overpass ne répond (cartes déjà en cache)")
     sub.add_parser("installer", help="installe dans le jeu les routes de a_installer.txt")
@@ -1479,6 +1485,8 @@ def build_parser() -> argparse.ArgumentParser:
                                            "reconstruire (capture ratée pour une raison extérieure)")
     rc.add_argument("routes", nargs="+", help="identifiants des routes")
     rc.add_argument("--sans-poussage", action="store_true", help="ne pousse pas les résultats")
+    rc.add_argument("--sans-samedi", action="store_true",
+                    help="pas de manche ce samedi : ne garde pas le PC de 9 h à 12 h")
     n = sub.add_parser("nettoyer", help="libère la place : images des routes finies, vieux passages, mondes refusés")
     n.add_argument("--essai", action="store_true", help="dit ce qui serait effacé, sans rien effacer")
     n.add_argument("--garder", type=int, default=KEEP_PASSAGES, help="passages gardés en entier (défaut 3)")
@@ -1487,6 +1495,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     a = build_parser().parse_args(argv)
+    if getattr(a, "sans_samedi", False):
+        os.environ["OPENRIDE_SANS_SAMEDI"] = "1"   # vaut aussi pour les garde-fous vus entre deux routes
     pack = Pack((a.dossier or default_root()).expanduser())
     if a.cmd == "init":
         made = init_pack(pack)
