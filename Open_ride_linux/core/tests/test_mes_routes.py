@@ -889,3 +889,12 @@ def test_correction_keeps_the_description(tmp_path):
                            path.read_text(encoding="utf-8")), encoding="utf-8")
     assert _creer(pack, code=0, correction="point 2 déplacé") == 0
     assert 'description = "Une phrase écrite à la main."' in path.read_text(encoding="utf-8")
+
+
+def test_far_leg_catches_a_namesake_on_another_island():
+    """Kona (12/12) : « Waikoloa Beach » trouvé à Maui, à plus de 100 km du point précédent."""
+    kona, airport, maui = (19.64, -155.99), (19.74, -156.04), (20.95, -156.0)
+    assert mr.far_leg([kona, airport], 35) is None
+    i, km = mr.far_leg([kona, airport, maui], 35)
+    assert i == 2 and km > 100
+    assert mr.far_leg([kona, maui], None)[0] == 1    # 100 km sans longueur visée
