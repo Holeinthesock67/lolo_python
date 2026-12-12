@@ -4,9 +4,9 @@ Toutes les évolutions notables, version par version, au format [Keep a Changelo
 Le numéro unique se trouve dans le fichier `VERSION` ; `scripts/bump-version.sh X.Y.Z` le change partout (lot O2).
 Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses lignes dans `docs/changements/<LOT>.md`, recopiées par la passe de doc (`docs/changements/README.md`).
 
-## Non publié
+## 6.0.1 – 2026-12-12
 
-> Passe de doc du 9 décembre (`main` d406899f) : notes MR4 à MR9 de `docs/changements/` recopiées. MR8 (#1367) viendra à la passe suivante.
+> Passes de doc du 9 et du 12 décembre : notes MR4 à MR17, J9-R8 et TU1 de `docs/changements/` recopiées.
 
 ### Créer et livrer de nouvelles routes (lots MR4 à MR7)
 - `mes_routes.py creer ID --nom N --lieu L …` : recette d'une nouvelle route depuis des lieux publics nommés (OpenStreetMap), pré-contrôlée et rangée, sans agent ; `--correction` pour un tour de correction, deux au plus (lot MR5, #1361).
@@ -18,6 +18,30 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 
 ### Décor
 - Une moto pouvait toucher un cycliste du décor ou le cycliste à l'écran (banc de la Corniche d'Or de l'Estérel, 8 décembre : 19 images « moto / core ») : le registre de la chaussée garde maintenant une marge en travers entre un véhicule et un cycliste du décor, un petit écart derrière un véhicule devant le cycliste, et envoie à l'engine la vitesse corrigée d'un véhicule poussé devant le cycliste (lot MR9, #1368).
+
+### Ajouté
+- Les tunnels ne sont plus des tubes gris : chacun prend un thème fantaisie, néon années 80, aquarium avec poissons et bulles, hyperespace aux étoiles qui filent ou grotte de cristaux qui brillent. Le thème d'un tunnel change chaque jour ; l'entrée s'entoure d'un cadre lumineux à la couleur du thème. (TU1).
+
+### Amélioré
+- « Construire les routes » : une capture n'échoue plus parce que le cache de relief ou la liste du scanner de confidentialité a changé pendant le banc ; nouvelle commande `mes_routes.py recapturer` pour refaire contrôles et images d'une route déjà construite sans la reconstruire. (MR12, #1385).
+- `mes_routes.py creer` : recherche des lieux limitée au pays annoncé, réessais quand Nominatim ne répond pas, attente de la fin d'un passage en cours, et `--lot FICHIER` pour créer plusieurs routes d'un coup. (MR12, #1385).
+- Routes plates : la longueur et le dénivelé mesurés gardent une marge d'au moins 10 m (100 m au-delà de 1 km), le pas d'arrondi de la référence ; 5 % de 20 à 120 m de dénivelé refusait à tort (Loire, Camargue). (MR12, #1385).
+- Nouvelles routes : le pré-contrôle refuse une route qui refait plus de 1 km sur la même chaussée (point au bout d'un cul-de-sac, nommé dans le refus ; `aller_retour = true` si c'est voulu) et alerte quand la longueur s'écarte de plus de 20 % de la longueur demandée (`creer --longueur-km`, `longueur_km` d'un lot). (MR12, #1385).
+- Contrôle des packs : une ligne d'eau longée deux fois par la route (aller-retour) n'est plus déclarée dans le mauvais tronçon. (MR12, #1385).
+- Construction et pré-contrôle : à l'abord d'un tunnel creusé sous une falaise, le relief de la falaise n'est plus pris pour la route (cap de Formentor : fausse pente de 33 %, route refusée). (MR12, #1385).
+- Nouvelles routes : un détour court en aller-retour vers un lieu nommé (au plus 3 km et 20 % de la route) donne une alerte au lieu d'un refus ; les longs aller-retours restent refusés. (MR14, #1390).
+- « Construire les routes » : une capture n'échoue plus parce qu'une recette ou la liste des routes à construire ou à installer a changé pendant le banc, ni pour un seul contact de la circulation (noté pour la relecture). (MR15, #1391).
+
+### Corrigé
+- Arbres plantés dans la mer au large des routes côtières (Corniche d'Or de l'Estérel, 8 décembre) : une tuile reçoit maintenant toute l'eau du monde qui la touche, et plus seulement celle des tronçons de route proches ; le contrôle du sol de chaque route vérifie qu'aucun arbre ne reste dans l'eau. (MR8, #1367).
+- Fin de séance : véhicules et cyclistes du décor restent figés derrière l'écran de bilan, comme le core qui ne les fait plus avancer. Avant, l'affichage les faisait encore rouler à leur dernière vitesse, et une moto qui suivait le cycliste le traversait (banc de la Corniche d'Or de l'Estérel du 9 décembre, « moto / cycliste à 0 m »). (MR10, #1377).
+- Des points sombres (forêts lointaines) flottaient sur la mer vers l'horizon des routes côtières (Corniche d'Or de l'Estérel, 9 décembre) : les forêts lointaines évitent maintenant toute l'eau du monde (mer, lacs, rivières), comme les arbres proches depuis MR8 ; le contrôle du sol de chaque route vérifie qu'aucune ne reste sur l'eau. (MR11, #1380).
+- Routes du monde et « Mes routes » : le long d'une très grande forêt, le décor et la route ne restaient plus en attente pendant des kilomètres (Wachau : 14 km sans tuile chargée). Les grandes zones de végétation sont découpées par carré de 1 km, comme les grands lacs. (MR13, #1389).
+- Routes du monde et « Mes routes » : quand le parcours repasse sur la même route (aller-retour court, boucle dans un village), les deux passages ont la même altitude ; plus de chaussée ni de tunnel en double à 1 ou 2 m de hauteur (bande noire à l'écran au lac de Garde). (MR16, #1392).
+- Circulation et cyclistes du décor : après une image lente (capture d'écran, chargement), ils avancent du même temps que le cycliste affiché. Avant, Godot ne comptait que 0,124 s pour une image de 0,5 s : une moto qui roulait 6,5 m devant le cycliste se retrouvait sous ses roues le temps d'une image (captures de la Baie de Somme du 11 décembre, « moto / cycliste à 0 m »). (MR17, #1393).
+- « Réinstaller OpenRide » installe à la fin les routes livrées avec le jeu qui manquent (comme « Mettre à jour », lot MR6) ; une panne de réseau ne fait pas échouer la réinstallation. (J9-R8).
+- La vérification courte contrôle aussi les icônes « Mettre à jour » et « Construire les routes ». (J9-R8).
+- L'archive datée du jeu garde le contenu des packs livrés (Paquet), plus seulement le lien laissé par le dossier unique. (J9-R8).
 
 ## 6.0.0 – 2026-12-08
 
