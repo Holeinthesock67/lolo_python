@@ -71,7 +71,8 @@ réseau), plus ce qui ressemble à un défaut mais est normal. En résumé :
 - traînées sombres sur pente enneigée (Khardung La km 36), points sombres flottants (Abra Málaga km 24 à 28) :
   mineurs ; grande ombre avec sa cause visible (Abra Málaga km 6) : saine ;
 - faux refus d'outils (tabliers de pont collés à la route, délai de captures trop court, contrôle du sol sans compte)
-  et Overpass 502 (état RÉSEAU) : la route n'est pas en cause.
+  et panne de carte (Overpass 502, ou carte locale MR18 qui ne se prépare pas : état RÉSEAU) : la route n'est pas en
+  cause.
 
 Un défaut nouveau, ou que tu as manqué, s'ajoute au catalogue (PR, go du propriétaire) et au jeu de calibration.
 
