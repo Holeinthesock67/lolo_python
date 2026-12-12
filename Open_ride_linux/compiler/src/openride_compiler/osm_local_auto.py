@@ -131,7 +131,9 @@ class LocalMap:
         self._near: Box | None = None     # route connue : sa bande (couche complète)
         self._far: Box | None = None      # route connue : étendue du terrain lointain (côte)
         self._lock_file = None
+        self._zone_lock = None            # verrou partagé de la zone servie (osm_local.zone_lock)
         self._stop_registered = False
+        self.allow_prepare = True         # faux : zones déjà prêtes seulement (couche biome d'une trace, MR20)
 
     # --- route connue -----------------------------------------------------------------------------------------
     def hint(self, near: Box, far: Box | None = None) -> None:
@@ -193,6 +195,9 @@ class LocalMap:
         self._take_lock(t)
         with contextlib.redirect_stdout(sys.stderr):   # la sortie du compilateur reste la sienne
             zone = t.find_zone(box, coast)
+            if zone is None and not self.allow_prepare:
+                raise NetworkError("carte locale : aucune zone prête pour cette trace (pas de téléchargement "
+                                   "pour la couche biome d'une trace)")
             if zone is None:
                 near, far = self.sizes(box, coast)
                 rid = t.AUTO_PREFIX + hashlib.sha256(json.dumps([near, far]).encode()).hexdigest()[:12]
@@ -203,6 +208,10 @@ class LocalMap:
                 self.prepared += 1
             if self.served_dir != zone:
                 self.log(f"carte locale : zone {zone.name} servie sur 127.0.0.1:{AUTO_PORT}")
+                if self._zone_lock is not None:
+                    self._zone_lock.close()
+                # zone jamais refaite pendant qu'elle est servie (osm_local.preparer prend ce verrou exclusif)
+                self._zone_lock = t.zone_lock(zone.name, shared=True) if hasattr(t, "zone_lock") else None
                 t.servir(zone.name, port=AUTO_PORT, name=AUTO_CONTAINER)
                 self._register_stop(t)
         self.served_dir = zone
@@ -237,6 +246,10 @@ class LocalMap:
             with contextlib.suppress(Exception):
                 self.tool().arreter(AUTO_CONTAINER)
         self.served = self.served_dir = None
+        if self._zone_lock is not None:
+            with contextlib.suppress(OSError):
+                self._zone_lock.close()
+            self._zone_lock = None
         if self._lock_file is not None:
             with contextlib.suppress(OSError):
                 self._lock_file.close()

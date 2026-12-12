@@ -146,3 +146,35 @@ def test_carte_locale_command_says_why(local, monkeypatch, capsys):
     assert "indisponible" in capsys.readouterr().out
     monkeypatch.setattr(tool, "docker_reason", lambda: None)
     assert cli.main(["carte-locale"]) == 0
+
+
+def test_a_trace_biome_never_downloads_a_zone_but_uses_a_ready_one(local, tmp_path):
+    """Relecture de #1407 : couche biome d'une trace importée (sans décor OSM) : zone prête seulement, sinon
+    classement sans OSM, jamais d'extrait Geofabrik téléchargé."""
+    tool, calls = local
+    c = _client(tmp_path, [])
+    c.local.allow_prepare = False
+    with pytest.raises(NetworkError, match="aucune zone prête"):
+        c.fetch_bbox((45.0, 6.0, 45.1, 6.1))
+    assert calls == []
+    tool.preparer("ma-route", bbox=(44.0, 5.0, 46.0, 7.0), proche=(44.5, 5.5, 45.5, 6.5))
+    c.fetch_bbox((45.0, 6.0, 45.1, 6.1))
+    assert [k[0] for k in calls] == ["preparer", "servir"]
+
+
+def test_build_without_osm_layers_does_not_let_the_biome_prepare(monkeypatch):
+    from openride_compiler import cli
+    seen = {}
+
+    class Local:
+        allow_prepare = True
+
+    class Client:
+        local = Local()
+
+    monkeypatch.setattr(cli, "make_biome_osm_client", lambda offline, log=None: Client())
+    monkeypatch.setattr(cli, "make_landcover", lambda offline: None)
+    monkeypatch.setattr(cli, "build_biome", lambda *a, **kw: seen.setdefault("client", kw["osm_client"]) and (_ for _ in ()).throw(RuntimeError("stop")))
+    with pytest.raises(RuntimeError):
+        cli._make_biome({}, None, {}, None, None, False)
+    assert seen["client"].local.allow_prepare is False

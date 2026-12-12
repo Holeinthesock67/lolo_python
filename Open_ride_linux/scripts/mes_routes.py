@@ -524,6 +524,8 @@ class Builder:
 
         local = self.env.get("OPENRIDE_OSM_LOCAL") == "1"
         if local:   # MR18 : zone de carte locale, puis son serveur
+            if widen_from is not None:   # zone refaite : son serveur de la première passe d'abord arrêté
+                self.run([self.py, str(OSM_LOCAL), "arreter"], d / "carte_locale_arret.log", 120, self.env)
             prep = [self.py, str(OSM_LOCAL), "preparer", rid] + (["--monde", str(widen_from)] if widen_from else [])
             code, _ = self._step(res, "carte locale", prep, 60, d / "carte_locale.log")
             log = d / "carte_locale.log"

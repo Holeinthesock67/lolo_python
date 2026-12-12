@@ -414,8 +414,22 @@ def recipes_beyond_bundle(pack: str, bundle: pack_bundle.BundledPack, dirs: Cont
     return extra
 
 
+_COMMIT_DAYS: dict[tuple[str, float], bool] = {}
+
+
 def _committed_after(path: Path, day: str) -> bool:
-    """Vrai si le dernier commit de `path` est d'un jour postérieur à `day` (AAAA-MM-JJ) ; faux sans git."""
+    """Vrai si le dernier commit de `path` est d'un jour postérieur à `day` (AAAA-MM-JJ) ; faux sans git. Gardé en
+    mémoire par fichier et date de modification : un seul `git log` par recette, pas un à chaque liste."""
+    try:
+        key = (f"{path}|{day}", path.stat().st_mtime)
+    except OSError:
+        return False
+    if key not in _COMMIT_DAYS:
+        _COMMIT_DAYS[key] = _git_committed_after(path, day)
+    return _COMMIT_DAYS[key]
+
+
+def _git_committed_after(path: Path, day: str) -> bool:
     try:
         r = subprocess.run(["git", "log", "-1", "--format=%cs", "--", path.name], cwd=path.parent,
                            capture_output=True, text=True, timeout=20)

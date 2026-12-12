@@ -162,10 +162,11 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
   pré-contrôle. Noter le tour en commentaire en tête de la recette (« 1er tour de correction (date) : … »).
 - **Deux tours au plus** (règle du 28/11). Au-delà, la route passe **BLOQUÉE** dans `statut.json` et le propriétaire
   choisit : réessayer autrement ou abandonner.
-- Une panne réseau (carte locale qui ne se prépare pas, Geofabrik ou MNT indisponible, ou Overpass 429 à 504 avec
-  des serveurs nommés) donne l'état **RÉSEAU** : ce n'est pas une faute de recette,
+- Une panne réseau (téléchargement Geofabrik ou MNT indisponible, ou Overpass 429 à 504 avec des serveurs nommés)
+  donne l'état **RÉSEAU** : ce n'est pas une faute de recette,
   elle ne compte pas dans les deux tours, la route reste dans la liste et repasse au clic suivant.
-- Un échec de l'environnement (étape coupée par son délai, images manquantes faute de temps, outil absent) donne
+- Un échec de l'environnement (étape coupée par son délai, images manquantes faute de temps, outil absent, carte
+  locale indisponible : Docker absent ou sans droits, image ou disque en panne, lot MR20) donne
   l'état **ENVIRONNEMENT** : pas une faute de recette non plus, la route reste dans la liste ; au deuxième de suite,
   elle passe ÉCHEC pour que quelqu'un regarde.
 - Une **alerte** du pré-contrôle (lacets très serrés, tracé qui se croise, voie rapide qui est la vraie route) ne

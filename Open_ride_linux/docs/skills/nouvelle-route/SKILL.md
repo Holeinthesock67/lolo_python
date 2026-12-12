@@ -82,14 +82,17 @@ Réponds en français, en phrases simples.
    - délai dépassé ou commande qui ne démarre pas : échec de l'environnement, pas de la recette ; ne compte pas
      dans les tours, range la route avec l'état ENVIRONNEMENT ;
    - code 1 : REFUSÉE, raison dans `SORTIE/<id>/precheck.json` (contrôles à l'état `refus`) → étape 6 ;
-   - code 3 : RÉSEAU (carte locale, Geofabrik ou MNT indisponible) : pas une faute de recette, ne compte pas dans les tours ;
-     range quand même la route (étape 7) avec l'état RÉSEAU, la construction réessaiera ;
-   - code 2 : signale-le ; repli pour au moins mesurer la route :
+   - code 3 : RÉSEAU (Geofabrik ou MNT indisponible) : pas une faute de recette, ne compte pas dans les tours ;
+     range quand même la route (étape 7) avec l'état RÉSEAU, la construction réessaiera. Exception : si la raison
+     dit « carte locale indisponible » (Docker absent ou sans droits), c'est ENVIRONNEMENT : dis-le au propriétaire
+     (`sudo apt install docker.io`, LISEZMOI chapitre 8), sans repli ;
+   - code 2 : signale-le ; si la raison est la carte locale (Docker), ENVIRONNEMENT, sans repli (la mesure échouerait
+     pareil) ; sinon repli pour au moins mesurer la route :
      `python3 -m openride_compiler route-pack-build DOSSIER --only <id> --mesurer` (longueur et dénivelé mesurés ;
      refus si pente sur 100 m > 25 %, point à plus de 250 m de toute route permise, ou écart > 15 % avec la
      référence publique). Carte OpenStreetMap : toujours locale (lots MR18 et MR20, extrait
      Geofabrik découpé et servi par `scripts/osm_local/osm_local.py`, Docker) : `creer`, `construire` et ces commandes
-     directes du compilateur la prennent seules ; sans Docker, refus écrit (code 3 ou ENVIRONNEMENT), jamais de repli
+     directes du compilateur la prennent seules ; sans Docker, refus écrit (« carte locale indisponible », ENVIRONNEMENT), jamais de repli
      public. overpass-api.de a banni nos requêtes le 12/12 : n'envoie jamais de série de requêtes vers un serveur
      Overpass public, et ne pose pas OPENRIDE_OSM_LOCAL=0.
 6. **Corriger, deux tours au plus** (règle du 28/11). Un tour = déplacer UN point vers un lieu public sur une route

@@ -292,6 +292,17 @@ def zone_dir(rid: str) -> Path:
     return cache_root() / "zones" / rid
 
 
+def zone_lock(rid: str, shared: bool = False):
+    """Verrou de la zone `rid` (fichier ouvert, rendu à sa fermeture) : exclusif pour la refaire (`preparer`),
+    partagé pour la servir (carte du compilateur) : une zone n'est jamais refaite pendant qu'elle est servie."""
+    import fcntl
+    root = cache_root() / "zones"
+    root.mkdir(parents=True, exist_ok=True)
+    f = open(root / f".{rid}.lock", "a+")   # noqa: SIM115 - rendu par l'appelant
+    fcntl.flock(f, fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
+    return f
+
+
 def preparer(rid: str, force: bool = False, garder_region: bool = False,
              bbox: tuple[float, float, float, float] | None = None, recipe: Path | None = None,
              proche: tuple[float, float, float, float] | None = None) -> Path:
@@ -312,6 +323,14 @@ def preparer(rid: str, force: bool = False, garder_region: bool = False,
     ensure_image()
     purge_regions()
     purge_zones(keep=rid)
+    lock = zone_lock(rid)
+    try:
+        return _prepare_zone(rid, z, bbox, proche, force, garder_region, info_path)
+    finally:
+        lock.close()
+
+
+def _prepare_zone(rid: str, z: Path, bbox, proche, force: bool, garder_region: bool, info_path: Path) -> Path:
     regions = pick_regions(load_index(), bbox)
     t0 = time.monotonic()
     pbfs, sums, days = [], [], []

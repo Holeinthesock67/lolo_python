@@ -402,7 +402,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     biome_layer = None
     if "biome" in args.layers or forced is not None or forced_variant is not None:
         keys = biome_tile_keys(compiled.route, tiles)
-        biome_layer = _make_biome(compiled.route, frame, keys, forced, provider, args.offline, forced_variant)
+        biome_layer = _make_biome(compiled.route, frame, keys, forced, provider, args.offline, forced_variant,
+                                  prepare_map=any(la in args.layers for la in OSM_LAYERS))
         manifest["layers"]["biome"] = biome_manifest(biome_layer)
 
     osm_res = None
@@ -527,13 +528,21 @@ def _layers_written(layers: tuple[str, ...], biome_layer) -> list[str]:
 
 
 def _make_biome(route: dict, frame: LocalFrame, keys: dict, forced: str | None,
-                provider: ElevationProvider | None, offline: bool, forced_variant: dict | None = None):
-    """Couche biome d'un parcours et son rapport (parts des biomes et variantes régionales sur stderr)."""
+                provider: ElevationProvider | None, offline: bool, forced_variant: dict | None = None,
+                prepare_map: bool = False):
+    """Couche biome d'un parcours et son rapport (parts des biomes et variantes régionales sur stderr).
+
+    `prepare_map` (lot MR20) : la carte locale peut préparer une zone pour les polygones du biome. Seulement quand
+    le parcours demande aussi les couches du décor OSM (packs) ; une trace importée ou compilée au lancement
+    (route, terrain, biome) prend une zone déjà prête, sinon se classe sans OSM, sans télécharger d'extrait."""
     if forced is not None:
         layer = build_biome(route, frame, keys, forced=forced, forced_variant=forced_variant)
     else:
+        osm_client = make_biome_osm_client(offline)
+        if not prepare_map and getattr(osm_client, "local", None) is not None:
+            osm_client.local.allow_prepare = False
         layer = build_biome(route, frame, keys, provider=provider, landcover=make_landcover(offline),
-                            osm_client=make_biome_osm_client(offline), offline=offline, log=stderr_log,
+                            osm_client=osm_client, offline=offline, log=stderr_log,
                             forced_variant=forced_variant)
     count = sum(len(t) for t in layer.tiles.values())
     origin = f"imposé : {forced}" if forced else f"sources : {', '.join(layer.sources)}"
