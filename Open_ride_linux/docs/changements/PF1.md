@@ -16,3 +16,5 @@
     `main.gd` (`_flush_menu` par empreinte, `_cap_menu_fps`), `detail_card.gd`, `hud_view.gd`, `banner.gd`,
     `menu_view.gd`, `world_streamer.gd` (WINDOW_STEP_M), `living_world.gd`, `horizon_view.gd` ; tests
     `test_load_guard.gd` ; banc PC low/medium/high en paire main/branche à passer (menus, bilan, course avec bots).
+
+Correctif : après un changement, le menu est encore redessiné 4 fois, le temps que la mise à l'échelle du bilan (`SummaryView.fit`) converge (capture du bilan en 1280x720 low).
