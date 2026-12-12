@@ -379,3 +379,15 @@ def test_missing_world_folder_is_an_environment_failure(tmp_path):
     with pytest.raises(SystemExit) as exc:
         sb.prepare_world(str(tmp_path / "absent.world"), tmp_path / "routes", tmp_path)
     assert exc.value.code == 2
+
+
+def test_home_check_ignores_claude_session_folder(tmp_path: Path):
+    """MR17 (12/12, Saumur) : Claude Code lancé dans ~/OpenRide écrit ~/OpenRide/.claude/scheduled_tasks.lock pendant
+    le banc ; ce n'est pas une écriture du jeu."""
+    home = tmp_path
+    out = home / "OpenRide" / "MesRoutes" / "passages" / "p" / "r" / "captures"
+    out.mkdir(parents=True)
+    before = sb.snapshot_home(home)
+    (home / "OpenRide" / ".claude").mkdir()
+    (home / "OpenRide" / ".claude" / "scheduled_tasks.lock").write_text("1", encoding="utf-8")
+    assert sb.home_changes(before, sb.snapshot_home(home), out, home) == []
