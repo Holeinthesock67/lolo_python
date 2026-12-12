@@ -141,6 +141,17 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
   seulement une alerte : il est gardé, à regarder aux images.
 - Toujours donner la longueur demandée (`--longueur-km`, ou `longueur_km` dans un lot) : elle se contrôle alors
   au pré-contrôle au lieu d'être découverte aux images.
+- **Le lieu nommé doit tomber sur la route** (leçons du lot du 12/12, 9 routes) : Nominatim rend le centre d'un
+  village, d'un parc ou d'une plage, souvent à plus de 250 m de la route (Kahuku et Hauula à Oahu, Laugarvatn,
+  Paia, Hollern-Twielenfleth). Préférer un lieu posé sur la route : parc de plage le long de la route (« Hauula Beach
+  Park »), établissement au bord de la route (« Kahuku Sugar Mill »), port, pont, carrefour. Un village à l'écart de
+  la route du lac fait un aller-retour (Cazzago Brabbia, Ternate, Bodio Lomnago au lac de Varèse) : le retirer.
+- **Homonymes :** préciser l'île, la ville ou le comté (« Waikoloa Beach Resort, Hawaii County » ; « Waikoloa Beach,
+  Hawaii » donnait Maui). `creer` refuse un point trouvé plus loin du précédent, à vol d'oiseau, que la longueur visée.
+- **Piste cyclable seule :** une route dont le seul passage est une piste cyclable (Afsluitdijk : autoroute A7 et
+  piste à côté) est refusée (« aucun chemin routier permis ») : le jeu ne roule que sur les routes permises.
+- **Essais sans compter de tour :** `creer --essai` (ou `creer --lot FICHIER --essai`) ne range rien et ne compte
+  aucun tour : on y corrige les lieux autant que nécessaire, puis on crée pour de bon.
 
 ## Corriger une recette refusée
 
@@ -149,7 +160,8 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
   pré-contrôle. Noter le tour en commentaire en tête de la recette (« 1er tour de correction (date) : … »).
 - **Deux tours au plus** (règle du 28/11). Au-delà, la route passe **BLOQUÉE** dans `statut.json` et le propriétaire
   choisit : réessayer autrement ou abandonner.
-- Une panne réseau (Overpass 429, 502, 503, 504, délai) donne l'état **RÉSEAU** : ce n'est pas une faute de recette,
+- Une panne réseau (carte locale qui ne se prépare pas, Geofabrik ou MNT indisponible, ou Overpass 429 à 504 avec
+  des serveurs nommés) donne l'état **RÉSEAU** : ce n'est pas une faute de recette,
   elle ne compte pas dans les deux tours, la route reste dans la liste et repasse au clic suivant.
 - Un échec de l'environnement (étape coupée par son délai, images manquantes faute de temps, outil absent) donne
   l'état **ENVIRONNEMENT** : pas une faute de recette non plus, la route reste dans la liste ; au deuxième de suite,
