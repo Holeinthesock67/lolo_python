@@ -30,7 +30,8 @@ def test_pack_installed_even_if_another_track_fails(tmp_path, monkeypatch):
     assert not job.failed, job.message
     assert "Vosges" in job.message and "installé" in job.message
     assert "1 trace(s)" in job.message and "en erreur" in job.message
-    assert [json.loads(line)[0] for line in calls.read_text().splitlines()] == ["route-pack-install", "build-all"]
+    assert [json.loads(line)[0] for line in calls.read_text().splitlines()] == ["route-pack-install", "carte-locale",
+                                                                          "build-all"]   # MR20
 
 
 def test_cols_pack_reports_track_errors_without_failing(tmp_path, monkeypatch):
