@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Données OpenStreetMap locales pour « Mes routes » (lot MR18, 12/12).
+
+overpass-api.de a banni nos requêtes le 12/12 (« permanently banned ») et ses deux miroirs étaient en panne : la
+construction des routes ne dépend plus d'aucun serveur Overpass public. Processus, le même à chaque route :
+
+1. `preparer ID` : rectangle de la recette (points de passage + `MARGE_KM`), région Geofabrik la plus petite qui le
+   contient (index officiel), extrait de la région téléchargé et vérifié (somme MD5 de Geofabrik), découpé par
+   osmium (chemins et multipolygones complets) en deux couches : proche (`PROCHE_KM`, tags des requêtes du
+   compilateur) et lointaine (`MARGE_KM`, côte seule), puis base Overpass (osm-3s officiel) de ce découpage.
+   L'extrait de la région est gardé deux jours (routes suivantes de la même région), puis effacé : reste le
+   découpage et sa base, quelques dizaines de Mo, dans ~/OpenRide/Cache/osm_local/zones/ID/ avec zone.json (région, date, MD5, rectangle).
+2. `servir ID` : serveur Overpass local de cette base sur 127.0.0.1:8642 (conteneur Docker), adresse à donner au
+   compilateur par OPENRIDE_OVERPASS_URLS ; `arreter` l'arrête.
+3. `couvre ID MONDE` : le parcours construit (route.json) et sa bande restent dans le rectangle préparé, sinon le
+   décor serait vide sans erreur (code 1).
+
+Tout tourne dans l'image Docker `openride-osm-local` (Dockerfile à côté, sources officielles, version figée) :
+rien à installer sur le PC. Mettre une carte à jour : `preparer ID --force` (nouvel extrait Geofabrik).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+OSM3S_VERSION = "0.7.62.11"
+IMAGE = f"openride-osm-local:{OSM3S_VERSION}"
+PORT = 8642
+URL = f"http://127.0.0.1:{PORT}/api/interpreter"
+CONTAINER = "openride-osm-local"
+PROCHE_KM = 5.0                 # couche complète : routes du pré-contrôle (1,5 km), décor (400 m), biome (1 km), écarts
+# Clés de tags que le compilateur interroge (test_osm_local vérifie qu'elles couvrent ses requêtes) ; la couche
+# lointaine ne garde que la côte (requête de la côte sur l'étendue des tuiles lointaines).
+CLES = ("amenity", "building", "highway", "landuse", "man_made", "natural", "place", "power", "tourism", "waterway")
+COTE = "natural=coastline,beach,sand,cliff"
+MARGE_KM = 15.0                 # autour des points : tuiles lointaines du terrain et côte (bande 5 km sur une grille de 5 km)
+INDEX_URL = "https://download.geofabrik.de/index-v1.json"
+USER_AGENT = "OpenRide-MesRoutes/1.0 (outil local)"
+INDEX_MAX_AGE_S = 7 * 86400
+REGION_MAX_AGE_S = 2 * 86400      # extrait de région gardé deux jours (lot de routes d'une même région), puis effacé
+
+
+def cache_root() -> Path:
+    return Path(os.environ.get("OPENRIDE_OSM_LOCAL_DIR", Path.home() / "OpenRide" / "Cache" / "osm_local"))
+
+
+def mes_routes_root() -> Path:
+    return Path(os.environ.get("OPENRIDE_MES_ROUTES", Path.home() / "OpenRide" / "MesRoutes"))
+
+
+# --- rectangle et région ---------------------------------------------------------------------------------------
+
+def bbox_of(points: list[tuple[float, float]], marge_km: float = MARGE_KM) -> tuple[float, float, float, float]:
+    """(sud, ouest, nord, est) des points (lat, lon), élargi de `marge_km`."""
+    lats = [p[0] for p in points]
+    lons = [p[1] for p in points]
+    dlat = marge_km / 111.0
+    dlon = marge_km / (111.0 * max(0.2, math.cos(math.radians(sum(lats) / len(lats)))))
+    return (round(min(lats) - dlat, 4), round(min(lons) - dlon, 4), round(max(lats) + dlat, 4),
+            round(max(lons) + dlon, 4))
+
+
+def recipe_bbox(rid: str, marge_km: float = MARGE_KM, recipe: Path | None = None) -> tuple[float, float, float, float]:
+    path = recipe or mes_routes_root() / "recettes" / f"{rid}.toml"
+    rec = tomllib.loads(path.read_text(encoding="utf-8"))
+    return bbox_of([(float(a), float(b)) for a, b in rec["waypoints"]], marge_km)
+
+
+def _in_ring(lon: float, lat: float, ring: list) -> bool:
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def _in_geometry(lon: float, lat: float, geom: dict) -> bool:
+    polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
+    return any(_in_ring(lon, lat, poly[0]) and not any(_in_ring(lon, lat, h) for h in poly[1:]) for poly in polys)
+
+
+def _area(geom: dict) -> float:
+    polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
+    total = 0.0
+    for poly in polys:
+        ring = poly[0]
+        total += abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]))) / 2
+    return total
+
+
+def pick_region(index: dict, bbox: tuple[float, float, float, float]) -> dict:
+    """Région Geofabrik la plus petite (aire du polygone) qui contient les quatre coins et le centre du rectangle."""
+    s, w, n, e = bbox
+    probes = [(w, s), (w, n), (e, s), (e, n), ((w + e) / 2, (s + n) / 2)]
+    best = None
+    for f in index["features"]:
+        geom, props = f.get("geometry"), f["properties"]
+        if not geom or "pbf" not in props.get("urls", {}):
+            continue
+        if all(_in_geometry(x, y, geom) for x, y in probes):
+            a = _area(geom)
+            if best is None or a < best[0]:
+                best = (a, props)
+    if best is None:
+        raise SystemExit(f"aucune région Geofabrik ne contient le rectangle {bbox}")
+    return best[1]
+
+
+def _download(url: str, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=120) as r, tmp.open("wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    tmp.replace(dest)
+
+
+def load_index() -> dict:
+    path = cache_root() / "geofabrik-index-v1.json"
+    if not path.is_file() or time.time() - path.stat().st_mtime > INDEX_MAX_AGE_S:
+        _download(INDEX_URL, path)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _md5(path: Path) -> str:
+    h = hashlib.md5()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# --- Docker ----------------------------------------------------------------------------------------------------
+
+def _docker(*args: str, check: bool = True, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(["docker", *args], check=check, **kw)
+
+
+def ensure_image() -> None:
+    if _docker("image", "inspect", IMAGE, check=False, capture_output=True).returncode != 0:
+        _docker("build", "-t", IMAGE, "--build-arg", f"OSM3S_VERSION={OSM3S_VERSION}", str(HERE))
+
+
+def _run_in_image(mounts: dict[Path, str], script: str) -> None:
+    vols = [a for host, inner in mounts.items() for a in ("-v", f"{host}:{inner}")]
+    _docker("run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", *vols, IMAGE, "bash", "-euo", "pipefail",
+            "-c", script)
+
+
+# --- commandes -------------------------------------------------------------------------------------------------
+
+def contains(outer, inner) -> bool:
+    return outer[0] <= inner[0] and outer[1] <= inner[1] and outer[2] >= inner[2] and outer[3] >= inner[3]
+
+
+def purge_regions(max_age_s: float = None) -> None:
+    """Efface les extraits de région plus vieux que `REGION_MAX_AGE_S` (place disque, demande du 12/12)."""
+    max_age_s = REGION_MAX_AGE_S if max_age_s is None else max_age_s
+    for f in (cache_root() / "regions").glob("*.osm.pbf*"):
+        if time.time() - f.stat().st_mtime > max_age_s:
+            f.unlink(missing_ok=True)
+
+
+def zone_dir(rid: str) -> Path:
+    return cache_root() / "zones" / rid
+
+
+def preparer(rid: str, force: bool = False, garder_region: bool = False,
+             bbox: tuple[float, float, float, float] | None = None, recipe: Path | None = None) -> Path:
+    z = zone_dir(rid)
+    proche = None if bbox else recipe_bbox(rid, PROCHE_KM, recipe=recipe)
+    bbox = bbox or recipe_bbox(rid, recipe=recipe)
+    info_path = z / "zone.json"
+    if info_path.is_file() and not force:
+        info = json.loads(info_path.read_text(encoding="utf-8"))
+        if contains(info["rectangle"], bbox) and (z / "db" / "nodes.map").exists():
+            print(f"{rid} : zone déjà prête ({info['region']}, extrait du {info['extrait_du']})")
+            return z
+    ensure_image()
+    purge_regions()
+    region = pick_region(load_index(), bbox)
+    url = region["urls"]["pbf"]
+    pbf = cache_root() / "regions" / Path(url).name
+    t0 = time.monotonic()
+    print(f"{rid} : région {region['id']} ({url})")
+    if not pbf.is_file() or force:   # extrait gardé REGION_MAX_AGE_S : un lot de routes d'une même région
+        _download(url, pbf)
+    md5_req = urllib.request.Request(url + ".md5", headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(md5_req, timeout=60) as r:
+        want = r.read().decode().split()[0]
+    got = _md5(pbf)
+    if got != want:
+        pbf.unlink(missing_ok=True)
+        raise SystemExit(f"extrait {pbf.name} abîmé (MD5 {got} au lieu de {want}) : relancer")
+    if z.exists():
+        shutil.rmtree(z)
+    (z / "db").mkdir(parents=True)
+    s, w, n, e = bbox
+    ps, pw, pn, pe = proche or bbox
+    tags = " ".join(f"nwr/{k}" for k in CLES)
+    # Deux couches (base de 3,5 Go pour Waterland sans elles, 91 Mo avec) : proche complète, lointaine côte seule,
+    # puis identifiants renumérotés (les index d'Overpass sont dimensionnés sur le plus grand identifiant OSM).
+    _run_in_image({pbf.parent: "/regions", z: "/zone"}, (
+        f"cd /zone && osmium extract -s smart -b {w},{s},{e},{n} /regions/{pbf.name} -o loin0.osm.pbf && "
+        f"osmium extract -s smart -b {pw},{ps},{pe},{pn} loin0.osm.pbf -o proche0.osm.pbf && "
+        f"osmium tags-filter proche0.osm.pbf {tags} -o proche.osm.pbf && "
+        f"osmium tags-filter loin0.osm.pbf nwr/{COTE} -o loin.osm.pbf && "
+        "osmium merge proche.osm.pbf loin.osm.pbf -o fusion.osm.pbf && "
+        "osmium renumber fusion.osm.pbf -o zone.osm.pbf && rm loin0.osm.pbf proche0.osm.pbf proche.osm.pbf "
+        "loin.osm.pbf fusion.osm.pbf && osmium cat zone.osm.pbf -f osm -o - | update_database --db-dir=/zone/db/ "
+        "--compression-method=lz4 --map-compression-method=lz4 > /dev/null && rm zone.osm.pbf"))
+    when = dt.datetime.fromtimestamp(pbf.stat().st_mtime, dt.timezone.utc).date().isoformat()
+    info = {"route": rid, "region": region["id"], "url": url, "md5": want, "extrait_du": when,
+            "rectangle": list(bbox), "proche": list(proche or bbox), "osm3s": OSM3S_VERSION, "prepare_le": dt.date.today().isoformat(),
+            "duree_s": round(time.monotonic() - t0)}
+    info_path.write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if not garder_region:
+        purge_regions()
+    size = sum(p.stat().st_size for p in z.rglob("*") if p.is_file())
+    print(f"{rid} : zone prête en {info['duree_s']} s, {size / 1e6:.0f} Mo ({z})")
+    return z
+
+
+def arreter() -> None:
+    _docker("rm", "-f", CONTAINER, check=False, capture_output=True)
+
+
+def servir(rid: str, wait_s: float = 30.0) -> str:
+    z = zone_dir(rid)
+    if not (z / "zone.json").is_file():
+        raise SystemExit(f"{rid} : zone pas préparée (osm_local.py preparer {rid})")
+    arreter()
+    _docker("run", "-d", "--rm", "--name", CONTAINER, "--user", f"{os.getuid()}:{os.getgid()}",
+            "-p", f"127.0.0.1:{PORT}:{PORT}", "-v", f"{z / 'db'}:/db", IMAGE, capture_output=True)
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=2) as r:
+                if r.status == 200:
+                    print(URL)
+                    return URL
+        except OSError:
+            time.sleep(0.5)
+    raise SystemExit("serveur Overpass local muet")
+
+
+def couvre(rid: str, world: Path, band_km: float = 10.0) -> bool:
+    """Le parcours construit et sa bande (`band_km`) tiennent dans le rectangle préparé."""
+    info = json.loads((zone_dir(rid) / "zone.json").read_text(encoding="utf-8"))
+    route = json.loads((world / "route.json").read_text(encoding="utf-8"))
+    pts = list(zip(route["lat"], route["lon"]))
+    ok = (contains(info.get("proche", info["rectangle"]), bbox_of(pts, 1.5))
+          and contains(info["rectangle"], bbox_of(pts, band_km)))
+    print(f"{rid} : parcours {'dans' if ok else 'HORS de'} la zone préparée")
+    return ok
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("preparer")
+    p.add_argument("route")
+    p.add_argument("--force", action="store_true", help="nouvel extrait Geofabrik même si la zone est prête")
+    p.add_argument("--garder-region", action="store_true", help="ne pas effacer les extraits de plus de deux jours")
+    p.add_argument("--recette", type=Path, help="recette hors du pack (commande creer)")
+    s = sub.add_parser("servir")
+    s.add_argument("route")
+    sub.add_parser("arreter")
+    sub.add_parser("image")
+    c = sub.add_parser("couvre")
+    c.add_argument("route")
+    c.add_argument("monde", type=Path)
+    a = ap.parse_args(argv)
+    if a.cmd == "preparer":
+        preparer(a.route, a.force, a.garder_region, recipe=a.recette)
+    elif a.cmd == "servir":
+        servir(a.route)
+    elif a.cmd == "arreter":
+        arreter()
+    elif a.cmd == "image":
+        ensure_image()
+    elif a.cmd == "couvre":
+        return 0 if couvre(a.route, a.monde) else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

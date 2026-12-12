@@ -238,6 +238,8 @@ def overpass_reason(timeout_s: float = 15.0) -> str | None:
     """Raison écrite de ne pas démarrer si aucun serveur Overpass ne répond (nuit du 4 au 5/12 : passage bloqué), ou
     None. Une requête vide par serveur, sans donnée du propriétaire."""
     import urllib.request
+    if osm_local_default(dict(os.environ)):
+        return None   # carte locale (MR18) : préparée route par route, une panne y est rangée RÉSEAU
     env = os.environ.get("OPENRIDE_OVERPASS_URLS")
     urls = [u.strip() for u in env.split(",") if u.strip()] if env else list(OVERPASS_URLS)
     for url in urls:
@@ -342,10 +344,25 @@ def contacts_only(log: Path) -> bool:
     return bool(fails) and all("aucun contact sur la route" in ln for ln in fails)
 
 
+# Carte OpenStreetMap locale (lot MR18, 12/12) : overpass-api.de a banni nos requêtes (« permanently banned ») et ses
+# miroirs étaient en panne. Par défaut, chaque route prend sa carte dans une zone locale (extrait Geofabrik découpé,
+# serveur Overpass local en conteneur, scripts/osm_local) : plus aucune requête vers un serveur Overpass public.
+# OPENRIDE_OSM_LOCAL=0, ou OPENRIDE_OVERPASS_URLS donné, revient aux serveurs nommés.
+OSM_LOCAL = PROJECT_DIR / "scripts" / "osm_local" / "osm_local.py"
+OSM_LOCAL_URL = "http://127.0.0.1:8642/api/interpreter"
+
+
+def osm_local_default(environ: dict) -> bool:
+    if environ.get("OPENRIDE_OSM_LOCAL") is not None:
+        return environ["OPENRIDE_OSM_LOCAL"] == "1"
+    return not environ.get("OPENRIDE_OVERPASS_URLS") and OSM_LOCAL.is_file() and shutil.which("docker") is not None
+
+
 def tool_env() -> dict:
     env = dict(os.environ)
     src = f"{PROJECT_DIR / 'compiler' / 'src'}{os.pathsep}{PROJECT_DIR / 'core' / 'src'}"
     env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["OPENRIDE_OSM_LOCAL"] = "1" if osm_local_default(env) else "0"
     return env
 
 
@@ -452,6 +469,9 @@ class Builder:
         try:
             return self._build_route(rid)
         finally:
+            if self.env.get("OPENRIDE_OSM_LOCAL") == "1":
+                self.run([self.py, str(OSM_LOCAL), "arreter"], self.out / rid / "carte_locale_arret.log", 120,
+                         self.env)
             self.timing.save()
             shutil.rmtree(self.out / rid / "travail", ignore_errors=True)
 
@@ -465,6 +485,16 @@ class Builder:
             res.etat, res.raison = "ÉCHEC", f"recette absente : recettes/{rid}.toml"
             return res
 
+        if self.env.get("OPENRIDE_OSM_LOCAL") == "1":   # MR18 : zone de carte locale, puis son serveur
+            code, _ = self._step(res, "carte locale", [self.py, str(OSM_LOCAL), "preparer", rid], 60,
+                                 d / "carte_locale.log")
+            if code == 0:
+                code, _ = self._step(res, "serveur carte", [self.py, str(OSM_LOCAL), "servir", rid], 2,
+                                     d / "serveur_carte.log")
+            if code != 0:
+                res.etat, res.raison = "RÉSEAU", "carte locale : " + res.etapes[-1].detail
+                return res
+            self.env["OPENRIDE_OVERPASS_URLS"] = OSM_LOCAL_URL
         if self.has_prefetch:   # A2 : cache OSM et MNT rempli d'abord, une panne réseau = RÉSEAU tout de suite
             # Sans reprise différée (10/12 : deux attentes de 30 min sous un délai de 51 min) ; mêmes codes que le
             # pré-contrôle : 1 recette refusée (Wachau, point à 718 m de toute route, était classée RÉSEAU), 3 réseau.
@@ -1044,11 +1074,24 @@ def run_precheck(src: Path, rid: str, out: Path, project: Path,
     Codes du compilateur : 0 acceptée (alertes possibles), 1 refusée, 2 erreur interne, 3 réseau."""
     env = dict(os.environ)
     env["PYTHONPATH"] = f"{project / 'compiler' / 'src'}{os.pathsep}{project / 'core' / 'src'}"
+    local = osm_local_default(env)
+    if local:   # MR18 : zone de carte locale de la recette en cours, puis son serveur
+        prep = run([python_bin(), str(OSM_LOCAL), "preparer", rid, "--recette", str(src / f"{rid}.toml")],
+                   capture_output=True, text=True, timeout=3600)
+        if prep.returncode == 0:
+            prep = run([python_bin(), str(OSM_LOCAL), "servir", rid], capture_output=True, text=True, timeout=120)
+        if prep.returncode != 0:
+            lines = ((prep.stdout or "") + (prep.stderr or "")).strip().splitlines()
+            return 3, {}, "carte locale : " + (lines[-1] if lines else f"code {prep.returncode}")
+        env["OPENRIDE_OVERPASS_URLS"] = OSM_LOCAL_URL
     try:
         r = run([python_bin(), "-m", "openride_compiler", "route-precheck", str(src), "--only", rid, "--out", str(out),
                  "--reprises-differees", "0"], capture_output=True, text=True, cwd=project, env=env, timeout=1800)
     except subprocess.TimeoutExpired:
         return 124, {}, "délai de 30 min dépassé"
+    finally:
+        if local:
+            run([python_bin(), str(OSM_LOCAL), "arreter"], capture_output=True, text=True, timeout=120)
     found = sorted(out.glob("*/precheck.json"))
     data = json.loads(found[0].read_text(encoding="utf-8")) if found else {}
     last = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()
