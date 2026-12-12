@@ -107,6 +107,18 @@ def route_id(gpx_name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-") or "parcours"
 
 
+def recipe_files(pack: str) -> list[Path]:
+    """Recettes du pack dans le compilateur installé (`route_packs/<pack>/*.toml`, sans pack.toml), sans l'importer ;
+    [] sans compilateur (lot MR20)."""
+    import importlib.util
+
+    spec = importlib.util.find_spec("openride_compiler")
+    if spec is None or not spec.submodule_search_locations:
+        return []
+    folder = Path(list(spec.submodule_search_locations)[0]) / "route_packs" / pack
+    return sorted(p for p in folder.glob("*.toml") if p.name != "pack.toml")
+
+
 def _pack_meta(gpx_pack: Path) -> dict[str, Any]:
     try:
         data = tomllib.loads((gpx_pack / "pack.toml").read_text(encoding="utf-8"))
@@ -189,6 +201,9 @@ def write_manifest(pdir: Path, build_times: dict[str, float] | None = None, now:
         "credits": "; ".join([DEFAULT_CREDITS] + ([RELIEF_CREDITS[str(meta.get("relief"))]]
                                                    if str(meta.get("relief")) in RELIEF_CREDITS else [])),
         "built": time.strftime("%Y-%m-%d", time.localtime(now)),
+        # Recettes connues à la construction, refusées comprises (lot MR20) : une recette absente de cette liste est
+        # arrivée après le paquet (`mes_routes.py livrer`) et se construit chez le joueur sur la carte locale.
+        "recettes": sorted({route_id(p.name) for p in recipe_files(pdir.name)}),
         "routes": routes,
         "files": files,
         "total_bytes": sum(f["bytes"] for f in files),

@@ -43,12 +43,12 @@ from .errors import CacheMissError, CompileError, NetworkError
 from .frame import LocalFrame
 
 OSM_CACHE_ENV = "OPENRIDE_OSM_CACHE"
-DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-# Miroirs essayés dans l'ordre (lot NR2). Le 3/12, depuis le conteneur cloud, overpass-api.de était bloqué et
-# overpass.kumi.systems répondait ; sur le PC, overpass-api.de reste le premier.
+# Miroirs publics essayés dans l'ordre (lot NR2), seulement avec OPENRIDE_OSM_LOCAL=0 (choix exprès) : par défaut
+# le compilateur ne parle qu'à la carte locale (lot MR20). overpass-api.de est retiré : il a banni nos requêtes le
+# 12/12 (environ 1 100 requêtes en trois jours).
+DEFAULT_OVERPASS_URL = "https://overpass.kumi.systems/api/interpreter"
 DEFAULT_OVERPASS_URLS = (
     DEFAULT_OVERPASS_URL,
-    "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
 )
 OVERPASS_URLS_ENV = "OPENRIDE_OVERPASS_URLS"

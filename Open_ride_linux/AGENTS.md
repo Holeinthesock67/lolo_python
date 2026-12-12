@@ -18,6 +18,12 @@ dépôt, sans PR. Commandes principales, depuis `Open_ride_linux/` :
 - `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde` : route PRÊTE ou INSTALLÉE vers un pack du jeu,
   par une PR en brouillon.
 
+Carte OpenStreetMap : locale seulement (lots MR18 et MR20), extrait Geofabrik servi par Docker (`scripts/osm_local/`,
+prérequis : Docker utilisable sans `sudo`, voir `docs/INSTALLATION.md`). Le compilateur s'en sert seul, commandes
+directes comprises (`openride-compiler carte-locale` dit si elle est prête) ; sans Docker, refus écrit. N'envoie
+jamais de série de requêtes vers un serveur Overpass public. Autres commandes : `mes_routes.py recapturer ID`
+(contrôles et images d'une route déjà construite) et `mes_routes.py nettoyer --essai` puis `nettoyer` (place disque).
+
 Règles qui ne se discutent pas : points publics seulement, deux tours de correction au plus, rien le samedi de 9 h
 à 12 h ni pendant que le jeu ou un banc tourne, jamais `~/OpenRide/Cache/monde`, aucune donnée personnelle dans le
 dépôt (domicile, traces réelles, noms, poids, FTP, Wi-Fi, adresses Bluetooth, trainer). Aucune fusion sans le go

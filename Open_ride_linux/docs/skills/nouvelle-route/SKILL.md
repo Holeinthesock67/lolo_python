@@ -87,9 +87,11 @@ Réponds en français, en phrases simples.
    - code 2 : signale-le ; repli pour au moins mesurer la route :
      `python3 -m openride_compiler route-pack-build DOSSIER --only <id> --mesurer` (longueur et dénivelé mesurés ;
      refus si pente sur 100 m > 25 %, point à plus de 250 m de toute route permise, ou écart > 15 % avec la
-     référence publique). Carte OpenStreetMap : sur le PC, `creer` et `construire` la prennent en local (lot MR18, extrait
-     Geofabrik découpé et servi par `scripts/osm_local/osm_local.py`, Docker) ; overpass-api.de a banni nos requêtes
-     le 12/12 : n'envoie jamais de série de requêtes vers un serveur Overpass public.
+     référence publique). Carte OpenStreetMap : toujours locale (lots MR18 et MR20, extrait
+     Geofabrik découpé et servi par `scripts/osm_local/osm_local.py`, Docker) : `creer`, `construire` et ces commandes
+     directes du compilateur la prennent seules ; sans Docker, refus écrit (code 3 ou ENVIRONNEMENT), jamais de repli
+     public. overpass-api.de a banni nos requêtes le 12/12 : n'envoie jamais de série de requêtes vers un serveur
+     Overpass public, et ne pose pas OPENRIDE_OSM_LOCAL=0.
 6. **Corriger, deux tours au plus** (règle du 28/11). Un tour = déplacer UN point vers un lieu public sur une route
    permise (ou en retirer un), puis rejouer le pré-contrôle. Note chaque tour en commentaire en tête de la recette
    (« 1er tour de correction (date) : point 3 déplacé du parc sur le quai, raison : 357 m de toute route »).

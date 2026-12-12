@@ -148,3 +148,35 @@ def test_without_docker_the_pack_waits_and_nothing_is_built(tmp_path, monkeypatc
     names = [json.loads(line)[0] for line in calls.read_text().splitlines()]
     assert names == ["carte-locale"]
     assert len(done) == 1 and "Docker absent" in done[0][2] and "prochaine mise à jour" in done[0][2]
+
+
+def test_recipe_added_after_the_bundle_keeps_the_pack_to_complete(tmp_path, monkeypatch):
+    """Audit du 12/12 (lot MR20) : une route livrée après la construction du paquet (absente de sa liste de recettes)
+    laisse le pack « partiel » et à construire, au lieu de « installé » pour toujours ; une recette connue du paquet
+    mais refusée à sa construction, ou mise hors du paquet, n'est jamais reprise."""
+    from types import SimpleNamespace
+    svc, _ = setup(tmp_path, monkeypatch)
+    recipes = tmp_path / "pkg" / "route_packs" / "cols_celebres"
+    (recipes / "col3.toml").write_text('name = "refusée à la construction du paquet"\n', encoding="utf-8")
+    (recipes / "col4.toml").write_text('hors_paquet = "refusée au contrôle"\n', encoding="utf-8")
+    (recipes / "Col Neuf.toml").write_text('name = "Col neuf"\n', encoding="utf-8")
+    monkeypatch.setattr(contents.pack_bundle, "recipe_files",
+                        lambda pack: sorted(p for p in recipes.glob("*.toml") if p.name != "pack.toml"))
+    bundle = SimpleNamespace(routes=[SimpleNamespace(id=f"col{i}") for i in range(3)], name="Cols célèbres",
+                             credits="", total_bytes=0,
+                             manifest={"built": "2026-12-01", "recettes": ["col0", "col1", "col2", "col3"]})
+    monkeypatch.setattr(contents, "_bundle", lambda pack: bundle)
+    for i in range(3):
+        (svc.dirs.routes / f"col{i}.world").mkdir(parents=True)
+        (svc.dirs.routes / f"col{i}.world" / "manifest.json").write_text("{}")
+    assert contents.recipes_beyond_bundle("cols_celebres", bundle, svc.dirs) == ["col-neuf"]
+    item = contents.pack_item(svc.dirs, "cols_celebres")
+    assert item["state"] == "partial" and item["network"] is True
+    (svc.dirs.routes / "col-neuf.world").mkdir()
+    (svc.dirs.routes / "col-neuf.world" / "manifest.json").write_text("{}")
+    assert contents.pack_item(svc.dirs, "cols_celebres")["state"] == "installed"
+    # manifeste d'avant MR20 (sans liste) : seules les recettes commitées après sa construction
+    bundle.manifest = {"built": "2026-12-01"}
+    monkeypatch.setattr(contents, "_committed_after", lambda path, day: path.stem == "col3")
+    (svc.dirs.routes / "col-neuf.world" / "manifest.json").unlink()
+    assert contents.recipes_beyond_bundle("cols_celebres", bundle, svc.dirs) == ["col3"]

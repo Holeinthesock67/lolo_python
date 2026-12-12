@@ -2,7 +2,7 @@
 import importlib.util
 import json
 import sys
-from pathlib import Path
+from pathlib import Path  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -97,7 +97,8 @@ def test_kept_region_extract_is_checked_against_the_md5_of_its_own_day(tmp_path,
     pbf = tmp_path / "regions" / "a-latest.osm.pbf"
     pbf.parent.mkdir(parents=True)
     pbf.write_bytes(b"extrait d'hier")
-    (tmp_path / "regions" / "a-latest.osm.pbf.md5").write_text(hashlib.md5(b"extrait d'hier").hexdigest() + "\n")
+    (tmp_path / "regions" / "a-latest.osm.pbf.json").write_text(json.dumps(
+        {"md5": hashlib.md5(b"extrait d'hier").hexdigest(), "extrait_du": "2026-12-11"}))
     monkeypatch.setattr(ol, "require_docker", lambda: None)
     monkeypatch.setattr(ol, "ensure_image", lambda: None)
     monkeypatch.setattr(ol, "pick_regions", lambda index, bbox: [{"id": "a", "urls": {"pbf": "https://g/a-latest.osm.pbf"}}])
@@ -106,7 +107,9 @@ def test_kept_region_extract_is_checked_against_the_md5_of_its_own_day(tmp_path,
     done = []
     monkeypatch.setattr(ol, "_run_in_image", lambda mounts, script: done.append(script))
     z = ol.preparer("r", bbox=(45.0, 6.0, 45.1, 6.1), garder_region=True)
-    assert done and json.loads((z / "zone.json").read_text())["md5"] == [hashlib.md5(b"extrait d'hier").hexdigest()]
+    info = json.loads((z / "zone.json").read_text())
+    assert done and info["md5"] == [hashlib.md5(b"extrait d'hier").hexdigest()]
+    assert info["extrait_du"] == "2026-12-11"   # date de l'extrait, pas celle du téléchargement
 
 
 def test_image_tag_follows_the_docker_files():
@@ -124,7 +127,8 @@ def test_find_zone_uses_the_near_layer_except_for_the_coast(tmp_path, monkeypatc
     assert ol.find_zone((44.2, 5.2, 45.1, 6.1), coast=True) == z
 
 
-def test_builder_prepares_and_serves_the_local_map_before_the_network_steps(tmp_path):
+def test_builder_prepares_and_serves_the_local_map_before_the_network_steps(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path / "ol"))
     pack = mr.Pack(tmp_path / "MesRoutes")
     pack.recettes.mkdir(parents=True)
     (pack.recettes / "r.toml").write_text('name = "R"\n', encoding="utf-8")
@@ -139,7 +143,8 @@ def test_builder_prepares_and_serves_the_local_map_before_the_network_steps(tmp_
     b = mr.Builder(pack, tmp_path / "p", runner=run, env={"OPENRIDE_OSM_LOCAL": "1"}, has_precheck=True,
                    has_prefetch=True)
     res = b.build_route("r")
-    assert res.etat == "RÉSEAU" and "carte locale" in res.raison
+    # panne qui ne vient pas du réseau : ENVIRONNEMENT, compté (MR20), plus RÉSEAU réessayé sans fin
+    assert res.etat == "ENVIRONNEMENT" and "carte locale" in res.raison
     assert [s[0].split()[-1] for s in seen] == ["preparer", "arreter"]   # rien vers Overpass, serveur arrêté
 
 
@@ -154,11 +159,72 @@ def test_local_map_failure_in_creer_is_a_network_state(tmp_path, monkeypatch):
 
     def run(cmd, **kw):
         calls.append(cmd[2] if len(cmd) > 2 else cmd[-1])
-        return R(1, "aucune région Geofabrik ne contient le rectangle\n") if "preparer" in cmd else R(0)
+        return R(1, "<urlopen error [Errno -3] Temporary failure in name resolution>\n") if "preparer" in cmd else R(0)
 
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path / "ol"))
     code, data, last = mr.run_precheck(tmp_path, "r", tmp_path / "o", tmp_path, run=run)
-    assert code == 3 and "Geofabrik" in last
+    assert code == 3 and "Temporary failure" in last
     assert "route-precheck" not in calls
+
+
+def test_local_map_without_docker_in_creer_is_an_environment_state(tmp_path, monkeypatch):
+    """MR20 (audit du 12/12) : Docker absent n'est pas une panne du réseau : ENVIRONNEMENT (compté), pas RÉSEAU."""
+    monkeypatch.setattr(mr, "osm_local_default", lambda env: True)
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path / "ol"))
+
+    class R:
+        def __init__(self, code, out=""):
+            self.returncode, self.stdout, self.stderr = code, out, ""
+
+    run = lambda cmd, **kw: R(1, "Docker absent : installer Docker\n") if "preparer" in cmd else R(0)  # noqa: E731
+    code, _, last = mr.run_precheck(tmp_path, "r", tmp_path / "o", tmp_path, run=run)
+    assert code == 2 and "Docker absent" in last
+
+
+def test_network_failure_reads_http_codes_only_in_context(tmp_path):
+    log = tmp_path / "l.log"
+    log.write_text("montée de 504 m, 429 virages\n")
+    assert not mr.network_failure(log)
+    log.write_text("HTTP Error 504: Gateway Time-out\n")
+    assert mr.network_failure(log)
+
+
+def test_route_outside_the_zone_widens_it_and_is_rebuilt_once(tmp_path, monkeypatch):
+    """MR20 (audit du 12/12) : `couvre` après la compilation ; hors zone, zone élargie au parcours, une reconstruction."""
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path / "ol"))
+    pack = mr.Pack(tmp_path / "MesRoutes")
+    pack.recettes.mkdir(parents=True)
+    (pack.recettes / "r.toml").write_text('name = "R"\nwaypoints = [[45.0, 6.0], [45.1, 6.1]]\n', encoding="utf-8")
+    seen = []
+
+    def run(cmd, log, timeout_s, env):
+        args = cmd[1:]
+        seen.append(" ".join(a for a in args if not a.startswith("/")))
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("")
+        if "route-pack-build" in args:
+            out = Path(args[args.index("--out") + 1]) / "p"
+            out.mkdir(parents=True, exist_ok=True)
+        if "route-pack-install" in args:
+            g = Path(args[args.index("--gpx-dir") + 1]) / "p"
+            g.mkdir(parents=True, exist_ok=True)
+            (g / "r.gpx").write_text("<gpx/>")
+        if args[:2] == ["-m", "openride_compiler"] and args[2] == "build":
+            w = Path(args[args.index("--out") + 1]) / "r.world"
+            w.mkdir(parents=True, exist_ok=True)
+            (w / "route.json").write_text('{"lat": [45.0], "lon": [6.0], "length_m": 1000}')
+        if "couvre" in args:
+            return 1, False
+        return 0, False
+
+    b = mr.Builder(pack, tmp_path / "p", runner=run, env={"OPENRIDE_OSM_LOCAL": "1"}, has_precheck=False,
+                   has_prefetch=False)
+    res = b.build_route("r")
+    preps = [x for x in seen if x.startswith("preparer")]
+    assert len(preps) == 2 and "--monde" in preps[1]
+    assert sum("couvre" in x for x in seen) == 2
+    assert res.etat == "ÉCHEC" and "hors de la zone" in res.raison
+
 
 
 def test_kept_tag_keys_cover_every_compiler_query():
@@ -168,3 +234,30 @@ def test_kept_tag_keys_cover_every_compiler_query():
     used = {m for f in src.glob("*.py") if f.name != "fake_osm.py"
             for m in re.findall(r'(?:node|way|relation|nwr)\["([a-z:_]+)"', f.read_text(encoding="utf-8"))}
     assert used and used <= set(ol.CLES), used - set(ol.CLES)
+
+
+def test_osm3s_archive_is_pinned_on_first_download_then_checked(tmp_path, monkeypatch):
+    """MR20 (audit du 12/12) : archive osm-3s vérifiée par son SHA-256 (figé, sinon noté au premier téléchargement)."""
+    import pytest
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path / "ol"))
+    monkeypatch.setattr(ol, "OSM3S_SHA256", "")
+    payload = [b"archive v1"]
+    monkeypatch.setattr(ol, "_download", lambda url, dest: dest.write_bytes(payload[0]) and "2026-12-12")
+    ol.osm3s_archive(tmp_path)
+    assert (tmp_path / "ol" / f"osm3s_v{ol.OSM3S_VERSION}.sha256").is_file()
+    ol.osm3s_archive(tmp_path)                       # même archive : acceptée
+    payload[0] = b"archive changee"
+    with pytest.raises(SystemExit, match="SHA-256"):
+        ol.osm3s_archive(tmp_path)
+
+
+def test_unused_zones_are_purged_but_not_the_current_one(tmp_path, monkeypatch):
+    import os
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path))
+    for rid in ("vieille", "courante", "recente"):
+        (tmp_path / "zones" / rid).mkdir(parents=True)
+        (tmp_path / "zones" / rid / "zone.json").write_text("{}")
+    for rid in ("vieille", "courante"):
+        os.utime(tmp_path / "zones" / rid / "zone.json", (0, 0))
+    ol.purge_zones(keep="courante")
+    assert sorted(p.name for p in (tmp_path / "zones").iterdir()) == ["courante", "recente"]

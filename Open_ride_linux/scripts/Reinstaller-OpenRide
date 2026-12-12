@@ -1396,7 +1396,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 7   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 8   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
@@ -1671,6 +1671,9 @@ def installer_routes_livrees(proj: Path, journal: Journal, ui: Fenetres) -> str:
     if "toutes installées" in sortie:
         return "Routes livrées : toutes installées"
     manque = [l for l in sortie.splitlines() if "pas maintenant" in l]
+    if any("carte locale indisponible" in l for l in manque):   # lot MR20 : jamais de repli vers Overpass public
+        return ("Routes livrées : installées depuis le paquet ; celles à construire attendent Docker (carte locale, "
+                "LISEZMOI chapitre 8) et viendront au prochain « Mettre à jour »")
     if manque:
         return (f"Routes livrées : installées, sauf {len(manque)} pack(s) à réessayer au prochain « Mettre à jour »")
     return "Routes livrées : celles qui manquaient sont installées"
