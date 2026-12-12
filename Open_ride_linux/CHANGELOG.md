@@ -6,15 +6,16 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 
 ## 6.0.1 – 2026-12-12
 
-> Passes de doc du 9 et du 12 décembre : notes MR4 à MR17, J9-R8 et TU1 de `docs/changements/` recopiées.
+> Passes de doc du 9 et du 12 décembre : notes MR4 à MR18, J9-R8 et TU1 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées. MR18 (#1401) est entré sur `main` juste avant l'étiquette `v6.0.1` (05ef8ec9) : il fait partie de la version.
 
-### Créer et livrer de nouvelles routes (lots MR4 à MR7)
+### Créer et livrer de nouvelles routes (lots MR4 à MR7, MR18)
 - `mes_routes.py creer ID --nom N --lieu L …` : recette d'une nouvelle route depuis des lieux publics nommés (OpenStreetMap), pré-contrôlée et rangée, sans agent ; `--correction` pour un tour de correction, deux au plus (lot MR5, #1361).
 - `mes_routes.py livrer ID --pack P` : une route acceptée à la revue des captures est mesurée au relief du pack visé, recopiée dans le pack du dépôt avec ses références, et proposée par une PR en brouillon ; la copie du jeu ne change pas de branche (lot MR5, #1361).
 - Fiche des nouvelles routes en quatre gestes (créer, construire, relire, livrer) pour tout agent (Claude, Gemini…), reprise dans AGENTS.md (lot MR5, #1361).
 - À la fin de « Mettre à jour », les routes livrées avec le jeu qui manquent (pack jamais installé, route ajoutée à un pack) sont installées comme par Contenus → Installer ; une panne de carte ne fait pas échouer la mise à jour. Commande `openride-core routes-livrees [--essai]` (lot MR6, #1362).
 - Une route nouvelle de « Mes routes » (recette sans références, comme l'écrit le skill nouvelle-route) est construite en mode mesure au premier passage, et ses références mesurées sont recopiées dans la recette ; elle était refusée (« références à mesurer », Corniche d'Or de l'Estérel, 8 décembre) (lot MR7, #1365).
 - « Construire les routes » trouve les images du banc de captures dans le dossier du scénario (captures/nominal) : le deuxième essai réel (8 décembre) avait 4 images prises mais un bilan « 0 image(s) sur 3 », route laissée en ENVIRONNEMENT (lot MR4, #1360).
+- « Mes routes » : la carte OpenStreetMap de chaque nouvelle route vient d'un extrait Geofabrik découpé autour de la route et servi en local (conteneur Docker, le temps de la route) ; plus aucune requête vers les serveurs Overpass publics, qui nous ont bannis le 12 décembre (MR18, #1401).
 
 ### Décor
 - Une moto pouvait toucher un cycliste du décor ou le cycliste à l'écran (banc de la Corniche d'Or de l'Estérel, 8 décembre : 19 images « moto / core ») : le registre de la chaussée garde maintenant une marge en travers entre un véhicule et un cycliste du décor, un petit écart derrière un véhicule devant le cycliste, et envoie à l'engine la vitesse corrigée d'un véhicule poussé devant le cycliste (lot MR9, #1368).

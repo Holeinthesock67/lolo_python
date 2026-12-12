@@ -17,7 +17,7 @@ identifiant (décision du 4/12 : pas de relance du support GitHub, dépôt priv�
 | Disque externe et archive datée du PC | sans réseau | **inchangés** : c'est la voie de secours |
 | CI (GitHub Actions) | gratuite (dépôt public) | minutes comptées (voir étape 5) |
 
-Le code de la PR « Désinstallation et dépôt privé » prépare la suite : `Reinstaller-OpenRide` et `update.sh` lisent un
+En place depuis la 6.0.0 (PR « Désinstallation et dépôt privé », #1331) : `Reinstaller-OpenRide` et `update.sh` lisent un
 jeton en lecture seule (`OPENRIDE_GITHUB_JETON`, sinon `~/.config/openride/github-jeton`, sinon `gh auth token`) et
 le donnent à git par l'environnement des seules commandes réseau, jamais dans la ligne de commande, le journal ou
 `.git/config` ; sans jeton, rien ne change pour un dépôt public. Un échec sans jeton ajoute la phrase « Si le dépôt
@@ -25,7 +25,8 @@ GitHub est devenu privé, posez le jeton en lecture seule (LISEZMOI, chapitre 3)
 
 ## Le jour J, dans l'ordre
 
-1. **Version installée à jour et archivée.** Faire la dernière mise à jour du jeu (accord écrit du propriétaire, comme
+1. **Version installée à jour et archivée.** Dernière version publiée : **6.0.1** (12/12/2026, étiquette `v6.0.1`).
+   Faire la dernière mise à jour du jeu (accord écrit du propriétaire, comme
    toujours), puis l'archive datée de la version installée, qui permet de réinstaller sans réseau :
    `python3 ~/OpenRide/Outils/Reinstaller-OpenRide --archiver` (écrit « Archive datée : … » ou « Cette version est
    déjà archivée »). Puis une **grosse sauvegarde sur le disque externe** (icône « Sauvegarder tout sur le disque
@@ -50,7 +51,7 @@ GitHub est devenu privé, posez le jeton en lecture seule (LISEZMOI, chapitre 3)
    - « Réinstaller OpenRide » en terminal, jusqu'à la liste des versions seulement, puis **Annuler** (rien n'est changé
      avant le choix de la version) : les versions publiées doivent apparaître ;
    - **taille du dépôt** (point O2, prévu le 12/12) : `gh api repos/Holeinthesock67/lolo_python --jq .size` (en Ko ;
-     57 Mo environ le 5/12) et, sur la page **Settings** du dépôt, la taille affichée.
+     57 Mo vérifiés le 12/12) et, sur la page **Settings** du dépôt, la taille affichée.
 
 ## Minutes de CI (point T4)
 
