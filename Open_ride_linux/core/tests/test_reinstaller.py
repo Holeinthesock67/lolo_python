@@ -714,6 +714,24 @@ def test_short_check_looks_for_the_update_and_routes_icons(ri):
     assert [n for n, _, _ in ri.verifier_icones(ri.projet())] == ["L'icône « Mettre à jour » est en place"]
 
 
+# --- lot AG1 (audit de cohérence du 12/12) -----------------------------------------------------------------------
+
+def test_league_reminder_state_is_said_in_words(ri, monkeypatch):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    assert ri.etat_rappel_ligue().startswith("Rappel de la ligue : absent")
+    assert "install-rappel-ligue.sh" in ri.etat_rappel_ligue()
+    unites = ri.HOME_TEST / ".config" / "systemd" / "user"
+    unites.mkdir(parents=True)
+    (unites / "openride-rappel-ligue.timer").write_text("[Timer]\n", encoding="utf-8")
+    assert ri.etat_rappel_ligue() == "Rappel de la ligue : en place (samedi 18 h et dimanche midi)"
+
+
+def test_install_sh_puts_the_league_reminder_back_without_blocking():
+    texte = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
+    assert 'if ! PATH="${BIN_DIR}:${PATH}" bash "${SCRIPT_DIR}/install-rappel-ligue.sh"' in texte
+    assert 'OPENRIDE_NO_RAPPEL' in texte
+
+
 # --- lot RI1 (audit du 12/12) : carte locale dite en mots, skills prises dans le dépôt ---------------------
 
 def _faux_osm_local(proj: Path, sortie: str, code: int) -> None:
