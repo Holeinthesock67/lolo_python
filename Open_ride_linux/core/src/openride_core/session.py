@@ -70,7 +70,8 @@ from . import draft as draft_mod
 from . import road_cyclists as road_cyclists_mod
 from . import road_space as road_space_mod
 from . import traffic as traffic_mod
-from .wind import CALM, WindModel, apparent_yaw_deg, cross_component, grade_offset_pct, head_component, wind_frame
+from .wind import (CALM, WindModel, apparent_yaw_deg, cross_component, draft_grade_offset_pct, grade_offset_pct,
+                   head_component, wind_frame)
 from . import survivor as survivor_mod
 from .survivor import ME as SURVIVOR_ME, SurvivorError, SurvivorRace
 from .grandprix import ME as GP_ME, GpInput, GrandPrixError, GrandPrixMode, RiderIn as GpRider
@@ -414,7 +415,7 @@ class CoreSession:
         self._gravel_sent = 0.0       # part du gravel envoyée en SIM, après la borne commune
         self._gravel_stats = [0.0, 0.0, 0.0, 0]   # m non revêtus, m parcourus, somme des suppléments, pas SIM
         self._wind_pending = False    # trame `wind` décalée parce que la trame portait `devices`
-        self._draft = 0.0             # abri lissé derrière un bot (lot P3)
+        self._draft = 0.0             # abri lissé derrière un bot ou un véhicule (lot P3)
         self._draft_bot: str | None = None
         self._lane = self._rider_lane()   # écart à l'axe du cycliste (lot AS2)
         self.traffic: traffic_mod.Traffic | None = None   # circulation de la route (lot AS6)
@@ -424,6 +425,7 @@ class CoreSession:
         self._surface_widths: dict[str, float] | None = None   # largeurs des chemins du thème (option gravel)
         self._world_src: tuple[Route, Path, dict] | None = None   # route, dossier et manifeste du .world choisi
         self._suction = 0.0           # aspiration d'un véhicule qui double (lot AS6)
+        self._draft_used = 0.0        # abri de la physique au dernier pas : lissé + aspiration + baleine du WTF
         self._escorts: list[traffic_mod.Vehicle] = []   # voitures d'équipe du Grand Prix en cours (lot GP4)
         self._escort_shown: set[str] = set()            # coureurs dont la voiture est déjà devant eux (lot GP4)
         self._draft_w: int | None = None   # watts économisés à l'abri, à partir de 0,02 d'abri (lot AS5)
@@ -1873,7 +1875,7 @@ class CoreSession:
         self.bots = bots
         self._bot_ids_seen.update(b.id for b in bots)
         self._bot_cda = self._bot_cda_bases()
-        self._draft = 0.0
+        self._draft = self._draft_used = 0.0
         self._draft_w = None
         log.info("Bots de la séance : %s.", ", ".join(b.name for b in self.bots) or "aucun")
 
@@ -4830,11 +4832,18 @@ class CoreSession:
             if (self.wind.active and wcfg.feel == "grade") or draft > 0.0:
                 # Vent et abri ressentis : supplément de pente avant la limitation de variation et les
                 # bornes. Avec feel = "ftms", le vent part dans la commande 0x11 et seul l'abri passe ici.
-                head = self._head_mps if wcfg.feel == "grade" else 0.0
+                # Vent de la physique (0 vent coupé). Avec feel = "ftms", le trainer applique déjà tout le vent :
+                # seule la part de l'abri passe ici, calculée au vent apparent (audit du 12 décembre ; avant, sans
+                # vent : abri ressenti 2,4 fois trop faible par 6 m/s de face à 40 km/h).
+                head = self._head_mps if self.wind.active else 0.0
                 # Bonus de masse (Plume, Enclume) : supplément calculé à la masse de base (lot TT2, T-Q3).
                 feel_p = race.feel_params(self.physics.p, self._base_params) if race else self.physics.p
-                self._wind_offset = grade_offset_pct(self.physics.v, head, draft, alt,
-                                                     feel_p, wcfg.max_grade_offset_pct)
+                if wcfg.feel == "grade":
+                    self._wind_offset = grade_offset_pct(self.physics.v, head, draft, alt,
+                                                         feel_p, wcfg.max_grade_offset_pct)
+                else:
+                    self._wind_offset = draft_grade_offset_pct(self.physics.v, head, draft, alt,
+                                                               feel_p, wcfg.max_grade_offset_pct)
                 target += self._wind_offset
             if surfaced:
                 # Gravel ajouté au vent et à l'abri, le total sous la même borne (lot U21).
@@ -4869,6 +4878,11 @@ class CoreSession:
         s_before = self.physics.s
         ridden_before = (self.physics.distance, self.physics.v)
         self.physics.step(power_used, grade, alt, dt, alpha_draft=draft)
+        # Watts économisés avec la physique du pas (vent du Grand Prix compris, audit du 12 décembre), même abri
+        # `draft` que la physique (aspiration d'un véhicule et baleine du WTF comprises)
+        self._draft_used = draft
+        self._draft_w = (round(draft_saving_w(self.physics.v, alt, self.physics.p, draft, grade))
+                         if draft >= draft_mod.SHELTER_MIN else None)
         if race:   # temps gagné par le bonus, contre une ombre sans bonus (lot TT-BONUS)
             race.track_gain(self._t_session, self.physics.p, power_used, grade, alt, dt, draft, ridden_before,
                             (self.physics.distance, self.physics.v))
@@ -4882,8 +4896,6 @@ class CoreSession:
         if track is not None:   # rouler plus haut dans un virage allonge le tour (plan VD §4.2)
             self.physics.s = s_before + (self.physics.s - s_before) * track.progress_factor(
                 s_before, velodrome.height_on_track(self._lane.m))
-        self._draft_w = (round(draft_saving_w(self.physics.v, alt, self.physics.p, draft))
-                         if draft >= draft_mod.SAVED_W_MIN_DRAFT else None)
         if surfaced:
             ridden = self.physics.v * dt
             self._gravel_stats[1] += ridden
@@ -4952,7 +4964,7 @@ class CoreSession:
         if here:
             st.lat, st.lon, st.alt = here.lat, here.lon, here.alt_m
         if self.bots or self.traffic is not None:
-            st.draft = round(min(self._draft + self._suction, traffic_mod.VEHICLE_ALPHA_CAP), 3)
+            st.draft = round(self._draft_used, 3)   # l'abri de la physique (audit du 12 décembre)
             st.draft_bot = self._draft_bot if st.draft > 0.0 else None
             st.lane_m = round(self._lane_out(d * self._lane.m), 2)   # repère de la route : à rebours, à gauche de son axe
             st.draft_w = self._draft_w
@@ -4974,9 +4986,10 @@ class CoreSession:
                 cross_mps=round(self._cross_mps, 2) if self.wind.active else None,
                 wind_grade_pct=round(self._wind_offset, 2)
                 if (self.wind.active and wcfg.feel == "grade") or self.bots else None,
-                # abri des bots ; sans bot, seulement quand un véhicule abrite (lot AS6) : aucune clé en solo
-                draft=round(self._draft, 3) if self.bots or self._draft > 0.0 else None,
-                draft_w=self._draft_w if self.bots or self._draft > 0.0 else None,
+                # abri de la physique, le même que `draft_w` (audit du 12 décembre) ; sans bot, seulement quand un
+                # véhicule abrite ou aspire (lot AS6) : aucune clé en solo
+                draft=round(self._draft_used, 3) if self.bots or self._draft_used > 0.0 else None,
+                draft_w=self._draft_w if self.bots or self._draft_used > 0.0 else None,
                 surface=self._surface_here(route, st.s) if gcfg.mode != "off" else None,
                 gravel_grade_pct=round(self._gravel_offset, 2) if gcfg.mode != "off" else None,
                 hr_frozen=True if m.hr_bpm is None and getattr(m, "hr_frozen", False) else None,
