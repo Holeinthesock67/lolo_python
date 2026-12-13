@@ -712,3 +712,37 @@ def test_short_check_looks_for_the_update_and_routes_icons(ri):
     assert all(ok for _, ok, _ in ri.verifier_icones(ri.projet()))
     (ri.projet() / "scripts" / "install-icone-routes.sh").unlink()   # version d'avant MR1 : pas contrôlée
     assert [n for n, _, _ in ri.verifier_icones(ri.projet())] == ["L'icône « Mettre à jour » est en place"]
+
+
+# --- lot AG1 (audit de cohérence du 12/12) -----------------------------------------------------------------------
+
+def test_skills_copy_takes_the_most_recent_copy(ri):
+    """Copie du compte Claude (~/.claude/skills) ou du dépôt : la plus récente gagne, comme dans install-desktop.sh."""
+    depot = ROOT / "docs" / "skills" / "nouvelle-route"
+    compte = ri.HOME_TEST / ".claude" / "skills" / "nouvelle-route"
+    compte.mkdir(parents=True)
+    (compte / "SKILL.md").write_text("ancienne copie du compte\n", encoding="utf-8")
+    t_depot = (depot / "SKILL.md").stat().st_mtime
+    os.utime(compte / "SKILL.md", (t_depot - 3600, t_depot - 3600))
+    assert ri.sources_skills(ROOT)["nouvelle-route"] == depot
+    os.utime(compte / "SKILL.md", (t_depot + 3600, t_depot + 3600))
+    assert ri.sources_skills(ROOT)["nouvelle-route"] == compte
+    assert ri.sources_skills(ROOT)["revue-captures"] == ROOT / "docs" / "skills" / "revue-captures"
+
+
+def test_league_reminder_state_is_said_in_words(ri, monkeypatch):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    assert ri.etat_rappel_ligue().startswith("Rappel de la ligue : absent")
+    assert "install-rappel-ligue.sh" in ri.etat_rappel_ligue()
+    unites = ri.HOME_TEST / ".config" / "systemd" / "user"
+    unites.mkdir(parents=True)
+    (unites / "openride-rappel-ligue.timer").write_text("[Timer]\n", encoding="utf-8")
+    assert ri.etat_rappel_ligue() == "Rappel de la ligue : en place (samedi 18 h et dimanche midi)"
+
+
+def test_install_sh_puts_the_league_reminder_back_without_blocking():
+    texte = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
+    assert 'if ! PATH="${BIN_DIR}:${PATH}" bash "${SCRIPT_DIR}/install-rappel-ligue.sh"' in texte
+    assert 'OPENRIDE_NO_RAPPEL' in texte
+    desktop = (ROOT / "scripts" / "install-desktop.sh").read_text(encoding="utf-8")
+    assert '"${HOME}/.claude/skills/${skill}"' in desktop and "stat -c %Y" in desktop

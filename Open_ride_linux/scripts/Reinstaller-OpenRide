@@ -1356,18 +1356,19 @@ SKILLS = ("nouvelle-route", "revue-captures")
 
 
 def sources_skills(proj: Path) -> dict[str, Path]:
-    """Dossier de chaque skill de création de parcours : la copie du compte Claude synchronisée sur ce PC si
-    elle existe (`~/.claude/skills/…`, la plus à jour), sinon celle du dépôt (`docs/skills/`)."""
+    """Dossier de chaque skill de création de parcours : parmi la copie du compte Claude synchronisée sur ce PC
+    (`~/.claude/skills/…`) et celle du dépôt (`docs/skills/`), celle dont le SKILL.md est le plus récent (audit de
+    cohérence du 12/12, lot AG1 : même règle que scripts/install-desktop.sh ; avant, la copie du compte passait
+    toujours devant, même plus ancienne qu'une skill corrigée dans le dépôt et pas encore réimportée)."""
     out: dict[str, Path] = {}
     racine_claude = maison() / ".claude" / "skills"
     for nom in SKILLS:
         candidats = [racine_claude / nom] + sorted(racine_claude.glob(f"*/*/{nom}")) if racine_claude.is_dir() \
             else []
         candidats.append(proj / "docs" / "skills" / nom)
-        for c in candidats:
-            if (c / "SKILL.md").is_file():
-                out[nom] = c
-                break
+        presents = [c for c in candidats if (c / "SKILL.md").is_file()]
+        if presents:   # à date égale, l'ordre ci-dessus départage (max garde le premier)
+            out[nom] = max(presents, key=lambda c: (c / "SKILL.md").stat().st_mtime_ns)
     return out
 
 
@@ -1396,7 +1397,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 8   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 9   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
@@ -1679,6 +1680,16 @@ def installer_routes_livrees(proj: Path, journal: Journal, ui: Fenetres) -> str:
     return "Routes livrées : celles qui manquaient sont installées"
 
 
+def etat_rappel_ligue() -> str:
+    """Audit de cohérence du 12/12 (lot AG1) : le rappel de la ligue (minuteur systemd de l'utilisateur, posé par
+    scripts/install.sh depuis ce lot) est dit en mots au bilan ; son absence ne fait jamais échouer la réinstallation."""
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or maison() / ".config")
+    if (base / "systemd" / "user" / "openride-rappel-ligue.timer").is_file():
+        return "Rappel de la ligue : en place (samedi 18 h et dimanche midi)"
+    return ("Rappel de la ligue : absent (pas de notification le samedi ni le dimanche) ; "
+            "pour le remettre : scripts/install-rappel-ligue.sh")
+
+
 ICONES = {"openride-update": "« Mettre à jour »", "openride-mes-routes": "« Construire les routes »"}
 
 
@@ -1759,6 +1770,7 @@ def reinstaller(ui: Fenetres) -> int:
         ecrire_version_json(proj, choix, figees, godot, journal)
         etape = "routes livrées avec le jeu"
         faites.append(installer_routes_livrees(proj, journal, ui))   # lot J9-R8
+        faites.append(etat_rappel_ligue())   # lot AG1
         etape = "archive datée de la version"
         try:
             if choix.source == "disque" and choix.archive is not None:

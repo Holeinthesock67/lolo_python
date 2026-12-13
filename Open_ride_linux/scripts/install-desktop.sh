@@ -120,10 +120,22 @@ fi
 if [[ -f "${SCRIPT_DIR}/../docs/PROCEDURE_IA_REINSTALLATION.md" ]]; then
     cp -f "${SCRIPT_DIR}/../docs/PROCEDURE_IA_REINSTALLATION.md" "$(dirname "${REINSTALLER}")/PROCEDURE_IA.md"
 fi
+# Même règle que sources_skills de Reinstaller-OpenRide (lot AG1) : parmi la copie du compte Claude synchronisée sur ce
+# PC (~/.claude/skills) et celle du dépôt, la plus récente (date du SKILL.md) ; à date égale, celle du compte.
 for skill in nouvelle-route revue-captures; do
-    if [[ -f "${SCRIPT_DIR}/../docs/skills/${skill}/SKILL.md" ]]; then
+    src=""
+    src_date=-1
+    for cand in "${HOME}/.claude/skills/${skill}" "${HOME}"/.claude/skills/*/*/"${skill}" "${SCRIPT_DIR}/../docs/skills/${skill}"; do
+        [[ -f "${cand}/SKILL.md" ]] || continue
+        d="$(stat -c %Y "${cand}/SKILL.md" 2>/dev/null || echo 0)"
+        if (( d > src_date )); then
+            src="${cand}"
+            src_date="${d}"
+        fi
+    done
+    if [[ -n "${src}" ]]; then
         mkdir -p "$(dirname "${REINSTALLER}")/skills/${skill}"
-        cp -f "${SCRIPT_DIR}/../docs/skills/${skill}/"* "$(dirname "${REINSTALLER}")/skills/${skill}/"
+        cp -f "${src}/"* "$(dirname "${REINSTALLER}")/skills/${skill}/"
     fi
 done
 for entry in "${ENTRIES[@]}"; do

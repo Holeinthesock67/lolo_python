@@ -7,6 +7,9 @@
 # 4. vérifie Godot 4.7 (chemin demandé une fois, gardé dans [engine] godot de config.toml) ;
 # 5. installe les entrées de bureau (scripts/install-desktop.sh).
 # 6. installe l'icône « Construire les routes » et le pack vide ~/OpenRide/MesRoutes (scripts/install-icone-routes.sh).
+# 7. dit si la carte OpenStreetMap locale (Docker) est utilisable (lot MR20).
+# 8. installe le rappel de la ligue d'hiver, samedi 18 h et dimanche midi (scripts/install-rappel-ligue.sh, lot AG1) ;
+#    OPENRIDE_NO_RAPPEL=1 le saute.
 # Peut être relancé sans dommage. Variables : GODOT (chemin de Godot), OPENRIDE_VENV,
 # OPENRIDE_NO_PIP=1 (tests : pas de création du venv ni de pip, OPENRIDE_PYTHON donné).
 
@@ -90,6 +93,14 @@ fi
 # Jamais installé ici (sudo) : dit en mots ; sans lui, ces routes attendent, rien ne part vers un serveur public.
 if ! docker_msg="$("${PYTHON}" "${SCRIPT_DIR}/osm_local/osm_local.py" docker 2>&1)"; then
     say "attention : carte locale indisponible (${docker_msg}). Le jeu marche ; seules les routes à construire attendent."
+fi
+
+# 8. Rappel de la ligue d'hiver (lot CH7, remis à chaque installation depuis le lot AG1 : une réinstallation sur un PC
+# neuf le perdait sans le dire). Un échec (pas de systemd utilisateur) ne bloque pas l'installation du jeu.
+if [[ "${OPENRIDE_NO_RAPPEL:-0}" != "1" ]]; then
+    if ! PATH="${BIN_DIR}:${PATH}" bash "${SCRIPT_DIR}/install-rappel-ligue.sh" >/dev/null 2>&1; then
+        say "attention : le rappel de la ligue n'a pas pu être installé ; relancez scripts/install-rappel-ligue.sh."
+    fi
 fi
 
 say "terminé. Lancez OpenRide depuis le menu des applications, puis configurez vos appareils :"
