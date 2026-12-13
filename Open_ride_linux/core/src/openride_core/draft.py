@@ -34,6 +34,7 @@ position `s` moins `BIKE_LENGTH_M`.
 
 from __future__ import annotations
 
+import bisect
 import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -594,19 +595,75 @@ def update_lanes(runners: list[tuple[float, float, Lane]], dt: float, length_m: 
         return min(max(target, lo), hi)
 
     targets = []
+    near = _near_runners(runners, length_m, is_loop)
     for i, (s, v, lane) in enumerate(runners):
-        others = [r for j, r in enumerate(runners) if j != i]
         head, cross = wind_at(s) if wind_at else (0.0, 0.0)
-        target, passing = lane_target(s, v, lane, others, length_m, is_loop, head, cross)
+        target, passing = lane_target(s, v, lane, near[i], length_m, is_loop, head, cross)
         targets.append((on_path(s, lane, target), passing))
     for i, (s, v, lane) in enumerate(runners):
-        others = [r for j, r in enumerate(runners) if j != i]
+        others = near[i]
         target = on_path(s, lane, side_guard(s, lane, targets[i][0], others, length_m, is_loop))
         targets[i] = (target, targets[i][1])
         lane.blocked = blocked_by(s, v, lane, target, others, length_m, is_loop)
     for (_, _, lane), (target, passing) in zip(runners, targets):
         lane.target, lane.passing = target, passing
         step_lane(lane, target, dt)
+
+
+NEAR_MARGIN_M = 1.0   # lot PF2 : marge du tri par distance de `_near_runners`
+
+
+def _near_runners(runners: list[tuple[float, float, Lane]], length_m: float | None,
+                  is_loop: bool) -> list[list[tuple[float, float, Lane]]]:
+    """Lot PF2 (audit du 12/12 : pas du core de 3 à 4 ms en course à 11 bots, seuils de la SRS §14.1 dépassés) :
+    pour chaque coureur, les seuls autres qui peuvent compter dans son placement à ce pas, dans l'ordre de
+    `runners`. Aucune règle de `lane_target`, `side_guard`, `blocked_by` ni `third_abreast` ne regarde un coureur
+    plus loin que : les demi-longueurs et `VEHICLE_REJOIN_M`, plus la plus grande de `FOLLOW_LOOK_M` (roue à
+    prendre, paquet doublé) et de la distance de rapprochement sur le plus long regard (`SIDE_LOOK_S`, temps de se
+    décaler d'un véhicule, `SIDE_CLEAR_M` à `LANE_RATE_MPS` ; `BLOCK_LOOK_S` et `BLOCK_MIN_GAP_M`). Les autres
+    sont écartés avant les règles : même résultat, sans regarder 23 coureurs étalés sur le parcours."""
+    wmax = max([_wider(lane) for _, _, lane in runners] + [0.0])
+    look_s = max(SIDE_LOOK_S + SIDE_EXTRA_MARGIN * (PASS_OFFSET_M + 2.0 * wmax) / LANE_RATE_MPS
+                 + SIDE_CLEAR_M / LANE_RATE_MPS, BLOCK_LOOK_S)
+    floor_m = max(FOLLOW_LOOK_M, PASS_TOUCH_GAP_M, BLOCK_ESCAPE_GAP_M, SIDE_GUARD_M) + NEAR_MARGIN_M
+    extra_m = VEHICLE_REJOIN_M + BLOCK_MIN_GAP_M + NEAR_MARGIN_M
+    # Fenêtre large commune (plus grande longueur, plus grand écart de vitesse) cherchée dans les positions triées ;
+    # la règle exacte, par paire, ne regarde que ces candidats.
+    n = len(runners)
+    loop = bool(is_loop and length_m)
+    vs = [r[1] for r in runners]
+    wide = (max([r[2].length for r in runners] + [0.0])
+            + max(floor_m, extra_m + ((max(vs) - min(vs)) if vs else 0.0) * look_s))
+    pos = sorted(((r[0] % length_m if loop else r[0]), j) for j, r in enumerate(runners))
+    keys = [p for p, _ in pos]
+    out: list[list[tuple[float, float, Lane]]] = []
+    for i, (s, v, lane) in enumerate(runners):
+        if loop and 2.0 * wide >= length_m:
+            cand = range(n)
+        else:
+            c = s % length_m if loop else s
+            spans = [(c - wide, c + wide)]
+            if loop:
+                spans += [(c - wide + length_m, c + wide + length_m), (c - wide - length_m, c + wide - length_m)]
+            found = []
+            for lo, hi in spans:
+                found += [pos[k][1] for k in range(bisect.bisect_left(keys, lo), bisect.bisect_right(keys, hi))]
+            cand = sorted(found)
+        kept = []
+        for j in cand:
+            if j == i:
+                continue
+            r = runners[j]
+            d = r[0] - s
+            if loop:
+                d %= length_m
+                if d > length_m / 2.0:
+                    d -= length_m
+            reach = 0.5 * (lane.length + r[2].length)
+            if abs(d) <= reach + max(floor_m, extra_m + abs(v - r[1]) * look_s):
+                kept.append(r)
+        out.append(kept)
+    return out
 
 
 def side_guard(s: float, lane: Lane, target: float, others: Iterable[tuple[float, float, Lane]],
