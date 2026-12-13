@@ -477,6 +477,7 @@ class Builder:
                  has_precheck: bool | None = None, has_prefetch: bool | None = None):
         self.pack, self.out, self.run = pack, out, runner
         self.env = env if env is not None else tool_env()
+        self.local_map = self.env.get("OPENRIDE_OSM_LOCAL") == "1"   # carte locale de « Mes routes » (MR18)
         self.py = python_bin()
         self.has_precheck = compiler_has("route-precheck", self.env) if has_precheck is None else has_precheck
         self.has_prefetch = compiler_has("route-prefetch", self.env) if has_prefetch is None else has_prefetch
@@ -503,12 +504,12 @@ class Builder:
     def build_route(self, rid: str) -> RouteResult:
         """Une route, puis son dossier de travail effacé quoi qu'il arrive : la route utile est déjà rangée dans
         paquet/ par _store, le reste (build complet, copie du .world) ne sert plus (demande du 4/12 : disque)."""
-        local = self.env.get("OPENRIDE_OSM_LOCAL") == "1"
+        local = self.local_map
         try:
             with map_server_lock() if local else contextlib.nullcontext():
                 return self._build_route(rid)
         finally:
-            if self.env.get("OPENRIDE_OSM_LOCAL") == "1":
+            if local:
                 self.run([self.py, str(OSM_LOCAL), "arreter"], self.out / rid / "carte_locale_arret.log", 120,
                          self.env)
             self.timing.save()
@@ -524,7 +525,7 @@ class Builder:
             res.etat, res.raison = "ÉCHEC", f"recette absente : recettes/{rid}.toml"
             return res
 
-        local = self.env.get("OPENRIDE_OSM_LOCAL") == "1"
+        local = self.local_map
         if local:   # MR18 : zone de carte locale, puis son serveur
             if widen_from is not None:   # zone refaite : son serveur de la première passe d'abord arrêté
                 self.run([self.py, str(OSM_LOCAL), "arreter"], d / "carte_locale_arret.log", 120, self.env)
@@ -546,6 +547,9 @@ class Builder:
                 res.raison = "carte locale : " + res.etapes[-1].detail
                 return res
             self.env["OPENRIDE_OVERPASS_URLS"] = OSM_LOCAL_URL
+            # MR22 (13/12) : avec OPENRIDE_OSM_LOCAL=1, le compilateur (MR20) ignorait ce serveur et servait sa propre
+            # zone sur 8643 sous un verrou qu'un second client du même programme attendait sans fin (30 min, RÉSEAU).
+            self.env["OPENRIDE_OSM_LOCAL"] = "0"
             self.env["OPENRIDE_OSM_CACHE"] = str(zone_osm_cache(rid))
         if self.has_prefetch:   # A2 : cache OSM et MNT rempli d'abord, une panne réseau = RÉSEAU tout de suite
             # Sans reprise différée (10/12 : deux attentes de 30 min sous un délai de 51 min) ; mêmes codes que le
@@ -1169,6 +1173,7 @@ def _run_precheck(src: Path, rid: str, out: Path, project: Path, run: Callable[.
             Path(f.name).unlink(missing_ok=True)
             return (3 if netw else 2), {}, "carte locale : " + (lines[-1] if lines else f"code {prep.returncode}")
         env["OPENRIDE_OVERPASS_URLS"] = OSM_LOCAL_URL
+        env["OPENRIDE_OSM_LOCAL"] = "0"   # MR22 : le serveur de la zone, pas la carte automatique du compilateur
         env["OPENRIDE_OSM_CACHE"] = str(zone_osm_cache(rid))
     try:
         r = run([python_bin(), "-m", "openride_compiler", "route-precheck", str(src), "--only", rid, "--out", str(out),

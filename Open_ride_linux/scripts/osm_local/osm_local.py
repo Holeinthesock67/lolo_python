@@ -432,6 +432,9 @@ def servir(rid: str, wait_s: float = 30.0, port: int = PORT, name: str = CONTAIN
     if not (z / "zone.json").is_file():
         raise SystemExit(f"{rid} : zone pas préparée (osm_local.py preparer {rid})")
     require_docker()
+    # MR22 (13/12) : l'étiquette de l'image suit son contenu (MR20) ; une zone déjà prête sautait `ensure_image` de
+    # `preparer`, et « docker run » échouait (code 125) sur les 6 routes reconstruites après la mise à jour.
+    ensure_image()
     arreter(name)
     _docker("run", "-d", "--rm", "--name", name, "--user", f"{os.getuid()}:{os.getgid()}",
             "-p", f"127.0.0.1:{port}:{PORT}", "-v", f"{z / 'db'}:/db", IMAGE, capture_output=True)

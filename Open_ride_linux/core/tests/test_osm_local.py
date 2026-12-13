@@ -58,6 +58,28 @@ def test_ready_zone_is_reused_when_it_holds_the_new_rectangle(tmp_path, monkeypa
     assert ol.preparer("r", bbox=(45.2, 6.2, 45.8, 6.8)) == z
 
 
+def test_serving_a_ready_zone_builds_a_missing_image_first(tmp_path, monkeypatch):
+    """MR22 (13/12) : zone déjà prête, image d'une nouvelle étiquette absente : « docker run » échouait (code 125)."""
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path))
+    z = tmp_path / "zones" / "r"
+    (z / "db").mkdir(parents=True)
+    (z / "zone.json").write_text("{}")
+    calls = []
+    monkeypatch.setattr(ol, "require_docker", lambda: None)
+    monkeypatch.setattr(ol, "ensure_image", lambda: calls.append("image"))
+    monkeypatch.setattr(ol, "arreter", lambda name=None: calls.append("arreter"))
+
+    def docker(*args, **kw):
+        calls.append(args[0])
+        raise SystemExit("arrêt du test")
+    monkeypatch.setattr(ol, "_docker", docker)
+    try:
+        ol.servir("r", wait_s=0)
+    except SystemExit:
+        pass
+    assert calls[:3] == ["image", "arreter", "run"]
+
+
 def test_old_region_extracts_are_deleted(tmp_path, monkeypatch):
     import os
     monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path))
@@ -146,6 +168,31 @@ def test_builder_prepares_and_serves_the_local_map_before_the_network_steps(tmp_
     # panne qui ne vient pas du réseau : ENVIRONNEMENT, compté (MR20), plus RÉSEAU réessayé sans fin
     assert res.etat == "ENVIRONNEMENT" and "carte locale" in res.raison
     assert [s[0].split()[-1] for s in seen] == ["preparer", "arreter"]   # rien vers Overpass, serveur arrêté
+
+
+def test_compiler_steps_use_the_served_zone_not_the_compiler_auto_map(tmp_path, monkeypatch):
+    """MR22 (13/12) : avec OPENRIDE_OSM_LOCAL=1 hérité, le compilateur ignorait le serveur de la zone et prenait sa
+    carte automatique (8643), bloquée sur son verrou : 30 min puis RÉSEAU pour chaque route."""
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path / "ol"))
+    pack = mr.Pack(tmp_path / "MesRoutes")
+    pack.recettes.mkdir(parents=True)
+    (pack.recettes / "r.toml").write_text('name = "R"\n', encoding="utf-8")
+    seen = []
+
+    def run(cmd, log, timeout_s, env):
+        seen.append((cmd, dict(env)))
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("")
+        return (1 if "route-prefetch" in cmd else 0), False   # arrêt après l'étape réseau
+
+    b = mr.Builder(pack, tmp_path / "p", runner=run, env={"OPENRIDE_OSM_LOCAL": "1"}, has_precheck=True,
+                   has_prefetch=True)
+    b.build_route("r")
+    b.build_route("r")   # deuxième route : toujours la carte locale de « Mes routes »
+    prefetch = [env for cmd, env in seen if "route-prefetch" in cmd]
+    assert len(prefetch) == 2
+    assert all(e["OPENRIDE_OSM_LOCAL"] == "0" and e["OPENRIDE_OVERPASS_URLS"] == mr.OSM_LOCAL_URL for e in prefetch)
+    assert sum("servir" in cmd for cmd, _ in seen) == 2 and sum("arreter" in cmd for cmd, _ in seen) == 2
 
 
 def test_local_map_failure_in_creer_is_a_network_state(tmp_path, monkeypatch):

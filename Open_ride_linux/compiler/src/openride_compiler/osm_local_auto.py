@@ -44,6 +44,7 @@ AUTO_PORT = 8643
 AUTO_CONTAINER = "openride-osm-auto"
 AUTO_URL = f"http://127.0.0.1:{AUTO_PORT}/api/interpreter"
 
+_PROCESS_LOCK: dict[str, Any] = {"file": None, "users": 0}   # verrou du conteneur automatique, un par programme
 Box = tuple[float, float, float, float]   # (sud, ouest, nord, est) en degrés
 
 _BOX_RE = re.compile(r"\((-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)\)")
@@ -224,16 +225,21 @@ class LocalMap:
         """Un seul compilateur à la fois sur le conteneur automatique (gardé jusqu'à la fin du programme)."""
         if self._lock_file is not None:
             return
-        import fcntl
-        root = t.cache_root()
-        root.mkdir(parents=True, exist_ok=True)
-        f = open(root / "auto.lock", "a+")   # noqa: SIM115 - gardé ouvert jusqu'à la fin du programme
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            self.log("carte locale : une autre construction s'en sert, attente de sa fin")
-            fcntl.flock(f, fcntl.LOCK_EX)
-        self._lock_file = f
+        # MR22 (13/12) : verrou commun aux clients d'un même programme. Chaque client ouvrait le fichier : le second
+        # attendait le premier, du même programme, sans fin (route-prefetch bloqué 30 min, routes en RÉSEAU).
+        if _PROCESS_LOCK["file"] is None:
+            import fcntl
+            root = t.cache_root()
+            root.mkdir(parents=True, exist_ok=True)
+            f = open(root / "auto.lock", "a+")   # noqa: SIM115 - gardé ouvert jusqu'à la fin du programme
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                self.log("carte locale : une autre construction s'en sert, attente de sa fin")
+                fcntl.flock(f, fcntl.LOCK_EX)
+            _PROCESS_LOCK["file"] = f
+        _PROCESS_LOCK["users"] += 1
+        self._lock_file = _PROCESS_LOCK["file"]
 
     def _register_stop(self, t: ModuleType) -> None:
         if not self._stop_registered:
@@ -251,6 +257,9 @@ class LocalMap:
                 self._zone_lock.close()
             self._zone_lock = None
         if self._lock_file is not None:
-            with contextlib.suppress(OSError):
-                self._lock_file.close()
+            _PROCESS_LOCK["users"] -= 1
+            if _PROCESS_LOCK["users"] <= 0:
+                with contextlib.suppress(OSError):
+                    self._lock_file.close()
+                _PROCESS_LOCK.update(file=None, users=0)
             self._lock_file = None
