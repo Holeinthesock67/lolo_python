@@ -24,6 +24,7 @@ Configuration : ~/.ecriture.env (chmod 600), jamais sur GitHub :
   GEMINI_API_KEY=AIza...
   GEMINI_MODEL=gemini-3.8-flash
   MODE=test
+  AUDITEUR_PRENOM=...   (facultatif : prénom de l'auditeur, salué à l'ouverture)
 """
 import argparse
 import datetime as dt
@@ -71,11 +72,12 @@ def read_config():
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 cfg[k.strip()] = v.strip().strip("\"'")
-    for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "MODE"):
+    for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "MODE", "AUDITEUR_PRENOM"):
         if os.environ.get(k):
             cfg[k] = os.environ[k]
     return {"key": cfg.get("GEMINI_API_KEY", ""), "model": cfg.get("GEMINI_MODEL", DEFAULT_MODEL),
-            "mode": cfg.get("MODE", "test").lower()}
+            "mode": cfg.get("MODE", "test").lower(),
+            "auditeur": cfg.get("AUDITEUR_PRENOM", "")}
 
 
 # ---------- appel à Gemini ----------
@@ -308,6 +310,8 @@ def process(em, cfg, args, today):
                 return
 
     system = PROMPT_FILE.read_text(encoding="utf-8")
+    if cfg["auditeur"]:
+        system = system.rstrip() + f"\n\nPrénom de l'auditeur : {cfg['auditeur']}.\n"
     message = build_message(em, source, previous_openings(d, week), today, week)
     log(f"[{em['id']}] {week} : message de {len(message) // 1000} Ko (environ {len(message) // 4000} k jetons), mode {mode}")
     if args.dry_run:
