@@ -34,10 +34,10 @@ Clés de la sortie `--json` (stables) :
     target_w, delta_w}]}).
 Les puissances sont arrondies à 0,1 W, IF à 0,01, TSS à 0,1.
 
-Clé ajoutée par le lot P3, présente seulement si le journal porte `draft` (séance avec bots) :
-`draft_time_s`, secondes passées à l'abri (abri d'au moins 5 % de l'abri maximal) ; lot AS5 :
-`draft_kj`, énergie économisée à l'abri (kJ, au dixième), somme des `draft_w` relevés à 1 Hz (0 pour un
-journal antérieur au lot).
+Clé ajoutée par le lot P3, présente seulement si le journal porte `draft` (bots, véhicule) :
+`draft_time_s`, secondes passées à l'abri en roulant (abri d'au moins `draft.SHELTER_MIN`, 5 % du plafond de
+groupe, vitesse d'au moins `draft.SHELTER_MIN_SPEED_MPS`) ; lot AS5 : `draft_kj`, énergie économisée à l'abri
+(kJ, au dixième), somme des `draft_w` relevés à 1 Hz sur ces mêmes secondes (0 pour un journal antérieur au lot).
 
 Clés ajoutées par le lot M4, présentes seulement pour un journal qui porte ces informations
 (un journal antérieur donne exactement le même bilan qu'avant) :
@@ -69,6 +69,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..draft import SHELTER_MIN, SHELTER_MIN_SPEED_MPS
 from ..fit_export import summarize
 from ..journal import GAME_KINDS, TIMER_EVENTS, read_journal
 
@@ -272,7 +273,7 @@ def _avg_max(values: list[float]) -> dict[str, float] | None:
 
 
 PROFILE_POINTS = 50   # lot N20 : points de la courbe réduite du bilan (`power_profile`)
-DRAFT_MIN = 0.0225   # 5 % de l'abri maximal (0,45) : seuil de l'indicateur « Abri » du HUD
+DRAFT_MIN = SHELTER_MIN   # 5 % du plafond de groupe (0,55) : même seuil que « Abri 5 % » du HUD et que `draft_w`
 
 
 def intensity_tss(np_w: float, duration_s: float, ftp_w: float) -> tuple[float, float]:
@@ -346,10 +347,13 @@ def compute_summary(session: Session, ftp_w: float, source: str = "", raw: bool 
         out["hr_ignored_s"] = hr_ignored_s
     if session.devices:
         out["devices"] = _device_drops(session)
-    drafts = [r["draft"] for r in recs if r.get("draft") is not None]
-    if drafts:   # lot P3 : relevés à 1 Hz, abri compté à partir de 5 % (comme l'indicateur du HUD)
-        out["draft_time_s"] = sum(1 for d in drafts if d >= DRAFT_MIN)
-        out["draft_kj"] = round(sum(r.get("draft_w") or 0 for r in recs) / 1000.0, 1)   # W × 1 s par relevé
+    if any(r.get("draft") is not None for r in recs):
+        # lot P3 : relevés à 1 Hz, abri compté à partir de 5 % (comme l'indicateur du HUD), en roulant ; l'énergie
+        # sur les mêmes secondes (audit du 12 décembre : plus de kJ hors du temps « dans la roue »)
+        sheltered = [r for r in recs if (r.get("draft") or 0.0) >= DRAFT_MIN
+                     and (r.get("speed") or 0.0) >= SHELTER_MIN_SPEED_MPS]
+        out["draft_time_s"] = len(sheltered)
+        out["draft_kj"] = round(sum(r.get("draft_w") or 0 for r in sheltered) / 1000.0, 1)   # W × 1 s par relevé
     if session.ftp_tests:   # lot O10 : dernier résultat écrit
         out["ftp_test"] = {k: v for k, v in session.ftp_tests[-1].items() if k not in ("kind", "ts")}
     return out
@@ -482,7 +486,7 @@ def format_text(r: dict[str, Any]) -> str:
         if r["erg"]["note"]:
             lines.append(f"  ({r['erg']['note']})")
     if r.get("draft_time_s") is not None:
-        lines.append(f"Temps à l'abri derrière un bot : {_hms(r['draft_time_s'])}")
+        lines.append(f"Temps à l'abri : {_hms(r['draft_time_s'])}")
         if r.get("draft_kj") is not None:
             lines.append(f"Énergie économisée à l'abri : {r['draft_kj']:.1f} kJ")
     if r.get("devices"):

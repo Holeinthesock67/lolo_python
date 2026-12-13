@@ -51,7 +51,7 @@ Dans chaque copie de `Donnees/`, on retrouve exactement les dossiers de `~/OpenR
 1. Téléchargez le fichier `Reinstaller-OpenRide` joint à la dernière version sur GitHub (onglet « Releases », rubrique « Assets »). Il arrive dans Téléchargements.
 2. Dans le gestionnaire de fichiers, clic droit sur le fichier, **Propriétés**, cochez **Autoriser l'exécution du fichier comme un programme**. Puis clic droit, **Exécuter comme un programme**.
 3. Choisissez **Jeu de base depuis GitHub**, puis la version proposée par défaut (la dernière version validée).
-4. Le programme dit chaque étape en mots : récupération du jeu, Python et ses bibliothèques, Godot, icônes, routes livrées avec le jeu qui manquent (une panne de réseau ne bloque rien : « Mettre à jour » les remettra), vérification courte (dont les icônes « Mettre à jour » et « Construire les routes »). À la fin, il écrit « Tout est bon, vous pouvez rouler » ou l'étape qui a échoué et quoi faire.
+4. Le programme dit chaque étape en mots : récupération du jeu, Python et ses bibliothèques, Godot, icônes, routes livrées avec le jeu qui manquent (une panne de réseau ne bloque rien : « Mettre à jour » les remettra), vérification courte (dont les icônes « Mettre à jour » et « Construire les routes »), et une ligne qui dit si Docker est prêt pour construire des routes (jamais bloquant). À la fin, il écrit « Tout est bon, vous pouvez rouler » ou l'étape qui a échoué et quoi faire.
 5. Lancez OpenRide depuis son icône dans le menu des applications, puis appairez le trainer et le Click (guide d'utilisation, chapitre 3).
 
 Il faut Python 3.14 sur le PC (paquets `python3.14` et `python3.14-venv`) : s'il manque, le programme le dit et vous indique quoi installer.
@@ -109,6 +109,8 @@ Le programme **Réinstaller OpenRide** est rangé à trois endroits, pour rester
 2. à la racine du disque externe : `OpenRide/Reinstaller-OpenRide`, recopié à chaque grosse sauvegarde ;
 3. sur GitHub : joint à chaque version publiée (chapitre 2, étapes 1 et 2).
 
+Le LISEZMOI joint à une version GitHub est celui du jour de sa publication. Pour le remplacer par un LISEZMOI corrigé après coup : onglet **Actions** du dépôt, « Réinstaller OpenRide joint aux versions », **Run workflow**, avec l'étiquette de la version (par exemple `v6.0.1`) et `main` dans « LISEZMOI depuis ».
+
 **Pas à pas :**
 
 1. Fermez le jeu. Lancez le programme (icône, ou clic droit puis **Exécuter comme un programme** sur le disque externe).
@@ -145,7 +147,7 @@ Les outils de création de parcours (compilateur, recettes, bancs, et l'icône �
 
 **Envoi des captures de « Construire les routes ».** À la fin d'un passage, les rapports et les images sont archivés dans le passage (`~/OpenRide/MesRoutes/…/<passage>.tar.gz`), puis envoyés pour la revue des captures par la commande `MES_ROUTES_POUSSE` si elle est posée, sinon par `~/mesures-2026-11-01-auto/pousse_auto.sh`. Ce script est propre au PC : il n'est ni dans le dépôt ni dans la grosse sauvegarde, et aucune réinstallation ne le remet. Sans lui, le bilan du passage dit « archive prête, pas de commande de poussage » : les routes sont bien construites, seules les images n'arrivent pas à la revue. Il faut alors remettre ce script (ou poser `MES_ROUTES_POUSSE`), ou envoyer l'archive à la main.
 
-Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude. Une copie de leurs fichiers est gardée à trois endroits : dans le dépôt GitHub (`Open_ride_linux/docs/skills/`), sur le PC (`~/OpenRide/Outils/skills/`) et sur le disque externe (`OpenRide/Outils/skills/`, refaite à chaque grosse sauvegarde). Les deux dernières copies prennent la version la plus récente entre celle du dépôt et celle du compte synchronisée sur le PC (`~/.claude/skills/`). Si le compte les a perdus, réimportez-les dans Claude (**Réglages**, **Capacités**, **Skills**, puis importer le dossier de la skill).
+Les skills `nouvelle-route` et `revue-captures` vivent dans votre compte Claude. Une copie de leurs fichiers est gardée à trois endroits : dans le dépôt GitHub (`Open_ride_linux/docs/skills/`), sur le PC (`~/OpenRide/Outils/skills/`) et sur le disque externe (`OpenRide/Outils/skills/`, refaite à chaque grosse sauvegarde). Ces deux copies sont prises dans le dépôt (la référence, mise à jour par les PR) ; après un changement d'une skill dans le dépôt, réimportez-la dans votre compte Claude. Si le compte les a perdus, réimportez-les dans Claude (**Réglages**, **Capacités**, **Skills**, puis importer le dossier de la skill).
 
 **Faire faire le travail par une IA.** La fiche `docs/PROCEDURE_IA_REINSTALLATION.md` (copiée en `PROCEDURE_IA.md` sur le disque externe et dans `~/OpenRide/Outils/`) décrit pour un agent comme Claude Code chaque tâche de ce LISEZMOI, avec les commandes exactes, les vérifications et les interdits. Il suffit de lui dire : « Suis la fiche PROCEDURE_IA pour réinstaller OpenRide depuis le disque externe ».
 
