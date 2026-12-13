@@ -12,6 +12,10 @@ on:
       tag:
         description: "Étiquette de la version (par exemple v6.0.0)"
         required: true
+      lisezmoi_depuis:
+        description: "Facultatif (lot RI1) : branche ou commit d'où prendre le LISEZMOI, par exemple main, pour rafraîchir celui d'une version déjà publiée. Vide : celui de l'étiquette."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -27,6 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          LISEZMOI_DEPUIS: ${{ inputs.lisezmoi_depuis || '' }}
         run: |
           prog=Open_ride_linux/scripts/Reinstaller-OpenRide
           if [ ! -f "$prog" ]; then
@@ -35,4 +40,12 @@ jobs:
           fi
           python3 "$prog" --help > /dev/null
           cp Open_ride_linux/docs/INSTALLATION.md LISEZMOI.txt
+          # Lot RI1 (audit du 12/12) : relancer le workflow reprend le LISEZMOI de l'étiquette ; pour joindre un
+          # LISEZMOI corrigé après la publication, le prendre sur la branche ou le commit donné (le programme reste
+          # celui de l'étiquette).
+          if [ -n "$LISEZMOI_DEPUIS" ]; then
+            git fetch --depth 1 origin -- "$LISEZMOI_DEPUIS"
+            git show "FETCH_HEAD:Open_ride_linux/docs/INSTALLATION.md" > LISEZMOI.txt
+            echo "LISEZMOI pris sur $LISEZMOI_DEPUIS ($(git rev-parse --short FETCH_HEAD))"
+          fi
           gh release upload "$TAG" "$prog" LISEZMOI.txt --clobber --repo "$GITHUB_REPOSITORY"
