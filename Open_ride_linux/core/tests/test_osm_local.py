@@ -58,6 +58,28 @@ def test_ready_zone_is_reused_when_it_holds_the_new_rectangle(tmp_path, monkeypa
     assert ol.preparer("r", bbox=(45.2, 6.2, 45.8, 6.8)) == z
 
 
+def test_serving_a_ready_zone_builds_a_missing_image_first(tmp_path, monkeypatch):
+    """MR22 (13/12) : zone déjà prête, image d'une nouvelle étiquette absente : « docker run » échouait (code 125)."""
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path))
+    z = tmp_path / "zones" / "r"
+    (z / "db").mkdir(parents=True)
+    (z / "zone.json").write_text("{}")
+    calls = []
+    monkeypatch.setattr(ol, "require_docker", lambda: None)
+    monkeypatch.setattr(ol, "ensure_image", lambda: calls.append("image"))
+    monkeypatch.setattr(ol, "arreter", lambda name=None: calls.append("arreter"))
+
+    def docker(*args, **kw):
+        calls.append(args[0])
+        raise SystemExit("arrêt du test")
+    monkeypatch.setattr(ol, "_docker", docker)
+    try:
+        ol.servir("r", wait_s=0)
+    except SystemExit:
+        pass
+    assert calls[:3] == ["image", "arreter", "run"]
+
+
 def test_old_region_extracts_are_deleted(tmp_path, monkeypatch):
     import os
     monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path))
