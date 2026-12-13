@@ -1356,14 +1356,16 @@ SKILLS = ("nouvelle-route", "revue-captures")
 
 
 def sources_skills(proj: Path) -> dict[str, Path]:
-    """Dossier de chaque skill de création de parcours : la copie du compte Claude synchronisée sur ce PC si
-    elle existe (`~/.claude/skills/…`, la plus à jour), sinon celle du dépôt (`docs/skills/`)."""
+    """Dossier de chaque skill de création de parcours : celle du dépôt (`docs/skills/`, la référence, suivie par
+    les PR et réimportée dans le compte Claude), sinon la copie du compte Claude synchronisée sur ce PC
+    (`~/.claude/skills/…`). Même règle que scripts/install-desktop.sh (lot RI1, audit du 12/12 : la copie du
+    compte passait avant et gardait une skill périmée tant qu'elle n'était pas réimportée)."""
     out: dict[str, Path] = {}
     racine_claude = maison() / ".claude" / "skills"
     for nom in SKILLS:
-        candidats = [racine_claude / nom] + sorted(racine_claude.glob(f"*/*/{nom}")) if racine_claude.is_dir() \
-            else []
-        candidats.append(proj / "docs" / "skills" / nom)
+        candidats = [proj / "docs" / "skills" / nom]
+        if racine_claude.is_dir():
+            candidats += [racine_claude / nom] + sorted(racine_claude.glob(f"*/*/{nom}"))
         for c in candidats:
             if (c / "SKILL.md").is_file():
                 out[nom] = c
@@ -1679,6 +1681,23 @@ def installer_routes_livrees(proj: Path, journal: Journal, ui: Fenetres) -> str:
     return "Routes livrées : celles qui manquaient sont installées"
 
 
+def etat_carte_locale(proj: Path, journal: Journal) -> str | None:
+    """Lot RI1 (audit du 12/12) : dit en mots si Docker est prêt pour la carte OpenStreetMap locale. Jamais
+    bloquant : le jeu roule sans Docker ; seules les routes à construire attendent. Ni la réinstallation ni
+    install.sh n'installent Docker. None pour une version du jeu d'avant la carte locale (lot MR18)."""
+    script = proj / "scripts" / "osm_local" / "osm_local.py"
+    if not script.is_file():
+        return None
+    py = proj / "core" / ".venv" / "bin" / "python"
+    r = journal.lancer([py if py.exists() else sys.executable, script, "docker"], timeout=60)
+    if r.returncode == 0:
+        return "Carte locale pour construire des routes : Docker prêt"
+    raison = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()
+    return ("Carte locale pour construire des routes : pas prête (" + (raison[-1][:200] if raison else
+            f"code {r.returncode}") + "). Le jeu roule quand même ; installez Docker (LISEZMOI chapitre 8) "
+            "pour « Construire les routes » et les routes à construire")
+
+
 ICONES = {"openride-update": "« Mettre à jour »", "openride-mes-routes": "« Construire les routes »"}
 
 
@@ -1759,6 +1778,9 @@ def reinstaller(ui: Fenetres) -> int:
         ecrire_version_json(proj, choix, figees, godot, journal)
         etape = "routes livrées avec le jeu"
         faites.append(installer_routes_livrees(proj, journal, ui))   # lot J9-R8
+        carte = etat_carte_locale(proj, journal)   # lot RI1 : Docker dit en mots, jamais bloquant
+        if carte:
+            faites.append(carte)
         etape = "archive datée de la version"
         try:
             if choix.source == "disque" and choix.archive is not None:
