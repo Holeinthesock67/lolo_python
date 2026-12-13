@@ -1,6 +1,6 @@
 # PF2 : course à 11 bots moins lourde pour le core, banc des effets d'écran du dessin animé
 
-- PR : à venir ; audit : `AUDIT_QUALITE_PERF_EN_JEU_2026-12-12` (fil du 12/12) ; version : 6.0.2
+- PR : #1415 ; audit : `AUDIT_QUALITE_PERF_EN_JEU_2026-12-12` (fil du 12/12) ; version : 6.0.2
 - CHANGELOG (section « Modifié ») :
   - Courses à beaucoup de coureurs : le calcul de chaque pas est plus court (placement des coureurs lointains non
     examiné, vitesse d'équilibre du Grand Prix calculée plus vite), sans aucun changement de comportement.
