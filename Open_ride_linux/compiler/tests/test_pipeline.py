@@ -261,3 +261,16 @@ def test_road_stacked_far_above_another_is_left_alone():
     assert alt[j] - alt[k] > 10.0
 
 
+
+
+def test_bridge_profile_keeps_one_altitude_for_two_passes_of_the_same_road():
+    """MR22 (lac de Varèse, 13/12) : le profil des ponts relissait l'altitude brute et défaisait l'altitude commune
+    des deux passages ; la masse noire était toujours là après MR21."""
+    from openride_compiler.bridges import apply_bridge_profile
+    route = compile_route(_repass_route(4.6)[0]).route
+    apply_bridge_profile(route, [[route["length_m"] - 300.0, route["length_m"] - 260.0]])
+    x, z, alt = (np.array(route[k]) for k in ("x", "z", "alt_m"))
+    for k in range(len(x)):
+        near = np.flatnonzero((np.hypot(x - x[k], z - z[k]) < 8.0) & (np.abs(np.arange(len(x)) - k) * 10 > 100))
+        if len(near) and -950 < z[k] < -650:
+            assert np.abs(alt[near] - alt[k]).max() < 0.3, (k, alt[near], alt[k])

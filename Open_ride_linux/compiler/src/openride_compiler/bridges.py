@@ -116,13 +116,17 @@ def apply_bridge_profile(route: dict[str, Any], spans: list[list[float]]) -> int
     """
     if not spans:
         return 0
-    from .pipeline import _smooth_altitude
+    from .pipeline import _smooth_altitude, _unify_repasses
 
     s = route_s(route)
     alt = np.asarray(route["alt_m"], dtype=float)
     raw = route.get("alt_raw_m")
     if raw is not None and len(raw) == len(s) and len(s) >= C.SAVGOL_WINDOW:
         new = _smooth_altitude(flatten_spans(s, np.asarray(raw, dtype=float), spans), s)
+        # MR22 (Varèse, 13/12) : le lissage repris de l'altitude brute défaisait l'altitude commune des deux passages
+        # d'une même route (`pipeline._unify_repasses`) dès qu'il y avait un pont : grande masse noire toujours là.
+        if "x" in route and "z" in route and len(route["x"]) == len(s):
+            new, _ = _unify_repasses(new, np.asarray(route["x"], float), np.asarray(route["z"], float), s)
     else:
         new = flatten_spans(s, alt, spans)
     loop = route.get("type") == "loop"
