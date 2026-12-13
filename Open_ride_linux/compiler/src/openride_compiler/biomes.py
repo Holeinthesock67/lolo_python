@@ -97,6 +97,7 @@ CLASS_BIOME: dict[int, tuple[str | None, ...]] = {
     OSM_SAND: ("sand_desert",) * 6,
     VOLCANIC_BARE: ("volcanic",) * 6,
 }
+NO_KOPPEN = "sans_donnee"   # code de la table des biomes régionaux pour un point hors de la carte de Köppen
 NODATA_CLASS = GRASS    # pixel sans donnée, ou pas de WorldCover (repli OSM et altitude)
 
 
@@ -147,7 +148,10 @@ def regional_rule(lat: np.ndarray, lon: np.ndarray, codes: Sequence[str | None] 
         out[inside] = index[z.biome]
     if (out >= 0).any():
         code = codes if codes is not None else koppen.codes(la, lo)
-        ok = np.array([k >= 0 and code[i] in rules[k].koppen for i, k in enumerate(out.tolist())], dtype=bool)
+        # `sans_donnee` : la carte embarquée n'a pas de pixel (petite île : Oahu, Maui, MR21) ; le point tombait alors
+        # dans la bande de latitude « aride », dont les arbres et la prairie donnent la savane.
+        ok = np.array([k >= 0 and (code[i] if code[i] is not None else NO_KOPPEN) in rules[k].koppen
+                       for i, k in enumerate(out.tolist())], dtype=bool)
         out[~ok] = -1
     return out
 

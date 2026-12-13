@@ -91,6 +91,11 @@ func _test_bridge(route) -> void:
 	var idx := (skirt[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
 	_check(idx == full - pairs * 12, "pas de talus sur le tablier (%d intervalles retirés, %d indices sur %d)" % [pairs, idx, full])
 	_check((skirt[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == cuts * 4, "talus gardé hors du pont (sommets inchangés)")
+	var all_deck := PackedByteArray()
+	all_deck.resize(cuts)
+	all_deck.fill(1)
+	_check(RoadBuilder.build_skirt_arrays(road, all_deck).is_empty(),
+		"tronçon tout entier sur un pont (Keys, MR21) : pas de surface de talus sans triangle")
 	var beside := BridgeMesh.cuts_on_deck(road, [_bridge_on(route, 200.0, 300.0, 8.0)], route, RoadBuilder.VERTS_PER_SECTION)
 	var above := BridgeMesh.cuts_on_deck(road, [_bridge_on(route, 200.0, 300.0, 0.0, 6.0)], route, RoadBuilder.VERTS_PER_SECTION)
 	var n_beside := 0
