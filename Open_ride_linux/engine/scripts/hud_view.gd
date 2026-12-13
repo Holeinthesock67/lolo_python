@@ -170,6 +170,7 @@ var bots_wbal: Array[ColorRect] = []
 var jerseys_label: Label
 var _bots_view: Array = []
 var _bots_hud: Dictionary = {}
+var _drawn_marks: Array = []   # points des bots dessinés sur le profil (lot PF1)
 var _erg_active := false
 # Blocs segment et bonus (Lot T9)
 var panel_segment: Panel
@@ -385,11 +386,34 @@ func _draw_neighbor_arrow(arrow: Control) -> void:
 func update_bots(view: Array, race: Dictionary = {}) -> void:
 	_build_ui()
 	_bots_view = view
-	_bots_hud = BotHudModel.view(view, race)
+	# Lot PF1 (audit perf du 12/12) : appelé à chaque image ; le profil n'est redessiné que si un point de bot y
+	# change de colonne ou de couleur, et l'encart replacé que si son contenu a changé.
+	var marks := _profile_marks_key()
+	if profile_panel != null and marks != _drawn_marks:
+		_drawn_marks = marks
+		profile_panel.queue_redraw()
+	var hud_v: Dictionary = BotHudModel.view(view, race)
+	if hud_v == _bots_hud:
+		return
+	_bots_hud = hud_v
 	panel_bots.visible = bool(_bots_hud["visible"])
 	_layout_right_column()
-	if profile_panel != null:
-		profile_panel.queue_redraw()
+
+
+## Colonnes et couleurs des points des bots sur le profil d'altitude, comme _on_profile_draw les place.
+func _profile_marks_key() -> Array:
+	var out: Array = []
+	if _profile_data.is_empty():
+		return out
+	var cols: int = (_profile_data.get("alts", PackedFloat64Array()) as PackedFloat64Array).size()
+	var from_m: float = float(_profile_data.get("from_m", 0.0))
+	var to_m: float = float(_profile_data.get("to_m", 0.0))
+	if cols < 2 or to_m <= from_m:
+		return out
+	for mark in BotsViewModel.profile_marks(_bots_view, from_m, to_m, _last_profile_dir):
+		out.append([clampi(int(round((float(mark["rel_m"]) - from_m) / (to_m - from_m) * float(cols - 1))), 0, cols - 1),
+			mark["color"]])
+	return out
 
 
 ## Hauteur de l'écran en unités du HUD : au moins 720 (étirement canvas_items et expand, base 1280 × 720).
@@ -486,8 +510,9 @@ func _layout_bots_panel(top: float, avail: float) -> void:
 		bots_jerseys[i].color = JERSEY_COLORS.get(jersey, UiTheme.INK)
 		bots_arrows[i].position = Vector2(193.0, y + 5.0)
 		bots_arrows[i].modulate = r["color"]
-		bots_arrows[i].set_meta("dir", dir)
-		bots_arrows[i].queue_redraw()
+		if str(bots_arrows[i].get_meta("dir", "")) != dir:   # lot PF1 : redessinée seulement si le sens change
+			bots_arrows[i].set_meta("dir", dir)
+			bots_arrows[i].queue_redraw()
 		bots_wbal_bg[i].position = Vector2(26.0, y + 26.0)
 		bots_wbal[i].size.x = bots_wbal_bg[i].size.x * maxf(wbal, 0.0)
 		y += BotHudModel.BOT_ROW
@@ -800,14 +825,20 @@ func _create_metric(parent: Control, label_text: String, default_val: String,
 ## Écrit la valeur d'une métrique des colonnes et réduit sa police, de 2 en 2 depuis sa taille de départ,
 ## jusqu'à ce que libellé et valeur tiennent dans la largeur de la colonne.
 func _set_metric(val: Label, text: String) -> void:
+	# Lot PF1 (audit perf du 12/12) : même texte, même taille ; la surcharge de police posée à chaque trame relançait la
+	# mise en forme du texte et du panneau (8 valeurs, 30 fois par seconde).
+	if val.text == text and val.has_meta("fitted"):
+		return
 	val.text = text
+	val.set_meta("fitted", true)
 	var caption: Label = val.get_meta("caption")
 	var avail := COLUMN_W - 2.0 * COLUMN_PAD - METRIC_SEP - caption.get_minimum_size().x
 	var font := val.get_theme_font("font")
 	var size: int = val.get_meta("font_max")
 	while size > METRIC_MIN_FONT and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > avail:
 		size -= 2
-	val.add_theme_font_size_override("font_size", size)
+	if not val.has_theme_font_size_override("font_size") or val.get_theme_font_size("font_size") != size:
+		val.add_theme_font_size_override("font_size", size)
 
 
 ## Teinte du texte d'une zone (0 = Z1), encre du HUD sans zone.
@@ -893,6 +924,7 @@ func update_display(state: Dictionary, erg_eval: Dictionary, route: Variant = nu
 			alt_max_label.text = "%.0f m" % float(_profile_data.get("alt_max", 0.0))
 		if profile_panel != null:
 			profile_panel.queue_redraw()
+			_drawn_marks = _profile_marks_key()
 
 
 func _on_profile_draw() -> void:

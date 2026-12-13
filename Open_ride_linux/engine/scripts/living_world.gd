@@ -37,6 +37,9 @@ const PerfProbe := preload("res://scripts/perf_probe.gd")
 
 const NEIGH_PERIOD_S := 0.5
 
+## Lot PF1 : pas du décalage de l'ombre des nuages sur le terrain avant de le reposer (m ; ombre floue de plusieurs
+## dizaines de mètres, un pas d'un demi-mètre ne se voit pas).
+const CLOUD_SHADOW_STEP_M := 0.5
 var wind = WindModel.new()
 var wind_view = WindViewModel.new()
 var enabled := true
@@ -196,7 +199,14 @@ func step(now_s: float, dt_s: float, cam_pos: Vector3, cam_s: float, rider_v: fl
 	if terrain_material is ShaderMaterial:
 		var shadow := SkyClouds.terrain_shadow_params(sky_material, str(living.get("clouds", "off")))
 		for key in shadow:
-			(terrain_material as ShaderMaterial).set_shader_parameter(key, shadow[key])
+			# Lot PF1 (audit perf du 12/12) : posé au changement seul ; le décalage des nuages (high) quand il a avancé
+			# de CLOUD_SHADOW_STEP_M, et non à chaque image : biome_textures.gd le recopie sur chaque tuile du sol.
+			var val = shadow[key]
+			var old_val = (terrain_material as ShaderMaterial).get_shader_parameter(key)
+			if old_val != null and typeof(old_val) == typeof(val) and (old_val == val or (val is Vector2
+					and (val as Vector2).distance_to(old_val) < CLOUD_SHADOW_STEP_M)):
+				continue
+			(terrain_material as ShaderMaterial).set_shader_parameter(key, val)
 	if sound_player != null:
 		if now_s - _neigh_at >= NEIGH_PERIOD_S:
 			_neigh_at = now_s

@@ -97,8 +97,26 @@ func _run() -> void:
 	var gaps_ok := true
 	for i in range(1, c.size()):
 		gaps_ok = gaps_ok and c[i]["t"] - c[i - 1]["t"] >= LoadGuard.MIN_GAP_S - 0.05
-	_check(gaps_ok and c.size() == 4, "40 ms pendant 30 s : 4 coupes espacées d'au moins 3 s (%d)" % c.size())
-	_check(g.shed == ["ssil", "ssao", "glow", "msaa"], "ordre de coupe SSIL, SSAO, glow, MSAA (%s)" % str(g.shed))
+	_check(gaps_ok and c.size() == 5, "40 ms pendant 30 s : 5 coupes espacées d'au moins 3 s (%d)" % c.size())
+	_check(g.shed == ["ssil", "ssao", "brume", "glow", "msaa"], "ordre de coupe SSIL, SSAO, brume, glow, MSAA (%s)" % str(g.shed))
+
+	# Lot PF1 (journaux du 6/12) : glow coupé pour 0,0 ms, rendu au calme, puis jamais recoupé (plus d'oscillation).
+	g = LoadGuard.new({"glow": true})
+	c = _feed(g, 13.5, 3.0)
+	_check(c.size() == 1 and c[0]["effect"] == "glow", "13,5 ms : glow coupé (%s)" % str(c))
+	_feed(g, 13.5, 3.0)
+	_check(g.useless == ["glow"], "gain du glow 0,0 ms : noté inutile (%s)" % str(g.useless))
+	c = _feed(g, 8.0, 12.0)
+	_check(c.size() == 1 and c[0]["action"] == "restore" and g.shed.is_empty(), "calme : glow rendu (%s)" % str(c))
+	c = _feed(g, 13.5, 30.0)
+	_check(c.is_empty() and g.shed.is_empty(), "nouvelle saturation : glow inutile jamais recoupé (%s)" % str(c))
+	# Un effet utile (gain 1,5 ms) reste recoupable.
+	g = LoadGuard.new({"glow": true})
+	_feed(g, 13.5, 3.0)
+	_feed(g, 12.0, 3.0)
+	_check(g.useless.is_empty(), "gain de 1,5 ms : glow pas inutile")
+	g.reset({"glow": true})
+	_check(g.useless.is_empty() and g.shed.is_empty(), "reset : liste des inutiles vidée")
 
 	# Un pic court ne coupe rien : la moyenne sur 3 s reste sous le seuil.
 	g = LoadGuard.new(high)
@@ -133,15 +151,19 @@ func _run() -> void:
 	var vp := SubViewport.new()
 	root.add_child(vp)
 	g = LoadGuard.new(high)
-	_feed(g, 40.0, 12.0)
+	_feed(g, 40.0, 15.0)
 	g.apply(high, env, vp, true)
 	_check(not env.ssil_enabled and not env.ssao_enabled and not env.glow_enabled
 		and vp.msaa_3d == RenderQuality.MSAA[2] and vp.scaling_3d_scale == 1.0,
 		"tout coupé : SSIL, SSAO, glow éteints, MSAA 2×, résolution native")
+	_check(env.volumetric_fog_enabled and is_equal_approx(env.volumetric_fog_length,
+		float(RenderQuality.VOLUMETRIC[LoadGuard.FOG_SHED]["length_m"])), "brume coupée : brume légère (%.0f m)" % env.volumetric_fog_length)
 	g.reset(high)
 	g.apply(high, env, vp, true)
 	_check(env.ssil_enabled and env.ssao_enabled and env.glow_enabled == bool(high["glow"])
 		and vp.msaa_3d == RenderQuality.MSAA[int(high["msaa"])], "remis à zéro : effets du préréglage rendus")
+	_check(is_equal_approx(env.volumetric_fog_length, float(RenderQuality.VOLUMETRIC["full"]["length_m"])),
+		"remis à zéro : brume du high rendue (%.0f m)" % env.volumetric_fog_length)
 	_check(LoadGuard.log_line({"action": "cut", "effect": "ssil", "gpu_ms": 15.04}, 40.25)
 		== "[charge] t=40.2 s coupé : SSIL (GPU 15.0 ms en moyenne sur 3 s)", "ligne du journal horodatée")
 	vp.queue_free()
