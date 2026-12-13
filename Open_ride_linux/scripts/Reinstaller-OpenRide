@@ -1398,7 +1398,7 @@ def _version_programme(chemin: Path) -> int:
         return 0
 
 
-REVISION = 8   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
+REVISION = 9   # augmentée à chaque changement de ce programme (la copie la plus récente gagne)
 
 
 def remettre_profils_rapides(journal: Journal) -> str:
@@ -1681,6 +1681,16 @@ def installer_routes_livrees(proj: Path, journal: Journal, ui: Fenetres) -> str:
     return "Routes livrées : celles qui manquaient sont installées"
 
 
+def etat_rappel_ligue() -> str:
+    """Audit de cohérence du 12/12 (lot AG1) : le rappel de la ligue (minuteur systemd de l'utilisateur, posé par
+    scripts/install.sh depuis ce lot) est dit en mots au bilan ; son absence ne fait jamais échouer la réinstallation."""
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or maison() / ".config")
+    if (base / "systemd" / "user" / "openride-rappel-ligue.timer").is_file():
+        return "Rappel de la ligue : en place (samedi 18 h et dimanche midi)"
+    return ("Rappel de la ligue : absent (pas de notification le samedi ni le dimanche) ; "
+            "pour le remettre : scripts/install-rappel-ligue.sh")
+
+
 def etat_carte_locale(proj: Path, journal: Journal) -> str | None:
     """Lot RI1 (audit du 12/12) : dit en mots si Docker est prêt pour la carte OpenStreetMap locale. Jamais
     bloquant : le jeu roule sans Docker ; seules les routes à construire attendent. Ni la réinstallation ni
@@ -1778,6 +1788,7 @@ def reinstaller(ui: Fenetres) -> int:
         ecrire_version_json(proj, choix, figees, godot, journal)
         etape = "routes livrées avec le jeu"
         faites.append(installer_routes_livrees(proj, journal, ui))   # lot J9-R8
+        faites.append(etat_rappel_ligue())   # lot AG1
         carte = etat_carte_locale(proj, journal)   # lot RI1 : Docker dit en mots, jamais bloquant
         if carte:
             faites.append(carte)

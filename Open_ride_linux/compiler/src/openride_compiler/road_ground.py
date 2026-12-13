@@ -26,7 +26,7 @@ facteur et ne tenait pas les deux bornes en pente raide : 10 m de maille, route 
 l'appui d'abord, la chaussée ensuite : la première borne a le dernier mot (jamais de sol sur la route). Une tuile
 entière se règle en `TILE_ROUNDS` paires (conflits des deux bornes résolus) ; les carrés du monde ouvert en une
 seule, si bien que la valeur finale d'un sommet ne dépend que du relief à deux cases de lui (trois cases de plus tout
-autour : bords communs identiques), la balade les reprenant ensuite sur sa route (`worldgen/session_ground.py`). Un
+autour : bords communs identiques), la balade les reprenant ensuite sur sa route (`worldgen/session_ground.py`, retiré avec le monde ouvert au lot MO3). Un
 pied de talus encore trop bas (épingle plus serrée que la maille) est compté (`left_low`). Les sommets sont repérés par leurs indices dans une grille globale
 (`step` mètres depuis l'origine du repère) : deux tuiles voisines reçoivent la même valeur sur leur bord commun.
 """

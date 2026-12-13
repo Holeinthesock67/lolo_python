@@ -16,6 +16,8 @@ identifiant (décision du 4/12 : pas de relance du support GitHub, dépôt priv�
 | Fichier « Réinstaller OpenRide » joint aux versions | téléchargeable par tous | téléchargeable seulement connecté à GitHub (navigateur) |
 | Disque externe et archive datée du PC | sans réseau | **inchangés** : c'est la voie de secours |
 | CI (GitHub Actions) | gratuite (dépôt public) | minutes comptées (voir étape 5) |
+| `mes_routes.py livrer` (route acceptée → PR) | `git push` d'une branche et `gh pr create` depuis le PC | refusé avec le seul jeton **en lecture seule** : livrer depuis un fil Claude (accès GitHub du compte), ou avec les identifiants git en écriture que le PC a déjà (étape 2) ; ne jamais donner l'écriture au jeton de `~/.config/openride/github-jeton` |
+| « Construire les routes » | captures envoyées par `~/mesures-2026-11-01-auto/pousse_auto.sh` vers les fichiers du projet | à vérifier le jour J : script propre au PC, hors dépôt ; inchangé s'il ne passe pas par GitHub |
 
 En place depuis la 6.0.0 (PR « Désinstallation et dépôt privé », #1331) : `Reinstaller-OpenRide` et `update.sh` lisent un
 jeton en lecture seule (`OPENRIDE_GITHUB_JETON`, sinon `~/.config/openride/github-jeton`, sinon `gh auth token`) et
