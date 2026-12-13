@@ -130,6 +130,15 @@ def grade_offset_pct(v: float, head_mps: float, alpha_draft: float, alt_m: float
     return max(-max_offset_pct, min(max_offset_pct, offset))
 
 
+def draft_grade_offset_pct(v: float, head_mps: float, alpha_draft: float, alt_m: float,
+                           p: PhysicsParams, max_offset_pct: float) -> float:
+    """Part de l'abri seule du supplément de pente (`feel = "ftms"` : le trainer applique déjà le vent) :
+    `−100 · ½ ρ CdA α va|va| / (m g)` au vent apparent `va = v + head_mps`, bornée à ± `max_offset_pct`."""
+    delta = aero_force_delta(v, head_mps, alpha_draft, alt_m, p) - aero_force_delta(v, head_mps, 0.0, alt_m, p)
+    offset = 100.0 * delta / (p.mass_kg * G)
+    return max(-max_offset_pct, min(max_offset_pct, offset))
+
+
 def wind_frame(sample: WindSample, head_mps: float) -> dict[str, float]:
     """Objet `wind` de la trame `state`, aux arrondis du contrat (révision 1.3)."""
     return {"speed_mps": round(sample.speed_mps, 2), "from_deg": round(sample.from_deg % 360.0, 1),

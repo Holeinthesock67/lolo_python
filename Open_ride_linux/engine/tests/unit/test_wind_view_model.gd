@@ -86,6 +86,9 @@ func _test_draft() -> void:
 	var v: Dictionary = vm.view({"draft": 0.165}, 0.0, 0.0)
 	_check(v["draft_text"] == "Abri 30 %" and v["visible"], "draft 0,165 : « Abri 30 %% » (%s)" % v["draft_text"])
 	_check(vm.view({"draft": 0.01}, 0.0, 0.1)["draft_text"] == "", "draft 0,01 : rien sous 5 %")
+	# seuil unique avec le core (draft.SHELTER_MIN 0,0275, audit du 12/12) : 0,02 arrondissait à « Abri 5 % »
+	_check(vm.view({"draft": 0.02}, 0.0, 0.15)["draft_text"] == "", "draft 0,02 : rien sous le seuil du core")
+	_check(vm.view({"draft": 0.0275}, 0.0, 0.17)["draft_text"] == "Abri 5 %", "draft 0,0275 : « Abri 5 % »")
 	_check(vm.view({"draft": 0.45}, 0.0, 0.2)["draft_text"] == "Abri 80 %", "draft 0,45 : « Abri 80 % » (lot AS4)")
 	_check(vm.view({"draft": 0.55}, 0.0, 0.3)["draft_text"] == "Abri 100 %", "draft 0,55, cœur d'un groupe : « Abri 100 % »")
 	# Lot AS5 : watts économisés sous la pastille, seulement avec elle

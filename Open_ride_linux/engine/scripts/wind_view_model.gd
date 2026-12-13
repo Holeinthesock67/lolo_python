@@ -29,6 +29,7 @@ const VERDICT_THRESHOLD_MPS := 1.0
 const VERDICT_HYSTERESIS_MPS := 0.3
 const DIRECTION_TEXTS := {"face": "de face", "dos": "de dos", "travers gauche": "de gauche", "travers droit": "de droite"}
 const DRAFT_MAX := 0.55   # plafond de l'abri au cœur d'un groupe (lot AS4, choix du propriétaire du 31 octobre)
+const DRAFT_MIN := 0.0275   # « à l'abri » : 5 % de DRAFT_MAX, même seuil que draft.SHELTER_MIN du core (audit du 12/12)
 const TONES := {"favorable": "good", "defavorable": "bad", "neutre": "neutral"}
 
 var _wire_at_s: float = -INF
@@ -128,7 +129,7 @@ func view(state: Dictionary, heading_deg: float, now_s: float) -> Dictionary:
 
 	var draft_text := ""
 	var d: Variant = state.get("draft", null)
-	if _is_number(d):
+	if _is_number(d) and float(d) >= DRAFT_MIN:
 		var pct := roundi(clampf(float(d) / DRAFT_MAX, 0.0, 1.0) * 20.0) * 5
 		if pct >= 5:
 			draft_text = "Abri %d %%" % pct
