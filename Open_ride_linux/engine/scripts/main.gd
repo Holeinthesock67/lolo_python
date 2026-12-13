@@ -130,6 +130,12 @@ var _route_id_requested = null
 ## Profil d'altitude du dernier parcours chargé, pour la carte de détail des menus : {id, profile}.
 var _route_profile := {}
 var _menu_dirty := false   # contenu du menu à redessiner à la prochaine image (_flush_menu)
+## Lot PF1 : empreinte du dernier contenu dessiné du menu et des pastilles des appareils (_flush_menu).
+var _menu_sig := 0
+var _menu_dev_sig := 0
+var _menu_dev_ms := 0
+const MENU_DEVICES_HZ := 4
+const MENU_MAX_FPS := 30   # images/s sous un menu plein écran (lot PF1, _cap_menu_fps)
 ## Mises à jour du menu depuis la dernière ligne [perf-menu] (toutes les 30 s, avec [perf-rendu]).
 var _menu_perf := {"n": 0, "total_ms": 0.0, "max_ms": 0.0, "screen": ""}
 ## Monde ouvert (lot W10) : suit les révisions du monde que le générateur prolonge ; inactif hors monde ouvert.
@@ -1239,15 +1245,30 @@ func _flush_menu() -> void:
 		return
 	_menu_dirty = false
 	if not menu_view.visible:
+		_menu_sig = 0   # menu caché : redessiné en entier à son retour
 		return
 	var st: Dictionary = menu_flow.state()
 	if st["card"].has("id") and st["card"]["id"] == _route_profile.get("id"):
 		st["card"]["profile"] = _route_profile["profile"]
-	var t0 := Time.get_ticks_usec()
 	# Photos de la séance qui vient de finir (photo_moments_model.gd) dans l'encart du résultat ; pas dans le
 	# bilan d'une séance de l'Historique. Une autre source de lignes (ligue, CH4) s'ajoute à la suite.
-	menu_view.summary.result_lines = PhotoMomentsModel.photo_lines(photo_moments.photos, photo_moments.folder) \
+	var lines: Array = PhotoMomentsModel.photo_lines(photo_moments.photos, photo_moments.folder) \
 		if str(st["screen"]) == "summary" else []
+	# Lot PF1 (audit perf du 12/12) : chaque trame `state` (30 Hz) demande un rafraîchissement ; le menu n'est
+	# redessiné que si ce qu'il montre a changé (écran Prêt 5,5 ms et bilan 30 à 90 ms, 29 fois par seconde avant).
+	# Les pastilles des appareils (écrans DEVICES_SCREENS), seules à suivre la trame, au plus MENU_DEVICES_HZ fois/s.
+	var sig := hash([st, lines, menu_flow.shown_summary(), menu_flow.show_details, str(_last_state.get("mode", "")),
+		menu_view.size])
+	var dev_sig := hash(menu_view.devices.model.rows(_last_state)) if str(st["screen"]) in MenuView.DEVICES_SCREENS else 0
+	var now_ms := Time.get_ticks_msec()
+	if sig == _menu_sig and (dev_sig == _menu_dev_sig or now_ms - _menu_dev_ms < 1000 / MENU_DEVICES_HZ):
+		_menu_dirty = dev_sig != _menu_dev_sig   # pastilles changées trop tôt : redessinées à une image suivante
+		return
+	_menu_sig = sig
+	_menu_dev_sig = dev_sig
+	_menu_dev_ms = now_ms
+	var t0 := Time.get_ticks_usec()
+	menu_view.summary.result_lines = lines
 	menu_view.update_display(st, _last_state, menu_flow.shown_summary(), menu_flow.show_details)
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	_menu_frame_ms = ms
@@ -1355,6 +1376,7 @@ func _process_frame(delta: float) -> void:
 	_menu_frame_ms = 0.0
 	_flush_menu()
 	var menu_shown: bool = menu_flow.is_visible() or (world_menu_view != null and world_menu_view.visible)
+	_cap_menu_fps()
 	var mouse := DisplayMode.mouse_mode(menu_shown)
 	if Input.mouse_mode != mouse:
 		Input.mouse_mode = mouse
@@ -1474,6 +1496,20 @@ func _process_frame(delta: float) -> void:
 		StallWatch.step("arches et portiques")
 		segment_markers.update(s_route, _last_state.has("powerup"))
 		PerfProbe.mark_since("arches", "", t_step)
+
+
+## Lot PF1 (audit perf du 12/12) : sous un menu plein écran, le décor du fond (99 000 arbres en high) est dessiné à
+## MENU_MAX_FPS images/s au lieu de 60 (44 à 48 i/s mesurées sous le menu le 8/12, carte saturée pour un fond qui
+## avance à 4 m/s). Jamais pendant un chargement, un préchauffage ou la préparation des graphismes (une étape par
+## image), ni en mode test ou sous la sonde des bancs.
+func _cap_menu_fps() -> void:
+	var cap := 0
+	if not ipc.test_mode and not PerfProbe.active and menu_view != null and _full_screen_menu() \
+			and _load_plan.pending() == 0 and _warmup.pending() == 0 and streamer.pending_count() == 0 \
+			and _route_job.is_empty() and not (_graphics_prep != null and _graphics_prep.running):
+		cap = MENU_MAX_FPS
+	if Engine.max_fps != cap and not ipc.test_mode:
+		Engine.max_fps = cap
 
 
 ## Décor vivant (lot P16), une fois par image : vent, herbe, nuages, ambiance sonore.

@@ -12,6 +12,10 @@ extends RefCounted
 ## LOW_HOLD_S (il ne refera pas dépasser GPU_HIGH_MS), ou, si la scène s'est allégée depuis, sous GPU_LOW_MS
 ## pendant LOW_HOLD_S. Jamais deux changements à moins de MIN_GAP_S ; la fenêtre repart de zéro après chaque
 ## changement, pour mesurer le nouvel état. Coupé dans config.toml par `[render] load_guard = false` (mesures des préréglages).
+##
+## Audit perf du 12/12 (lot PF1) : un effet dont la coupe a fait gagner moins de USELESS_GAIN_MS n'est plus coupé
+## de la séance (le glow coupé pour 0,0 ms puis rendu, puis recoupé, toutes les 20 à 40 s dans les journaux du
+## 6/12 : un halo qui clignotait pour rien) ; la brume volumétrique « full » du high peut passer en « light ».
 ## Pas de class_name : charger par preload("res://scripts/load_guard.gd").
 
 const RenderQuality := preload("res://scripts/render_quality.gd")
@@ -24,9 +28,13 @@ const WINDOW_S := 3.0
 const LOW_HOLD_S := 10.0
 const MIN_GAP_S := 3.0
 ## Ordre de coupe, du plus cher au moins visible ; « msaa » passe de 4× (ou 8×) à 2×.
-const SHED_ORDER := ["ssil", "ssao", "glow", "msaa"]
-const LABELS := {"ssil": "SSIL", "ssao": "SSAO", "glow": "glow", "msaa": "MSAA 2×"}
+const SHED_ORDER := ["ssil", "ssao", "brume", "glow", "msaa"]
+const LABELS := {"ssil": "SSIL", "ssao": "SSAO", "brume": "brume légère", "glow": "glow", "msaa": "MSAA 2×"}
 const MSAA_SHED := 2
+## Brume volumétrique coupée : « full » (grille 64, 1 200 m) devient « light » (grille 48, 600 m).
+const FOG_SHED := "light"
+## Gain en dessous duquel une coupe n'a servi à rien : l'effet n'est plus coupé de la séance (lot PF1).
+const USELESS_GAIN_MS := 0.3
 
 var enabled := true
 ## Effets coupés, dans l'ordre de coupe (le dernier revient le premier).
@@ -41,6 +49,8 @@ var gain_measured := {}
 var _cost_ms := {}          # effet -> gain mesuré après sa coupe (ms)
 var _pending := ""          # effet coupé dont le gain n'est pas encore mesuré
 var _before_ms := 0.0       # moyenne qui a déclenché la coupe de `_pending`
+## Effets dont la coupe n'a rien fait gagner (lot PF1) : plus jamais coupés jusqu'au prochain `reset`.
+var useless: Array[String] = []
 
 
 ## `img` : QualityPresets.image du préréglage ; seuls ses effets allumés peuvent être coupés.
@@ -54,6 +64,7 @@ func reset(img: Dictionary, forward_plus := true) -> void:
 	shed.clear()
 	_available.clear()
 	_cost_ms.clear()
+	useless.clear()
 	_pending = ""
 	for e in SHED_ORDER:
 		if is_available(e, img, forward_plus):
@@ -67,6 +78,8 @@ static func is_available(e: String, img: Dictionary, forward_plus: bool) -> bool
 	match e:
 		"ssil", "ssao":
 			return forward_plus and str(img.get(e, "off")) != "off"
+		"brume":
+			return forward_plus and str(img.get("fog_volumetric", "off")) == "full"
 		"glow":
 			return bool(img.get("glow", false))
 		"msaa":
@@ -93,6 +106,8 @@ func step(gpu_ms: float, delta_s: float) -> Dictionary:
 	if full and _pending != "":
 		_cost_ms[_pending] = maxf(_before_ms - avg, 0.0)
 		gain_measured = {"action": "gain", "effect": _pending, "gpu_ms": avg, "gain_ms": _cost_ms[_pending]}
+		if float(_cost_ms[_pending]) < USELESS_GAIN_MS and not useless.has(_pending):
+			useless.append(_pending)   # rendu au calme comme les autres, jamais recoupé ensuite
 		_pending = ""
 	# Le calme se compte dès la première image (le critère du gain, une fois ce gain mesuré) ; la saturation
 	# attend une fenêtre pleine.
@@ -103,8 +118,8 @@ func step(gpu_ms: float, delta_s: float) -> Dictionary:
 		_low_s = 0.0
 	if _since_change_s < MIN_GAP_S - 1e-6:
 		return {}
-	if full and avg > GPU_HIGH_MS and shed.size() < _available.size():
-		var e := _available[shed.size()]
+	var e := _next_to_cut()
+	if full and avg > GPU_HIGH_MS and e != "":
 		shed.append(e)
 		_pending = e
 		_before_ms = avg
@@ -112,6 +127,14 @@ func step(gpu_ms: float, delta_s: float) -> Dictionary:
 	if _low_s >= LOW_HOLD_S - 1e-6:
 		return _changed("restore", shed.pop_back(), avg)
 	return {}
+
+
+## Prochain effet à couper dans l'ordre de SHED_ORDER : allumé, pas encore coupé, pas inutile ; "" sinon.
+func _next_to_cut() -> String:
+	for e in _available:
+		if not shed.has(e) and not useless.has(e):
+			return e
+	return ""
 
 
 ## Temps GPU moyen (ms) de la fenêtre, pondéré par la durée des images.
@@ -138,6 +161,8 @@ func apply(img: Dictionary, env: Environment, viewport: Viewport, forward_plus: 
 	env.ssil_enabled = is_available("ssil", img, forward_plus) and not shed.has("ssil")
 	env.ssao_enabled = is_available("ssao", img, forward_plus) and not shed.has("ssao")
 	env.glow_enabled = is_available("glow", img, forward_plus) and not shed.has("glow")
+	if is_available("brume", img, forward_plus):
+		RenderQuality.apply_volumetric(env, FOG_SHED if shed.has("brume") else str(img["fog_volumetric"]), forward_plus)
 	viewport.msaa_3d = RenderQuality.MSAA[MSAA_SHED if shed.has("msaa") else int(img["msaa"])]
 
 

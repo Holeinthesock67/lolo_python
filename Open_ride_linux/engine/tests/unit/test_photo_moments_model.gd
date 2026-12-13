@@ -110,6 +110,6 @@ func _run() -> void:
 		"main.gd : aucune photo en mode test ni sans écran")
 	_check(main_code.contains("BgTasks.add(func() -> void:\n\t\tDirAccess.make_dir_recursive_absolute(dir)"),
 		"main.gd : écriture du JPEG hors de l'image")
-	_check(main_code.contains("menu_view.summary.result_lines = PhotoMomentsModel.photo_lines(photo_moments.photos, photo_moments.folder)")
-		and main_code.contains("if str(st[\"screen\"]) == \"summary\" else []"),
+	_check(main_code.contains("var lines: Array = PhotoMomentsModel.photo_lines(photo_moments.photos, photo_moments.folder)")
+		and main_code.contains("menu_view.summary.result_lines = lines") and main_code.contains("if str(st[\"screen\"]) == \"summary\" else []"),
 		"main.gd : ligne des photos dans l'encart du résultat, bilan de la séance seulement")

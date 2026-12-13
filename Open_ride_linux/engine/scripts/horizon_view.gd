@@ -173,12 +173,19 @@ func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam != null and cam.far < EXTENT_M:
 		cam.far = EXTENT_M
+	# Lot PF1 (audit perf du 12/12) : paramètres reposés seulement quand ils changent (brouillard et soleil bougent
+	# au plus quelques fois par seconde, atmosphere_view.gd).
 	if env != null:
-		material.set_shader_parameter("haze_color", env.fog_light_color)
-		material.set_shader_parameter("fog_begin_m", env.fog_depth_begin)
-		material.set_shader_parameter("fog_end_m", env.fog_depth_end)
+		_set_param("haze_color", env.fog_light_color)
+		_set_param("fog_begin_m", env.fog_depth_begin)
+		_set_param("fog_end_m", env.fog_depth_end)
 	if sun != null:
-		material.set_shader_parameter("sun_dir", sun.global_transform.basis.z)
+		_set_param("sun_dir", sun.global_transform.basis.z)
+
+
+func _set_param(key: String, val) -> void:
+	if material.get_shader_parameter(key) != val:
+		material.set_shader_parameter(key, val)
 
 
 func _exit_tree() -> void:
