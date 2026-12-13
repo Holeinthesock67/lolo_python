@@ -57,7 +57,9 @@ def truncate(text, limit):
 
 
 def compile_keywords(keywords):
-    """'mot*' = préfixe, sinon mot entier. Insensible à la casse."""
+    """'mot*' = préfixe, sinon mot entier. Insensible à la casse. None si liste vide."""
+    if not keywords:
+        return None
     parts = []
     for k in keywords:
         if k.endswith("*"):
@@ -86,18 +88,6 @@ def run_ytdlp(args, timeout=300):
                           capture_output=True, text=True, timeout=timeout)
 
 
-def yt_channel_id(handle, cache):
-    if handle in cache:
-        return cache[handle]
-    res = run_ytdlp(["--print", "channel_id", "--playlist-items", "1",
-                     f"https://www.youtube.com/@{handle}/videos"], timeout=120)
-    lines = res.stdout.strip().splitlines()
-    if res.returncode != 0 or not lines:
-        raise RuntimeError(f"chaîne @{handle} introuvable ({res.stderr.strip()[-150:]})")
-    cache[handle] = lines[0]
-    return lines[0]
-
-
 def vtt_to_text(vtt):
     out, prev = [], None
     for line in vtt.splitlines():
@@ -120,7 +110,8 @@ def yt_transcript(url, lang):
         files = sorted(Path(tmp).glob("*.vtt"))
         if not files:
             return None
-        return vtt_to_text(files[0].read_text(encoding="utf-8", errors="ignore"))
+        text = vtt_to_text(files[0].read_text(encoding="utf-8", errors="ignore"))
+        return text or None
 
 
 def yt_list_videos(src, cache):
@@ -214,7 +205,8 @@ def cmd_check(cfg):
         except Exception as exc:
             print(f"ERREUR  {src['name']} — {exc}")
     save_json(d / "yt_channels.json", cache)
-    print(f"\n{ok}/{len(cfg['sources'])} sources fonctionnelles.")
+    active = sum(1 for s in cfg["sources"] if s.get("enabled", True))
+    print(f"\n{ok}/{active} sources actives fonctionnelles.")
 
 
 def cmd_collect(cfg):
@@ -263,7 +255,7 @@ def cmd_collect(cfg):
                 log(f"  {src['name']} / {title[:40]} : aucun texte, ignoré")
                 seen[iid] = NOW.isoformat()
                 continue
-            if src.get("filter") and not kw.search(f"{title}\n{body}"):
+            if src.get("filter") and kw and not kw.search(f"{title}\n{body}"):
                 seen[iid] = NOW.isoformat()
                 continue
             new_items.append({
@@ -291,8 +283,8 @@ def cmd_collect(cfg):
     clean_old_files(cfg, d)
 
 
-KEEP_DAYS = 60
-HARD_MAX_TOTAL_CHARS = 450000   # garde-fou : au-delà, le script risque de ne plus pouvoir être écrit   # fichiers de veille gardés sur le Pi ; la compilation n'utilise que 7 jours
+KEEP_DAYS = 60                  # fichiers de veille gardés sur le Pi ; la compilation n'utilise que 7 jours
+HARD_MAX_TOTAL_CHARS = 450000   # garde-fou : au-delà, le script risque de ne plus pouvoir être écrit
 
 
 def clean_old_files(cfg, d):
@@ -359,6 +351,8 @@ def cmd_build_week(cfg, days):
              f"Période : du {start} au {today} — {len(items)} éléments, dont {cut} tronqués.", "",
              "## Sources et positions", ""]
     for src in cfg["sources"]:
+        if not src.get("enabled", True):
+            continue
         n = sum(1 for it in items if it["source"] == src["name"])
         lines.append(f"- **{src['name']}** — camp : {src['camp']} — {src['these']} ({n} éléments)")
     lines += ["", "## Contenus", ""]

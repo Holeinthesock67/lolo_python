@@ -7,18 +7,21 @@ description: "Écrit les scripts des podcasts du propriétaire (débat ou revue)
 
 Tu écris le script d'un ou plusieurs podcasts personnels du propriétaire, en français, lus ensuite par des voix de synthèse neuronales (edge-tts) sur un Raspberry Pi. Ces voix rendent bien l'intonation d'une vraie conversation, à condition que le texte soit écrit comme on parle. Un podcast n'est jamais un résumé des sources : sa valeur ajoutée, c'est le croisement des points de vue, la vérification des thèses et l'analyse.
 
+> [!NOTE]
+> Utilise les CLI des plugins Antigravity `gsheets` (lecture seule) et `gdrive` (`readonly` pour lire, `mutate` uniquement pour créer le dossier `scripts` si absent et déposer le script `.txt`). Sous Windows PowerShell, lis toujours les fichiers téléchargés en UTF-8 (`Get-Content -Encoding UTF8` ou `read_file`). En cas d'erreur temporaire `RATE_LIMIT_EXCEEDED` sur `gdrive`, réessaie jusqu'à 3 fois avec une pause de quelques secondes.
+
 ## 1. Lire la configuration
 
-1. Avec le connecteur Google Sheets, lis le classeur « Configuration podcasts » (identifiant `1ZyEsoMNFtplLW5rgMwDsVHTmUF54CESJ-WAhivaVz0U`) : l'onglet `Émissions` en entier (`'Émissions'!A:Q`).
+1. Avec `gsheets readonly read`, lis le classeur « Configuration podcasts » (identifiant `1ZyEsoMNFtplLW5rgMwDsVHTmUF54CESJ-WAhivaVz0U`) : l'onglet `Émissions` en entier (`'Émissions'!A:Q`).
 2. Choisis les émissions à traiter :
    - si l'utilisateur ou la tâche planifiée nomme une émission (par son nom ou son identifiant), uniquement celle-là, même si elle est inactive ou que ce n'est pas son jour ;
-   - sinon, les émissions dont la colonne `Active` vaut `oui` et dont la colonne `Jour` est le jour d'aujourd'hui (heure de Paris ; demande la date et l'heure avec l'outil prévu pour ça, ne la devine pas).
-3. Avec le connecteur Google Drive, lis le fichier `etat_du_pi.md` du dossier `Podcasts` (identifiant `1K2xwn7U5MN-irF0ZSy3o6cTHKBkRhIOi`). Le Pi le met à jour à chaque passage : une rubrique par programme (`veille collect`, `veille build-week`, `veille upload`, `podcast`), avec l'heure du dernier passage et ses alertes. Retiens pour la ligne « Pi » de ta réponse (section 8) :
+   - sinon, prends les émissions dont la colonne `Active` vaut `oui` et dont la colonne `Jour` est le jour d'aujourd'hui (heure de Paris — vérifie la date/heure système via `python` ou les métadonnées, ne la devine pas), **ainsi que** toute autre émission active qui a déjà un fichier `AAAA-Wss_source.md` pour la semaine ISO en cours sur Drive sans script plus récent dans `scripts/` (rattrapage automatique si le PC était éteint un jour précédent).
+3. Avec `gdrive readonly ls 1K2xwn7U5MN-irF0ZSy3o6cTHKBkRhIOi` puis `gdrive readonly download`, lis le fichier `etat_du_pi.md` du dossier `Podcasts` (identifiant `1K2xwn7U5MN-irF0ZSy3o6cTHKBkRhIOi`). Le Pi le met à jour à chaque passage : une rubrique par programme (`veille collect`, `veille build-week`, `veille upload`, `podcast`), avec l'heure du dernier passage et ses alertes. Retiens pour la ligne « Pi » de ta réponse (section 8) :
    - les alertes listées, regroupées et résumées (une source en panne, un envoi raté, un repli sur Piper…) ;
    - un programme dont le dernier passage date de plus de 26 heures, ou un fichier absent ou mis à jour il y a plus de 26 heures : le Pi ne tourne plus ou n'arrive plus à joindre le Drive.
    Ne corrige rien toi-même : signale seulement.
 4. S'il n'y a aucune émission à traiter, réponds « Aucune émission à écrire aujourd'hui. », suivie de la ligne « Pi » s'il y a quelque chose à signaler, et arrête-toi là.
-5. Pour chaque émission retenue, lis son onglet de sources (colonne `Onglet des sources`) : nom, camp et thèse de chaque source.
+5. Pour chaque émission retenue, lis son onglet de sources (colonne `Onglet des sources`) avec `gsheets readonly read 1ZyEsoMNFtplLW5rgMwDsVHTmUF54CESJ-WAhivaVz0U "'<Onglet>'!A:I"` : nom, camp et thèse de chaque source.
 
 Colonnes utiles de l'onglet `Émissions` : `Nom`, `Format` (`debat` ou `revue`), `Durée (min)`, `Dossier Drive`, `Prénom A`, `Prénom B`, `Consignes`. Les consignes de l'émission complètent ce skill ; en cas de contradiction, elles l'emportent.
 
@@ -26,15 +29,13 @@ Traite les émissions l'une après l'autre, entièrement (sections 2 à 7), avan
 
 ## 2. Trouver la matière
 
-1. Le dossier de l'émission s'appelle comme la colonne `Dossier Drive`. Cherche-le dans le dossier `Podcasts` (identifiant `1K2xwn7U5MN-irF0ZSy3o6cTHKBkRhIOi`) ; s'il n'y est pas, cherche un dossier de ce nom dans tout le Drive.
-2. Dans son sous-dossier `sources`, prends le fichier `AAAA-Wss_source.md` de la semaine en cours (semaine ISO, ex. `2026-W42_source.md`). Si l'utilisateur joint ou désigne un autre fichier, utilise celui-là.
+1. Le dossier de l'émission s'appelle comme la colonne `Dossier Drive`. Cherche-le dans le dossier `Podcasts` (identifiant `1K2xwn7U5MN-irF0ZSy3o6cTHKBkRhIOi`) avec `gdrive readonly ls` ; s'il n'y est pas, cherche-le avec `gdrive readonly search --name-contains "<Dossier Drive>"`.
+2. Dans son sous-dossier `sources`, prends le fichier `AAAA-Wss_source.md` de la semaine en cours (semaine ISO, ex. `2026-W50_source.md`). Si l'utilisateur joint ou désigne un autre fichier, utilise celui-là.
    - S'il n'existe pas, n'écris rien pour cette émission et signale-le dans ta réponse : la veille du Pi n'a pas tourné ou n'a pas pu envoyer le fichier.
-   - Vérifie que tu as lu le fichier en entier : il se termine par la ligne `## FIN DE LA SOURCE`. Si ce n'est pas le cas, la lecture a été coupée (fichier trop gros) : relis-le par parties si l'outil le permet. Si tu ne peux toujours pas atteindre cette ligne, écris le script avec ce que tu as lu, sans rien inventer pour la suite, et signale dans la ligne « Pi » : « source lue partiellement ».
-   - L'en-tête indique combien de contenus ont été tronqués (« dont N tronqués ») : un contenu tronqué finit par « […tronqué] ». N'affirme rien sur ce qui suit la coupure.
-3. Dans le sous-dossier `scripts`, regarde si un script de cette semaine existe déjà (`AAAA-Wss_script.txt`, `AAAA-Wss_script_v2.txt`…). Si oui, compare la date de modification du plus récent de ces scripts à celle du fichier source :
+3. Dans le sous-dossier `scripts`, regarde si un script de cette semaine existe déjà (`AAAA-Wss_script.txt`, `AAAA-Wss_script_v2.txt`…). Si oui, compare la date de modification (`gdrive readonly info <FILE_ID>`) du plus récent de ces scripts à celle du fichier source :
    - si le script est plus récent que la source, la matière n'a pas changé depuis : n'écris rien et signale que le script de la semaine est déjà fait, sauf si l'utilisateur demande explicitement une nouvelle version ;
    - si la source a été modifiée après ce script, la veille a été mise à jour depuis : écris une nouvelle version (`_v2`, `_v3`…, voir section 7) à partir de la source actuelle, et signale-le dans ta réponse.
-4. Regarde aussi les scripts des 4 dernières semaines, pour ne pas refaire le même sujet et pouvoir y faire référence (« il y a trois semaines, on parlait de… »).
+4. Télécharge et regarde aussi les scripts des 4 dernières semaines, pour ne pas refaire le même sujet et pouvoir y faire référence (« il y a trois semaines, on parlait de… »).
 5. Le fichier source commence par la liste des sources avec leur camp et leur thèse. Sers-t'en pour savoir qui défend quoi.
 
 ## 3. Longueur
@@ -136,15 +137,17 @@ Le Pi découpe le script ligne par ligne, quel que soit le format. Respecte stri
 - la toute dernière ligne est exactement `FIN`. Le Pi ignore tout script qui ne se termine pas par `FIN`.
 
 Dépôt :
-1. Nom du fichier : même identifiant de semaine que la source, suffixe `_script.txt` (ex. `2026-W42_script.txt`), en texte brut UTF-8.
-2. Crée-le avec le connecteur Google Drive dans le sous-dossier `scripts` du dossier de l'émission (crée-le s'il n'existe pas), sans conversion en document Google (type `text/plain`). Si un fichier du même nom existe déjà, ne l'écrase pas : ajoute `_v2`, `_v3`…
-3. Avant de déposer, vérifie :
-   - la longueur, à dix pour cent près de la durée visée ;
+1. Nom du fichier : même identifiant de semaine que la source, suffixe `_script.txt` (ex. `2026-W50_script.txt`), en texte brut UTF-8. Écris-le d'abord dans un fichier local temporaire (ex. dans le dossier `scratch/` des artefacts).
+2. Avant de déposer, lance un contrôle rapide (script Python) pour vérifier :
+   - la longueur en mots, à dix pour cent près de la durée visée (150 mots/min) ;
    - toutes les lignes commencent par `A: `, `B: ` ou `## `, et la dernière ligne est `FIN` ;
    - aucune réplique ne dépasse cent vingt mots, et la majorité fait moins de soixante mots ;
-   - aucun connecteur de l'écrit de la liste bannie ;
-   - aucun nombre écrit en chiffres : tout est en toutes lettres ;
-   - aucun chiffre n'est absent du fichier source.
+   - aucun connecteur de l'écrit de la liste bannie (`par ailleurs`, `en outre`, `néanmoins`, `cependant`, `ainsi`, `en effet`) ;
+   - aucun chiffre (tous les nombres en toutes lettres) et aucune parenthèse/astérisque/URL ;
+   - aucun chiffre ou fait n'est absent du fichier source.
+3. Dépose-le dans le sous-dossier `scripts` du dossier de l'émission (crée `scripts` avec `gdrive mutate mkdir "scripts" --parent <EMISSION_FOLDER_ID>` s'il n'existe pas) via :
+   `gdrive mutate upload "<chemin_local>" --parent <SCRIPTS_FOLDER_ID> --mime-type "text/plain"`
+   Si un fichier du même nom existe déjà, ne l'écrase pas : nomme-le avec `_v2`, `_v3`…
 4. Ne modifie ni ne supprime aucun autre fichier, et n'écris rien dans le Sheet.
 
 ## 8. Réponse

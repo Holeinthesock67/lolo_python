@@ -1,4 +1,9 @@
+# Veille (~/veille-env sur le Pi)
 feedparser
 beautifulsoup4
-# synthèse vocale (utilisée par podcast.py, surtout sur la Raspberry)
+yt-dlp
+openpyxl
+
+# Synthèse vocale (~/piper-env sur le Pi)
+edge-tts
 piper-tts

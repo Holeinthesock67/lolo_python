@@ -119,7 +119,7 @@ def call_gemini(cfg, system, messages):
 def previous_openings(d, current_week):
     """Début des scripts des dernières semaines (écrits par Gemini ou par Claude)."""
     files = {}
-    for folder in (d / "scripts", d / "ecriture" / "live", d / "ecriture" / "test"):
+    for folder in (d / "ecriture" / "test", d / "ecriture" / "live", d / "scripts"):
         for f in folder.glob("*_script*.txt") if folder.exists() else []:
             m = re.match(r"^(\d{4}-W\d{2})_script", f.name)
             if m and m.group(1) != current_week:

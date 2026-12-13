@@ -69,21 +69,37 @@ def alerte(msg):
     _alertes.append(msg)
 
 
+def _lock_etat():
+    """Verrou fichier sous Linux/Pi pour éviter que veille/podcast/ecriture écrasent etat.json."""
+    try:
+        import fcntl
+    except ImportError:
+        return None
+    f = (DATA / "etat.lock").open("w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f
+
+
 def publier_etat(programme):
     """Enregistre les alertes de ce passage (elles remplacent celles du passage précédent
     du même programme) et envoie l'état de toute la chaîne sur le Drive."""
     DATA.mkdir(parents=True, exist_ok=True)
     now = f"{dt.datetime.now():%Y-%m-%d %H:%M}"
-    etat = load_json(ETAT_LOCAL, {})
-    etat[programme] = {"date": now, "alertes": list(_alertes)}
-    save_json(ETAT_LOCAL, etat)
-    lines = ["# État de la chaîne podcast du Pi", "", f"Mis à jour le {now}.", ""]
-    for prog, e in sorted(etat.items()):
-        lines += [f"## {prog} — dernier passage : {e['date']}", ""]
-        lines += [f"- {a}" for a in e["alertes"]] or ["- aucun problème"]
-        lines.append("")
     md = DATA / "etat_du_pi.md"
-    md.write_text("\n".join(lines), encoding="utf-8")
+    lock = _lock_etat()
+    try:
+        etat = load_json(ETAT_LOCAL, {})
+        etat[programme] = {"date": now, "alertes": list(_alertes)}
+        save_json(ETAT_LOCAL, etat)
+        lines = ["# État de la chaîne podcast du Pi", "", f"Mis à jour le {now}.", ""]
+        for prog, e in sorted(etat.items()):
+            lines += [f"## {prog} — dernier passage : {e['date']}", ""]
+            lines += [f"- {a}" for a in e["alertes"]] or ["- aucun problème"]
+            lines.append("")
+        md.write_text("\n".join(lines), encoding="utf-8")
+    finally:
+        if lock is not None:
+            lock.close()
     try:
         rclone("copyto", str(md), ETAT_REMOTE, tries=1)
     except Exception as exc:
@@ -205,55 +221,58 @@ def parse_config(path):
     """Lit le classeur et renvoie (émissions, avertissements)."""
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True, data_only=True)
-    tabs = {ws.title: ws for ws in wb.worksheets}
-    warnings, emissions, ids = [], [], set()
-    if "Émissions" not in tabs:
-        raise RuntimeError("onglet « Émissions » introuvable dans le Sheet")
-    for row in _rows(tabs["Émissions"]):
-        where_msg = f"Émissions, ligne {row['_ligne']}"
-        eid = _text(row.get("identifiant")).lower()
-        if not re.fullmatch(r"[a-z0-9_-]+", eid or ""):
-            warnings.append(f"{where_msg} : identifiant « {eid} » invalide (minuscules, chiffres, - ou _), ignorée")
-            continue
-        if eid in ids:
-            warnings.append(f"{where_msg} : identifiant « {eid} » en double, ignorée")
-            continue
-        fmt = _text(row.get("format")).lower()
-        jour = _text(row.get("jour")).lower()
-        tab = _text(row.get("onglet_des_sources"))
-        dossier = _text(row.get("dossier_drive"))
-        problems = []
-        if fmt not in FORMATS:
-            problems.append(f"format « {fmt} » inconnu ({', '.join(FORMATS)})")
-        if jour not in JOURS:
-            problems.append(f"jour « {jour} » inconnu")
-        if tab not in tabs:
-            problems.append(f"onglet de sources « {tab} » introuvable")
-        if not dossier:
-            problems.append("dossier Drive manquant")
-        if problems:
-            warnings.append(f"{where_msg} ({eid}) : " + " ; ".join(problems) + ", ignorée")
-            continue
-        ids.add(eid)
-        sources = [s for s in (_parse_source(r, tab, warnings) for r in _rows(tabs[tab])) if s]
-        em = {"id": eid, "nom": _text(row.get("nom")) or eid, "actif": _yes(row.get("active")),
-              "format": fmt, "jour": jour, "dossier": dossier, "onglet": tab,
-              "consignes": _text(row.get("consignes")),
-              "keywords": [k.strip() for k in _text(row.get("mots_cles")).split(",") if k.strip()],
-              "sources": sources}
-        for k in ("voix_a", "voix_b", "prenom_a", "prenom_b"):
-            em[k] = _text(row.get(k)) or DEFAUTS[k]
-        em["duree"] = _int(row.get("duree_min"), DEFAUTS["duree_min"])
-        # clés attendues par veille.py
-        em["max_age_days"] = _int(row.get("age_max_jours"), DEFAUTS["age_max_jours"])
-        em["max_chars_per_item"] = _int(row.get("caracteres_par_contenu"), DEFAUTS["caracteres_par_contenu"])
-        em["max_total_chars"] = _int(row.get("caracteres_au_total"), DEFAUTS["caracteres_au_total"])
-        em["data_dir"] = str(DATA / eid)
-        em["remote"] = f"{REMOTE}{dossier}"
-        if any(s["filter"] for s in sources) and not em["keywords"]:
-            warnings.append(f"{where_msg} ({eid}) : des sources filtrent par mots-clés mais aucun mot-clé n'est défini")
-        emissions.append(em)
-    return emissions, warnings
+    try:
+        tabs = {ws.title: ws for ws in wb.worksheets}
+        warnings, emissions, ids = [], [], set()
+        if "Émissions" not in tabs:
+            raise RuntimeError("onglet « Émissions » introuvable dans le Sheet")
+        for row in _rows(tabs["Émissions"]):
+            where_msg = f"Émissions, ligne {row['_ligne']}"
+            eid = _text(row.get("identifiant")).lower()
+            if not re.fullmatch(r"[a-z0-9_-]+", eid or ""):
+                warnings.append(f"{where_msg} : identifiant « {eid} » invalide (minuscules, chiffres, - ou _), ignorée")
+                continue
+            if eid in ids:
+                warnings.append(f"{where_msg} : identifiant « {eid} » en double, ignorée")
+                continue
+            fmt = _text(row.get("format")).lower()
+            jour = _text(row.get("jour")).lower()
+            tab = _text(row.get("onglet_des_sources"))
+            dossier = _text(row.get("dossier_drive"))
+            problems = []
+            if fmt not in FORMATS:
+                problems.append(f"format « {fmt} » inconnu ({', '.join(FORMATS)})")
+            if jour not in JOURS:
+                problems.append(f"jour « {jour} » inconnu")
+            if tab not in tabs:
+                problems.append(f"onglet de sources « {tab} » introuvable")
+            if not dossier:
+                problems.append("dossier Drive manquant")
+            if problems:
+                warnings.append(f"{where_msg} ({eid}) : " + " ; ".join(problems) + ", ignorée")
+                continue
+            ids.add(eid)
+            sources = [s for s in (_parse_source(r, tab, warnings) for r in _rows(tabs[tab])) if s]
+            em = {"id": eid, "nom": _text(row.get("nom")) or eid, "actif": _yes(row.get("active")),
+                  "format": fmt, "jour": jour, "dossier": dossier, "onglet": tab,
+                  "consignes": _text(row.get("consignes")),
+                  "keywords": [k.strip() for k in _text(row.get("mots_cles")).split(",") if k.strip()],
+                  "sources": sources}
+            for k in ("voix_a", "voix_b", "prenom_a", "prenom_b"):
+                em[k] = _text(row.get(k)) or DEFAUTS[k]
+            em["duree"] = _int(row.get("duree_min"), DEFAUTS["duree_min"])
+            # clés attendues par veille.py
+            em["max_age_days"] = _int(row.get("age_max_jours"), DEFAUTS["age_max_jours"])
+            em["max_chars_per_item"] = _int(row.get("caracteres_par_contenu"), DEFAUTS["caracteres_par_contenu"])
+            em["max_total_chars"] = _int(row.get("caracteres_au_total"), DEFAUTS["caracteres_au_total"])
+            em["data_dir"] = str(DATA / eid)
+            em["remote"] = f"{REMOTE}{dossier}"
+            if any(s["filter"] for s in sources) and not em["keywords"]:
+                warnings.append(f"{where_msg} ({eid}) : des sources filtrent par mots-clés mais aucun mot-clé n'est défini")
+            emissions.append(em)
+        return emissions, warnings
+    finally:
+        wb.close()
 
 
 def load_emissions(refresh=True):
@@ -263,8 +282,9 @@ def load_emissions(refresh=True):
         tmp = CONFIG_LOCAL.with_suffix(".new.xlsx")
         try:
             rclone("copyto", CONFIG_REMOTE, str(tmp))
-            parse_config(tmp)            # ne remplace la copie que si le fichier est lisible
+            parsed = parse_config(tmp)   # ne remplace la copie que si le fichier est lisible
             tmp.replace(CONFIG_LOCAL)
+            return parsed
         except Exception as exc:
             tmp.unlink(missing_ok=True)
             if not CONFIG_LOCAL.exists():
