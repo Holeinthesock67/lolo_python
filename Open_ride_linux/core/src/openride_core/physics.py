@@ -144,9 +144,16 @@ def equilibrium_speed(power_w: float, grade_pct: float, params: PhysicsParams, a
         return 0.0
     lo, hi = 0.0, V_MAX
     target = params.efficiency * max(power_w, 0.0)
+    # Lot PF2 : les termes de `resistive_force` qui ne dépendent pas de la vitesse sont calculés une fois, dans le
+    # même ordre d'opérations (mêmes flottants au bit près) ; 24 × 12 appels par pas en moins au Grand Prix.
+    theta = math.atan(grade_pct / 100.0)
+    k_aero = 0.5 * air_density(alt_m) * params.cda_m2 * (1.0 - 0.0)
+    gravity_rolling = params.mass_kg * G * (math.sin(theta) + params.crr * math.cos(theta))
+    wind = params.wind_mps
     for _ in range(EQUILIBRIUM_STEPS):
         mid = 0.5 * (lo + hi)
-        if resistive_force(mid, grade_pct, alt_m, params) * mid < target:
+        va = mid + wind
+        if (k_aero * va * abs(va) + gravity_rolling) * mid < target:
             lo = mid
         else:
             hi = mid
