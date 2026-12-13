@@ -170,6 +170,31 @@ def test_builder_prepares_and_serves_the_local_map_before_the_network_steps(tmp_
     assert [s[0].split()[-1] for s in seen] == ["preparer", "arreter"]   # rien vers Overpass, serveur arrêté
 
 
+def test_compiler_steps_use_the_served_zone_not_the_compiler_auto_map(tmp_path, monkeypatch):
+    """MR22 (13/12) : avec OPENRIDE_OSM_LOCAL=1 hérité, le compilateur ignorait le serveur de la zone et prenait sa
+    carte automatique (8643), bloquée sur son verrou : 30 min puis RÉSEAU pour chaque route."""
+    monkeypatch.setenv("OPENRIDE_OSM_LOCAL_DIR", str(tmp_path / "ol"))
+    pack = mr.Pack(tmp_path / "MesRoutes")
+    pack.recettes.mkdir(parents=True)
+    (pack.recettes / "r.toml").write_text('name = "R"\n', encoding="utf-8")
+    seen = []
+
+    def run(cmd, log, timeout_s, env):
+        seen.append((cmd, dict(env)))
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("")
+        return (1 if "route-prefetch" in cmd else 0), False   # arrêt après l'étape réseau
+
+    b = mr.Builder(pack, tmp_path / "p", runner=run, env={"OPENRIDE_OSM_LOCAL": "1"}, has_precheck=True,
+                   has_prefetch=True)
+    b.build_route("r")
+    b.build_route("r")   # deuxième route : toujours la carte locale de « Mes routes »
+    prefetch = [env for cmd, env in seen if "route-prefetch" in cmd]
+    assert len(prefetch) == 2
+    assert all(e["OPENRIDE_OSM_LOCAL"] == "0" and e["OPENRIDE_OVERPASS_URLS"] == mr.OSM_LOCAL_URL for e in prefetch)
+    assert sum("servir" in cmd for cmd, _ in seen) == 2 and sum("arreter" in cmd for cmd, _ in seen) == 2
+
+
 def test_local_map_failure_in_creer_is_a_network_state(tmp_path, monkeypatch):
     monkeypatch.setattr(mr, "osm_local_default", lambda env: True)
 

@@ -178,3 +178,19 @@ def test_build_without_osm_layers_does_not_let_the_biome_prepare(monkeypatch):
     with pytest.raises(RuntimeError):
         cli._make_biome({}, None, {}, None, None, False)
     assert seen["client"].local.allow_prepare is False
+
+
+def test_two_clients_of_one_program_share_the_lock_instead_of_waiting_forever(local, tmp_path, monkeypatch):
+    """MR22 (13/12) : un second client du même programme attendait le verrou du premier sans fin (route-prefetch
+    bloqué 30 min, 6 routes en RÉSEAU)."""
+    import threading
+    monkeypatch.setattr(A, "_PROCESS_LOCK", {"file": None, "users": 0})   # clients d'autres tests jamais arrêtés
+    a, b = _client(tmp_path / "a", []), _client(tmp_path / "b", [])   # caches distincts : b demande aussi
+    a.fetch_bbox((45.0, 6.0, 45.1, 6.1))
+    done = threading.Event()
+    threading.Thread(target=lambda: (b.fetch_bbox((45.0, 6.0, 45.1, 6.1)), done.set()), daemon=True).start()
+    assert done.wait(5.0)
+    a.local.stop()
+    assert A._PROCESS_LOCK["file"] is not None     # b s'en sert encore
+    b.local.stop()
+    assert A._PROCESS_LOCK == {"file": None, "users": 0}
