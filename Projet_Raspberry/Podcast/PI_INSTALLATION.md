@@ -88,9 +88,11 @@ Toutes les heures sont en heure de Paris.
 15 9 * * *  ~/veille-env/bin/python ~/veille/veille.py build-week >> ~/podcast-data/veille.log 2>&1
 35 9-21 * * *  ~/veille-env/bin/python ~/veille/veille.py upload >> ~/podcast-data/veille.log 2>&1
 30 10-22 * * *  flock -n /tmp/podcast.lock timeout -k 30 3h ~/piper-env/bin/python ~/veille/podcast.py >> ~/podcast-data/podcast.log 2>&1
+40 9-20 * * *  flock -n /tmp/ecriture.lock ~/veille-env/bin/python ~/veille/ecriture.py >> ~/podcast-data/ecriture.log 2>&1
 45 10 * * 0  ~/veille-env/bin/pip install -q -U yt-dlp >> ~/podcast-data/veille.log 2>&1
 ```
 Attention à `~/` (avec la barre) dans les redirections : `~podcast-data` sans barre ne marche pas.
+La ligne `ecriture.py` n'est à ajouter que si l'écriture des scripts passe à Gemini (section 10).
 La première ligne est la synchro Garmin (autre projet, dossier `Projet_Raspberry/Sport`).
 
 Rôle de chaque ligne : voir `README.md` (chaîne de production). `timeout 3h` empêche un passage bloqué de garder le verrou.
@@ -119,3 +121,31 @@ crontab -l                                                # les 7 lignes ci-dess
 - L'**écriture des scripts** : tâche planifiée Claude de 9 h 52 avec le skill `podcast-ecriture`
   (copie du skill : `SKILL_podcast-ecriture.md`). Le skill enregistré dans Claude fait foi.
 - Les dossiers du **Drive** (`Podcasts/…`).
+
+## 10. Écriture des scripts par Gemini (remplace la tâche planifiée Claude)
+
+`ecriture.py` fait sur le Pi ce que faisait Claude à 9 h 52 : il envoie à l'API Gemini les consignes
+(`PROMPT_ecriture.md`), les caractéristiques de l'émission du Sheet, le début des scripts précédents et la
+source de la semaine, contrôle le script reçu (format, sections, longueur, règles d'écriture), demande
+jusqu'à 2 corrections, puis le dépose sur le Drive.
+
+1. Créer une clé sur <https://aistudio.google.com/apikey> (compte Google).
+2. Sur le Pi, créer `~/.ecriture.env` (jamais sur GitHub) puis `chmod 600 ~/.ecriture.env` :
+   ```
+   GEMINI_API_KEY=AIza...
+   GEMINI_MODEL=gemini-3.8-flash
+   MODE=test
+   ```
+   Modèle : voir les noms à jour sur <https://ai.google.dev/gemini-api/docs/models>.
+3. Essai à blanc (affiche le message sans appeler Gemini) :
+   `~/veille-env/bin/python ~/veille/ecriture.py --emission crypto --dry-run`
+4. Écriture réelle d'une émission : `~/veille-env/bin/python ~/veille/ecriture.py --emission crypto --force`
+5. Le cron `40 9-20 * * *` (voir section 6) relance chaque heure : sans effet si le script de la semaine
+   est déjà fait ; il se rattrape tout seul après un échec.
+
+**Mode `test` (défaut)** : le script va dans `<dossier>/scripts_gemini` du Drive, que `podcast.py` ignore.
+On le compare à celui de Claude (`scripts`) pendant une semaine.
+**Mode `live`** : mettre `MODE=live` dans `~/.ecriture.env`. Le script va dans `<dossier>/scripts` et devient l'épisode ;
+désactiver alors la tâche planifiée de Claude, sinon les deux écriraient (le Pi prend la dernière version).
+Journal : `~/podcast-data/ecriture.log`. Alertes : `etat_du_pi.md`, rubrique `ecriture`.
+Un script refusé après 3 essais n'est pas déposé : il est gardé dans `~/podcast-data/<id>/ecriture/<mode>/AAAA-Wss_rejete.txt`.
