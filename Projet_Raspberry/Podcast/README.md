@@ -54,6 +54,7 @@ Une émission en panne ne bloque pas les autres : l'erreur devient une alerte et
 | `podcast.py` | Pi, `~/veille/` | synthèse vocale et MP3, par émission |
 | `SKILL_podcast-ecriture.md` | Claude (skill) | consignes d'écriture, formats débat et revue |
 | `BASCULE.md` | — | procédure de passage de l'ancien système (sources.json) au Sheet |
+| `PI_INSTALLATION.md` | — | réinstaller le Pi : paquets, environnements, rclone, cron |
 
 ## Environnements Python sur le Pi
 
