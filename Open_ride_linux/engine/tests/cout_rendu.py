@@ -109,6 +109,19 @@ VARIANTS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], str], ...] = (
      "dessin animé, trait du feuillage effacé à 80 m au lieu de 150"),
     ("passes_toon", "style=toon", ("--gpu-profile",), QUALITIES,
      "même réglage que style_toon, temps GPU de chaque passe (passes.md)"),
+    # Effets d'écran du dessin animé un par un (lot PF2, audit du 12/12 : en high le GPU reste à 9-13 ms même avec
+    # 450 arbres, 4 à 7 % d'images perdues) : chaque variante retire ou allège un seul effet de `style_toon`.
+    ("toon_sans_brume", "style=toon,sans_brume", (), ("medium", "high"), "dessin animé sans brume volumétrique"),
+    ("toon_brume_light", "style=toon,brume=light", (), ("high",), "dessin animé, brume volumétrique du medium"),
+    ("toon_sans_glow", "style=toon,sans_glow", (), ("medium", "high"), "dessin animé sans halo"),
+    ("toon_ombres_2c", "style=toon,ombres_2_cascades", (), ("medium", "high"),
+     "dessin animé, 2 cascades d'ombre au lieu de 4"),
+    ("toon_ombres_200m", "style=toon,ombres_m=200", (), ("medium", "high"),
+     "dessin animé, ombres jusqu'à 200 m au lieu de 400 / 600"),
+    ("toon_lod_1", "style=toon,lod_maillage=1.0", (), ("high",),
+     "dessin animé, niveaux de détail des maillages du medium"),
+    ("toon_allege", "style=toon,brume=light,ombres_2_cascades,ombres_m=300", (), ("high",),
+     "dessin animé allégé visé en high : brume du medium, 2 cascades, ombres à 300 m"),
     # Ciel
     ("ciel_temps_reel", "ciel=realtime", (), QUALITIES, "COÛT : carte de rayonnement du ciel recalculée à chaque image"),
     ("ciel_128", "ciel_radiance=128", (), QUALITIES, "carte de rayonnement du ciel en 128 au lieu de 256"),
