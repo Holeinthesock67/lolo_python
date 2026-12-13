@@ -55,8 +55,9 @@ doutes : la revue des captures la cite seulement.
 | S1 | Ombres d'arbres sur la chaussée, même larges et nettes | Ombre portée réelle ; passées de justesse à la calibration du 3/12 | V7 : sain si l'arbre est visible |
 | S2 | Vitesse 0,0 et pente 0,0 % au HUD des images du tour visuel | Caméra posée, pas de séance en cours | V10 ne s'applique pas au tour visuel |
 | S3 | Paroi claire sans détail, falaise lointaine, brume | Relief lointain et brouillard de distance | V6 seulement si le ciel se voit à travers le sol |
-| S4 | Bande sombre en haut de l'image, au-dessus d'une route en lacets | Probablement le lacet supérieur de la même route (calibration n° 4, laissé en doute le 3/12) | doute : planche humaine |
+| S4 | Bande sombre en haut de l'image, au-dessus d'une route en lacets | Probablement le lacet supérieur de la même route (calibration n° 4, laissé en doute le 3/12). **Pas normal** si la route repasse au même endroit dans l'autre sens (aller-retour) : voir « grande masse noire » plus bas | doute : planche humaine |
 | S5 | Tracteur ou voiture devant, dans la voie | Circulation du décor (lot AS6) | V3 ne s'applique pas aux véhicules qui roulent |
+| S7 | Traits verticaux ondulés (poteaux, façades) sur une photo de l'écran | Déchirement de l'écran pendant la photo (synchronisation verticale), pas l'image du jeu : les captures n'en ont pas | aucun |
 | S6 | Pas d'arche au point « arrivée » mais une arche au point « fin » (Tour de Madère est, Corniche basque) | Le point « arrivée » du tour visuel est un peu avant l'arche (cause exacte à confirmer) | aucun, si l'arche est au point « fin » |
 
 ## Défauts plus anciens, corrigés (pour reconnaître une régression)
@@ -72,6 +73,10 @@ doutes : la revue des captures la cite seulement.
 | Fenêtres de bâtiments enfoncées dans le sol sur une pente | Rez-de-chaussée relevé (#859) | V4 |
 | Arbres plantés dans la mer, au large ou le long de la côte | Eau d'une tuile prise seulement dans les tronçons de route proches (corrigé au lot MR8, 8/12) ; contrôle « arbres hors de l'eau » du contrôle du sol | V4 ; jeu, pas la recette |
 | Points sombres sur la mer au loin, vers l'horizon (Corniche d'Or km 16, 9/12) | Forêts lointaines en imposteurs posées sans regarder l'eau du monde : seuls les grands lacs les écartaient (corrigé au lot MR11) ; contrôle « forêts lointaines hors de l'eau » du contrôle du sol | V4 mineur au loin ; jeu, pas la recette |
+| Grande masse noire qui couvre l'écran, ou bande de terrain qui enjambe la route (lac de Varèse km 7,8 et km 22, 12/12) | Aller-retour sur la même route : les deux passages gardaient jusqu'à 4,6 m d'écart d'altitude, la chaussée du dessus et ses talus étaient vus par en dessous. Deux passages parallèles à moins de 12 m d'écart prennent une seule altitude (MR21) | V6 ; jeu, pas la recette |
+| Baobabs, acacias et termitières à Hawaï ou dans les Keys (Oahu, Maui, Kona, 12/12) | Petites îles absentes de la carte de Köppen : la bande de latitude « aride » donnait la savane. Biome régional jungle pour Hawaï et le sud de la Floride (MR21) | V8 ; jeu, pas la recette |
+| Route ÉCHEC « erreurs de Godot : index_array_len==NO_INDEX_ARRAY, Invalid array format for surface » (Keys, 12/12) | Tronçon tout entier sur un pont long : talus sans triangle refusé par Godot (corrigé au lot MR21) | jeu, pas la recette |
+| Route ÉCHEC ou ENVIRONNEMENT « sol : délai de 30 min dépassé » ou « compte absent » (Kona 46 km, Islande 55 km, 12/12) | Contrôle du sol plus long que son délai fixe sur une route longue et très plantée : délai d'une minute par km au moins (MR21) | aucun : environnement |
 | Troncs d'arbres dessinés devant le feuillage | Faces des cônes et troncs retournées (#762) | V9 |
 | Route qui commence ou finit nulle part | Chaussée prolongée avant le départ et après l'arrivée (#691) | V1 |
 

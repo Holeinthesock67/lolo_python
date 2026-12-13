@@ -207,3 +207,27 @@ biome = "eucalypt_woodland"
 name = "australie"
 lat = [-44, -10]
 lon = [113, 154]
+
+# --- Îles et côtes tropicales hors d'Afrique (MR21, 12/12) : Hawaï, sud de la Floride et Keys ----------------
+# La règle générale donnait la savane (baobabs, acacias, termitières) : relevé aux images d'Oahu (côte nord), de
+# Maui (route de Hana) et de Kona. La carte de Köppen embarquée n'a aucun pixel sur Oahu ni Maui (`sans_donnee`) :
+# la bande de latitude, « aride » à 21°, donnait la savane aux arbres comme à la prairie. Sous climat tropical
+# humide ou à saison sèche (Af, Am, As, Aw), ou sans donnée, arbres, arbustes et prairie prennent la jungle
+# (palmiers, fougères, forêt dense). Les côtes sèches sous le vent (BSh, BWh : Kona) gardent la steppe, les laves
+# restent `volcanic`.
+[biome.jungle]
+class = 207
+koppen = ["Af", "Am", "As", "Aw", "sans_donnee"]
+worldcover = [10, 20, 30]
+
+[[zone]]
+biome = "jungle"
+name = "hawaii"
+lat = [18, 23]
+lon = [-161, -154]
+
+[[zone]]
+biome = "jungle"
+name = "sud_floride_keys"
+lat = [24, 27]
+lon = [-83, -79]

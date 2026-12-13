@@ -74,6 +74,8 @@ FINISHED = {"INSTALLÉE", "REFUSÉE", "BLOQUÉE", "RETIRÉE"}     # images d'une
 RETRY = {"RÉSEAU", "ENVIRONNEMENT"}
 MAX_ENV_RETRIES = 2          # au deuxième échec d'environnement de suite, la route passe ÉCHEC : quelqu'un regarde
 TIMING_MARGIN = 2.0          # délai d'une étape = plancher, ou 2 × la plus longue durée mesurée sur ce PC
+SOL_FLOOR_MIN = 30.0           # contrôle du sol : plancher de l'étape (min)
+SOL_MIN_PER_KM = 1.0           # … et au moins une minute par km de route (MR21)
 CAPTURE_START_S = 300        # plafond du départ des captures : préparation des graphismes + décor (61 s mesurés)
 IN_REVIEW = {"À RELIRE", "DOUTE", "ÉCHEC"}                  # images encore utiles à la revue
 DROPPED = {"REFUSÉE", "BLOQUÉE", "RETIRÉE"}                   # monde construit d'une route abandonnée : effacé
@@ -655,7 +657,13 @@ class Builder:
         # Contrôles et images : chaque étape tourne même si la précédente échoue (le bilan dit tout d'un coup).
         self._step(res, "pack-check", comp + ["pack-check", rec, str(self.pack.paquet), "--out", str(d / "controle"),
                                               "--only", rid], 10, d / "controle.log", km)
-        self._step(res, "sol", [self.py, "scripts/controle_sol_route.py", "--out", str(d / "sol"), str(world)], 30,
+        # MR21 (Kona 46 km, Islande 55 km, 12/12) : le contrôle du sol suit le nombre d'objets posés (3,5 millions de
+        # touffes, 280 000 rochers à Kona) ; un plancher fixe de 30 min le coupait. Plancher d'une minute par km, et le
+        # délai interne du script juste sous celui de l'étape (sinon « compte absent » au lieu d'un délai lisible).
+        sol_floor = max(SOL_FLOOR_MIN, SOL_MIN_PER_KM * km)
+        sol_min = self.timing.timeout_min("sol", sol_floor, km)
+        self._step(res, "sol", [self.py, "scripts/controle_sol_route.py", "--out", str(d / "sol"),
+                                "--delai-s", str(int(sol_min * 60) - 60), str(world)], sol_floor,
                    d / "controle.log", km)
         pres = d / "presence"
         pres.mkdir(exist_ok=True)
