@@ -1,6 +1,6 @@
 # Coach sportif hybride – mémo du système
 
-Mis à jour le 08/11/2026 (sortie du dimanche : meilleur créneau météo et règle brouillard / bruine / température). Ce document est la référence pour reprendre le système dans une nouvelle conversation : le donner à Claude, ou lui dire de lire `claude/README_coach.md` dans le projet « Coach Sportif ».
+Mis à jour le 13/12/2026 (migration hors de Claude : Carnet du coach, point du matin et vérification du soir 100 % autonomes dans Google Apps Script, dossier `carnet_apps_script/`). Ce document est la référence pour reprendre le système dans une nouvelle conversation.
 
 ## Vue d'ensemble
 
@@ -9,10 +9,14 @@ Mis à jour le 08/11/2026 (sortie du dimanche : meilleur créneau météo et rè
 - PDF v2.3 et script générateur `build.py` (reportlab + polices DejaVu) : `D:\Sauvegarde\Documents\utilisateur\lolo_python\Projet_Raspberry\Sport\sources\`.
 - Pour une nouvelle version : donner `build.py` à Claude dans une conversation du projet, il le modifie et régénère le PDF et le texte.
 
-### 2. Carnet du coach (saisies manuelles)
-- Page de saisie (téléphone), épinglée dans Claude : https://claude.ai/artifact/WAux9mehWeAnC7DU3vJ65e
-  Onglets : Aujourd'hui (recommandation du coach du matin, programme prévu, check-in matin, bilan soir RPE × durée), Mesures (tour de taille et poids préremplis avec les dernières valeurs), Perf, Tendances.
-  L'onglet Perf affiche aussi « Charge et intensité » (Garmin), lu dans `coach_metrics.json` du Drive « Coach - Garmin export » via le connecteur Google Drive : charge aiguë / chronique, répartition sur 4 semaines comparée aux cibles de l'onglet Réglages (avec la recommandation 4×4 qui en découle), minutes OMS, FTP estimé. Le nombre de séances intenses a été retiré le 20/10 (faussé par le CrossFit).
+### 2. Carnet du coach et tâches automatiques (Google Apps Script, depuis le 13/12/2026)
+- **Autonome, sans Claude, 100 % gratuit et tourne PC éteint** (projet Google Apps Script lié à la feuille « Coach – Carnet », déployé en application Web « Moi uniquement »).
+- Sources versionnées dans `Projet_Raspberry/Sport/carnet_apps_script/` :
+  - `Code.gs` : sert l'application Web (`doGet`), expose `getValues`, `appendRow` (verrouillé par `LockService`), `getDriveFileText`, et `installerDeclencheurs()` / `supprimerDeclencheurs()`.
+  - `index.html` : interface mobile (4 onglets : Aujourd'hui, Mesures, Perf, Tendances), à ajouter à l'écran d'accueil du téléphone.
+  - `CoachMatin.gs` (`pointCoachMatin`, déclencheur auto ~7 h 30) : calcul **100 % déterministe sans IA externe** (grille v2.3, VFC/FC repos/sommeil, 4×4, météo dimanche + FTP, nutrition, rappels), écrit la ligne du jour dans l'onglet `Coach`.
+  - `VerifSoir.gs` (`verifDonneesSoir`, déclencheur auto ~22 h 00) : contrôle la feuille et les exports Garmin, sauvegarde dans « Coach - Sauvegardes du carnet » avant toute correction sûre, envoie un e-mail uniquement en cas de correction ou d'anomalie.
+- Pour les questions manuelles / échanges ponctuels : Gem Gemini (avec `01_instructions_coach_gemini_1.md`, `02_synthese_integrale_v2-3.md`, `03_systeme_coach.md`) ou Antigravity.
 - Données : feuille Google « Coach – Carnet », dans le dossier Drive « Coach - Garmin export » (déplacée le 22/10/2026 depuis « Santé et Musculation » ; l'identifiant n'a pas changé, rien d'autre à modifier).
 - Organisation du Drive :
   - « Coach - Garmin export » (racine du Drive, **ne pas le déplacer ni le renommer** sans modifier la ligne cron du Pi) : exports du Pi (réécrits chaque matin par rclone), feuille « Coach – Carnet », sous-dossier « Coach - Sauvegardes du carnet ».
@@ -90,7 +94,8 @@ Mis à jour le 08/11/2026 (sortie du dimanche : meilleur créneau météo et rè
 | nuit | La montre enregistre ; le téléphone envoie à Garmin Connect | montre / téléphone |
 | 7 h 05 | Mise à jour du code depuis GitHub (`update_code.sh`), après test | Raspberry Pi (cron) |
 | 7 h 15 | Synchro Garmin + météo, exports, puis copie sur Google Drive | Raspberry Pi (cron) |
-| 7 h 24 | « Point coach du matin » : verdict du jour envoyé sur le téléphone | tâche planifiée Claude |
+| 7 h 30 | « Point coach du matin » (`pointCoachMatin`, déterministe) → onglet `Coach` | Google Apps Script (cloud) |
+| 22 h 00 | « Vérification du soir » (`verifDonneesSoir`, sauvegarde + contrôles) | Google Apps Script (cloud) |
 
 Le Pi remplit le dossier Drive **« Coach - Garmin export »** avec `coach_snapshot.md`, `coach_metrics.json`, `integrite.html`, `daily.csv`, `activities.csv` et `weather_daily.csv`.
 
