@@ -1,0 +1,1 @@
+Ajouts compatibles (lot PE1b, parcours enchaînés en session libre, demande du 22 novembre) : objet `chain` de `state` (`leg`, `can_chain`, `phase` `choose` ou `warp`, `offer`, `target`), commandes `chain_open`, `chain_cancel` et `chain_route` ; ligne `chain` du journal (tour du FIT). Un engine plus ancien reste conforme : il ignore `chain` et ne propose pas d'enchaîner.
