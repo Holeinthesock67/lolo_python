@@ -6,7 +6,7 @@ Aucun secret ici : mots de passe, jetons et clés restent sur le Pi (ou dans ton
 
 ## 1. Matériel et système
 
-- Raspberry Pi 3, Raspberry Pi OS (Bookworm ou plus récent), utilisateur `laurent`, nom d'hôte `coachpi`.
+- Raspberry Pi 3, Raspberry Pi OS (Bookworm ou plus récent), utilisateur personnel (noté `<utilisateur>` dans ce document), nom d'hôte `coachpi`.
 - Fuseau horaire Paris, indispensable car le cron raisonne en heure locale :
   `sudo timedatectl set-timezone Europe/Paris`
 - Wifi : `sudo nmcli device wifi connect "NOM_DU_WIFI" password "MOT_DE_PASSE"` (ou l'interface graphique).
@@ -82,7 +82,7 @@ Test : `rclone lsd podcast:` doit lister `Podcast IA`, `Podcast Crypto`, `Episod
 Toutes les heures sont en heure de Paris.
 
 ```
-15 7 * * * cd /home/laurent/garmin_coach && { .venv/bin/python coach.py sync; rclone copy export "gdrive:Coach - Garmin export" -v; } >> data/sync.log 2>&1
+15 7 * * * cd ~/garmin_coach && { .venv/bin/python coach.py sync; rclone copy export "gdrive:Coach - Garmin export" -v; } >> data/sync.log 2>&1
 5 7 * * * bash ~/lolo_python/Projet_Raspberry/update_code.sh >> ~/update_code.log 2>&1
 15 8 * * *  ~/veille-env/bin/python ~/veille/veille.py collect >> ~/podcast-data/veille.log 2>&1
 15 9 * * *  ~/veille-env/bin/python ~/veille/veille.py build-week >> ~/podcast-data/veille.log 2>&1
@@ -135,6 +135,7 @@ jusqu'à 2 corrections, puis le dépose sur le Drive.
    GEMINI_API_KEY=AIza...
    GEMINI_MODEL=gemini-3.8-flash
    MODE=test
+   AUDITEUR_PRENOM=...      # facultatif : prénom de l'auditeur, salué à l'ouverture
    ```
    Modèle : voir les noms à jour sur <https://ai.google.dev/gemini-api/docs/models>.
 3. Essai à blanc (affiche le message sans appeler Gemini) :
