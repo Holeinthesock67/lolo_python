@@ -68,13 +68,20 @@ def resistive_force(v: float, grade_pct: float, alt_m: float, p: PhysicsParams,
     return aero + gravity_rolling
 
 
-def draft_saving_w(v: float, alt_m: float, p: PhysicsParams, alpha_draft: float) -> float:
-    """Puissance aérodynamique économisée à l'abri (lot AS5) : sans abri moins avec abri, à la vitesse `v`
-    et au vent de face `p.wind_mps` du moment ; 0 quand l'air pousse (vent de dos plus rapide que le vélo)."""
+def draft_saving_w(v: float, alt_m: float, p: PhysicsParams, alpha_draft: float, grade_pct: float = 0.0) -> float:
+    """Puissance économisée à l'abri (lot AS5), en watts aux pédales : ce qu'il faudrait pédaler de plus pour
+    tenir la vitesse `v` sans abri, au vent de face `p.wind_mps` et à la pente `grade_pct` du moment.
+
+    Aéro économisée `½ ρ CdA α va² v`, bornée par la puissance qu'il faudrait sans abri (jamais plus de watts
+    économisés que de watts nécessaires : en descente, la gravité fait le reste, audit du 12 décembre), puis
+    divisée par le rendement de transmission (watts aux pédales, comme le capteur). 0 quand l'air pousse (vent
+    de dos plus rapide que le vélo) ou quand rien n'est à pédaler."""
     va = v + p.wind_mps
     if va <= 0.0 or v <= 0.0 or alpha_draft <= 0.0:
         return 0.0
-    return 0.5 * air_density(alt_m) * p.cda_m2 * alpha_draft * va * va * v
+    aero_w = 0.5 * air_density(alt_m) * p.cda_m2 * alpha_draft * va * va * v
+    needed_w = max(resistive_force(v, grade_pct, alt_m, p) * v, 0.0)   # à la roue, sans abri
+    return min(aero_w, needed_w) / p.efficiency
 
 
 class RiderPhysics:
