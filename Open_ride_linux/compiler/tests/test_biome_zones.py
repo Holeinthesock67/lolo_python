@@ -19,7 +19,8 @@ TREES, SHRUB, GRASS, CROP, MOSS = 10, 20, 30, 40, 100
 def test_table_is_valid():
     rules, zones = B.biome_zones()
     assert [r.biome for r in rules] == ["atlantic_heath", "japan",   # japan : lot JP2
-                                        "cloud_forest", "temperate_rainforest", "eucalypt_woodland"]   # lot V6-r4
+                                        "cloud_forest", "temperate_rainforest", "eucalypt_woodland",   # lot V6-r4
+                                        "jungle"]   # MR21 : Hawaï, sud de la Floride
     assert all(r.biome in B.BIOMES and r.cls >= 202 and B.CLASS_BIOME[r.cls] == (r.biome,) * len(B.ZONES) for r in rules)
     assert len({r.cls for r in rules}) == len(rules)
     assert len({z.name for z in zones}) == len(zones) and {z.biome for z in zones} <= {r.biome for r in rules}
@@ -129,3 +130,19 @@ def test_rank4_classes(lat, lon, cls, biome):
 ])
 def test_rank4_other_classes_keep_their_biome(lat, lon, cls, biome):
     assert biome not in layer_at(lat, lon, cls).shares
+
+
+@pytest.mark.parametrize("lat, lon", [
+    (21.60, -158.05),   # Oahu, côte nord (hors de la carte de Köppen)
+    (20.85, -156.15),   # Maui, route de Hana (idem)
+    (24.70, -81.10),    # Keys (Aw)
+])
+def test_hawaii_and_florida_keys_are_jungle_not_savanna(lat, lon):
+    """MR21 (12/12) : baobabs et termitières à Oahu, Maui et Kona."""
+    k = B.regional_rule([lat], [lon]).tolist()[0]
+    assert k >= 0 and B.biome_zones()[0][k].biome == "jungle"
+    assert B.CLASS_BIOME[B.regional_class(k, np.array([B.GRASS]))[0]][1] == "jungle"
+
+
+def test_dry_kona_coast_keeps_its_steppe():
+    assert B.regional_rule([19.75], [-156.0], codes=["BSh"]).tolist() == [-1]

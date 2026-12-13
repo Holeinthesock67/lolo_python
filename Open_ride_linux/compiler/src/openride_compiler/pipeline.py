@@ -90,6 +90,8 @@ def _smooth_altitude(alt_raw: np.ndarray, s: np.ndarray) -> np.ndarray:
 REPASS_SAME_ROAD_M = 8.0     # deux passages sur la même chaussée (largeur d'une route, voies comprises)
 REPASS_MIN_GAP_M = 100.0     # écart d'abscisse minimal : deux passages, pas deux points voisins
 REPASS_MAX_DALT_M = 3.0      # au-delà, croisement à deux niveaux voulu (pont, lacet en spirale) : laissé
+REPASS_PARALLEL_SIN = 0.5           # caps à moins de 30° (ou de 150° à 180°) : même route repassée (MR21)
+REPASS_PARALLEL_MAX_DALT_M = 12.0   # … au-delà, deux routes superposées (corniche au-dessus d'une autre) : laissées
 REPASS_TAPER_M = 100.0       # raccord de part et d'autre d'un repassage
 
 
@@ -106,7 +108,15 @@ def _unify_repasses(alt: np.ndarray, x: np.ndarray, z: np.ndarray, s: np.ndarray
     if len(pairs) == 0:
         return alt, 0
     i, j = pairs[:, 0], pairs[:, 1]
-    keep = (np.abs(s[i] - s[j]) > REPASS_MIN_GAP_M) & (np.abs(alt[i] - alt[j]) <= REPASS_MAX_DALT_M)
+    # MR21 (Varèse, 12/12) : deux passages parallèles ou en sens inverse (même route, aller-retour vers un village)
+    # sont la même chaussée quel que soit l'écart du lissage (jusqu'à 4,6 m : chaussée du dessus et ses talus vus par
+    # en dessous, grande zone noire à l'écran) ; seul un croisement en biais au-delà de 3 m est un vrai pont.
+    hx, hz = np.gradient(x), np.gradient(z)
+    norm = np.hypot(hx, hz) + 1e-9
+    cross = np.abs(hx[i] * hz[j] - hz[i] * hx[j]) / (norm[i] * norm[j])   # |sin| de l'angle entre les deux caps
+    dalt = np.abs(alt[i] - alt[j])
+    same_road = (cross <= REPASS_PARALLEL_SIN) & (dalt <= REPASS_PARALLEL_MAX_DALT_M)
+    keep = (np.abs(s[i] - s[j]) > REPASS_MIN_GAP_M) & ((dalt <= REPASS_MAX_DALT_M) | same_road)
     i, j = i[keep], j[keep]
     if len(i) == 0:
         return alt, 0

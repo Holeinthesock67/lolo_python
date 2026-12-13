@@ -219,10 +219,45 @@ def test_two_passes_on_the_same_road_get_one_altitude():
     assert np.abs(np.array(route["grade_pct"])).max() < 10.0   # raccord sans marche
 
 
+def _crossing_route(dz: float) -> list[GpxPoint]:
+    """800 m vers le nord, boucle de 300 m de rayon, puis traversée vers l'est au-dessus du premier passage, plus
+    haute de `dz` (croisement à angle droit)."""
+    xs, zs, es = [], [], []
+    for n in range(0, 801, 10):
+        xs.append(0.0); zs.append(-float(n)); es.append(100.0)
+    for a in np.linspace(0.0, 1.5 * math.pi, 60)[1:]:
+        xs.append(300.0 - 300.0 * math.cos(a)); zs.append(-800.0 - 300.0 * math.sin(a)); es.append(100.0 + dz * a / (1.5 * math.pi))
+    for n in range(10, 601, 10):
+        xs.append(300.0 - n); zs.append(-500.0); es.append(100.0 + dz)
+    lat, lon = to_latlon(xs, zs)
+    return [GpxPoint(float(a), float(b), e) for a, b, e in zip(lat, lon, es)]
+
+
 def test_two_level_crossing_is_left_alone():
-    """Plus de 3 m d'écart : vrai passage à deux niveaux (pont, spirale), altitudes gardées."""
-    route = compile_route(_repass_route(8.0)[0]).route
+    """Croisement en biais à plus de 3 m d'écart : vrai pont, altitudes gardées."""
+    route = compile_route(_crossing_route(8.0)).route
+    x, z, alt = (np.array(route[k]) for k in ("x", "z", "alt_m"))
+    near = np.flatnonzero(np.hypot(x, z + 500.0) < 6.0)
+    assert alt[near].max() - alt[near].min() > 6.0
+
+
+def test_out_and_back_on_the_same_road_gets_one_altitude_even_far_apart():
+    """MR21 (lac de Varèse, 12/12) : aller-retour vers un village, les deux passages à 4,6 m d'écart ; la chaussée du
+    dessus et ses talus, vus par en dessous, couvraient l'écran (grande zone noire). Même route : une seule altitude."""
+    route = compile_route(_repass_route(4.6)[0]).route
+    x, z, alt = (np.array(route[k]) for k in ("x", "z", "alt_m"))
+    for k in range(len(x)):
+        near = np.flatnonzero((np.hypot(x - x[k], z - z[k]) < 8.0) & (np.abs(np.arange(len(x)) - k) * 10 > 100))
+        if len(near) and -950 < z[k] < -650:
+            assert np.abs(alt[near] - alt[k]).max() < 0.3, (k, alt[near], alt[k])
+
+
+def test_road_stacked_far_above_another_is_left_alone():
+    """Deux chaussées parallèles à plus de 12 m l'une de l'autre en hauteur (corniche) : laissées."""
+    route = compile_route(_repass_route(15.0)[0]).route
     x, z, alt = (np.array(route[k]) for k in ("x", "z", "alt_m"))
     k = int(np.argmin(np.abs(z + 800.0) + np.abs(x)))
     j = int(np.argmin(np.abs(z + 800.0) + np.abs(x - 6.0)))
-    assert alt[j] - alt[k] > 6.0
+    assert alt[j] - alt[k] > 10.0
+
+

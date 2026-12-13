@@ -341,6 +341,10 @@ static func build_skirt_arrays(road_arrays: Array, on_deck := PackedByteArray(),
 			var t0 := c * 4 + side * 2
 			var t1 := t0 + 4
 			indices.append_array(PackedInt32Array([t0, t1, t0 + 1, t0 + 1, t1, t1 + 1]))
+	if indices.is_empty():
+		# Tronçon tout entier sur un pont (Keys, pont des Sept Milles, MR21 du 12/12) : sans triangle, Godot refusait la
+		# surface (« index_array_len==NO_INDEX_ARRAY », « Invalid array format for surface ») à chaque tronçon.
+		return []
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
