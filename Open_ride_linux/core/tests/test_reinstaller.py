@@ -712,3 +712,49 @@ def test_short_check_looks_for_the_update_and_routes_icons(ri):
     assert all(ok for _, ok, _ in ri.verifier_icones(ri.projet()))
     (ri.projet() / "scripts" / "install-icone-routes.sh").unlink()   # version d'avant MR1 : pas contrôlée
     assert [n for n, _, _ in ri.verifier_icones(ri.projet())] == ["L'icône « Mettre à jour » est en place"]
+
+
+# --- lot RI1 (audit du 12/12) : carte locale dite en mots, skills prises dans le dépôt ---------------------
+
+def _faux_osm_local(proj: Path, sortie: str, code: int) -> None:
+    ecrire(proj / "scripts" / "osm_local" / "osm_local.py",
+           f"import sys\nassert sys.argv[1:] == ['docker']\nprint({sortie!r})\nsys.exit({code})\n")
+
+
+def test_local_map_state_is_said_in_words_and_never_blocks(ri):
+    proj = ri.projet()
+    assert ri.etat_carte_locale(proj, ri.Journal("r")) is None   # version du jeu d'avant la carte locale
+    _faux_osm_local(proj, "Docker utilisable", 0)
+    assert "Docker prêt" in ri.etat_carte_locale(proj, ri.Journal("r"))
+    _faux_osm_local(proj, "Docker absent : installer Docker (sudo apt install docker.io)", 1)
+    texte = ri.etat_carte_locale(proj, ri.Journal("r"))
+    assert "pas prête" in texte and "Docker absent" in texte and "LISEZMOI chapitre 8" in texte
+    assert "roule quand même" in texte
+
+
+def test_reinstall_summary_says_docker_without_failing(ri, sans_lourd, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("OPENRIDE_DEPOT_URL", str(origine(tmp_path)))
+    monkeypatch.setenv("OPENRIDE_REPONSES", json.dumps({"source": "github", "version": "v9.0.0"}))
+    monkeypatch.setattr(ri, "installer_routes_livrees", lambda *a: "Routes livrées : toutes installées")
+    monkeypatch.setattr(ri, "etat_carte_locale", lambda *a: "Carte locale pour construire des routes : pas prête (Docker absent)")
+    assert ri.reinstaller(ri.Fenetres()) == 0
+    assert "Carte locale pour construire des routes : pas prête" in capsys.readouterr().out
+
+
+def test_skills_are_copied_from_the_repository_before_the_claude_account_copy(ri):
+    proj = ri.projet()
+    for nom in ri.SKILLS:
+        ecrire(proj / "docs" / "skills" / nom / "SKILL.md", f"dépôt {nom}")
+        ecrire(ri.maison() / ".claude" / "skills" / nom / "SKILL.md", f"compte {nom}")
+    dest = ri.openride_dir() / "Outils" / "skills"
+    assert ri.copier_skills(proj, dest) == len(ri.SKILLS)
+    for nom in ri.SKILLS:
+        assert (dest / nom / "SKILL.md").read_text(encoding="utf-8") == f"dépôt {nom}"
+    shutil.rmtree(proj / "docs" / "skills" / "revue-captures")   # repli : la copie du compte
+    ri.copier_skills(proj, dest)
+    assert (dest / "revue-captures" / "SKILL.md").read_text(encoding="utf-8") == "compte revue-captures"
+
+
+def test_release_workflow_can_attach_a_newer_lisezmoi():
+    wf = (ROOT.parent / ".github" / "workflows" / "openride-reinstaller.yml").read_text(encoding="utf-8")
+    assert "lisezmoi_depuis" in wf and 'git show "FETCH_HEAD:Open_ride_linux/docs/INSTALLATION.md" > LISEZMOI.txt' in wf
