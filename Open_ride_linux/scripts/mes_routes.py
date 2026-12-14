@@ -529,7 +529,10 @@ class Builder:
         if local:   # MR18 : zone de carte locale, puis son serveur
             if widen_from is not None:   # zone refaite : son serveur de la première passe d'abord arrêté
                 self.run([self.py, str(OSM_LOCAL), "arreter"], d / "carte_locale_arret.log", 120, self.env)
-            prep = [self.py, str(OSM_LOCAL), "preparer", rid] + (["--monde", str(widen_from)] if widen_from else [])
+            # MR24 : la recette du pack en cours, pas celle du pack par défaut (pack jetable de l'essai de fumée,
+            # `--dossier`, `MES_ROUTES_DOSSIER` : « No such file … MesRoutes/recettes/fumee.toml », 14/12)
+            prep = ([self.py, str(OSM_LOCAL), "preparer", rid, "--recette", str(self.pack.recettes / f"{rid}.toml")]
+                    + (["--monde", str(widen_from)] if widen_from else []))
             code, _ = self._step(res, "carte locale", prep, 60, d / "carte_locale.log")
             log = d / "carte_locale.log"
             if code == 0:
