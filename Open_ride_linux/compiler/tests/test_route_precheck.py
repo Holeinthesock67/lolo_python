@@ -439,12 +439,16 @@ def test_out_and_back_is_refused_with_the_turning_point(tmp_path: Path) -> None:
     assert 1600 <= res.mesures["aller_retour_m"] <= 2000
 
 
-def test_short_spur_to_a_named_place_is_only_an_alert(tmp_path: Path) -> None:
-    """Île de Ré, 11/12 : détour de 2,5 km vers La Flotte sur 15,7 km, voulu. Jusqu'à 3 km et 20 % de la route :
-    alerte ; au-delà (Camargue, 4,7 km sur 41 km ; ou 2 km sur 5 km ci-dessus) : refus."""
-    res = _out_and_back(tmp_path, pts=[at(0), at(8000), at(6400)], nodes=17)   # 1,6 km sur 9,6 km
-    assert states(res)["aller_retour"] == PC.ALERT and res.statut != PC.STATUS_REFUSED
+def test_short_spur_is_refused_too_unless_the_recipe_wants_it(tmp_path: Path) -> None:
+    """MR24 (14/12) : l'alerte du détour court (île de Ré, 11/12) a été ignorée à Varèse (centres de village, 300 à
+    500 m) et à Kona (aéroport, 2,2 km). Refus qui nomme le point ; « aller_retour = true » le garde."""
+    pts = [at(0), at(8000), at(6400)]                                           # 1,6 km sur 9,6 km
+    res = _out_and_back(tmp_path, pts=pts, nodes=17)
+    assert states(res)["aller_retour"] == PC.REFUSE and res.statut == PC.STATUS_REFUSED
     assert "point 2" in next(c.raison for c in res.controles if c.code == "aller_retour")
+    assert states(_out_and_back(tmp_path, "aller_retour = true\n", pts=pts, nodes=17))["aller_retour"] == PC.OK
+    village = _out_and_back(tmp_path, pts=[at(0), at(4000), at(3500)], nodes=17)   # 500 m vers un centre de village
+    assert states(village)["aller_retour"] == PC.REFUSE and 150 <= village.mesures["aller_retour_m"] <= 500
 
 
 def test_wanted_out_and_back_is_accepted(tmp_path: Path) -> None:

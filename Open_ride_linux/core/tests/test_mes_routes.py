@@ -898,3 +898,76 @@ def test_far_leg_catches_a_namesake_on_another_island():
     i, km = mr.far_leg([kona, airport, maui], 35)
     assert i == 2 and km > 100
     assert mr.far_leg([kona, maui], None)[0] == 1    # 100 km sans longueur visée
+
+
+# --- relancer : un passage hors de l'icône, d'un seul geste (MR24) --------------------------------------------
+
+def test_relancer_waits_for_the_pc_holds_the_other_benches_then_gives_the_pc_back(tmp_path, monkeypatch):
+    pack = _pack(tmp_path, ("crete",))
+    flag = tmp_path / "ROUTES_EN_COURS"
+    monkeypatch.setenv("MES_ROUTES_DRAPEAU", str(flag))
+    answers = iter(["un banc tourne", "un banc tourne", None])
+    slept, calls = [], []
+
+    def construire(p, **kw):
+        calls.append((kw.get("checks_only"), flag.exists()))
+        return 0
+
+    code = mr.cmd_relancer(pack, recapture=["autre"], sleep=slept.append, busy=lambda: next(answers),
+                           construire=construire)
+    assert code == 0 and slept == [60.0, 60.0]
+    assert calls == [(None, True), (["autre"], True)]      # construit, puis recapture, drapeau posé tout du long
+    assert not flag.exists()
+
+
+def test_relancer_gives_the_pc_back_after_a_crash_and_starts_nothing_on_a_busy_pc(tmp_path, monkeypatch):
+    pack = _pack(tmp_path, ("crete",))
+    flag = tmp_path / "ROUTES_EN_COURS"
+    monkeypatch.setenv("MES_ROUTES_DRAPEAU", str(flag))
+
+    def crash(p, **kw):
+        raise RuntimeError("numpy absent")
+
+    with pytest.raises(RuntimeError):
+        mr.cmd_relancer(pack, busy=lambda: None, construire=crash)
+    assert not flag.exists()                                # 13/12 : drapeau resté après un échec
+    started = []
+    code = mr.cmd_relancer(pack, sleep=lambda s: None, busy=lambda: "le jeu tourne", max_wait_s=120,
+                           construire=lambda p, **kw: started.append(1) or 0)
+    assert code == 1 and not started and not flag.exists()
+
+
+def test_external_pc_check_is_a_command_of_the_machine(monkeypatch):
+    import subprocess
+    monkeypatch.delenv("MES_ROUTES_PC_LIBRE", raising=False)
+    assert mr.external_busy() is None
+    monkeypatch.setenv("MES_ROUTES_PC_LIBRE", "pc_libre.sh 1")
+    done = lambda code, out="": lambda *a, **k: subprocess.CompletedProcess(a, code, out, "")
+    assert mr.external_busy(run=done(0)) is None
+    assert "occupé" in mr.external_busy(run=done(1, "banc #1429 en cours"))
+
+
+def test_fumee_builds_a_short_repo_route_in_a_throwaway_pack(tmp_path):
+    seen = {}
+
+    def construire(pack, **kw):
+        seen["todo"] = mr.read_list(pack.a_construire)
+        seen["recipe"] = (pack.recettes / "fumee.toml").read_text(encoding="utf-8")
+        seen["push"] = kw.get("do_push")
+        mr.save_status(pack, {"fumee": {"etat": seen.get("etat", "À RELIRE"), "raison": "sol : 3 échecs"}})
+        return 0
+
+    assert mr.SMOKE_RECIPE.is_file()
+    assert mr.cmd_fumee(construire=construire, work=tmp_path / "ok") == 0
+    assert seen["todo"] == ["fumee"] and "waypoints" in seen["recipe"] and seen["push"] is False
+    assert not (tmp_path / "ok").exists()                    # pack jetable effacé
+    seen["etat"] = "ÉCHEC"
+    assert mr.cmd_fumee(construire=construire, work=tmp_path / "ko") == 1
+    assert (tmp_path / "ko" / "MesRoutes" / "statut.json").is_file()   # gardé pour lire les journaux
+
+
+def test_relancer_fumee_runs_the_smoke_build_and_not_the_list(tmp_path):
+    pack = _pack(tmp_path, ("crete",))
+    built = []
+    code = mr.cmd_relancer(pack, busy=lambda: None, construire=lambda p, **kw: built.append(1) or 0, smoke=lambda: 1)
+    assert code == 1 and not built
