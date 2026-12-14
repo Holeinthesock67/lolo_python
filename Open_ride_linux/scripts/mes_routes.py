@@ -1610,7 +1610,15 @@ def cmd_fumee(keep: bool = False, recipe: Path | None = None, construire: Callab
     init_pack(pack)
     shutil.copyfile(recipe or SMOKE_RECIPE, pack.recettes / f"{SMOKE_ID}.toml")
     write_list(pack.a_construire, [SMOKE_ID], LIST_HEADER)
-    construire(pack, do_push=False)
+    silence = os.environ.get("MES_ROUTES_SILENCE")
+    os.environ["MES_ROUTES_SILENCE"] = "1"   # un essai : ni fenêtre ni son sur l'écran du propriétaire (14/12)
+    try:
+        construire(pack, do_push=False)
+    finally:
+        if silence is None:
+            os.environ.pop("MES_ROUTES_SILENCE", None)
+        else:
+            os.environ["MES_ROUTES_SILENCE"] = silence
     st = load_status(pack).get(SMOKE_ID, {})
     ok = st.get("etat") == "À RELIRE"
     print(f"fumée : {'chaîne en état' if ok else 'ÉCHEC'} ({st.get('etat', 'aucun état')}"
