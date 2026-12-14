@@ -38,6 +38,7 @@ const WtfHudModel := preload("res://scripts/wtf/wtf_hud_model.gd")
 const WtfScene := preload("res://scripts/wtf/wtf_scene.gd")
 const WtfSceneModel := preload("res://scripts/wtf/wtf_scene_model.gd")
 const SurvivorHudModel := preload("res://scripts/survivor/survivor_hud_model.gd")
+const FilRougeHudModel := preload("res://scripts/fil_rouge_hud_model.gd")   # lot FIL1
 const SurvivorView := preload("res://scripts/survivor/survivor_view.gd")
 const GpHudModel := preload("res://scripts/grandprix/gp_hud_model.gd")
 const GpView := preload("res://scripts/grandprix/gp_view.gd")
@@ -175,6 +176,7 @@ var wtf_view = null
 var wtf_scene = null
 ## Dernier survivant (lots DS5 et DS6) : modèle du HUD (bloc, liste, bandeaux, arches à dessiner) et sa vue.
 var survivor_hud = SurvivorHudModel.new()
+var fil_rouge_hud = FilRougeHudModel.new()   # fil rouge de la séance libre (lot FIL1)
 var survivor_view = null
 ## Grand Prix des objets (lot GP8) : modèle du HUD (case d'objet, place, bande de course, voies, avertissements) et sa vue.
 var gp_hud = GpHudModel.new()
@@ -2809,7 +2811,10 @@ func _update_track(state: Dictionary, in_session: bool) -> void:
 ## arrivent par le message `elimination` (signal de ipc_client.gd).
 func _update_feedback(state: Dictionary) -> void:
 	var now_s := Time.get_ticks_msec() / 1000.0
-	var moments: Array = track_hud.moments(state) + survivor_hud.moments(state) + refusals.on_state(state)
+	if not str(state.get("session_state", "")) in ["RUNNING", "PAUSED"]:
+		fil_rouge_hud.reset()   # lot FIL1 : missions annoncées oubliées d'une séance à l'autre
+	var moments: Array = track_hud.moments(state) + survivor_hud.moments(state) + fil_rouge_hud.moments(state) \
+		+ refusals.on_state(state)
 	var sounds: Array = feedback.push_all(moments, now_s)
 	sounds += feedback.on_state(state, now_s, _mode_goal(state))
 	for j in sounds:
@@ -2829,7 +2834,7 @@ func _explain_press(event_name: String) -> void:
 		_play_event(j)
 
 
-## Consigne du mode en cours (lot RT1) : épreuve de piste, Dernier survivant, Grand Prix ; {} sinon.
+## Consigne du mode en cours (lot RT1) : épreuve de piste, Dernier survivant, Grand Prix, fil rouge (lot FIL1) ; {} sinon.
 func _mode_consigne(state: Dictionary) -> Dictionary:
 	if state.get("track", null) is Dictionary:
 		return track_hud.consigne(state)
@@ -2837,6 +2842,8 @@ func _mode_consigne(state: Dictionary) -> Dictionary:
 		return survivor_hud.consigne(state)
 	if state.get("gp", null) is Dictionary:
 		return gp_hud.consigne(state)
+	if state.get("fil_rouge", null) is Dictionary:   # lot FIL1 : mission du fil rouge en séance libre
+		return fil_rouge_hud.consigne(state)
 	return {}
 
 
