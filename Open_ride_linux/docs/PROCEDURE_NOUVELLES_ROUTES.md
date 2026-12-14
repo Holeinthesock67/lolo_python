@@ -84,7 +84,8 @@ retire).
   bilan ; pour une capture ratée pour une raison extérieure à la route. La liste « à construire » ne change pas.
 - `python3 scripts/mes_routes.py relancer [--recapturer ID…] [--fumee]` (lot MR24) : le passage lancé hors de
   l'icône (agent, relance après correction), d'un seul geste : attend que le PC soit libre (garde-fous du programme,
-  puis la commande de `MES_ROUTES_PC_LIBRE` si elle est définie, code 0 = libre), pose le fichier de
+  puis la commande de `MES_ROUTES_PC_LIBRE` si elle est définie : code 0 = libre, réponse immédiate, sans
+  attendre elle-même ni compter `mes_routes.py`, arrêtée au bout de 30 s), pose le fichier de
   `MES_ROUTES_DRAPEAU` qui retient les bancs des autres fils, construit la liste « à construire », refait contrôles
   et images des routes de `--recapturer`, puis retire le drapeau quoi qu'il arrive. À lancer détaché
   (`setsid nohup …`). Ne rien écrire dans `~/OpenRide` pendant le passage : le contrôle « HOME réel inchangé » le

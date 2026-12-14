@@ -942,9 +942,18 @@ def test_external_pc_check_is_a_command_of_the_machine(monkeypatch):
     monkeypatch.delenv("MES_ROUTES_PC_LIBRE", raising=False)
     assert mr.external_busy() is None
     monkeypatch.setenv("MES_ROUTES_PC_LIBRE", "pc_libre.sh 1")
-    done = lambda code, out="": lambda *a, **k: subprocess.CompletedProcess(a, code, out, "")
+    done = lambda code, out="": lambda cmd, timeout_s: subprocess.CompletedProcess(cmd, code, out, "")
     assert mr.external_busy(run=done(0)) is None
     assert "occupé" in mr.external_busy(run=done(1, "banc #1429 en cours"))
+
+
+def test_external_pc_check_that_waits_is_stopped_with_its_children(monkeypatch):
+    """14/12 : un script qui attend le PC libre et compte mes_routes.py ne rendait jamais la main."""
+    monkeypatch.setenv("MES_ROUTES_PC_LIBRE", "sleep 30 & sleep 30")
+    monkeypatch.setattr(mr, "EXTERNAL_CHECK_TIMEOUT_S", 0.3)
+    assert "ne répond pas" in mr.external_busy()
+    monkeypatch.setenv("MES_ROUTES_PC_LIBRE", "true")
+    assert mr.external_busy() is None
 
 
 def test_fumee_builds_a_short_repo_route_in_a_throwaway_pack(tmp_path):

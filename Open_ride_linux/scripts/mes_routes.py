@@ -1616,15 +1616,38 @@ def cmd_fumee(keep: bool = False, recipe: Path | None = None, construire: Callab
     return 0 if ok else 1
 
 
-def external_busy(run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> str | None:
+EXTERNAL_CHECK_TIMEOUT_S = 30.0
+
+
+def _run_group(cmd: str, timeout_s: float) -> subprocess.CompletedProcess:
+    """Commande du shell dans son propre groupe ; au délai, tout le groupe est arrêté (pas seulement le shell)."""
+    p = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(p.pid, 9)
+        p.communicate()
+        raise
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def external_busy(run: Callable[[str, float], subprocess.CompletedProcess] = _run_group) -> str | None:
     """Raison donnée par le contrôle du PC propre à la machine (`MES_ROUTES_PC_LIBRE` : commande qui rend 0 quand le
-    PC est libre, file des bancs des autres fils comprise), ou None."""
+    PC est libre, file des bancs des autres fils comprise), ou None. La commande répond tout de suite : un script
+    qui attend lui-même le PC libre et compte `mes_routes.py` parmi les occupants ne rend jamais la main sous
+    « relancer » (essai du 14/12, une heure perdue) ; au-delà de 30 s elle est arrêtée avec ses enfants et le PC est
+    dit occupé."""
     cmd = os.environ.get("MES_ROUTES_PC_LIBRE")
     if not cmd:
         return None
     try:
-        r = run(cmd, shell=True, capture_output=True, text=True, timeout=600)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        r = run(cmd, EXTERNAL_CHECK_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return (f"le contrôle du PC ne répond pas en {EXTERNAL_CHECK_TIMEOUT_S:.0f} s : il doit répondre tout de "
+                "suite, sans attendre lui-même")
+    except OSError as exc:
         return f"contrôle du PC en échec ({exc})"
     return None if r.returncode == 0 else "le contrôle du PC dit occupé (" + (r.stdout or r.stderr).strip()[-80:] + ")"
 
