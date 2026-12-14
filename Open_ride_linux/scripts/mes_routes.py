@@ -1599,7 +1599,10 @@ def cmd_fumee(keep: bool = False, recipe: Path | None = None, construire: Callab
     ou à ce programme : les pannes des 12 et 13/12 (image de la carte jamais construite, verrou de la carte, venv
     absent) n'ont été vues qu'en relançant six routes, après une demi-heure par route. Code 0 : route À RELIRE."""
     construire = construire or cmd_construire
-    work = work or Path(tempfile.mkdtemp(prefix="fumee_route_"))
+    if work is None:   # sur le disque du dossier personnel : /tmp est souvent en mémoire, trop petit (essai du 14/12)
+        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "openride"
+        cache.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="fumee_route_", dir=cache))
     pack = Pack(work / "MesRoutes")
     init_pack(pack)
     shutil.copyfile(recipe or SMOKE_RECIPE, pack.recettes / f"{SMOKE_ID}.toml")
