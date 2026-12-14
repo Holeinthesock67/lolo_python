@@ -58,6 +58,7 @@ const CHOICE_TEXTS := {
 	"render.camera": {"subjective": "subjective", "follow_near": "suivi proche", "follow_far": "suivi éloigné", "side": "latérale"},
 	"render.fps": {"off": "non", "on": "oui", "detail": "détaillé"},
 	"ride.auto_draft": {"on": "oui", "off": "non"},
+	"ride.fil_rouge": {"on": "oui", "off": "non"},   # lot FIL1 : fil rouge en séance libre
 	"ride.vehicle_draft": {"on": "oui", "off": "non"},
 	"bots.elo": {"on": "oui", "off": "non"},   # lot BOT-elo : niveau automatique (Elo)
 	"privacy.hide_start": {"on": "oui", "off": "non"},   # lot PZ1 : zone privée au départ

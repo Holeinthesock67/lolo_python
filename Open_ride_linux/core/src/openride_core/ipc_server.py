@@ -120,6 +120,8 @@ class IpcState:
     arrival: dict[str, Any] | None = None
     # Lot PE1b (enchaînement de parcours) : session libre à l'arrivée d'un parcours en ligne, absent sinon.
     chain: dict[str, Any] | None = None
+    # Lot FIL1 : fil rouge de la séance libre (réglage `ride.fil_rouge`), absent sinon.
+    fil_rouge: dict[str, Any] | None = None
     last_cmd_id: int = 0
 
     def to_dict(self) -> dict[str, Any]:
@@ -153,7 +155,7 @@ class IpcState:
             d.pop("road_part", None)
         if self.draft_w is None:
             d.pop("draft_w", None)
-        for key in ("segment", "powerup", "jerseys", "rogue", "wtf", "workout_done", "start_wait", "survivor", "gp", "track", "dir", "arrival", "chain"):
+        for key in ("segment", "powerup", "jerseys", "rogue", "wtf", "workout_done", "start_wait", "survivor", "gp", "track", "dir", "arrival", "chain", "fil_rouge"):
             if d[key] is None:
                 d.pop(key)
         if self.bots is None:

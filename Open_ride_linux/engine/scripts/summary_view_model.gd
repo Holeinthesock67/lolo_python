@@ -173,6 +173,8 @@ func lines(summary: Dictionary, _mode: String = "", _ftp_w: int = 0) -> Array:
 		out.append_array(rogue_lines(summary["rogue"]))
 	if summary.get("wtf") is Dictionary:
 		out.append_array(wtf_lines(summary["wtf"]))
+	if summary.get("fil_rouge") is Dictionary:   # fil rouge de la séance libre (lot FIL1)
+		out.append_array(fil_rouge_lines(summary["fil_rouge"]))
 	if summary.get("survivor") is Dictionary:   # Dernier survivant (lot DS6) : place, vainqueur, arche par arche
 		out.append_array(SurvivorHudModel.summary_lines(summary["survivor"]))
 	if summary.get("gp") is Dictionary:   # Grand Prix des objets (lot GP8) : place, objets, temps par objet
@@ -275,6 +277,8 @@ func mode_lines(summary: Dictionary) -> Array:
 		out.append_array(rogue_lines(summary["rogue"]))
 	if summary.get("wtf") is Dictionary:
 		out.append_array(wtf_lines(summary["wtf"]))
+	if summary.get("fil_rouge") is Dictionary:   # fil rouge de la séance libre (lot FIL1)
+		out.append_array(fil_rouge_lines(summary["fil_rouge"]))
 	if summary.get("survivor") is Dictionary:
 		out.append_array(SurvivorHudModel.summary_lines(summary["survivor"]))
 	if summary.get("gp") is Dictionary:
@@ -384,6 +388,14 @@ func ftp_result(summary: Dictionary) -> Dictionary:
 		var d := int(round(float(now))) - int(round(float(prev)))
 		out["delta"] = ("+%d W" % d) if d >= 0 else ("−%d W" % -d)
 	return out
+
+
+## Ligne du bilan du fil rouge de la séance libre (lot FIL1, `summary.fil_rouge`) : missions réussies sur jugées.
+func fil_rouge_lines(fr: Dictionary) -> Array:
+	if int(fr.get("of", 0)) <= 0:
+		return []
+	return [{"label": "Fil rouge", "value": "%d réussie%s sur %d" % [int(fr.get("ok", 0)),
+		"s" if int(fr.get("ok", 0)) > 1 else "", int(fr.get("of", 0))], "unit": ""}]
 
 
 ## Noms des gags du bilan du mode WTF (`summary.wtf.events`), dans l'ordre des règles du core.

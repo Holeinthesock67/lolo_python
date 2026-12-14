@@ -79,6 +79,8 @@ from .grandprix import items as gp_items
 from .grandprix.mode import LANE_CENTRES_M as GP_LANE_CENTRES_M
 from . import track as track_mod
 from .track import bot_plan as track_plan_mod
+from . import fil_rouge as fil_rouge_mod
+from .fil_rouge import FilInput, FilRouge, Rival
 from .wtf import rules as wtf_rules
 from .wtf.events import WtfInput
 from .wtf.mode import WtfMode
@@ -437,6 +439,7 @@ class CoreSession:
         self.powerups_path: Path = powerups_path or powerups_mod.POWERUPS_FILE  # lot T6
         self.wtf_path: Path = wtf_path or wtf_rules.WTF_FILE   # règles du mode WTF (lot WTF2)
         self.wtf: WtfMode | None = None
+        self.fil_rouge: FilRouge | None = None   # fil rouge de la séance libre (lot FIL1, réglage ride.fil_rouge)
         self.survivor: SurvivorRace | None = None   # mode « Dernier survivant » (lot DS2)
         self._survivor_out: dict[str, float] = {}   # bot éliminé → instant de l'élimination (il se range)
         self._end_queue: list[str] = []   # bots arrêtés au bout d'un parcours en ligne, dans l'ordre d'arrivée
@@ -838,6 +841,7 @@ class CoreSession:
             self._sync_erg_state()
         if game_mode == "wtf":
             self._start_wtf()
+        self._start_fil_rouge(game_mode)
         # la Course (lot CR1) garde tout le mode classique (segments, maillots, bonus, tactique des bots)
         self._new_race(classic=self.wtf is None and game_mode not in ("survivor", "grandprix", "track"),
                        tactics=self._mode_tactics(game_mode), game_mode=game_mode)
@@ -3169,6 +3173,41 @@ class CoreSession:
             if journal_path is not None:
                 self._after_session_power(journal_path)
 
+    # --- fil rouge de la séance libre (lot FIL1) ---------------------------------------------
+
+    def _start_fil_rouge(self, game_mode: str | None) -> None:
+        """Fil rouge (`fil_rouge.py`) : séance libre seulement (ni mode de l'accueil, ni entraînement, ni run),
+        réglage `ride.fil_rouge` mis."""
+        self.fil_rouge = None
+        if self.cfg.ride.fil_rouge != "on" or game_mode not in (None, "ride") or self._workout is not None \
+                or self.rogue is not None:
+            return
+        self.fil_rouge = FilRouge(float(self.cfg.rider.ftp_w), seed=int(time.time()) & 0xFFFFFFFF)
+        log.info("Fil rouge : une mission toutes les 2 à 3 min.")
+
+    def _step_fil_rouge(self, dt: float, m: Any) -> None:
+        """Un pas du fil rouge : mission jugée sur les mesures du pas ; annulée en ERG et pendant l'hyperespace."""
+        fil = self.fil_rouge
+        assert fil is not None
+        warp = self._chain is not None and self._chain.phase == chain_mod.PHASE_WARP
+        if self.state.mode == "ERG" or warp or self.route is None:
+            fil.suspend()
+            return
+        route, s, d = self.route, self.physics.s, self.physics.direction
+
+        def terrain() -> tuple[float, float]:
+            return fil_rouge_mod.terrain_ahead(lambda x: d * route.grade_at(s + d * (x - s)), s)
+
+        def rivals() -> list[Rival]:
+            if d < 0:   # à rebours après un demi-tour : pas de chasse (les bots roulent dans le sens du parcours)
+                return []
+            return [Rival(str(b.id), float(b.s)) for b in self.bots
+                    if getattr(b, "id", None) is not None and isinstance(getattr(b, "s", None), (int, float))]
+
+        fil.step(FilInput(dt, s, m.power_w, m.cadence_rpm,
+                          measures_ok=bool(m.connected) and not getattr(self.driver, "busy", False)),
+                 terrain, rivals)
+
     # --- mode « What the fuck » (série WTF, lot WTF2) -----------------------------------
 
     def _wtf_table(self) -> wtf_rules.WtfTable:
@@ -4781,6 +4820,8 @@ class CoreSession:
             for bot in self.bots:
                 if hasattr(bot, "power_factor"):
                     bot.power_factor = wtf.bot_power_factor(bot.id)
+        if self.fil_rouge is not None:
+            self._step_fil_rouge(dt, m)
         gcfg = self.cfg.gravel
         surfaced = gcfg.mode != "off" or track is not None   # le bois d'une piste roule même sans gravel (VD3)
         if surfaced:
@@ -5859,6 +5900,7 @@ class CoreSession:
             except Exception:
                 log.exception("Journal de la séance non fermé après l'erreur de mode.")
         self.race = self.wtf = self.survivor = self.grandprix = self.track_event = self.rogue = None
+        self.fil_rouge = self.state.fil_rouge = None
         self.state.wtf = self.state.survivor = self.state.gp = self.state.track = self.state.rogue = None
         self.erg = None
         self._ramp_watch = None

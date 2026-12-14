@@ -17,6 +17,8 @@ import math
 import random
 from dataclasses import dataclass
 
+from ..micro_challenges import KINDS as MICRO_KINDS
+from ..micro_challenges import Challenge
 from ..physics import PhysicsParams, steady_speed
 
 MOON_G, JUPITER_G = 0.165, 2.53
@@ -257,11 +259,12 @@ class Storm(Event):
 
 # --- règles à la WarioWare -------------------------------------------------------------------
 
-CHALLENGES = ("cadence", "sprint", "cap", "steady", "spin")
+CHALLENGES = MICRO_KINDS
 
 
 class Micro(Event):
-    """Trois micro-défis de 30 s à la suite, seuils indexés sur la FTP."""
+    """Trois micro-défis de 30 s à la suite, seuils indexés sur la FTP (défis communs : `micro_challenges.py`,
+    sortis au lot FIL1 pour le fil rouge de la séance libre ; même calcul)."""
 
     id = "micro"
     ROUND_S = 30.0
@@ -275,66 +278,28 @@ class Micro(Event):
         self._start_round()
 
     def _start_round(self) -> None:
-        self.kind = self.queue[len(self.results)]
-        self.round_left = self.ROUND_S
-        self.acc = 0.0          # temps réussi cumulé
-        self.over = 0.0         # temps au-dessus du plafond
-        self.ref_w: float | None = None
-        self._ref_sum = self._ref_t = 0.0
+        kind = self.queue[len(self.results)]
         ftp = self.ctx.ftp_w
-        self.target = {
+        target = {
             "cadence": float(self.rng.choice((80, 85, 90, 95, 100))),
             "sprint": round(1.5 * ftp / 5) * 5.0,
             "cap": round(0.6 * ftp / 5) * 5.0,
             "steady": 0.0,
             "spin": 110.0,
-        }[self.kind]
+        }[kind]
+        self.ch = Challenge(kind, target, self.ROUND_S)
 
-    def _round_success(self) -> bool | None:
-        """Vrai ou faux si le défi est déjà tranché, None s'il faut attendre la fin."""
-        if self.kind == "sprint" and self.acc >= 5.0:
-            return True
-        if self.kind == "spin" and self.acc >= 10.0:
-            return True
-        if self.kind == "cap" and self.over > 3.0:
-            return False
-        return None
+    @property
+    def kind(self) -> str:
+        return self.ch.kind
 
-    def _end_success(self) -> bool:
-        if self.kind == "cadence":
-            return self.acc >= 0.6 * self.ROUND_S
-        if self.kind == "cap":
-            return self.over <= 3.0
-        if self.kind == "steady":
-            return self.acc >= 0.7 * (self.ROUND_S - 5.0)
-        return False   # sprint et spin non atteints
+    @property
+    def target(self) -> float:
+        return self.ch.target
 
     def step(self, inp) -> None:
-        dt = inp.dt
-        k = self.kind
-        if k == "cadence" and abs(inp.cadence_rpm - self.target) <= 3.0:
-            self.acc += dt
-        elif k == "sprint" and inp.power_w >= self.target:
-            self.acc += dt
-        elif k == "cap" and inp.power_w > self.target:
-            self.over += dt
-        elif k == "spin" and inp.cadence_rpm >= self.target:
-            self.acc += dt
-        elif k == "steady":
-            if self.ROUND_S - self.round_left < 5.0:   # 5 s pour fixer la référence
-                self._ref_sum += inp.power_w * dt
-                self._ref_t += dt
-            else:
-                if self.ref_w is None:
-                    self.ref_w = self._ref_sum / self._ref_t if self._ref_t else inp.power_w
-                    self.target = round(self.ref_w)
-                if self.ref_w and abs(inp.power_w - self.ref_w) <= 0.10 * self.ref_w:
-                    self.acc += dt
-        self.round_left -= dt
-        self.left_s = max(self.left_s - dt, 0.0)
-        verdict = self._round_success()
-        if verdict is None and self.round_left <= 1e-9:
-            verdict = self._end_success()
+        verdict = self.ch.step(inp.power_w, inp.cadence_rpm, inp.dt)
+        self.left_s = max(self.left_s - inp.dt, 0.0)
         if verdict is not None:
             self.results.append(verdict)
             self.left_s = self.ROUND_S * (self.ROUNDS - len(self.results))
@@ -346,14 +311,8 @@ class Micro(Event):
 
     def data(self) -> dict:
         return {"kind": self.kind, "target": self.target, "round": len(self.results) + 1,
-                "round_left_s": round(max(self.round_left, 0.0), 1), "results": list(self.results),
-                "progress": round(self._progress(), 2)}
-
-    def _progress(self) -> float:
-        need = {"cadence": 0.6 * self.ROUND_S, "sprint": 5.0, "spin": 10.0, "steady": 0.7 * (self.ROUND_S - 5.0)}
-        if self.kind == "cap":
-            return max(0.0, 1.0 - self.over / 3.0)
-        return min(self.acc / need[self.kind], 1.0)
+                "round_left_s": round(max(self.ch.round_left, 0.0), 1), "results": list(self.results),
+                "progress": round(self.ch.progress(), 2)}
 
 
 class Eggs(Event):
