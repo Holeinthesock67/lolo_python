@@ -13,7 +13,9 @@ from openride_core.game_modes.base import GameMode, ModeContext
 
 def test_order_is_fixed():
     # ordre des lignes de session.py avant la série : mêmes décorations de `bots`, même journal
-    assert [m.id for m in registry.MODES] == ["classic", "wtf", "survivor", "grandprix", "track", "rogue"]
+    # le fil rouge de la séance libre (lot FIL1) vient après, sans rien changer à l'ordre des autres
+    assert [m.id for m in registry.MODES] == ["classic", "wtf", "survivor", "grandprix", "track", "rogue",
+                                              "fil_rouge"]
     assert set(registry.BY_ID) == {m.id for m in registry.MODES}
 
 
@@ -35,15 +37,15 @@ def test_fields_cleared_outside_session():
     sentinel = object()
     state = SimpleNamespace(session_state="IDLE", segment=sentinel, powerup=sentinel, jerseys=sentinel,
                             bot_ahead=sentinel, bot_behind=sentinel, wtf=sentinel, survivor=sentinel, gp=sentinel,
-                            track=sentinel, rogue=sentinel, bots=None)
+                            track=sentinel, rogue=sentinel, fil_rouge=sentinel, bots=None)
     live = SimpleNamespace(frame=lambda *a: {"x": 1})
     session = SimpleNamespace(state=state, race=live, wtf=live, survivor=live, grandprix=live, track_event=live,
-                              rogue=None)
+                              rogue=None, fil_rouge=live)
     ctx = ModeContext(session)
     for m in registry.MODES:
         m.fill_frame(ctx)
     assert all(getattr(state, k) is None for k in ("segment", "powerup", "jerseys", "bot_ahead", "bot_behind",
-                                                    "wtf", "survivor", "gp", "track"))
+                                                    "wtf", "survivor", "gp", "track", "fil_rouge"))
     assert state.rogue is sentinel   # le Cyber-Rogue garde sa dernière trame (comme avant le lot IM1)
 
 
@@ -51,9 +53,9 @@ def test_fields_cleared_outside_session():
 
 
 def test_road_modes_and_summary_keys():
-    assert [m.id for m in registry.ROAD_MODES] == ["classic", "wtf", "survivor", "grandprix", "track"]
+    assert [m.id for m in registry.ROAD_MODES] == ["classic", "wtf", "survivor", "grandprix", "track", "fil_rouge"]
     keys = [m.summary_key for m in registry.ROAD_MODES]
-    assert keys == ["segments", "wtf", "survivor", "gp", "track"] and len(set(keys)) == len(keys)
+    assert keys == ["segments", "wtf", "survivor", "gp", "track", "fil_rouge"] and len(set(keys)) == len(keys)
 
 
 def test_elo_modes_cover_ranked_modes():

@@ -131,6 +131,10 @@ SETTINGS: tuple[Setting, ...] = (
                  "en ERG, en watts, montée douce puis deux accélérations. Z le passe ; 0 : aucun."),
     Setting("ride.auto_draft", "Placement dans la roue", "ride"),   # lot AS2
     Setting("ride.vehicle_draft", "Abri derrière les véhicules", "ride"),   # lot AS6
+    Setting("ride.fil_rouge", "Fil rouge en séance libre", "ride",   # lot FIL1, optionnel (choix du 14/12)
+            help="Oui : en séance libre, une petite mission toutes les 2 à 3 minutes (cadence, sprint, "
+                 "récupération, montée, descente, rattraper un bot), jamais deux fois la même. Réussie ou "
+                 "ratée, la suivante arrive. Coupé en ERG."),
     # Dernier survivant (série DS, lot DS2) ; écran du mode au lot DS7
     Setting("survivor.opponents", "Survivant : adversaires", "ride"),
     Setting("survivor.spacing_km", "Survivant : écart des arches", "ride", 1, "km"),

@@ -1348,6 +1348,55 @@
             }
           },
           "additionalProperties": false
+        },
+        "fil_rouge": {
+          "type": "object",
+          "description": "Facultatif, lot FIL1 : bilan du fil rouge de la séance libre (missions réussies `ok` sur missions jugées `of`, liste `missions` dans l'ordre, 40 au plus).",
+          "required": [
+            "ok",
+            "of",
+            "missions"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "ok": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "of": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "missions": {
+              "type": "array",
+              "maxItems": 40,
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "ok"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "cadence",
+                      "spin",
+                      "sprint",
+                      "recup",
+                      "steady",
+                      "descent",
+                      "climb",
+                      "chase"
+                    ]
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "required": [
@@ -3343,6 +3392,130 @@
         }
       },
       "additionalProperties": false
+    },
+    "fil_rouge": {
+      "type": "object",
+      "description": "Facultatif, lot FIL1 (fil rouge de la séance libre, choix du propriétaire du 14 décembre, réglage `ride.fil_rouge`, coupé par défaut) : présent en RUNNING et en PAUSED d'une séance libre sans entraînement quand le réglage est mis, absent sinon. Une mission toutes les 2 à 3 min, jamais deux fois la même de suite ; réussie ou ratée, la suivante arrive. `mission` : mission en cours ou null entre deux ; `n` : numéro de la mission en cours ou de la dernière ; `ok` et `of` : missions réussies et missions jugées ; `last` : dernière mission jugée (pour le bandeau du moment), null avant la première ; `next_s` : secondes avant la suivante (null pendant une mission). En ERG, la mission en cours est annulée sans compter.",
+      "required": [
+        "mission",
+        "n",
+        "ok",
+        "of",
+        "last",
+        "next_s"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mission": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "kind",
+            "target",
+            "left_s",
+            "progress"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "cadence",
+                "spin",
+                "sprint",
+                "recup",
+                "steady",
+                "descent",
+                "climb",
+                "chase"
+              ],
+              "description": "cadence : cadence pile (± 5 tr/min) sur 500 m ; spin : moulinette au-dessus de `target` tr/min 10 s ; sprint : `target` W pendant 5 s ; recup : sous `target` W pendant 1 min ; steady : puissance régulière (± 10 %) pendant 1 min, `target` fixée après 5 s (0 avant) ; descent : sous `target` W jusqu'au bas de la descente ; climb : au moins `target` W de moyenne sur la montée ; chase : rattraper le bot `rival`."
+            },
+            "target": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Cible : tr/min (cadence, spin) ou watts (les autres ; 0 pour chase)."
+            },
+            "left_s": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Temps restant au plus (s)."
+            },
+            "left_m": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Facultatif : distance restante (m) d'une mission bornée par une distance (cadence, descent, climb)."
+            },
+            "progress": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "rival": {
+              "type": "string",
+              "description": "Facultatif, chase : identifiant du bot à rattraper (élément de `bots`, nom écrit par l'engine)."
+            },
+            "gap_m": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Facultatif, chase : écart restant (m)."
+            }
+          }
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ok": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "n",
+            "kind",
+            "ok"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "n": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "kind": {
+              "enum": [
+                "cadence",
+                "spin",
+                "sprint",
+                "recup",
+                "steady",
+                "descent",
+                "climb",
+                "chase"
+              ]
+            },
+            "ok": {
+              "type": "boolean"
+            }
+          }
+        },
+        "next_s": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
     }
   },
   "$defs": {
