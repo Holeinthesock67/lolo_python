@@ -99,5 +99,5 @@ func _run() -> void:
 	m.reset()
 	_check(m.moments(_state(cad)).size() == 1, "après reset : nouvelle séance, missions réannoncées")
 
-	print("%d vérifications, %d échec(s)" % [_checked, _failures])
+	print("test_fil_rouge_hud : %d vérifications, %d échecs" % [_checked, _failures])
 	quit(1 if _failures > 0 else 0)
