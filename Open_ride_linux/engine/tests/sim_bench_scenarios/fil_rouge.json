@@ -1,0 +1,54 @@
+{
+  "description": "Fil rouge de la séance libre (lot FIL1) : réglage mis, parcours de démonstration (montées et descentes), un bot grimpeur, 11 min en SIM (environ 8 min de séance après le chargement) à 200 W et 90 tr/min ; missions dans la zone de consigne commune (« FIL ROUGE · MISSION n »), bandeaux réussie ou ratée, journal et coût du rendu en low, medium et high.",
+  "trainer": {
+    "appear_at": 0.3,
+    "connect_delay_s": 0.3
+  },
+  "rider": {
+    "strategy": "constante",
+    "watts": 200,
+    "cadence_rpm": 90
+  },
+  "click": {
+    "appear_at": 0.5,
+    "connect_delay_s": 0.3
+  },
+  "hr": {
+    "appear_at": 0.5,
+    "connect_delay_s": 0.2
+  },
+  "events": [],
+  "bench": {
+    "world": "demo",
+    "duration_s": 660,
+    "every_s": 15,
+    "bot_profiles": [
+      "climber"
+    ],
+    "config": {
+      "ride": {
+        "fil_rouge": "on"
+      }
+    },
+    "expect": [
+      {
+        "log": "core",
+        "motif": "Fil rouge : une mission toutes les 2 à 3 min",
+        "recette": "FIL1",
+        "label": "fil rouge lancé en séance libre"
+      },
+      {
+        "journal": "fil_rouge",
+        "min": 2,
+        "recette": "FIL1",
+        "label": "au moins deux missions jugées"
+      },
+      {
+        "journal": "fil_rouge_summary",
+        "min": 1,
+        "recette": "FIL1",
+        "label": "bilan du fil rouge au journal"
+      }
+    ]
+  }
+}
