@@ -270,23 +270,16 @@ Depuis le 24 octobre, chaque lot ouvert a une issue GitHub, rattachée à l'issu
 
 Un nouveau lot reçoit son issue au moment où son cahier est ajouté à `docs/lots/`.
 
-## 6. Séries en cours (3 décembre)
+## 6. Séries en cours (15 décembre)
 
-État au 3 décembre 2026 (`main` 5939704d, passe de doc du 3 décembre). Ce tableau ne liste que les séries encore ouvertes ; le statut de chaque lot reste dans son cahier (§1). Révisions IPC : une PR qui change le contrat ajoute un fichier dans `core/src/openride_core/revisions_ipc/a_numeroter/` et le fil de fusion numérote (lot CF2, §6.1 de la [spécification générale](../SPECIFICATION_GENERALE.md#61-révisions-du-contrat-ipc)). Règle du propriétaire du 21 novembre : un lot n'est lancé qu'une fois fusionnées les PR dont il dépend, et l'installeur J9 vient en tout dernier (le 3 décembre : après la fusion du plan C et la validation des routes). Une PR citée « en PR » n'est dans `main` qu'après sa fusion, sur un go du propriétaire.
+État au 15 décembre 2026 (`main` 10f96d09, passe de doc du 15 décembre ; versions 6.0.0 du 8 décembre et 6.0.1 du 12 décembre publiées). Ce tableau ne liste que les séries encore ouvertes ; le statut de chaque lot reste dans son cahier (§1). Révisions IPC : une PR qui change le contrat ajoute un fichier dans `core/src/openride_core/revisions_ipc/a_numeroter/` et le fil de fusion numérote (lot CF2, §6.1 de la [spécification générale](../SPECIFICATION_GENERALE.md#61-révisions-du-contrat-ipc)). Une PR citée « en PR » n'est dans `main` qu'après sa fusion, sur un go du propriétaire.
 
-| Série | Sujet | En PR | Pas encore codés | Livrés depuis le 27 novembre | Abandonnés |
+| Série | Sujet | En PR | Reste à faire | Livrés depuis la 6.0.1 | Abandonnés |
 | --- | --- | --- | --- | --- | --- |
-| Routes du monde | Pack de routes réelles de la 6.0 (plan C), relief au sol | Plan C (#1248), PC2d Irohazaka, Corniche basque, Madère (#1267, clé `hors_paquet`) | RL3 (essais du relief), RL4 (revérification des parcours générés) | Relief FABDEM et IGN (RL1, RL2, #1073), talus jusqu'au sol (TS1, #1249), ponts au relief × 2,5 (#984), maisons en pente (MP1 #1183, MP1c #1244), couches OSM (RC27 #1120) | Monde ouvert libre (27 novembre) |
-| NR, MR | Construire une route sans le jeu | Pré-contrôle et tenue au réseau (NR1, NR2, #1273 ; NR3, retour des échecs), icône « Construire les routes », pack local « Mes routes », fiche de procédure (MR1, #1271, posée sur #1267) | — | — | — |
-| CS | Style graphique « dessin animé » | CS5 modes spéciaux (#1255), CS6 guide et références (#1253), CS7 feuillage (#1261) | — | CS0 et CS1 (#1023), CS2 (#1242), CS3 (#1245), CS4 (#1247) | — |
-| RP | Relief perçu | RP1 à RP4 : 150 % pour tous, caméra, réglage retiré (#1250) | — | — | — |
-| SP | Sélecteur de parcours du globe | SP1b épingle de l'Avenue de la Lagune (#1270) | — | SP1 (#1251) | — |
-| Décor des parcours | Sol, chaussée et foule | Spectateurs des sommets SPS1 (#1269) | — | Chaussée dessinée unique CD1 (#1179) | — |
-| PM | À-coups à l'apparition du parcours | — | Correctif de l'image du départ (PM3) | PM1 (#1233), PM2 (#1234), sonde PM3 (#1240) | — |
-| PE | Parcours enchaînés en session libre | — | PE2 (bouton et hyperespace), PE3 (banc PC) | PE1b (#1220) | — |
-| IM | Interface commune des modes | — | Suite de la série (jusqu'à IM7, Cyber-Rogue) | IM2 (#1142) | — |
-| CH | Ligue d'hiver | — | CH4b (podium, trophée, saison suivante) | — | — |
-| Bancs et CI | Outils de test | Sonde du clignotement de la bande BG1 (#1237), tests instables TI1 (#1212), scanner de confidentialité RC18 (#1040), essais physiques (#955) | — | GF1 à GF8, BM2 à BM4, ES29, CF2, SHA1, `ruff` | — |
-| J9 | Installeur AppImage, réinstallation, notice et bilan final | Cahier complété : réinstallation en un geste, sauvegarde des profils, versions figées, répétition vierge (#1272) | J9a, J9b (avec le passage à `6.0.0`), J9c ([LOT_J9_installeur_fichier_unique.md](LOT_J9_installeur_fichier_unique.md)), puis le bilan | — | — |
+| MR | Nouvelles routes sans le jeu (« Mes routes », carte locale Docker) | MR25 fiches Gemini et skill (#1433), MR26 empreinte SHA-256 de l'archive osm-3s (#1434) | Routes encore à reconstruire ou à relire (Kona, Keys, Islande, Varèse, Oahu, Maui au 13 décembre ; état réel : statut de « Mes routes » sur le PC), essai de la procédure avec Gemini | MR19 (#1403), MR20 (#1407), MR21 (#1414), MR22 (#1420), MR23 (#1427), MR24 (#1431) | Overpass publics (bannissement du 12 décembre) |
+| FIL | Fil rouge en séance libre | — | Essai vélo pour régler les seuils | FIL1 (#1429) | — |
+| PF, DW | Performances et watts à l'abri (audits du 12 décembre) | — | Bancs PC `rPF2` et course de contrôle (ligne `Perf` du core) | DW1 (#1408), PF1 (#1409), PF2 (#1415) | — |
+| J9, AG, RI | Réinstallation, sauvegarde, cohérence | — | Recette sur le PC (rappel de la ligue, Docker), passage du dépôt en privé ([PASSAGE_EN_PRIVE.md](../PASSAGE_EN_PRIVE.md)) | RI1 (#1412), AG1 (#1413) | Installeur AppImage (remplacé par `scripts/install.sh` et « Réinstaller OpenRide ») |
+| Laissés après la 6.0 | Pistes non lancées (règle du 6 décembre : la 6.0.x ne prend que ce qui sert sur le vélo) | — | PM3 (image du départ), PE2 et PE3 (parcours enchaînés), suite de la série IM, RL3 et RL4 (relief) | — | — |
 
-Séries closes depuis le 22 novembre : RT, NI, R (bots et Cyber-Rogue), PP, RZ, AC, EA, ville néon (NV), démonstrations (DL, DPB). Monde ouvert : retiré du jeu par MO1 (#1226), MO2a (#1229) et MO2b (#1231) ; globe, liste des lieux et format « monde vivant » gardés.
+Séries closes depuis le 22 novembre : RT, NI, R (bots et Cyber-Rogue), PP, RZ, AC, EA, ville néon (NV), démonstrations (DL, DPB), Routes du monde (plan C, #1267 ; #1248 fermée), NR, CS, RP, SP, SPS, CH, TU. Monde ouvert : retiré du jeu par MO1 (#1226), MO2a (#1229), MO2b (#1231) et MO3 ; globe et liste des lieux gardés. Nettoyage de code supplémentaire et étude des modèles 3D : gardés comme pistes d'amélioration, non lancés (décision du 8 décembre).
