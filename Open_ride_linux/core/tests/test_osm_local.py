@@ -193,6 +193,9 @@ def test_compiler_steps_use_the_served_zone_not_the_compiler_auto_map(tmp_path, 
     assert len(prefetch) == 2
     assert all(e["OPENRIDE_OSM_LOCAL"] == "0" and e["OPENRIDE_OVERPASS_URLS"] == mr.OSM_LOCAL_URL for e in prefetch)
     assert sum("servir" in cmd for cmd, _ in seen) == 2 and sum("arreter" in cmd for cmd, _ in seen) == 2
+    # MR24 : la zone se prépare avec la recette du pack en cours (pack jetable de l'essai de fumée, 14/12)
+    prep = [cmd for cmd, _ in seen if "preparer" in cmd]
+    assert prep and all(cmd[cmd.index("--recette") + 1] == str(pack.recettes / "r.toml") for cmd in prep)
 
 
 def test_local_map_failure_in_creer_is_a_network_state(tmp_path, monkeypatch):

@@ -20,7 +20,8 @@ def test_table_is_valid():
     rules, zones = B.biome_zones()
     assert [r.biome for r in rules] == ["atlantic_heath", "japan",   # japan : lot JP2
                                         "cloud_forest", "temperate_rainforest", "eucalypt_woodland",   # lot V6-r4
-                                        "jungle"]   # MR21 : Hawaï, sud de la Floride
+                                        "jungle",   # MR21 : Hawaï, sud de la Floride
+                                        "steppe"]   # MR22 : côte sèche de Hawaï
     assert all(r.biome in B.BIOMES and r.cls >= 202 and B.CLASS_BIOME[r.cls] == (r.biome,) * len(B.ZONES) for r in rules)
     assert len({r.cls for r in rules}) == len(rules)
     assert len({z.name for z in zones}) == len(zones) and {z.biome for z in zones} <= {r.biome for r in rules}
@@ -144,5 +145,12 @@ def test_hawaii_and_florida_keys_are_jungle_not_savanna(lat, lon):
     assert B.CLASS_BIOME[B.regional_class(k, np.array([B.GRASS]))[0]][1] == "jungle"
 
 
-def test_dry_kona_coast_keeps_its_steppe():
-    assert B.regional_rule([19.75], [-156.0], codes=["BSh"]).tolist() == [-1]
+def test_dry_kona_coast_trees_are_steppe_not_savanna():
+    """MR22 (14/12) : sous BSh, les arbres de la côte de Kona prenaient la savane (baobabs, termitières). Le
+    rectangle de Hawaï porte deux biomes : le second (steppe) prend le point que le climat refuse au premier."""
+    k = B.regional_rule([19.75], [-156.0], codes=["BSh"]).tolist()[0]
+    assert k >= 0 and B.biome_zones()[0][k].biome == "steppe"
+    assert B.CLASS_BIOME[B.regional_class(k, np.array([B.TREES]))[0]][1] == "steppe"
+    assert B.regional_class(k, np.array([B.GRASS]))[0] == B.GRASS          # l'herbe garde la règle générale
+    wet = B.regional_rule([19.75], [-156.0], codes=["As"]).tolist()[0]
+    assert B.biome_zones()[0][wet].biome == "jungle"

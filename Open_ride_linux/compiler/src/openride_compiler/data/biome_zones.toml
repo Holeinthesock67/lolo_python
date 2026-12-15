@@ -231,3 +231,17 @@ biome = "jungle"
 name = "sud_floride_keys"
 lat = [24, 27]
 lon = [-83, -79]
+
+# --- Côte sèche sous le vent de Hawaï (MR22, 14/12) : Kona, Kohala -------------------------------------------
+# Sous BSh ou BWh, la règle générale donne la savane aux arbres (10) : baobabs, acacias et termitières le long de
+# la Queen K (images du 14/12). Ici les rares arbres prennent la steppe, comme les arbustes et l'herbe autour.
+[biome.steppe]
+class = 208
+koppen = ["BSh", "BWh"]
+worldcover = [10]
+
+[[zone]]
+biome = "steppe"
+name = "hawaii_sous_le_vent"
+lat = [18, 23]
+lon = [-161, -154]

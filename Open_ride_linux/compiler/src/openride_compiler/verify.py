@@ -139,6 +139,48 @@ def _check_route(r: dict, mroute: dict, problems: list[str]) -> None:
             problems.append(f"route : boucle non fermée ({gap:.1f} m entre la fin et le départ)")
         if "alt_m" in cols and len(cols["alt_m"]) == n and abs(cols["alt_m"][-1] - cols["alt_m"][0]) > 0.01:
             problems.append("route : boucle dont l'altitude finale diffère de celle du départ")
+    if all(k in cols and len(cols[k]) == n for k in ("x", "z", "alt_m")):
+        problems.extend(repass_problems(cols["x"], cols["z"], cols["alt_m"], float(ds)))
+
+
+REPASS_CHECK_DIST_M = 8.0      # mêmes seuils que `pipeline._unify_repasses` (largeur d'une route, voies comprises)
+REPASS_CHECK_GAP_M = 100.0
+REPASS_CHECK_SIN = 0.5
+REPASS_CHECK_MAX_DALT_M = 12.0   # au-delà : deux routes superposées, voulu
+REPASS_CHECK_TOLERANCE_M = 1.5   # écart admis entre deux passages de la même chaussée (pente entre deux points voisins)
+
+
+def repass_problems(x, z, alt, ds: float) -> list[str]:
+    """MR24 : deux passages de la même chaussée (parallèles ou en sens inverse, à moins de 8 m) doivent avoir la même
+    altitude dans le monde fini, sinon le jeu dessine deux chaussées l'une sur l'autre (bande ou masse noire à
+    l'écran : lac de Garde le 11/12, Varèse les 12 et 14/12). Le défaut n'était vu qu'aux images ; il est compté ici
+    sur `route.json`, après toutes les passes du compilateur (lissage, ponts)."""
+    from scipy.spatial import cKDTree
+
+    x, z, alt = (np.asarray(v, dtype=float) for v in (x, z, alt))
+    pairs = cKDTree(np.column_stack((x, z))).query_pairs(REPASS_CHECK_DIST_M, output_type="ndarray")
+    if len(pairs) == 0:
+        return []
+    i, j = pairs[:, 0], pairs[:, 1]
+    hx, hz = np.gradient(x), np.gradient(z)
+    norm = np.hypot(hx, hz) + 1e-9
+    cross = np.abs(hx[i] * hz[j] - hz[i] * hx[j]) / (norm[i] * norm[j])
+    keep = ((j - i) * ds > REPASS_CHECK_GAP_M) & (cross <= REPASS_CHECK_SIN)
+    i, j = i[keep], j[keep]
+    if len(i) == 0:
+        return []
+    dist = np.hypot(x[i] - x[j], z[i] - z[j])
+    order = np.argsort(dist)                     # pour chaque point, son passage le plus proche seulement
+    _, first = np.unique(i[order], return_index=True)
+    k = order[first]
+    dalt = np.abs(alt[i[k]] - alt[j[k]])
+    bad = (dalt > REPASS_CHECK_TOLERANCE_M) & (dalt <= REPASS_CHECK_MAX_DALT_M)
+    if not bad.any():
+        return []
+    w = k[bad][int(np.argmax(dalt[bad]))]
+    return [f"route : {int(bad.sum())} point(s) où la route repasse sur sa propre chaussée à une autre altitude, le "
+            f"pire au km {i[w] * ds / 1000:.2f} et au km {j[w] * ds / 1000:.2f} ({abs(alt[i[w]] - alt[j[w]]):.1f} m "
+            "d'écart) : deux chaussées superposées à l'écran ; point de passage à déplacer pour ne pas repasser"]
 
 
 def _check_terrain(world: Path, layers: dict, route: dict | None, problems: list[str]) -> None:

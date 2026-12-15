@@ -529,7 +529,10 @@ class Builder:
         if local:   # MR18 : zone de carte locale, puis son serveur
             if widen_from is not None:   # zone refaite : son serveur de la première passe d'abord arrêté
                 self.run([self.py, str(OSM_LOCAL), "arreter"], d / "carte_locale_arret.log", 120, self.env)
-            prep = [self.py, str(OSM_LOCAL), "preparer", rid] + (["--monde", str(widen_from)] if widen_from else [])
+            # MR24 : la recette du pack en cours, pas celle du pack par défaut (pack jetable de l'essai de fumée,
+            # `--dossier`, `MES_ROUTES_DOSSIER` : « No such file … MesRoutes/recettes/fumee.toml », 14/12)
+            prep = ([self.py, str(OSM_LOCAL), "preparer", rid, "--recette", str(self.pack.recettes / f"{rid}.toml")]
+                    + (["--monde", str(widen_from)] if widen_from else []))
             code, _ = self._step(res, "carte locale", prep, 60, d / "carte_locale.log")
             log = d / "carte_locale.log"
             if code == 0:
@@ -1587,6 +1590,126 @@ def cmd_installer(pack: Pack, pgrep: Callable[[], str] | None = None) -> int:
     return 0 if not missing else 1
 
 
+SMOKE_RECIPE = PROJECT_DIR / "compiler/src/openride_compiler/route_packs/cols_celebres/planche_des_belles_filles.toml"
+SMOKE_ID = "fumee"
+
+
+def cmd_fumee(keep: bool = False, recipe: Path | None = None, construire: Callable[..., int] | None = None,
+              work: Path | None = None) -> int:
+    """MR24 : essai de fumée de toute la chaîne (pré-contrôle, carte locale, compilation, pack-check, sol, images)
+    sur une route courte du dépôt (La Planche des Belles Filles, 5,9 km), dans un pack jetable : rien n'est écrit
+    dans « Mes routes » ni installé. À jouer avant de fusionner une PR qui touche au compilateur, à la carte locale
+    ou à ce programme : les pannes des 12 et 13/12 (image de la carte jamais construite, verrou de la carte, venv
+    absent) n'ont été vues qu'en relançant six routes, après une demi-heure par route. Code 0 : route À RELIRE."""
+    construire = construire or cmd_construire
+    if work is None:   # sur le disque du dossier personnel : /tmp est souvent en mémoire, trop petit (essai du 14/12)
+        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "openride"
+        cache.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="fumee_route_", dir=cache))
+    pack = Pack(work / "MesRoutes")
+    init_pack(pack)
+    shutil.copyfile(recipe or SMOKE_RECIPE, pack.recettes / f"{SMOKE_ID}.toml")
+    write_list(pack.a_construire, [SMOKE_ID], LIST_HEADER)
+    silence = os.environ.get("MES_ROUTES_SILENCE")
+    os.environ["MES_ROUTES_SILENCE"] = "1"   # un essai : ni fenêtre ni son sur l'écran du propriétaire (14/12)
+    try:
+        construire(pack, do_push=False)
+    finally:
+        if silence is None:
+            os.environ.pop("MES_ROUTES_SILENCE", None)
+        else:
+            os.environ["MES_ROUTES_SILENCE"] = silence
+    st = load_status(pack).get(SMOKE_ID, {})
+    ok = st.get("etat") == "À RELIRE"
+    print(f"fumée : {'chaîne en état' if ok else 'ÉCHEC'} ({st.get('etat', 'aucun état')}"
+          + (f", {st.get('raison')}" if st.get("raison") and not ok else "") + ")")
+    if ok and not keep:
+        shutil.rmtree(work, ignore_errors=True)
+    else:
+        print(f"fumée : dossier gardé, {work}")
+    return 0 if ok else 1
+
+
+EXTERNAL_CHECK_TIMEOUT_S = 30.0
+
+
+def _run_group(cmd: str, timeout_s: float) -> subprocess.CompletedProcess:
+    """Commande du shell dans son propre groupe ; au délai, tout le groupe est arrêté (pas seulement le shell)."""
+    p = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(p.pid, 9)
+        p.communicate()
+        raise
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def external_busy(run: Callable[[str, float], subprocess.CompletedProcess] = _run_group) -> str | None:
+    """Raison donnée par le contrôle du PC propre à la machine (`MES_ROUTES_PC_LIBRE` : commande qui rend 0 quand le
+    PC est libre, file des bancs des autres fils comprise), ou None. La commande répond tout de suite : un script
+    qui attend lui-même le PC libre et compte `mes_routes.py` parmi les occupants ne rend jamais la main sous
+    « relancer » (essai du 14/12, une heure perdue) ; au-delà de 30 s elle est arrêtée avec ses enfants et le PC est
+    dit occupé."""
+    cmd = os.environ.get("MES_ROUTES_PC_LIBRE")
+    if not cmd:
+        return None
+    try:
+        r = run(cmd, EXTERNAL_CHECK_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return (f"le contrôle du PC ne répond pas en {EXTERNAL_CHECK_TIMEOUT_S:.0f} s : il doit répondre tout de "
+                "suite, sans attendre lui-même")
+    except OSError as exc:
+        return f"contrôle du PC en échec ({exc})"
+    return None if r.returncode == 0 else "le contrôle du PC dit occupé (" + (r.stdout or r.stderr).strip()[-80:] + ")"
+
+
+def cmd_relancer(pack: Pack, recapture: list[str] | None = None, do_push: bool = True, max_wait_s: float = 12 * 3600,
+                 step_s: float = 60.0, sleep: Callable[[float], None] = time.sleep,
+                 now: Callable[[], dt.datetime] | None = None, busy: Callable[[], str | None] | None = None,
+                 construire: Callable[..., int] | None = None, smoke: Callable[[], int] | None = None) -> int:
+    """MR24 : la commande unique d'un passage lancé hors de l'icône. Attend que le PC soit libre (garde-fous du
+    programme, puis `MES_ROUTES_PC_LIBRE`), pose le drapeau `MES_ROUTES_DRAPEAU` qui retient les bancs des autres
+    fils, construit la liste « à construire », refait contrôles et images des routes de `recapture`, puis retire le
+    drapeau quoi qu'il arrive. Avant : un script écrit à la main à chaque relance (drapeau oublié, PC rendu trop tôt
+    après un échec, 13 et 14/12)."""
+    now = now or (lambda: dt.datetime.now().astimezone())
+    busy = busy or (lambda: guard(now()) or external_busy())
+    construire = construire or cmd_construire
+    waited, said = 0.0, None
+    while (reason := busy()) is not None:
+        if waited >= max_wait_s:
+            print(f"relancer : PC toujours occupé après {fmt_duration(waited)} ({reason}) ; rien n'est lancé")
+            return 1
+        if reason != said:
+            print(f"relancer : attente, {reason}", flush=True)
+            said = reason
+        sleep(step_s)
+        waited += step_s
+    flag = os.environ.get("MES_ROUTES_DRAPEAU")
+    flag_path = Path(flag).expanduser() if flag else None
+    codes = []
+    try:
+        if flag_path is not None:
+            flag_path.touch()
+        print(f"relancer : PC libre à {now():%H:%M}", flush=True)
+        if smoke is None and read_list(pack.a_construire):
+            codes.append(construire(pack, do_push=do_push))
+        if recapture:
+            codes.append(construire(pack, do_push=do_push, check_network=False, checks_only=list(recapture)))
+        if smoke is not None:
+            codes.append(smoke())
+        if not codes:
+            print("relancer : rien à construire ni à recapturer")
+    finally:
+        if flag_path is not None:
+            flag_path.unlink(missing_ok=True)
+        print(f"relancer : PC rendu à {now():%H:%M}", flush=True)
+    return max(codes, default=0)
+
+
 def cmd_liste(pack: Pack) -> int:
     print(f"Pack local : {pack.root}")
     print(f"À construire : {', '.join(read_list(pack.a_construire)) or 'aucune'}")
@@ -1627,7 +1750,7 @@ def build_parser() -> argparse.ArgumentParser:
     cr.add_argument("--longueur-km", type=float, default=None,
                     help="longueur visée (km) : alerte au pré-contrôle au-delà de ± 20 %%")
     cr.add_argument("--aller-retour", action="store_true",
-                    help="la route refait voulu la même chaussée (sinon refusée au-delà de 1 km refait)")
+                    help="la route refait voulu la même chaussée (sinon refusée au-delà de 100 m refaits)")
     cr.add_argument("--correction", default="", help="tour de correction : ce qui change et pourquoi")
     cr.add_argument("--essai", action="store_true", help="pré-contrôle et montre la recette, sans rien ranger")
     lv = sub.add_parser("livrer", help="route acceptée → pack du jeu, par une PR en brouillon")
@@ -1641,6 +1764,17 @@ def build_parser() -> argparse.ArgumentParser:
     rc.add_argument("--sans-poussage", action="store_true", help="ne pousse pas les résultats")
     rc.add_argument("--sans-samedi", action="store_true",
                     help="pas de manche ce samedi : ne garde pas le PC de 9 h à 12 h")
+    rl = sub.add_parser("relancer", help="un passage hors de l'icône, d'un seul geste : attend le PC libre, retient "
+                                         "les bancs, construit, recapture, rend le PC")
+    rl.add_argument("--recapturer", nargs="*", default=[], metavar="ROUTE",
+                    help="routes déjà construites dont refaire contrôles et images")
+    rl.add_argument("--sans-poussage", action="store_true", help="ne pousse pas les résultats")
+    rl.add_argument("--sans-samedi", action="store_true",
+                    help="pas de manche ce samedi : ne garde pas le PC de 9 h à 12 h")
+    rl.add_argument("--fumee", action="store_true",
+                    help="au lieu de la liste « à construire » : essai de fumée de la chaîne sur une route courte "
+                         "du dépôt, dans un pack jetable (avant de fusionner une PR du compilateur ou de la carte)")
+    rl.add_argument("--attente-max-h", type=float, default=12.0, help="attente du PC libre au plus (défaut 12 h)")
     n = sub.add_parser("nettoyer", help="libère la place : images des routes finies, vieux passages, mondes refusés")
     n.add_argument("--essai", action="store_true", help="dit ce qui serait effacé, sans rien effacer")
     n.add_argument("--garder", type=int, default=KEEP_PASSAGES, help="passages gardés en entier (défaut 3)")
@@ -1665,6 +1799,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if reason else 0
     if a.cmd == "installer":
         return cmd_installer(pack)
+    if a.cmd == "relancer":
+        return cmd_relancer(pack, recapture=a.recapturer, do_push=not a.sans_poussage,
+                            max_wait_s=a.attente_max_h * 3600, smoke=cmd_fumee if a.fumee else None)
     if a.cmd == "recapturer":
         return cmd_construire(pack, do_push=not a.sans_poussage, check_network=False, checks_only=a.routes)
     if a.cmd == "creer" and a.lot is not None:
