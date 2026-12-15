@@ -31,8 +31,11 @@ Réponds en français, en phrases simples.
    l'essentiel (départ ou arrivée), pose UNE question ; sinon choisis la lecture la plus probable et dis-la.
    Passe toujours la longueur visée à `creer` (`--longueur-km 30`, ou `longueur_km` dans un lot) : le pré-contrôle
    alerte au-delà de ± 20 %. Ne mets jamais entre deux points un lieu au bout d'une route sans issue (port,
-   plage, presqu'île) : la route ferait un aller-retour (refus `aller_retour` au-delà de 1 km refait ; corriger en
-   retirant le point nommé, ou en le mettant au départ ou à l'arrivée). Aller-retour voulu : `--aller-retour`. Détour court vers un lieu nommé (au plus 3 km et 20 % de la route) : alerte seulement, pas un tour de correction.
+   plage, presqu'île), ni au centre d'un village ou dans un aéroport à l'écart de la route traversée : la route
+   ferait un aller-retour (refus `aller_retour` au-delà de 100 m refaits, lot MR24, défaut D18 du catalogue ;
+   corriger en retirant le point nommé, en le posant sur la route traversée, ou en le mettant au départ ou à
+   l'arrivée). Aller-retour voulu, même court : `--aller-retour` (`aller_retour = true`). Il n'y a plus d'alerte
+   « détour gardé » : un détour non voulu est un refus, donc un tour de correction.
 2. **Trouver les points.** Sur le PC, la commande `python3 scripts/mes_routes.py creer ID --nom N --lieu L --lieu L
    --region R --pays P --etiquettes a,b` (de `Open_ride_linux/`) fait les étapes 2, 4, 5 et 7 d'un coup : lance-la
    d'abord avec `--essai`, vérifie le lieu trouvé pour chaque point, puis sans `--essai` ; pour un tour de
@@ -107,7 +110,9 @@ Réponds en français, en phrases simples.
 8. **Prévenir dans le fil** (obligatoire, c'est le signal de fin) : une ligne par route, par exemple
    « Crêtes de Nice à Menton : prête à construire (31 km, 900 m mesurés, 1 alerte : 12 % de voie rapide). » ou
    « Col X : refusée après 2 tours (pente 31 % au point 4), à toi de choisir. » Termine par : « Prochaine étape :
-   l'icône Construire les routes sur le PC (pas pendant le jeu, ni le samedi de 9 h à 12 h). »
+   l'icône Construire les routes sur le PC (pas pendant le jeu, ni le samedi de 9 h à 12 h). » Si le propriétaire
+   demande à un agent de lancer lui-même le passage, la commande est `python3 scripts/mes_routes.py relancer`,
+   détachée (`setsid nohup …`), une seule à la fois (voir la procédure, lot MR24) ; ce skill, lui, ne la lance pas.
 
 ## Plusieurs routes
 
