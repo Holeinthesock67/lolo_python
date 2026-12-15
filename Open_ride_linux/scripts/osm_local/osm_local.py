@@ -41,10 +41,10 @@ HERE = Path(__file__).resolve().parent
 OSM3S_VERSION = "0.7.62.11"
 
 
-# Empreinte SHA-256 de l'archive osm-3s (lot MR20, audit du 12/12). Vide : la première construction la note dans
-# ~/OpenRide/Cache/osm_local/osm3s_v<version>.sha256 (confiance au premier téléchargement) et la vérifie ensuite ;
-# la recopier ici la fige pour tous les PC.
-OSM3S_SHA256 = ""
+# Empreinte SHA-256 de l'archive osm-3s (lot MR20, audit du 12/12), figée ici pour tous les PC (lot MR26) : celle
+# notée sur le PC à la première construction du 13/12 (osm3s_v0.7.62.11-officielle.sha256), retrouvée à l'identique
+# au téléchargement du 15/12. Vide, la première construction la noterait dans ~/OpenRide/Cache/osm_local/.
+OSM3S_SHA256 = "ff9ab837034c25a1956ff638e9af66a7f36f6cbaffc97d71429d1aa8b0a929ba"
 OSM3S_URL = f"https://dev.overpass-api.de/releases/osm-3s_v{OSM3S_VERSION}.tar.gz"
 # Repli si dev.overpass-api.de refuse le téléchargement (même organisme qu'overpass-api.de, qui nous a bannis) :
 # sources de l'étiquette sur GitHub, à préparer par autoreconf dans l'image (Dockerfile).
