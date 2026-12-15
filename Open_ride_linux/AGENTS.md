@@ -13,6 +13,11 @@ dépôt, sans PR. Commandes principales, depuis `Open_ride_linux/` :
 - `python3 scripts/mes_routes.py liste` : ce qui est à construire, à installer, et l'état de chaque route ;
 - `python3 scripts/mes_routes.py construire --essai` : vérifie que le PC est libre, sans rien lancer ;
 - `python3 scripts/mes_routes.py construire` : ce que fait l'icône « Construire les routes » ;
+- `python3 scripts/mes_routes.py relancer [--recapturer ID…]` (lot MR24) : le passage lancé par un agent, d'un seul
+  geste (attend le PC libre, retient les bancs, construit, recapture) ; à lancer détaché (`setsid nohup …`), un seul
+  à la fois, et rien écrit dans `~/OpenRide` pendant qu'il tourne. `relancer --fumee` : essai de la chaîne entière sur
+  une route courte du dépôt, à jouer avant de fusionner une PR qui touche au compilateur, à la carte locale ou à
+  `mes_routes.py` ;
 - relecture des captures : critères V1 à V10 de `docs/skills/revue-captures/SKILL.md` (tout agent qui voit les
   images), routes bonnes mises PRÊTE dans `statut.json` et dans `a_installer.txt` ;
 - `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde` : route PRÊTE ou INSTALLÉE vers un pack du jeu,
