@@ -105,7 +105,7 @@ func _init() -> void:
 ## Lot MR8 (8/12, arbres plantés dans la mer au large de la Corniche d'Or) : arbres semés sur chaque tuile que touche
 ## la route, retirés de l'eau comme le fait le jeu (eau choisie par `OsmLayers.water_areas_in_rect`, celle que reçoit
 ## world_streamer.gd) ; aucun ne doit rester dans une aire d'eau du monde, lue ici tronçon par tronçon, sans l'index.
-func _check_trees_water(tag: String, wd: String, route, height_at: Callable, theme: Dictionary, bounds: Rect2) -> void:
+func _check_trees_water(tag: String, wd: String, route, height_at: Callable, theme: Dictionary, _bounds: Rect2) -> void:
 	var outers := []
 	var holes := []
 	var dir := DirAccess.open(wd.path_join("water"))
@@ -126,16 +126,18 @@ func _check_trees_water(tag: String, wd: String, route, height_at: Callable, the
 	var placer := VegetationPlacer.new()
 	var bad := []
 	var kept := 0
-	var area := bounds.grow(100.0)
-	for tz in range(floori(area.position.y / 1000.0), floori(area.end.y / 1000.0) + 1):
-		for tx in range(floori(area.position.x / 1000.0), floori(area.end.x / 1000.0) + 1):
-			var trees: PackedVector4Array = placer.place_tile(tx, tz, 1000.0, height_at, route, theme, [])
-			trees = TreeRenderer.exclude_water(trees, OsmLayers.water_areas_in_rect(wd,
-				Rect2(tx * 1000.0, tz * 1000.0, 1000.0, 1000.0)))
-			kept += trees.size()
-			for t in trees:
-				if water.contains(t.x, t.z) and not islands.contains(t.x, t.z):
-					bad.append([1.0, "x = %.0f, z = %.0f (tuile %d, %d)" % [t.x, t.z, tx, tz]])
+	# MR22 (Kona 46 km, Islande 55 km, 13/12) : tuiles que touche la route et leurs voisines, au lieu de tout le rectangle
+	# de la route (900 tuiles et plus sur une côte en diagonale : contrôle du sol au-delà de 45 min, routes en ÉCHEC).
+	for tile in _route_tiles(route, 1000.0):
+		var tx: int = tile.x
+		var tz: int = tile.y
+		var trees: PackedVector4Array = placer.place_tile(tx, tz, 1000.0, height_at, route, theme, [])
+		trees = TreeRenderer.exclude_water(trees, OsmLayers.water_areas_in_rect(wd,
+			Rect2(tx * 1000.0, tz * 1000.0, 1000.0, 1000.0)))
+		kept += trees.size()
+		for t in trees:
+			if water.contains(t.x, t.z) and not islands.contains(t.x, t.z):
+				bad.append([1.0, "x = %.0f, z = %.0f (tuile %d, %d)" % [t.x, t.z, tx, tz]])
 	_check(bad.is_empty(), "%s : arbres hors de l'eau (%d gardés, %d dans l'eau)%s" % [
 		tag, kept, bad.size(), "" if bad.is_empty() else " — " + _worst(bad)])
 	_check_far_forest_water(tag, wd, route, theme, water, islands)
@@ -220,6 +222,18 @@ func _run(wd: String, k: float, theme: Dictionary) -> void:
 	_check_details(tag, wd, route, height_at, road, theme)
 	_check_trees(tag, route, height_at, road, theme, bounds)
 	_check_trees_water(tag, wd, route, height_at, theme, bounds)
+
+
+## Tuiles de `tile_m` mètres que touche la route, et leurs huit voisines (MR22).
+static func _route_tiles(route, tile_m: float) -> Array:
+	var tiles := {}
+	for i in range(route.n):
+		var cx := floori(route.x[i] / tile_m)
+		var cz := floori(route.z[i] / tile_m)
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				tiles[Vector2i(cx + dx, cz + dz)] = true
+	return tiles.keys()
 
 
 static func _route_bounds(route) -> Rect2:
@@ -507,21 +521,19 @@ func _check_details(tag: String, wd: String, route, height_at: Callable, road: D
 		tag, placed, bad.size(), "" if bad.is_empty() else " — " + _worst(bad)])
 
 
-func _check_trees(tag: String, route, height_at: Callable, road: Dictionary, theme: Dictionary, bounds: Rect2) -> void:
+func _check_trees(tag: String, route, height_at: Callable, road: Dictionary, theme: Dictionary, _bounds: Rect2) -> void:
 	var placer := VegetationPlacer.new()
 	var tile_m := 1000.0
 	var bad := []
 	var placed := 0
-	var area := bounds.grow(100.0)
-	for tz in range(floori(area.position.y / tile_m), floori(area.end.y / tile_m) + 1):
-		for tx in range(floori(area.position.x / tile_m), floori(area.end.x / tile_m) + 1):
-			var trees: PackedVector4Array = placer.place_tile(tx, tz, tile_m, height_at, route, theme, [])
-			for t in trees:
-				var edge := _axis_distance(road, t.x, t.z) - ROAD_HALF_M
-				if edge == INF:
-					continue
-				placed += 1
-				if edge < TREE_CLEAR_M:
-					bad.append([-edge, "x = %.1f, z = %.1f : %.2f m du bord" % [t.x, t.z, edge]])
+	for tile in _route_tiles(route, tile_m):   # MR22 : seules les tuiles de la route ont des arbres à 25 m d'elle
+		var trees: PackedVector4Array = placer.place_tile(tile.x, tile.y, tile_m, height_at, route, theme, [])
+		for t in trees:
+			var edge := _axis_distance(road, t.x, t.z) - ROAD_HALF_M
+			if edge == INF:
+				continue
+			placed += 1
+			if edge < TREE_CLEAR_M:
+				bad.append([-edge, "x = %.1f, z = %.1f : %.2f m du bord" % [t.x, t.z, edge]])
 	_check(bad.is_empty(), "%s : arbres hors de la chaussée (%d près de la route, %d trop près)%s" % [
 		tag, placed, bad.size(), "" if bad.is_empty() else " — " + _worst(bad)])

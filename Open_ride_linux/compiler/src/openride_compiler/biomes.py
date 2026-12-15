@@ -135,7 +135,7 @@ def biome_zones() -> tuple[tuple[RegionalBiome, ...], tuple[RegionalZone, ...]]:
 
 def regional_rule(lat: np.ndarray, lon: np.ndarray, codes: Sequence[str | None] | None = None) -> np.ndarray:
     """Indice (n,) dans `biome_zones()[0]` du biome régional de chaque point, −1 sinon : premier rectangle qui
-    contient le point, et code de Köppen du point (`codes`, carte embarquée par défaut) dans la liste du biome."""
+    contient le point et dont le biome admet le code de Köppen du point (`codes`, carte embarquée par défaut)."""
     rules, zones = biome_zones()
     la = np.asarray(lat, dtype=float).ravel()
     lo = np.asarray(lon, dtype=float).ravel()
@@ -143,16 +143,24 @@ def regional_rule(lat: np.ndarray, lon: np.ndarray, codes: Sequence[str | None] 
     if not len(la):
         return out
     index = {r.biome: k for k, r in enumerate(rules)}
+    inside_any = np.zeros(len(la), dtype=bool)
+    boxes = []
     for z in zones:
-        inside = (out < 0) & (la >= z.lat[0]) & (la < z.lat[1]) & (lo >= z.lon[0]) & (lo < z.lon[1])
-        out[inside] = index[z.biome]
-    if (out >= 0).any():
+        inside = (la >= z.lat[0]) & (la < z.lat[1]) & (lo >= z.lon[0]) & (lo < z.lon[1])
+        boxes.append(inside)
+        inside_any |= inside
+    if inside_any.any():
         code = codes if codes is not None else koppen.codes(la, lo)
         # `sans_donnee` : la carte embarquée n'a pas de pixel (petite île : Oahu, Maui, MR21) ; le point tombait alors
         # dans la bande de latitude « aride », dont les arbres et la prairie donnent la savane.
-        ok = np.array([k >= 0 and (code[i] if code[i] is not None else NO_KOPPEN) in rules[k].koppen
-                       for i, k in enumerate(out.tolist())], dtype=bool)
-        out[~ok] = -1
+        key = np.array([c if c is not None else NO_KOPPEN for c in code], dtype=object)
+        # Premier rectangle qui contient le point ET dont le biome admet son climat (MR22 : deux biomes sur le même
+        # rectangle, jungle au vent et steppe sous le vent à Hawaï ; avant, le premier rectangle gagnait puis était
+        # refusé par son climat, et la côte sèche de Kona gardait la savane).
+        for z, inside in zip(zones, boxes):
+            k = index[z.biome]
+            ok = inside & (out < 0) & np.isin(key, list(rules[k].koppen))
+            out[ok] = k
     return out
 
 

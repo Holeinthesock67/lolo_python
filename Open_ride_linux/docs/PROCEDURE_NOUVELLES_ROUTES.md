@@ -82,6 +82,16 @@ retire).
 - `python3 scripts/mes_routes.py recapturer ID [ID…]` (lot MR12) : refait contrôles et images (pack-check, sol,
   route à l'image, captures) de routes déjà construites, sans les reconstruire, dans un nouveau passage avec son
   bilan ; pour une capture ratée pour une raison extérieure à la route. La liste « à construire » ne change pas.
+- `python3 scripts/mes_routes.py relancer [--recapturer ID…] [--fumee]` (lot MR24) : le passage lancé hors de
+  l'icône (agent, relance après correction), d'un seul geste : attend que le PC soit libre (garde-fous du programme,
+  puis la commande de `MES_ROUTES_PC_LIBRE` si elle est définie : code 0 = libre, réponse immédiate, sans
+  attendre elle-même ni compter `mes_routes.py`, arrêtée au bout de 30 s), pose le fichier de
+  `MES_ROUTES_DRAPEAU` qui retient les bancs des autres fils, construit la liste « à construire », refait contrôles
+  et images des routes de `--recapturer`, puis retire le drapeau quoi qu'il arrive. À lancer détaché
+  (`setsid nohup …`). Ne rien écrire dans `~/OpenRide` pendant le passage : le contrôle « HOME réel inchangé » le
+  compte comme un échec. `--fumee` : à la place de la liste, essai de fumée de toute la chaîne sur une route courte
+  du dépôt (La Planche des Belles Filles, 5,9 km) dans un pack jetable ; à jouer avant de fusionner une PR qui
+  touche au compilateur, à la carte locale ou à `mes_routes.py`.
 - `python3 scripts/mes_routes.py livrer ID --pack routes_du_monde --essai` : pour une route PRÊTE ou INSTALLÉE
   (captures acceptées), refait le pré-contrôle avec le `pack.toml` du pack visé (son relief), recopie la longueur et
   le dénivelé mesurés et montre la recette du pack ; sans `--essai`, l'écrit dans un arbre de travail jetable tiré de
@@ -137,10 +147,10 @@ tags = ["cote", "montee"]     # a-z, chiffres et tiret seulement, sans accent
 - **Pas de cul-de-sac entre deux points :** un lieu au bout d'une route sans issue (port, plage, presqu'île) placé
   entre deux autres fait faire un aller-retour sur la même chaussée et allonge la route sans le dire (Camargue,
   10/12 : le Grau-du-Roi entre Aigues-Mortes et les Saintes-Maries, 41 km au lieu de 30). Le pré-contrôle le refuse
-  au-delà de 1 km refait (contrôle `aller_retour`, qui nomme le point du demi-tour) : retirer ce point, ou le mettre
-  en départ ou en arrivée. Un aller-retour voulu s'écrit `aller_retour = true`.
-  Un détour court vers un lieu nommé (au plus 3 km refaits et 20 % de la route, La Flotte sur l'île de Ré) donne
-  seulement une alerte : il est gardé, à regarder aux images.
+  au-delà de 100 m refaits (contrôle `aller_retour`, qui nomme le point du demi-tour) : retirer ce point, le poser
+  sur la route traversée, ou le mettre en départ ou en arrivée. Un aller-retour voulu, même court (La Flotte sur
+  l'île de Ré), s'écrit `aller_retour = true` : depuis le lot MR24 il n'y a plus d'alerte « détour gardé », elle a
+  été ignorée deux fois le 14/12 (centres de village à Varèse, aéroport de Kona).
 - Toujours donner la longueur demandée (`--longueur-km`, ou `longueur_km` dans un lot) : elle se contrôle alors
   au pré-contrôle au lieu d'être découverte aux images.
 - **Le lieu nommé doit tomber sur la route** (leçons du lot du 12/12, 9 routes) : Nominatim rend le centre d'un
