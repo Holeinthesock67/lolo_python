@@ -4,9 +4,9 @@ Toutes les évolutions notables, version par version, au format [Keep a Changelo
 Le numéro unique se trouve dans le fichier `VERSION` ; `scripts/bump-version.sh X.Y.Z` le change partout (lot O2).
 Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses lignes dans `docs/changements/<LOT>.md`, recopiées par la passe de doc (`docs/changements/README.md`).
 
-## Non publié
+## 6.0.2 – 2026-12-15
 
-> Passe de doc du 15 décembre (`main` 10f96d09) : notes AG1, DW1, FIL1, MR19 à MR24, PF1, PF2 et RI1 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées (MR23 : documentation pour les agents seulement, aucune ligne ici).
+> Version préparée le 15 décembre (date à corriger au jour de la publication si elle change). Passe de doc du 15 décembre (`main` 10f96d09) : notes AG1, DW1, FIL1, MR19 à MR24, PF1, PF2 et RI1 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées (MR23 : documentation pour les agents seulement, aucune ligne ici).
 
 ### Ajouté
 - Fil rouge en séance libre (Réglages › Séance, coupé par défaut) : une petite mission toutes les 2 à 3 minutes (cadence, sprint, récupération, régularité, montée, descente, rattraper un bot), jamais deux fois la même ; réussie ou ratée, la suivante arrive (FIL1, #1429).

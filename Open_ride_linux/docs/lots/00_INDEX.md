@@ -272,13 +272,13 @@ Un nouveau lot reçoit son issue au moment où son cahier est ajouté à `docs/l
 
 ## 6. Séries en cours (15 décembre)
 
-État au 15 décembre 2026 (`main` 10f96d09, passe de doc du 15 décembre ; versions 6.0.0 du 8 décembre et 6.0.1 du 12 décembre publiées). Ce tableau ne liste que les séries encore ouvertes ; le statut de chaque lot reste dans son cahier (§1). Révisions IPC : une PR qui change le contrat ajoute un fichier dans `core/src/openride_core/revisions_ipc/a_numeroter/` et le fil de fusion numérote (lot CF2, §6.1 de la [spécification générale](../SPECIFICATION_GENERALE.md#61-révisions-du-contrat-ipc)). Une PR citée « en PR » n'est dans `main` qu'après sa fusion, sur un go du propriétaire.
+État au 15 décembre 2026 (`main` 10f96d09, passe de doc du 15 décembre ; versions 6.0.0 du 8 décembre et 6.0.1 du 12 décembre publiées, 6.0.2 préparée). Ce tableau ne liste que les séries encore ouvertes ; le statut de chaque lot reste dans son cahier (§1). Révisions IPC : une PR qui change le contrat ajoute un fichier dans `core/src/openride_core/revisions_ipc/a_numeroter/` et le fil de fusion numérote (lot CF2, §6.1 de la [spécification générale](../SPECIFICATION_GENERALE.md#61-révisions-du-contrat-ipc)). Une PR citée « en PR » n'est dans `main` qu'après sa fusion, sur un go du propriétaire.
 
 | Série | Sujet | En PR | Reste à faire | Livrés depuis la 6.0.1 | Abandonnés |
 | --- | --- | --- | --- | --- | --- |
 | MR | Nouvelles routes sans le jeu (« Mes routes », carte locale Docker) | MR25 fiches Gemini et skill (#1433), MR26 empreinte SHA-256 de l'archive osm-3s (#1434) | Routes encore à reconstruire ou à relire (Kona, Keys, Islande, Varèse, Oahu, Maui au 13 décembre ; état réel : statut de « Mes routes » sur le PC), essai de la procédure avec Gemini | MR19 (#1403), MR20 (#1407), MR21 (#1414), MR22 (#1420), MR23 (#1427), MR24 (#1431) | Overpass publics (bannissement du 12 décembre) |
 | FIL | Fil rouge en séance libre | — | Essai vélo pour régler les seuils | FIL1 (#1429) | — |
-| PF, DW | Performances et watts à l'abri (audits du 12 décembre) | — | Bancs PC `rPF2` et course de contrôle (ligne `Perf` du core) | DW1 (#1408), PF1 (#1409), PF2 (#1415) | — |
+| PF, DW | Performances et watts à l'abri (audits du 12 décembre) | — | Rien : sujet clos le 13 décembre (bancs PC `rPF1` et `rPF2` passés, aucun changement de préréglage) | DW1 (#1408), PF1 (#1409), PF2 (#1415) | — |
 | J9, AG, RI | Réinstallation, sauvegarde, cohérence | — | Recette sur le PC (rappel de la ligue, Docker), passage du dépôt en privé ([PASSAGE_EN_PRIVE.md](../PASSAGE_EN_PRIVE.md)) | RI1 (#1412), AG1 (#1413) | Installeur AppImage (remplacé par `scripts/install.sh` et « Réinstaller OpenRide ») |
 | Laissés après la 6.0 | Pistes non lancées (règle du 6 décembre : la 6.0.x ne prend que ce qui sert sur le vélo) | — | PM3 (image du départ), PE2 et PE3 (parcours enchaînés), suite de la série IM, RL3 et RL4 (relief) | — | — |
 
