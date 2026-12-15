@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-13_1712, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-12. Lieux : Haleiwa, Hawaii ; Sunset Beach, Hawaii ; Kahuku Sugar Mill, Hawaii ; Hauula Beach Park, Hawaii ; Punaluu Beach Park, Hawaii.
+name = "Oahu, la North Shore"
+description = "La côte nord d'Oahu, de Haleiwa à Punaluu, le long des plages de surf de Waimea et Sunset Beach."
+region = "Hawaï"
+country = "États-Unis"
+side = "depuis Haleiwa"
+waypoints = [[21.5936, -158.1045], [21.6708, -158.0457], [21.6781, -157.9501], [21.6112, -157.9106], [21.5760, -157.8807]]
+ref_length_m = 38300
+ref_gain_m = 60
+tags = ["plat", "cote", "ligne"]
+longueur_visee_km = 32

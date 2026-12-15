@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-10_0634, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-09. Lieux : La Palud-sur-Verdon ; Belvédère de Trescaïre ; Chalet de la Maline ; La Palud-sur-Verdon.
+name = "Route des Crêtes du Verdon"
+description = "La boucle des belvédères au bord des falaises du grand canyon du Verdon."
+region = "Alpes-de-Haute-Provence"
+country = "France"
+side = "depuis La Palud-sur-Verdon"
+waypoints = [[43.7797, 6.3414], [43.7787, 6.3905], [43.7462, 6.3449], [43.7797, 6.3414]]
+ref_length_m = 23000
+ref_gain_m = 630
+tags = ["gorges", "boucle", "montee"]

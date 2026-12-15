@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-12_1013, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Château de Saumur ; Montsoreau ; Candes-Saint-Martin ; Chinon.
+name = "De Saumur à Chinon"
+description = "Les villages de tuffeau au bord de la Loire, de Saumur à Chinon par Montsoreau et Candes."
+region = "Maine-et-Loire"
+country = "France"
+side = "depuis Saumur"
+waypoints = [[47.2570, -0.0721], [47.2160, 0.0572], [47.2109, 0.0744], [47.1667, 0.2402]]
+ref_length_m = 27500
+ref_gain_m = 30
+tags = ["fleuve", "plat", "ligne"]

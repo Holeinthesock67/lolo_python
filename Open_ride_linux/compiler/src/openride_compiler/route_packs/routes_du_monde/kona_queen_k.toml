@@ -1,0 +1,13 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-14_1537, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-14. Lieux : Kailua-Kona, Hawaii ; Waikoloa Beach Resort, Hawaii County.
+# Tour de correction 1 (2026-12-14) : point 2 (aéroport de Kona) retiré : il faisait un aller-retour de 2,2 km dans l'aéroport, demi-tour au km 14 (image sans route)
+name = "Kona, la Queen K"
+description = "La route du vélo de l'Ironman sur la côte de Kona, à travers les champs de lave jusqu'à Waikoloa."
+region = "Hawaï"
+country = "États-Unis"
+side = "depuis Kailua-Kona"
+waypoints = [[19.6419, -155.9969], [19.9212, -155.8835]]
+ref_length_m = 41500
+ref_gain_m = 240
+tags = ["plat", "cote", "lave", "ligne"]
+longueur_visee_km = 40

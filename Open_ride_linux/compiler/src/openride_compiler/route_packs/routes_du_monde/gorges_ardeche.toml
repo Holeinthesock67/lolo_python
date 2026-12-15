@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1102, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-09. Lieux : Vallon-Pont-d'Arc ; Pont d'Arc ; Belvédère du Serre de Tourre ; Belvédère de la Madeleine.
+name = "Gorges de l'Ardèche"
+description = "La route des belvédères au-dessus du canyon de l'Ardèche, du Pont d'Arc à la Madeleine."
+region = "Ardèche"
+country = "France"
+side = "depuis Vallon-Pont-d'Arc"
+waypoints = [[44.4048, 4.3929], [44.3820, 4.4162], [44.3740, 4.4396], [44.3392, 4.4834]]
+ref_length_m = 21200
+ref_gain_m = 430
+tags = ["gorges", "montee", "ligne"]

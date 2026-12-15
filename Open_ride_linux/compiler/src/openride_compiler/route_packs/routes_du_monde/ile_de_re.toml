@@ -1,0 +1,15 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1736, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-11. Lieux : Saint-Martin-de-Ré ; La Flotte ; Le Bois-Plage-en-Ré ; La Couarde-sur-Mer.
+# Tour de correction 1 (2026-12-10) : chemin refusé entre La Couarde et Ars : itinéraire par la côte sud, phare des Baleines retiré
+# Tour de correction 2 (2026-12-11) : point 5 (Ars-en-Ré) remplacé : aucun chemin permis depuis La Couarde
+# Choix du propriétaire (2026-12-11) : La Flotte gardée, aller-retour voulu (refus du contrôle aller_retour, 2,5 km au point 2)
+name = "Île de Ré"
+description = "Marais salants et villages blancs, de Saint-Martin à Loix par la côte sud."
+region = "Charente-Maritime"
+country = "France"
+side = "depuis Saint-Martin-de-Ré"
+waypoints = [[46.2017, -1.3682], [46.1829, -1.3184], [46.1864, -1.3930], [46.1941, -1.4246]]
+ref_length_m = 15700
+ref_gain_m = 20
+tags = ["ile", "mer", "plat", "ligne"]
+aller_retour = true

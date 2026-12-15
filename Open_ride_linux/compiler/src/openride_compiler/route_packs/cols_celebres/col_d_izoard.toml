@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-09_2212, captures acceptées) ; mesurée au relief du pack « cols_celebres ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-09. Lieux : Briançon, Hautes-Alpes ; Cervières, Hautes-Alpes ; Col d'Izoard.
+name = "Col d'Izoard"
+description = "La montée du versant nord, des remparts de Briançon au col par la vallée de la Cerveyrette et ses mélèzes."
+region = "Hautes-Alpes"
+country = "France"
+side = "depuis Briançon"
+waypoints = [[44.8984, 6.6436], [44.8702, 6.7216], [44.8197, 6.7350]]
+ref_length_m = 19900
+ref_gain_m = 1200
+tags = ["col", "montagne", "ligne", "montee"]

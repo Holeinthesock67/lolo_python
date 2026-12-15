@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-10_1037, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Markt, Brugge ; Damme ; Sluis.
+name = "De Bruges à Sluis"
+description = "Le long des canaux bordés de peupliers, de Bruges à Damme puis Sluis."
+region = "Flandre-Occidentale"
+country = "Belgique"
+side = "depuis Bruges"
+waypoints = [[51.2087, 3.2244], [51.2515, 3.2815], [51.3257, 3.5166]]
+ref_length_m = 28000
+ref_gain_m = 10
+tags = ["canal", "plat", "ligne"]
