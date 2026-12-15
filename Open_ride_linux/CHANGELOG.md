@@ -4,6 +4,32 @@ Toutes les évolutions notables, version par version, au format [Keep a Changelo
 Le numéro unique se trouve dans le fichier `VERSION` ; `scripts/bump-version.sh X.Y.Z` le change partout (lot O2).
 Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses lignes dans `docs/changements/<LOT>.md`, recopiées par la passe de doc (`docs/changements/README.md`).
 
+## 6.0.2 – 2026-12-15
+
+> Version préparée le 15 décembre (date à corriger au jour de la publication si elle change). Passe de doc du 15 décembre (`main` 10f96d09) : notes AG1, DW1, FIL1, MR19 à MR26, PF1, PF2 et RI1 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées (MR23 et MR25 : documentation pour les agents seulement, aucune ligne ici).
+
+### Ajouté
+- Fil rouge en séance libre (Réglages › Séance, coupé par défaut) : une petite mission toutes les 2 à 3 minutes (cadence, sprint, récupération, régularité, montée, descente, rattraper un bot), jamais deux fois la même ; réussie ou ratée, la suivante arrive (FIL1, #1429).
+
+### Modifié
+- « Mes routes » : un lieu homonyme trouvé loin des autres points (autre île, autre ville) est refusé à la création, avec le conseil de préciser le nom (MR19, #1403).
+- Courses à beaucoup de coureurs : le calcul de chaque pas est plus court (placement des coureurs lointains non examiné, vitesse d'équilibre du Grand Prix calculée plus vite), sans aucun changement de comportement (PF2, #1415).
+
+### Corrigé
+- Contenus → Installer, la fin de « Mettre à jour » et de « Réinstaller », la compilation d'une trace et les commandes du compilateur prennent la carte OpenStreetMap dans une zone locale (Docker), comme « Construire les routes » : plus aucune requête vers un serveur Overpass public (overpass-api.de nous a bannis le 12/12). Sans Docker, plus de repli silencieux vers les serveurs publics : la route attend, avec la raison écrite et l'aide (`openride-compiler carte-locale`, LISEZMOI chapitre 8) ; l'installation le signale (MR20, #1407).
+- Une route livrée dans un pack après la construction du paquet du jeu s'installe (elle restait absente) (MR20, #1407).
+- « Construire les routes » : route sortie de la zone de carte reconstruite une fois sur une zone élargie ; réponses de la carte rangées dans le cache de la zone ; extrait Geofabrik vérifié contre la somme MD5 de son jour ; panne de Docker ou de disque comptée en ENVIRONNEMENT au lieu de RÉSEAU sans fin ; un seul « creer » ou « construire » à la fois ; zones pas servies depuis deux mois effacées ; image Docker de la carte locale figée et reconstruite quand ses fichiers changent (MR20, #1407).
+- « Construire les routes » : après une mise à jour qui change l'image de la carte locale, les routes dont la zone était déjà prête ne tombent plus en panne d'environnement ; plus d'attente de 30 min puis RÉSEAU à l'étape réseau de chaque route (MR22, #1420).
+- Plus de grande masse noire sur une route qui repasse par le même chemin dans l'autre sens ; Hawaï et le sud de la Floride ont une végétation tropicale, plus la savane africaine ; plus d'erreur Godot sur un tronçon posé tout entier sur un long pont ; le contrôle du sol d'une longue route n'est plus coupé au bout de 30 min (MR21, #1414).
+- Mes routes : plus de petit aller-retour caché vers un centre de village ou un aéroport (bande noire à l'embranchement, image d'un demi-tour) ; la côte sèche de Hawaï n'a plus de baobabs ni de termitières ; le contrôle du sol d'une longue route en diagonale ne dépasse plus son délai (Kona, Islande) (MR24, #1431).
+- Les watts économisés à l'abri (« −X W » du HUD, kJ du bilan) ne dépassent plus la puissance qu'il faudrait pédaler seul (descente derrière un camion : « −865 W » devient « −562 W ») et sont donnés aux pédales ; un seul seuil « à l'abri » pour le HUD, les watts et le bilan ; le temps dans la roue ne compte plus à l'arrêt ; le journal porte l'abri de la physique ; ressenti « ftms » : l'abri ressenti tient compte du vent ; Grand Prix : le vent contraire entre dans les watts économisés (DW1, #1408).
+- Le halo lumineux (glow) ne clignote plus toutes les 20 à 40 s en high ; sous forte charge, la brume volumétrique du high passe en brume légère. Menus, écran Prêt et bilan ne sont plus redessinés 30 fois par seconde mais seulement quand leur contenu change ; HUD, encart des bots, profil d'altitude, fenêtre des tuiles, ombre des nuages et horizon ne sont plus refaits à chaque image ; sous un menu plein écran, le décor du fond est dessiné à 30 images/s (PF1, #1409).
+- Le rappel de la ligue (samedi 18 h, dimanche midi) est remis à chaque installation et à chaque réinstallation ; le bilan de « Réinstaller OpenRide » dit en mots s'il est en place (AG1, #1413).
+- « Réinstaller OpenRide » dit en fin de réinstallation si Docker est prêt pour la carte OpenStreetMap locale, sans jamais faire échouer la réinstallation ; les copies des skills `nouvelle-route` et `revue-captures` sont prises dans le dépôt (RI1, #1412).
+- Le workflow « Réinstaller OpenRide joint aux versions » peut joindre à une version déjà publiée un LISEZMOI pris sur une autre branche (rafraîchi le 13 décembre sur la v6.0.1) (RI1, #1412).
+- Carte OpenStreetMap locale : l'archive du serveur Overpass est vérifiée contre une empreinte figée dans le dépôt, la même sur tous les PC (au lieu de la confiance au premier téléchargement) (MR26, #1434).
+- Contrat IPC : commandes et messages du monde ouvert marqués retirés ; LISEZMOI, fiche IA et procédure du passage en privé : script d'envoi des captures propre au PC, rappel de la ligue, `mes_routes.py livrer` impossible avec le seul jeton en lecture seule (AG1, #1413).
+
 ## 6.0.1 – 2026-12-12
 
 > Passes de doc du 9 et du 12 décembre : notes MR4 à MR18, J9-R8 et TU1 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées. MR18 (#1401) est entré sur `main` juste avant l'étiquette `v6.0.1` (05ef8ec9) : il fait partie de la version.
