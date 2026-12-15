@@ -6,7 +6,7 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 
 ## 6.0.2 – 2026-12-15
 
-> Version préparée le 15 décembre (date à corriger au jour de la publication si elle change). Passe de doc du 15 décembre (`main` 10f96d09) : notes AG1, DW1, FIL1, MR19 à MR25, PF1, PF2 et RI1 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées (MR23 et MR25 : documentation pour les agents seulement, aucune ligne ici).
+> Version préparée le 15 décembre (date à corriger au jour de la publication si elle change). Passe de doc du 15 décembre (`main` 10f96d09) : notes AG1, DW1, FIL1, MR19 à MR26, PF1, PF2 et RI1 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées (MR23 et MR25 : documentation pour les agents seulement, aucune ligne ici).
 
 ### Ajouté
 - Fil rouge en séance libre (Réglages › Séance, coupé par défaut) : une petite mission toutes les 2 à 3 minutes (cadence, sprint, récupération, régularité, montée, descente, rattraper un bot), jamais deux fois la même ; réussie ou ratée, la suivante arrive (FIL1, #1429).
@@ -27,6 +27,7 @@ Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses 
 - Le rappel de la ligue (samedi 18 h, dimanche midi) est remis à chaque installation et à chaque réinstallation ; le bilan de « Réinstaller OpenRide » dit en mots s'il est en place (AG1, #1413).
 - « Réinstaller OpenRide » dit en fin de réinstallation si Docker est prêt pour la carte OpenStreetMap locale, sans jamais faire échouer la réinstallation ; les copies des skills `nouvelle-route` et `revue-captures` sont prises dans le dépôt (RI1, #1412).
 - Le workflow « Réinstaller OpenRide joint aux versions » peut joindre à une version déjà publiée un LISEZMOI pris sur une autre branche (rafraîchi le 13 décembre sur la v6.0.1) (RI1, #1412).
+- Carte OpenStreetMap locale : l'archive du serveur Overpass est vérifiée contre une empreinte figée dans le dépôt, la même sur tous les PC (au lieu de la confiance au premier téléchargement) (MR26, #1434).
 - Contrat IPC : commandes et messages du monde ouvert marqués retirés ; LISEZMOI, fiche IA et procédure du passage en privé : script d'envoi des captures propre au PC, rappel de la ligue, `mes_routes.py livrer` impossible avec le seul jeton en lecture seule (AG1, #1413).
 
 ## 6.0.1 – 2026-12-12
