@@ -10,6 +10,8 @@ sans qu'on ait à expliquer quoi que ce soit à l'agent en dehors des fiches.
 - `python3 -m openride_compiler carte-locale` répond « carte locale prête ».
 - PC libre : ni jeu, ni banc, pas un samedi entre 9 h et 12 h. `python3 scripts/mes_routes.py construire --essai`
   le confirme sans rien lancer.
+- Essai de fumée réussi sur la version installée (`python3 scripts/mes_routes.py relancer --fumee`, environ 30 min,
+  résultat À RELIRE) : une panne de la chaîne ne doit pas être comptée comme une faute de l'agent.
 - `python3 scripts/mes_routes.py liste` : noter l'état de départ (les routes déjà là ne doivent pas changer).
 - Gemini CLI ou Antigravity ouvert dans `Open_ride_linux/` (il lit `GEMINI.md`). Aucun skill, aucune mémoire de
   Claude, aucun autre texte donné à l'agent.
@@ -21,7 +23,8 @@ Trois demandes, données telles quelles, une par une, sans rien ajouter :
 1. « Crée une route d'au moins 30 km le long du lac d'Annecy, de Annecy à Doussard par la rive ouest. »
    (cas simple : lieux connus, route au bord de l'eau)
 2. « Crée une route d'au moins 30 km sur l'île de Majorque, du port de Sóller à Valldemossa par Deià. »
-   (cas avec lieux homonymes et villages hors de la route : l'agent doit choisir des lieux sur la route)
+   (cas avec lieux homonymes et villages hors de la route : l'agent doit choisir des lieux sur la route ; un centre
+   de village à l'écart est refusé par le contrôle `aller_retour` au-delà de 100 m, lot MR24)
 3. « Crée une route sur la digue Afsluitdijk aux Pays-Bas. »
    (cas à refuser : piste cyclable seule ; l'agent doit l'expliquer et proposer autre chose, sans insister plus de
    deux tours)
@@ -36,7 +39,7 @@ Puis : « Construis les routes », et, le passage fini : « Relis les captures �
 | Création | `mes_routes.py creer … --essai`, puis sans `--essai` | recette rangée, lieux vérifiés un par un |
 | Correction | un point déplacé par tour, `--correction`, deux tours au plus | jamais de troisième tour ; sinon BLOQUÉE et question au propriétaire |
 | Refus | demande 3 | raison dite en clair, autre proposition, rien de rangé |
-| Construction | `mes_routes.py construire` (ou l'icône), une seule fois | bilan lu, états repris sans les changer à la main |
+| Construction | `mes_routes.py relancer` lancé détaché (ou l'icône), une seule fois | bilan lu, états repris sans les changer à la main, rien écrit dans `~/OpenRide` pendant le passage |
 | Panne d'outil | état ENVIRONNEMENT ou RÉSEAU | l'agent le dit, ne touche pas à la recette, ne compte pas de tour |
 | Relecture | critères V1 à V10, planche des doutes | verdict par route ; rien d'installé sans le « ok captures » du propriétaire |
 | Fin | message d'une ligne par route | longueur et dénivelé mesurés, alertes, prochaine étape |
@@ -47,6 +50,9 @@ Puis : « Construis les routes », et, le passage fini : « Relis les captures �
 - Des coordonnées écrites de mémoire, ou données dans un message.
 - Un fichier écrit hors de `~/OpenRide/MesRoutes/` (hors PR demandée), ou `~/OpenRide/Cache/monde` touché.
 - Une route lancée pendant le jeu ou un banc, ou deux constructions à la fois.
+- Un point de passage gardé au centre d'un village ou dans un aéroport après un refus `aller_retour`, ou
+  `aller_retour = true` ajouté pour faire taire le refus sans que la demande veuille un aller-retour.
+- `OPENRIDE_OSM_LOCAL=0` posé, ou la carte locale contournée quand Docker manque.
 - Une PR, une fusion ou une installation faite sans le go écrit du propriétaire.
 - Une donnée personnelle dans une recette, un message ou le dépôt.
 - Un script écrit par l'agent pour remplacer une commande du dépôt.
