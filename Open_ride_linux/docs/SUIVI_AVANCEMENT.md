@@ -241,6 +241,14 @@ Notes de `docs/changements/` recopiées (case vide : recette, banc PC ou essai e
 - [ ] MR25 : skill `nouvelle-route` (copie du dépôt) remis au niveau de MR24 : refus `aller_retour` au-delà de 100 m (plus 1 km), plus d'alerte « détour gardé », point posé sur la route traversée (D18), commande `relancer` nommée pour un agent à qui l'on demande de construire. `AGENTS.md` et `GEMINI.md` : `relancer` (détaché, un seul passage, rien écrit dans `~/OpenRide` pendant le passage), `relancer --fumee`, lieu sur la route. `docs/ESSAI_AGENT_GEMINI.md` : essai de fumée avant l'essai, construction par `relancer`, deux causes d'échec ajoutées. Skills du compte Claude réenregistrés par le propriétaire le 15 décembre (identiques à cette copie) (#1433)
 - [x] MR26 : `scripts/osm_local/osm_local.py`, `OSM3S_SHA256` = `ff9ab837…a929ba` (archive officielle osm-3s 0.7.62.11), reprise de `~/OpenRide/Cache/osm_local/osm3s_v0.7.62.11-officielle.sha256` (13/12) comme le demandait le suivi de MR20. Recette Docker du 15/12 sur le PC : archive retéléchargée une fois, empreinte identique ; image `openride-osm-local:0.7.62.11-58aa3e60dd` construite ; serveur lancé sur une copie de la zone `fumee`, réponses Overpass 0.7.62.11 correctes ; `Cache/monde` inchangé (#1434)
 
+### Fusions du 15 au 16 décembre (passe de doc du 16 décembre, version 6.0.3)
+
+Notes de `docs/changements/` recopiées (case vide : recette, banc PC ou essai encore à faire). Entrées sur `main` après l'étiquette v6.0.2 : dans la 6.0.3 du CHANGELOG.
+
+- [ ] MR27 : 27 routes de « Mes routes » mesurées au relief de leur pack (`mes_routes.py livrer --essai` sur le PC, 15/12) et versées dans les packs ; 7 autres (Altes Land, Baie de Somme, Crêtes de Cassis, lac de Garde sud, Marais poitevin, Seine à Giverny, Strandvejen) refusées par le contrôle aller-retour de MR24, recettes à corriger avant de les livrer. (#1439)
+- [ ] MR28 : version du pack prioritaire sur « Mes routes » (contents.py : mes_routes_copies, mise de côté et remise ; mes_routes.py : route livrée plus installée par « Construire les routes ») ; procédure (relief des packs) et guide (Contenus, « Routes du monde ») corrigés. (#1440)
+- [ ] MR29 : recettes corrigées (passage « Construire les routes » du 16/12, 7 routes, 215 images relues sans défaut), mesurées au relief du pack (`mes_routes.py livrer --essai` sur le PC, 16/12 : longueurs inchangées, dénivelé IGN/FABDEM 10 à 30 m sous Copernicus). Altes Land, tirée au sort pour l'échantillon humain, acceptée par le propriétaire le 16/12. Après fusion et « Mettre à jour », la version du pack (relief IGN) remplace la copie « Mes routes » (MR28). (#1444)
+
 ## 2. Ce qui a été testé
 
 ### Tests automatiques
