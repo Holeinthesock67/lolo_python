@@ -1,0 +1,13 @@
+# Livrée depuis « Mes routes » le 2026-12-16 (passage 2026-12-16_0714, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-16. Lieux : Magné, Deux-Sèvres ; Coulon, Deux-Sèvres ; Arçais, Deux-Sèvres ; Damvix, Vendée ; Maillezais, Vendée.
+# Tour de correction 1 (2026-12-16) : point 6 Liez retiré, Maillezais devient l'arrivée : plus de demi-tour, signalé par le contrôle aller_retour (MR24) le 15/12
+name = "Marais poitevin"
+description = "La Venise verte, de Magné à l'abbaye de Maillezais, le long des canaux du marais."
+region = "Deux-Sèvres, Vendée"
+country = "France"
+side = "depuis Magné"
+waypoints = [[46.3149, -0.5431], [46.3221, -0.5861], [46.2966, -0.6915], [46.3146, -0.7336], [46.3713, -0.7392]]
+ref_length_m = 29800
+ref_gain_m = 60
+tags = ["plat", "riviere", "campagne", "ligne"]
+longueur_visee_km = 32

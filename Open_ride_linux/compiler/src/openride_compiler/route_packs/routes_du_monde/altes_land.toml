@@ -1,0 +1,13 @@
+# Livrée depuis « Mes routes » le 2026-12-16 (passage 2026-12-16_0714, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-16. Lieux : Stade, Niedersachsen ; Grünendeich ; Cranz, Hamburg ; Finkenwerder, Hamburg.
+# Tour de correction 1 (2026-12-16) : point 3 Jork retiré : centre de village à l'écart de la route de l'Elbe, demi-tour signalé par le contrôle aller_retour (MR24) le 15/12
+name = "Altes Land"
+description = "Les vergers de l'Altes Land, de Stade à Finkenwerder, le long de l'Elbe."
+region = "Basse-Saxe"
+country = "Allemagne"
+side = "depuis Stade"
+waypoints = [[53.5998, 9.4754], [53.5733, 9.6092], [53.5373, 9.7779], [53.5309, 9.8585]]
+ref_length_m = 34400
+ref_gain_m = 10
+tags = ["plat", "riviere", "campagne", "ligne"]
+longueur_visee_km = 32

@@ -1,0 +1,13 @@
+# Livrée depuis « Mes routes » le 2026-12-16 (passage 2026-12-16_0714, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-16. Lieux : Peschiera del Garda ; Sirmione ; Desenzano del Garda.
+# Tour de correction 1 (2026-12-16) : aller-retour vers Sirmione déclaré voulu (aller_retour = true, presqu'île annoncée par la description) : signalé par le contrôle aller_retour (MR24) le 15/12
+name = "Rive sud du lac de Garde"
+description = "De Peschiera à Desenzano, par la presqu'île de Sirmione."
+region = "Lombardie"
+country = "Italie"
+side = "depuis Peschiera"
+waypoints = [[45.4392, 10.6804], [45.4929, 10.6077], [45.4695, 10.5389]]
+ref_length_m = 19200
+ref_gain_m = 40
+tags = ["lac", "plat", "ligne"]
+aller_retour = true
