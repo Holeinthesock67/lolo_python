@@ -29,6 +29,16 @@ Un agent (Claude, Gemini, Codex…) ou le propriétaire à la main suit les mêm
    jeu : **Contenus → pack (« Routes du monde »…) → Installer** fait la même chose. La même route reste jouable
    entre-temps dans « Mes routes ».
 
+   **Relief : la version du pack passe avant la copie de « Mes routes »** (lot MR28, demande du 16/12). « Mes
+   routes » construit au relief Copernicus GLO-30 (30 m) ; « Routes du monde » au relief du sol nu (`relief = "ign"` :
+   IGN RGE ALTI au pas de 5 m en France, FABDEM ailleurs), plus juste. Les deux installent la route sous le même nom
+   (`<id>.world`). Règles : la trace d'un pack du jeu passe avant celle de « Mes routes » au catalogue ; à
+   l'installation d'un pack au relief IGN ou FABDEM, une copie de « Mes routes » au relief Copernicus compte comme
+   absente et est remplacée par la version du pack (l'ancienne est rangée, jamais effacée, dans
+   `~/.local/share/openride/routes/.mes-routes-remplacees/<date>/` : la remettre à sa place la rend au jeu) ;
+   `mes_routes.py installer` n'écrase jamais la version d'un pack au relief IGN ou FABDEM (« version du pack gardée »).
+   Les mesures de longueur et de dénivelé de `livrer` sont faites au relief du pack, comme le jeu les montrera.
+
 Pas de minuteur ni de tâche programmée : rien ne part tout seul. Pas de notification sur le téléphone.
 
 ## Pack local « Mes routes »

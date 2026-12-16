@@ -47,6 +47,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -775,6 +776,11 @@ def install_routes(pack: Pack, ids: list[str], gpx_dir: Path | None = None, rout
         if not world or not traces:
             missing.append(rid)
             continue
+        kept = pack_version(gpx_dir, traces[0].parent.name, traces[0].name)
+        if kept:   # lot MR28 : la version du pack au relief IGN ou FABDEM passe avant cette copie (Copernicus)
+            print(f"{rid} : version du pack « {kept} » gardée dans le jeu, copie de « Mes routes » non installée")
+            done.append(rid)
+            continue
         folder = gpx_dir / traces[0].parent.name
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copy2(traces[0], folder / traces[0].name)
@@ -789,6 +795,23 @@ def install_routes(pack: Pack, ids: list[str], gpx_dir: Path | None = None, rout
         tmp.rename(routes_dir / world.name)
         done.append(rid)
     return done, missing
+
+
+def pack_version(gpx_dir: Path, own_folder: str, trace: str) -> str | None:
+    """Nom du pack du jeu (autre que « Mes routes ») qui a déjà la même trace avec un relief IGN ou FABDEM, sinon
+    None (lot MR28, demande du 16/12 : dans le jeu, la version au relief IGN passe avant la copie de « Mes routes »)."""
+    if not gpx_dir.is_dir():
+        return None
+    for folder in sorted(p for p in gpx_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        if folder.name == own_folder or not (folder / trace).is_file():
+            continue
+        try:
+            meta = tomllib.loads((folder / "pack.toml").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if meta.get("name") != "Mes routes" and meta.get("relief") not in (None, "", "copernicus"):
+            return str(meta.get("name") or folder.name)
+    return None
 
 
 def find_world(pack: Pack, rid: str) -> Path | None:
@@ -1471,7 +1494,6 @@ def cmd_creer(pack: Pack, rid: str, name: str, lieux: list[str], region: str, co
         return 1
     history = []
     if path.exists():
-        import tomllib
         try:   # un tour de correction garde la longueur visée et l'aller-retour voulu de la recette
             old = tomllib.loads(path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError:

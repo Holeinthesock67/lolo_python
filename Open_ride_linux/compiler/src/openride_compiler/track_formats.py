@@ -27,6 +27,7 @@ from __future__ import annotations
 import gzip
 import io
 import math
+import tomllib
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
@@ -51,6 +52,22 @@ def track_stem(name: str) -> tuple[str, int] | None:
     return None
 
 
+# Pack local « Mes routes » (lot MR28, demande du 16/12) : sa copie d'une route cède la place à la même route
+# livrée dans un pack du jeu (relief IGN ou FABDEM de « Routes du monde », Copernicus pour « Mes routes »).
+LOCAL_PACK_NAME = "Mes routes"
+
+
+def _is_local_pack(folder: Path, seen: dict[Path, bool]) -> bool:
+    """Vrai si `folder` est le dossier des traces du pack local « Mes routes » (nom lu dans son pack.toml)."""
+    if folder not in seen:
+        try:
+            seen[folder] = tomllib.loads((folder / "pack.toml").read_text(encoding="utf-8")).get("name") \
+                == LOCAL_PACK_NAME
+        except (OSError, ValueError):
+            seen[folder] = False
+    return seen[folder]
+
+
 def _track_files(gpx_dir: Path) -> list[Path]:
     """Fichiers de `gpx_dir` et de ses sous-dossiers directs non cachés (packs de parcours, lot O15)."""
     if not gpx_dir.is_dir():
@@ -65,17 +82,20 @@ def _track_files(gpx_dir: Path) -> list[Path]:
 
 
 def scan_tracks(gpx_dir: Path) -> tuple[list[Path], list[tuple[Path, Path]]]:
-    """Traces retenues (une par identifiant, triées par nom) et conflits `(écartée, retenue)`."""
+    """Traces retenues (une par identifiant, triées par nom) et conflits `(écartée, retenue)`. Entre deux traces
+    du même identifiant, celle d'un pack du jeu passe avant la copie de « Mes routes » (lot MR28), puis
+    l'extension la mieux classée, puis le nom."""
     from .writer import normalize_name
 
-    candidates: list[tuple[str, int, str, Path]] = []
+    candidates: list[tuple[str, bool, int, str, Path]] = []
+    local: dict[Path, bool] = {}
     for p in _track_files(Path(gpx_dir)):
         ts = track_stem(p.name)
         if ts is not None:
-            candidates.append((normalize_name(ts[0]), ts[1], p.name, p))
+            candidates.append((normalize_name(ts[0]), _is_local_pack(p.parent, local), ts[1], p.name, p))
     winners: dict[str, Path] = {}
     conflicts: list[tuple[Path, Path]] = []
-    for norm, _rank, _name, p in sorted(candidates):
+    for norm, _local, _rank, _name, p in sorted(candidates):
         if norm in winners:
             conflicts.append((p, winners[norm]))
         else:

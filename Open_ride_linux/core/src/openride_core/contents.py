@@ -356,7 +356,8 @@ def pack_item(dirs: ContentDirs, pack: str) -> dict[str, Any] | None:
     bundle = _bundle(pack)
     if bundle is not None and dirs.gpx is not None:
         extra = recipes_beyond_bundle(pack, bundle, dirs)
-        have = pack_bundle.installed_count(bundle, dirs.routes)
+        copies = pack_bundle.local_copies(bundle, dirs.gpx, dirs.routes)   # lot MR28 : à remplacer
+        have = pack_bundle.installed_count(bundle, dirs.routes, exclude=copies)
         total = len(bundle.routes) + len(extra)
         state = "installed" if have >= total else ("partial" if have else "missing")
         target = _installed_pack(dirs.gpx, bundle.name)
@@ -398,7 +399,11 @@ def recipes_beyond_bundle(pack: str, bundle: pack_bundle.BundledPack, dirs: Cont
     extra: list[str] = []
     for path in pack_bundle.recipe_files(pack):
         rid = pack_bundle.route_id(path.name)
-        if rid in shipped or (dirs.routes / f"{rid}.world" / "manifest.json").is_file():
+        if rid in shipped:
+            continue
+        if (dirs.routes / f"{rid}.world" / "manifest.json").is_file() and not (   # copie de « Mes routes » : MR28
+                dirs.gpx is not None and pack_bundle.local_copy(dirs.gpx, dirs.routes, rid, f"{rid}.gpx",
+                                                                pack_bundle.pack_relief(bundle))):
             continue
         if isinstance(known, list):
             if rid in known:
@@ -599,6 +604,29 @@ def require_local_map() -> None:
 _BUILD_ERRORS_RE = re.compile(r"Résumé : \d+ compilé\(s\), \d+ ignoré\(s\), (\d+) en erreur")
 
 
+def set_aside_local_copies(dirs: ContentDirs, pack_name: str, only: set[str] | None = None) -> str:
+    """Lot MR28 (demande du 16/12) : avant de compiler les traces d'un pack au relief IGN ou FABDEM, range de côté
+    (`pack_bundle.set_aside`, rien n'est effacé) les copies de « Mes routes » au relief Copernicus des mêmes routes,
+    pour que la version du pack les remplace. Renvoie une phrase pour l'écran, ou une chaîne vide."""
+    folder = _installed_pack(dirs.gpx, pack_name) if dirs.gpx is not None and pack_name else None
+    if folder is None:
+        return ""
+    try:
+        relief = tomllib.loads((folder / "pack.toml").read_text(encoding="utf-8")).get("relief")
+    except (OSError, ValueError):
+        return ""
+    moved = []
+    for trace in sorted(folder.glob("*.gpx")):
+        rid = pack_bundle.route_id(trace.name)
+        if only is not None and rid not in only:
+            continue
+        if pack_bundle.local_copy(dirs.gpx, dirs.routes, rid, trace.name, relief) and \
+                pack_bundle.set_aside(dirs.routes, rid) is not None:
+            moved.append(rid)
+    return (f" {len(moved)} copie(s) de « Mes routes » remplacée(s) par la version du pack (relief {relief})."
+            if moved else "")
+
+
 def _compile_routes(dirs: ContentDirs) -> str:
     """Compile les traces nouvelles ; renvoie une phrase sur les traces en erreur, ou une chaîne vide."""
     out = _run_compiler(["build-all", "--gpx-dir", str(dirs.gpx), "--routes-dir", str(dirs.routes)])
@@ -613,8 +641,9 @@ def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], No
     unit = _words(pack).one.split(" ")[0]          # « col », « tour »
     bundle = _bundle(pack)
     if bundle is not None and dirs.gpx is not None:
+        copies = pack_bundle.local_copies(bundle, dirs.gpx, dirs.routes)   # lot MR28
         try:
-            pack_bundle.install(bundle, dirs.gpx, dirs.routes, progress)
+            pack_bundle.install(bundle, dirs.gpx, dirs.routes, progress, replace=copies)
         except pack_bundle.BundleError as exc:
             raise ContentError(str(exc)) from exc
         extra = recipes_beyond_bundle(pack, bundle, dirs)
@@ -636,7 +665,8 @@ def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], No
     out = _run_compiler(["route-pack-build", pack, "--install", "--gpx-dir", str(dirs.gpx)], line)
     refused = sum(1 for ln in out.splitlines() if ln.strip().startswith("refusé"))
     progress(80)
-    note = _compile_routes(dirs)
+    replaced = set_aside_local_copies(dirs, _pack_name(pkg / "route_packs" / pack / "pack.toml") if pkg else "")
+    note = _compile_routes(dirs) + replaced
     done = total - refused
     return f"Pack installé : {done} {unit}(s) sur {total}" + (f", {refused} refusé(s)." if refused else ".") + note
 
@@ -656,7 +686,8 @@ def _build_beyond_bundle(pack: str, bundle: pack_bundle.BundledPack, dirs: Conte
             if sidecar.is_file():
                 shutil.copy2(sidecar, folder / sidecar.name)
     refused = sum(1 for ln in out.splitlines() if ln.strip().startswith("refusé"))
-    note = _compile_routes(dirs)
+    replaced = set_aside_local_copies(dirs, bundle.name, only=set(extra))
+    note = _compile_routes(dirs) + replaced
     return (f" {refused} route(s) hors du paquet refusée(s)." if refused else "") + note
 
 

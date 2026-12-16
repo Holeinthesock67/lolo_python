@@ -278,14 +278,81 @@ def _installed_folder(gpx_dir: Path, name: str) -> Path | None:
     return None
 
 
-def installed_count(pack: BundledPack, routes_dir: Path) -> int:
-    """Parcours du pack dont le parcours compilé est en place."""
-    return sum((routes_dir / f"{r.id}.world" / "manifest.json").is_file() for r in pack.routes)
+# --- copies de « Mes routes » (lot MR28) -----------------------------------------------------------
+# Demande du 16/12 : dans le jeu, la version d'une route livrée dans un pack au relief IGN ou FABDEM passe avant sa
+# copie installée depuis le pack local « Mes routes » (relief Copernicus GLO-30). Les deux s'installent sous le même
+# nom (`<id>.world`) ; sans cette règle, le pack voyait la copie comme « installée » et ne la remplaçait jamais.
+
+LOCAL_PACK_NAME = "Mes routes"
+SET_ASIDE_DIR = ".mes-routes-remplacees"   # caché : hors du catalogue ; une copie remplacée s'y retrouve
+
+
+def local_copy(gpx_dir: Path, routes_dir: Path, rid: str, gpx_name: str, relief: str | None) -> bool:
+    """Vrai si le parcours `rid` en place est la copie de « Mes routes » au relief Copernicus (même trace que
+    celle du dossier « Mes routes », couche terrain en Copernicus seul) et que le pack demande un autre relief."""
+    if relief in (None, "", "copernicus"):
+        return False
+    world = Path(routes_dir) / f"{rid}.world"
+    try:
+        manifest = json.loads((world / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    folder = _installed_folder(Path(gpx_dir), LOCAL_PACK_NAME)
+    trace = folder / gpx_name if folder is not None else None
+    source = manifest.get("source") if isinstance(manifest, dict) else None
+    if trace is None or not trace.is_file() or not isinstance(source, dict):
+        return False
+    try:
+        if source.get("gpx_sha256") != _sha256(trace):
+            return False
+    except OSError:
+        return False
+    layers = manifest.get("layers")
+    terrain = layers.get("terrain") if isinstance(layers, dict) else None
+    return isinstance(terrain, dict) and terrain.get("sources") == ["copernicus_glo30"]
+
+
+def set_aside(routes_dir: Path, rid: str, stamp: str | None = None) -> Path | None:
+    """Range le parcours `rid` dans `<routes_dir>/.mes-routes-remplacees/<date>/` (rien n'est effacé ; le remettre
+    à sa place le rend au jeu). Renvoie le nouveau chemin, None s'il n'y avait rien."""
+    world = Path(routes_dir) / f"{rid}.world"
+    if not world.exists():
+        return None
+    target = Path(routes_dir) / SET_ASIDE_DIR / (stamp or time.strftime("%Y-%m-%d_%H%M%S"))
+    target.mkdir(parents=True, exist_ok=True)
+    dest = target / world.name
+    if dest.exists():
+        shutil.rmtree(dest)
+    world.rename(dest)
+    return dest
+
+
+def pack_relief(pack: BundledPack) -> str | None:
+    """Relief demandé par le pack (`relief` du pack.toml rangé dans le paquet), None sans clé."""
+    relief = _pack_meta(pack.gpx_pack).get("relief")
+    return str(relief) if relief else None
+
+
+def local_copies(pack: BundledPack, gpx_dir: Path, routes_dir: Path) -> set[str]:
+    """Routes du pack installées seulement en copie de « Mes routes » au relief Copernicus (lot MR28)."""
+    relief = pack_relief(pack)
+    if relief in (None, "", "copernicus"):
+        return set()
+    return {r.id for r in pack.routes if local_copy(gpx_dir, routes_dir, r.id, r.gpx, relief)}
+
+
+def installed_count(pack: BundledPack, routes_dir: Path, exclude: set[str] | frozenset[str] = frozenset()) -> int:
+    """Parcours du pack dont le parcours compilé est en place (`exclude` : copies de « Mes routes » à remplacer)."""
+    return sum((routes_dir / f"{r.id}.world" / "manifest.json").is_file() and r.id not in exclude
+               for r in pack.routes)
 
 
 def install(pack: BundledPack, gpx_dir: Path, routes_dir: Path,
-            progress: Callable[[int], None] = lambda pct: None) -> tuple[bool, list[str]]:
-    """Installe ce qui manque du pack ; renvoie (traces copiées ?, parcours copiés). BundleError si abîmé."""
+            progress: Callable[[int], None] = lambda pct: None,
+            replace: set[str] | frozenset[str] = frozenset()) -> tuple[bool, list[str]]:
+    """Installe ce qui manque du pack ; renvoie (traces copiées ?, parcours copiés). BundleError si abîmé.
+    `replace` : routes en place à remplacer par celles du paquet (copies de « Mes routes », lot MR28) ; l'ancienne
+    est rangée par `set_aside`, seulement quand le parcours du paquet correspond à la trace du joueur."""
     errors = verify(pack)
     if errors:
         raise BundleError(f"paquet du pack abîmé ({len(errors)} écart(s), dont {errors[0]})")
@@ -305,7 +372,8 @@ def install(pack: BundledPack, gpx_dir: Path, routes_dir: Path,
     progress(40)
     routes_dir.mkdir(parents=True, exist_ok=True)
     copied: list[str] = []
-    todo = [r for r in pack.routes if not (routes_dir / f"{r.id}.world" / "manifest.json").is_file()]
+    todo = [r for r in pack.routes
+            if r.id in replace or not (routes_dir / f"{r.id}.world" / "manifest.json").is_file()]
     for i, r in enumerate(todo):
         mine = folder / r.gpx
         # Trace absente (col refusé chez le joueur) ou différente (pack construit par le réseau) : le
@@ -316,7 +384,9 @@ def install(pack: BundledPack, gpx_dir: Path, routes_dir: Path,
         with tempfile.TemporaryDirectory(dir=routes_dir, prefix=f".{r.id}.paquet-") as tmp:
             stage = Path(tmp) / dst.name
             shutil.copytree(pack.routes_dir / dst.name, stage)
-            if dst.exists():   # dossier incomplet d'un essai précédent (pas de manifest.json)
+            if r.id in replace and (dst / MANIFEST).is_file():
+                set_aside(routes_dir, r.id)
+            elif dst.exists():   # dossier incomplet d'un essai précédent (pas de manifest.json)
                 shutil.rmtree(dst)
             stage.rename(dst)
         copied.append(r.id)

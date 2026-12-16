@@ -245,3 +245,17 @@ def test_tcx_without_trackpoint(tmp_path):
     path.write_text(tcx_activity([], [], []), encoding="utf-8")
     with pytest.raises(CompileError, match="TCX sans point"):
         read_track(path)
+
+
+def test_scan_prefers_a_game_pack_over_the_mes_routes_copy(tmp_path):
+    """Lot MR28 : même règle que `openride_core.catalog.scan_tracks` (la copie de « Mes routes » cède la place)."""
+    from openride_compiler.track_formats import scan_tracks
+
+    for folder, name in (("mes-routes", "Mes routes"), ("routes-du-monde", "Routes du monde")):
+        d = tmp_path / folder
+        d.mkdir()
+        (d / "pack.toml").write_text(f'name = "{name}"\n', encoding="utf-8")
+        (d / "bruges-sluis.gpx").write_text(f"<gpx>{folder}</gpx>", encoding="utf-8")
+    kept, conflicts = scan_tracks(tmp_path)
+    assert kept == [tmp_path / "routes-du-monde" / "bruges-sluis.gpx"]
+    assert conflicts == [(tmp_path / "mes-routes" / "bruges-sluis.gpx", tmp_path / "routes-du-monde" / "bruges-sluis.gpx")]

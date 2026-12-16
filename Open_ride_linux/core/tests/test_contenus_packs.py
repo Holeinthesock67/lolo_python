@@ -163,7 +163,7 @@ def test_recipe_added_after_the_bundle_keeps_the_pack_to_complete(tmp_path, monk
     monkeypatch.setattr(contents.pack_bundle, "recipe_files",
                         lambda pack: sorted(p for p in recipes.glob("*.toml") if p.name != "pack.toml"))
     bundle = SimpleNamespace(routes=[SimpleNamespace(id=f"col{i}") for i in range(3)], name="Cols célèbres",
-                             credits="", total_bytes=0,
+                             credits="", total_bytes=0, gpx_pack=tmp_path / "sans-paquet",
                              manifest={"built": "2026-12-01", "recettes": ["col0", "col1", "col2", "col3"]})
     monkeypatch.setattr(contents, "_bundle", lambda pack: bundle)
     for i in range(3):
