@@ -770,6 +770,11 @@ def install_routes(pack: Pack, ids: list[str], gpx_dir: Path | None = None, rout
     routes_dir = routes_dir or Path.home() / ".local" / "share" / "openride" / "routes"
     done, missing = [], []
     for rid in ids:
+        shipped = delivered_pack(rid)
+        if shipped:   # lot MR28 : la version du pack (son relief) remplace celle-ci, jamais l'inverse
+            print(f"{rid} : livrée dans le pack « {shipped} » du jeu, version du pack gardée (pas installée ici)")
+            done.append(rid)
+            continue
         world = find_world(pack, rid)
         traces = sorted(pack.paquet.glob(f"gpx/*/{world.stem}.gpx")) if world else []
         if not world or not traces:
@@ -789,6 +794,12 @@ def install_routes(pack: Pack, ids: list[str], gpx_dir: Path | None = None, rout
         tmp.rename(routes_dir / world.name)
         done.append(rid)
     return done, missing
+
+
+def delivered_pack(rid: str, repo: Path | None = None) -> str | None:
+    """Pack du dépôt où la route a été livrée (`livrer`, recette du même nom), sinon None (lot MR28)."""
+    found = sorted(((repo or PROJECT_DIR.parent) / PACKS_REL).glob(f"*/{rid}.toml"))
+    return found[0].parent.name if found else None
 
 
 def find_world(pack: Pack, rid: str) -> Path | None:

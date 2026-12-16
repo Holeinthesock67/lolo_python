@@ -322,6 +322,70 @@ def _installed_pack(gpx: Path, name: str) -> Path | None:
     return None
 
 
+MES_ROUTES_NAME = "Mes routes"     # nom du pack local de `scripts/mes_routes.py` (lot MR1)
+
+
+def mes_routes_copies(dirs: ContentDirs, ids: list[str]) -> list[str]:
+    """Lot MR28 (demande du 16/12) : routes d'un pack livré dont le parcours en place vient du pack local
+    « Mes routes » (relief Copernicus), parce que la route y a été construite avant d'être livrée
+    (`mes_routes.py livrer`). La version du pack (relief IGN en France, FABDEM ailleurs) doit la remplacer :
+    sans ça, « jamais d'écrasement » la gardait pour toujours. Reconnues à leur trace dans le dossier du pack
+    « Mes routes » des traces, sous le même identifiant."""
+    if dirs.gpx is None:
+        return []
+    mine = _installed_pack(dirs.gpx, MES_ROUTES_NAME)
+    if mine is None:
+        return []
+    return [rid for rid in ids
+            if (dirs.routes / f"{rid}.world" / "manifest.json").is_file() and _mes_routes_traces(mine, rid)]
+
+
+def _mes_routes_traces(folder: Path, rid: str) -> list[Path]:
+    """Trace et fiche d'une route dans le dossier « Mes routes » des traces (identifiant avec - ou _)."""
+    stems = {rid, rid.replace("-", "_")}
+    return sorted(p for p in folder.iterdir() if p.is_file() and p.stem in stems and p.suffix in (".gpx", ".toml"))
+
+
+def set_aside_mes_routes(dirs: ContentDirs, ids: list[str], stamp: str | None = None) -> Path | None:
+    """Met de côté le parcours et la trace « Mes routes » de ces routes, dans
+    `<dossier des parcours>/../routes-remplacees/<date>/` (hors du dossier lu par le jeu) : rien n'est effacé.
+    Renvoie ce dossier, ou None s'il n'y avait rien à mettre de côté."""
+    if not ids or dirs.gpx is None:
+        return None
+    mine = _installed_pack(dirs.gpx, MES_ROUTES_NAME)
+    import datetime as _dt
+    backup = dirs.routes.parent / "routes-remplacees" / (stamp or _dt.datetime.now().strftime("%Y-%m-%d_%H%M%S"))
+    (backup / "traces").mkdir(parents=True, exist_ok=True)
+    for rid in ids:
+        world = dirs.routes / f"{rid}.world"
+        if world.is_dir():
+            shutil.move(str(world), str(backup / world.name))
+        for trace in _mes_routes_traces(mine, rid) if mine is not None else []:
+            shutil.move(str(trace), str(backup / "traces" / trace.name))
+    return backup
+
+
+def restore_missing_mes_routes(dirs: ContentDirs, backup: Path | None, ids: list[str]) -> list[str]:
+    """Après l'installation : remet la version « Mes routes » des routes que le pack n'a pas pu installer (panne,
+    route refusée), pour qu'aucune route jouable ne disparaisse. Renvoie les routes remises."""
+    if backup is None or dirs.gpx is None:
+        return []
+    mine = _installed_pack(dirs.gpx, MES_ROUTES_NAME)
+    back = []
+    for rid in ids:
+        world = dirs.routes / f"{rid}.world"
+        if (world / "manifest.json").is_file() or not (backup / world.name).is_dir():
+            continue
+        shutil.rmtree(world, ignore_errors=True)
+        shutil.move(str(backup / world.name), str(world))
+        stems = {rid, rid.replace("-", "_")}
+        for trace in sorted((backup / "traces").glob("*")):
+            if mine is not None and trace.stem in stems:
+                shutil.move(str(trace), str(mine / trace.name))
+        back.append(rid)
+    return back
+
+
 def _credits_detail(credits: str) -> str:
     return f" Crédits : {credits}."
 
@@ -356,7 +420,8 @@ def pack_item(dirs: ContentDirs, pack: str) -> dict[str, Any] | None:
     bundle = _bundle(pack)
     if bundle is not None and dirs.gpx is not None:
         extra = recipes_beyond_bundle(pack, bundle, dirs)
-        have = pack_bundle.installed_count(bundle, dirs.routes)
+        copies = mes_routes_copies(dirs, [r.id for r in bundle.routes])   # lot MR28 : à remplacer
+        have = pack_bundle.installed_count(bundle, dirs.routes) - len(copies)
         total = len(bundle.routes) + len(extra)
         state = "installed" if have >= total else ("partial" if have else "missing")
         target = _installed_pack(dirs.gpx, bundle.name)
@@ -393,12 +458,14 @@ def recipes_beyond_bundle(pack: str, bundle: pack_bundle.BundledPack, dirs: Cont
     reprise : le manifeste liste ses recettes (`recettes`) ; un manifeste plus ancien, sans cette liste, compare la
     date du dernier commit de la recette à sa date de construction (`built`). Recettes `hors_paquet` exclues."""
     shipped = {r.id for r in bundle.routes}
+    ids = [pack_bundle.route_id(p.name) for p in pack_bundle.recipe_files(pack)]
+    copies = set(mes_routes_copies(dirs, ids))      # lot MR28 : version « Mes routes », à remplacer
     known = bundle.manifest.get("recettes") if isinstance(bundle.manifest, dict) else None
     built = str(bundle.manifest.get("built", "")) if isinstance(bundle.manifest, dict) else ""
     extra: list[str] = []
     for path in pack_bundle.recipe_files(pack):
         rid = pack_bundle.route_id(path.name)
-        if rid in shipped or (dirs.routes / f"{rid}.world" / "manifest.json").is_file():
+        if rid in shipped or ((dirs.routes / f"{rid}.world" / "manifest.json").is_file() and rid not in copies):
             continue
         if isinstance(known, list):
             if rid in known:
@@ -609,7 +676,28 @@ def _compile_routes(dirs: ContentDirs) -> str:
 
 def install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], None]) -> str:
     """Installe un pack de base depuis le paquet (lot PK1, sans réseau) ; sinon le construit (réseau),
-    l'installe dans les traces puis le compile."""
+    l'installe dans les traces puis le compile. Lot MR28 : une route du pack dont la version en place vient de
+    « Mes routes » est remplacée par celle du pack (son relief) ; l'ancienne est mise de côté, et remise si le
+    pack n'a pas pu l'installer."""
+    bundle = _bundle(pack)
+    ids = sorted({pack_bundle.route_id(p.name) for p in pack_bundle.recipe_files(pack)}
+                 | ({r.id for r in bundle.routes} if bundle is not None else set()))
+    copies = mes_routes_copies(dirs, ids)
+    backup = set_aside_mes_routes(dirs, copies)
+    try:
+        text = _install_base_pack(dirs, pack, progress)
+    finally:
+        back = restore_missing_mes_routes(dirs, backup, copies)
+    replaced = len(copies) - len(back)
+    if replaced:
+        text += (f" {replaced} route(s) de « Mes routes » remplacée(s) par la version du pack "
+                 f"(anciennes gardées dans {backup}).")
+    if back:
+        text += f" Gardée(s) dans « Mes routes » faute de version du pack : {', '.join(back)}."
+    return text
+
+
+def _install_base_pack(dirs: ContentDirs, pack: str, progress: Callable[[int], None]) -> str:
     unit = _words(pack).one.split(" ")[0]          # « col », « tour »
     bundle = _bundle(pack)
     if bundle is not None and dirs.gpx is not None:
