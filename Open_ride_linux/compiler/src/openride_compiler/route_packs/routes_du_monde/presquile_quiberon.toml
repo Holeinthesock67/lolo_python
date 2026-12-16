@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1423, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Carnac ; Plouharnel ; Saint-Pierre-Quiberon ; Port Maria, Quiberon.
+name = "Presqu'île de Quiberon"
+description = "Des alignements de Carnac au port de Quiberon, par l'isthme et la côte sauvage."
+region = "Morbihan"
+country = "France"
+side = "depuis Carnac"
+waypoints = [[47.5837, -3.0794], [47.5980, -3.1128], [47.5198, -3.1303], [47.4855, -3.1182]]
+ref_length_m = 18200
+ref_gain_m = 40
+tags = ["mer", "plat", "ligne"]

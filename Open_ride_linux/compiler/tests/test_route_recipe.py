@@ -299,7 +299,8 @@ def test_recipe_validation(tmp_path: Path, text: str, needle: str) -> None:
 def test_builtin_pack_recipes() -> None:
     folder = rr.pack_dir("cols_celebres")
     recipes = rr.load_recipes(folder)
-    assert len(recipes) == 21   # 16 du lot O16, Hakone et Fuji Azami Line (JP6), Ticlio (HP1), Khardung La et Abra Málaga (HP2)
+    assert len(recipes) == 22   # 16 du lot O16, Hakone et Fuji Azami Line (JP6), Ticlio (HP1), Khardung La et Abra Málaga (HP2),
+    #                             Col d'Izoard (livré depuis « Mes routes » le 15/12)
     assert {"alpe-d-huez", "mont-ventoux-bedoin", "grand-ballon", "fuji-subaru-line"} <= {r.id for r in recipes}
     assert all("col" in r.tags and len(r.waypoints) >= 2 for r in recipes)
     # Aucune trace dans le dépôt : seulement des recettes et pack.toml.
@@ -428,7 +429,8 @@ def test_builtin_world_routes_pack() -> None:
     assert {"route", "water", "coast", "buildings", "bridges", "tunnels"} <= set(meta["layers"])
     assert {p.suffix for p in folder.iterdir()} == {".toml"}
     for r in recipes:
-        assert len(r.waypoints) >= 3 and r.description and r.side
+        # Deux points suffisent pour une route en ligne livrée depuis « Mes routes » (Camargue, Kona, Maui, 15/12).
+        assert len(r.waypoints) >= 2 and r.description and r.side
         assert {"boucle", "ligne"} & set(r.tags), r.id                   # forme écrite en mots
         sheet = rr.library_toml(r)
         assert "OpenStreetMap" in sheet and not re.search(r"\d+\.\d{3,}", sheet)   # aucune coordonnée sur la fiche

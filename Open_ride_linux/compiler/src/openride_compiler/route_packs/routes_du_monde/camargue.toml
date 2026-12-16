@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1102, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-11. Lieux : Aigues-Mortes ; Saintes-Maries-de-la-Mer.
+# Tour de correction 1 (2026-12-11) : point 2 (Le Grau-du-Roi) retiré : cul-de-sac pris en aller-retour, 4,7 km refaits, 41 km au lieu de 30
+name = "Camargue"
+description = "Des remparts d'Aigues-Mortes aux Saintes-Maries-de-la-Mer, entre étangs et flamants roses."
+region = "Gard"
+country = "France"
+side = "depuis Aigues-Mortes"
+waypoints = [[43.5662, 4.1915], [43.4516, 4.4277]]
+ref_length_m = 30100
+ref_gain_m = 10
+tags = ["marais", "plat", "ligne"]

@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-10_1037, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Port de Vannes ; Arradon ; Baden, Morbihan ; Larmor-Baden.
+name = "Golfe du Morbihan"
+description = "Du port de Vannes à Larmor-Baden, par les rivages découpés du golfe."
+region = "Morbihan"
+country = "France"
+side = "depuis Vannes"
+waypoints = [[47.6488, -2.7580], [47.6280, -2.8229], [47.6200, -2.9185], [47.5866, -2.8947]]
+ref_length_m = 19900
+ref_gain_m = 150
+tags = ["mer", "plat", "ligne"]

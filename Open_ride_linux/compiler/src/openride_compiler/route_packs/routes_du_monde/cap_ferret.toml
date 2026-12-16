@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1102, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Lège-Cap-Ferret ; Claouey ; Le Canon, Lège-Cap-Ferret ; Le Cap Ferret, Lège-Cap-Ferret.
+# Tour de correction 1 (2026-12-10) : Piraillan sans chemin permis : point remplacé par le village du Canon, arrivée au bourg
+name = "Presqu'île du Cap Ferret"
+description = "Entre pins et villages ostréicoles du bassin d'Arcachon, de Lège au Cap Ferret."
+region = "Gironde"
+country = "France"
+side = "depuis Lège"
+waypoints = [[44.7951, -1.1472], [44.7467, -1.1750], [44.7005, -1.2307], [44.6309, -1.2498]]
+ref_length_m = 24000
+ref_gain_m = 60
+tags = ["mer", "foret", "plat", "ligne"]

@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-10_0634, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-09. Lieux : Sa Calobra, Escorca, Illes Balears ; Coll dels Reis ; Santuari de Lluc.
+name = "Sa Calobra"
+description = "La montée en lacets de Sa Calobra, du petit port au Coll dels Reis, puis le balcon de la Tramuntana jusqu'au sanctuaire de Lluc."
+region = "Majorque"
+country = "Espagne"
+side = "depuis Sa Calobra"
+waypoints = [[39.8507, 2.7999], [39.8275, 2.8180], [39.8229, 2.8848]]
+ref_length_m = 23500
+ref_gain_m = 830
+tags = ["col", "montagne", "montee", "ligne"]

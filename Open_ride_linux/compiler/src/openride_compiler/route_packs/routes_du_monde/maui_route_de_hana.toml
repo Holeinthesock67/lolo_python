@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-13_1712, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-12. Lieux : Mama's Fish House, Hawaii ; Keanae, Hawaii.
+name = "Maui, la route de Hana"
+description = "Le début de la route de Hana, de Ho'okipa à Keanae, entre forêt tropicale, cascades et ponts à une voie."
+region = "Hawaï"
+country = "États-Unis"
+side = "depuis Mama's Fish House"
+waypoints = [[20.9291, -156.3670], [20.8617, -156.1458]]
+ref_length_m = 41300
+ref_gain_m = 570
+tags = ["cote", "lacets", "ligne"]
+longueur_visee_km = 45

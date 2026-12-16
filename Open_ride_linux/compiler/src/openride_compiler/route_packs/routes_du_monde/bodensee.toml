@@ -1,0 +1,13 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-12_0656, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-11. Lieux : Lindau (Bodensee) ; Wasserburg (Bodensee) ; Nonnenhorn ; Kressbronn am Bodensee ; Langenargen.
+# Tour de correction 1 (2026-12-10) : Langenargen sans chemin permis : point remplacé par Kressbronn et Eriskirch
+# Tour de correction 2 (2026-12-11) : point 5 (Friedrichshafen) retiré : aucun chemin permis depuis le point 4
+name = "Rive nord du lac de Constance"
+description = "De l'île de Lindau à Langenargen, au bord du lac face aux Alpes."
+region = "Bade-Wurtemberg"
+country = "Allemagne"
+side = "depuis Lindau"
+waypoints = [[47.5729, 9.6962], [47.5697, 9.6383], [47.5775, 9.6134], [47.5966, 9.6003], [47.6146, 9.5601]]
+ref_length_m = 15300
+ref_gain_m = 70
+tags = ["lac", "plat", "ligne"]

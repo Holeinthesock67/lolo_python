@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1423, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Ciutat de les Arts i les Ciències ; El Saler ; El Palmar, València.
+name = "Albufera de Valence"
+description = "De la Cité des arts et des sciences au village d'El Palmar, entre rizières et lagune."
+region = "Valence"
+country = "Espagne"
+side = "depuis Valence"
+waypoints = [[39.4558, -0.3526], [39.3832, -0.3329], [39.3116, -0.3177]]
+ref_length_m = 17700
+ref_gain_m = 10
+tags = ["lagune", "plat", "ligne"]

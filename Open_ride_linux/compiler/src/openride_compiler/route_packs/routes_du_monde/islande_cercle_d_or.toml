@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-14_1004, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-12. Lieux : Þingvellir ; Laugarvatn Fontana ; Geysir.
+name = "Islande, le Cercle d'or"
+description = "Le Cercle d'or, du rift de Þingvellir au geyser Strokkur, par le lac de Laugarvatn."
+region = "Suðurland"
+country = "Islande"
+side = "depuis Þingvellir"
+waypoints = [[64.2591, -21.1213], [64.2146, -20.7302], [64.3138, -20.2995]]
+ref_length_m = 54500
+ref_gain_m = 310
+tags = ["lave", "lac", "ligne"]
+longueur_visee_km = 55

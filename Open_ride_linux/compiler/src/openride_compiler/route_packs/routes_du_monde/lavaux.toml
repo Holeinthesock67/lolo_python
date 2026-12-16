@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1102, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-09. Lieux : Ouchy, Lausanne ; Lutry, Vaud ; Grandvaux, Vaud ; Chexbres, Vaud ; Vevey, Vaud.
+name = "Corniche de Lavaux"
+description = "La route des vignes en terrasses au-dessus du Léman, du port d'Ouchy à Vevey."
+region = "Vaud"
+country = "Suisse"
+side = "depuis Ouchy"
+waypoints = [[46.5074, 6.6262], [46.5033, 6.6868], [46.4942, 6.7161], [46.4810, 6.7803], [46.4603, 6.8419]]
+ref_length_m = 19300
+ref_gain_m = 280
+tags = ["lac", "vignes", "ligne"]

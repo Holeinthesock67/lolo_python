@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-12_1720, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Amsterdam Centraal ; Broek in Waterland ; Monnickendam ; Volendam ; Edam.
+name = "Waterland"
+description = "Des quais d'Amsterdam aux ports de pêche de Volendam et Edam, à travers les polders."
+region = "Hollande-Septentrionale"
+country = "Pays-Bas"
+side = "depuis Amsterdam"
+waypoints = [[52.3789, 4.9006], [52.4332, 4.9977], [52.4571, 5.0373], [52.4964, 5.0683], [52.5119, 5.0563]]
+ref_length_m = 30000
+ref_gain_m = 10
+tags = ["polder", "plat", "ligne"]
