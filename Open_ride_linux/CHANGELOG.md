@@ -4,6 +4,17 @@ Toutes les évolutions notables, version par version, au format [Keep a Changelo
 Le numéro unique se trouve dans le fichier `VERSION` ; `scripts/bump-version.sh X.Y.Z` le change partout (lot O2).
 Depuis le 22 novembre 2026, les PR n'écrivent plus ici : chaque lot laisse ses lignes dans `docs/changements/<LOT>.md`, recopiées par la passe de doc (`docs/changements/README.md`).
 
+## 6.0.3 – 2026-12-16
+
+> Passe de doc du 16 décembre (`main` df3c19c) : notes MR27, MR28 et MR29 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées.
+
+### Ajouté
+- 27 routes construites avec « Construire les routes » rejoignent les packs livrés avec le jeu (26 dans « Routes du monde », le Col d'Izoard dans « Cols célèbres ») : une réinstallation depuis GitHub les remet sans la sauvegarde. Le jeu passe de 29 à 56 routes livrées, de 615 à 1 343 km (MR27, #1439).
+- Les 7 routes refusées au premier versement (MR27) par le contrôle aller-retour, corrigées puis relues, rejoignent le pack « Routes du monde » : Altes Land, Baie de Somme, Route des Crêtes de Cassis, Rive sud du lac de Garde, Marais poitevin, Seine de Giverny aux Andelys, Strandvejen. Le jeu passe de 56 à 63 routes livrées, de 1 343 à 1 516 km (MR29, #1444).
+
+### Modifié
+- Une route construite dans « Mes routes » puis livrée dans un pack du jeu prend la version du pack, à son relief (IGN en France et FABDEM ailleurs pour « Routes du monde »), quand le pack s'installe (Contenus → Installer, fin de « Mettre à jour ») ; l'ancienne version est mise de côté dans `~/.local/share/openride/routes-remplacees/`, jamais effacée, et remise si le pack ne peut pas l'installer. Elle restait avant pour toujours en relief Copernicus (MR28, #1440).
+
 ## 6.0.2 – 2026-12-15
 
 > Version préparée le 15 décembre (date à corriger au jour de la publication si elle change). Passe de doc du 15 décembre (`main` 10f96d09) : notes AG1, DW1, FIL1, MR19 à MR26, PF1, PF2 et RI1 de `docs/changements/` recopiées ici et dans `docs/SUIVI_AVANCEMENT.md`, puis retirées (MR23 et MR25 : documentation pour les agents seulement, aucune ligne ici).
