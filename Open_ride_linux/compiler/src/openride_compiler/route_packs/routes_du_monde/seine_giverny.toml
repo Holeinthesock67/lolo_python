@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-16 (passage 2026-12-16_0714, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-16. Lieux : Giverny ; Port-Mort ; Les Andelys.
+# Tour de correction 1 (2026-12-16) : point 2 Vernon retiré : demi-tour sur la même chaussée signalé par le contrôle aller_retour (MR24) le 15/12
+name = "Seine de Giverny aux Andelys"
+description = "De la maison de Monet au Château-Gaillard, le long des boucles de la Seine."
+region = "Eure"
+country = "France"
+side = "depuis Giverny"
+waypoints = [[49.0766, 1.5290], [49.1639, 1.4155], [49.2469, 1.4216]]
+ref_length_m = 28300
+ref_gain_m = 190
+tags = ["fleuve", "plat", "ligne"]
