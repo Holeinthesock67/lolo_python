@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-16 (passage 2026-12-16_0714, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-16. Lieux : Port de Cassis ; Pas de la Colle ; Grande Tête, La Ciotat ; Vieux Port, La Ciotat.
+# Tour de correction 2 (2026-12-16) : point 3 (Route des Crêtes, La Ciotat) remplacé par La Grande Tête, sur la route des crêtes : demi-tour sur la même chaussée signalé par le contrôle aller_retour (MR24) le 15/12 ; le retirer seul raccourcissait la route à 8,7 km hors des crêtes
+name = "Route des Crêtes de Cassis"
+description = "La route au sommet des falaises Soubeyranes, de Cassis à La Ciotat, au-dessus de la Méditerranée."
+region = "Bouches-du-Rhône"
+country = "France"
+side = "depuis Cassis"
+waypoints = [[43.2140, 5.5361], [43.2074, 5.5611], [43.1790, 5.5734], [43.1734, 5.6027]]
+ref_length_m = 14300
+ref_gain_m = 420
+tags = ["cote", "mer", "montee", "ligne"]

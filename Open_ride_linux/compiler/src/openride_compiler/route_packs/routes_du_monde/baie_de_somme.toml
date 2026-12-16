@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-16 (passage 2026-12-16_0714, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-16. Lieux : Le Crotoy ; Quai Lejoille, Saint-Valery-sur-Somme ; Cayeux-sur-Mer.
+# Tour de correction 1 (2026-12-16) : point 2 Noyelles-sur-Mer retiré et Saint-Valery posé sur le quai Lejoille, au bord de la route : demi-tour sur la même chaussée signalé par le contrôle aller_retour (MR24) le 15/12
+name = "Baie de Somme"
+description = "Autour de la baie de Somme, du Crotoy à Cayeux par Saint-Valery."
+region = "Somme"
+country = "France"
+side = "depuis Le Crotoy"
+waypoints = [[50.2166, 1.6240], [50.1820, 1.6438], [50.1792, 1.4934]]
+ref_length_m = 25800
+ref_gain_m = 30
+tags = ["mer", "plat", "ligne"]
