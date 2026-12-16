@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1736, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-11. Lieux : Emmersdorf an der Donau ; Aggsbach Markt ; Spitz ; Weißenkirchen in der Wachau ; Dürnstein.
+# Tour de correction 1 (2026-12-11) : départ à Emmersdorf et point 2 sur la rive nord (Aggsbach Markt) : l'ancien point 2 était à 718 m de toute route permise
+name = "Wachau"
+description = "La vallée du Danube entre vignes et villages, d'Emmersdorf à Dürnstein."
+region = "Basse-Autriche"
+country = "Autriche"
+side = "depuis Emmersdorf"
+waypoints = [[48.2419, 15.3384], [48.2937, 15.4012], [48.3608, 15.4134], [48.3973, 15.4696], [48.3954, 15.5203]]
+ref_length_m = 27800
+ref_gain_m = 110
+tags = ["fleuve", "vignes", "plat", "ligne"]

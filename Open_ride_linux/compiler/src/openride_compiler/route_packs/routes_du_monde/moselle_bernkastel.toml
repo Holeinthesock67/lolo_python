@@ -1,0 +1,13 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-12_0817, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-12. Lieux : Bernkastel-Kues ; Graach an der Mosel ; Zeltingen-Rachtig ; Kröv ; Traben-Trarbach.
+# Tour de correction 1 (2026-12-12) : point 3 : Ürzig remplacé par Zeltingen-Rachtig, rive du parcours ; Ürzig imposait un aller-retour de 1,2 km et un demi-tour sur place (sol 9 cm au-dessus de la chaussée au km 14,3)
+name = "Moselle de Bernkastel à Traben-Trarbach"
+description = "Les méandres de la Moselle entre vignes en pente, de Bernkastel à Traben-Trarbach."
+region = "Rhénanie-Palatinat"
+country = "Allemagne"
+side = "depuis Bernkastel-Kues"
+waypoints = [[49.9157, 7.0708], [49.9352, 7.0634], [49.9557, 7.0085], [49.9784, 7.0867], [49.9530, 7.1233]]
+ref_length_m = 22300
+ref_gain_m = 170
+tags = ["fleuve", "vignes", "plat", "ligne"]
+longueur_visee_km = 27

@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1644, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Le Château-d'Oléron ; Dolus-d'Oléron ; Saint-Pierre-d'Oléron ; Saint-Georges-d'Oléron ; Saint-Denis-d'Oléron.
+# Tour de correction 1 (2026-12-10) : phare de Chassiron sans chemin permis : arrivée au bourg de Saint-Denis
+name = "Île d'Oléron"
+description = "De la citadelle à Saint-Denis, à travers les marais et les villages de l'île."
+region = "Charente-Maritime"
+country = "France"
+side = "depuis Le Château-d'Oléron"
+waypoints = [[45.8866, -1.1953], [45.9112, -1.2619], [45.9438, -1.3061], [45.9791, -1.3316], [46.0336, -1.3775]]
+ref_length_m = 26900
+ref_gain_m = 30
+tags = ["ile", "mer", "plat", "ligne"]

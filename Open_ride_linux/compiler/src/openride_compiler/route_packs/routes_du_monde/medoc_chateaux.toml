@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-10_1037, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Margaux, Gironde ; Lamarque, Gironde ; Saint-Julien-Beychevelle ; Pauillac.
+name = "Route des châteaux du Médoc"
+description = "Les grands crus du Médoc, de Margaux à Pauillac, entre vignes et estuaire."
+region = "Gironde"
+country = "France"
+side = "depuis Margaux"
+waypoints = [[45.0463, -0.6729], [45.0925, -0.7243], [45.1649, -0.7414], [45.1996, -0.7485]]
+ref_length_m = 21500
+ref_gain_m = 80
+tags = ["vignes", "plat", "ligne"]

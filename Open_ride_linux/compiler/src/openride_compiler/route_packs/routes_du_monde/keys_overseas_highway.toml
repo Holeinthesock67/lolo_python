@@ -1,0 +1,12 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-13_1712, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-12. Lieux : Marathon, Florida ; Bahia Honda State Park, Florida ; Big Pine Key, Florida ; Cudjoe Key, Florida.
+name = "Floride, l'Overseas Highway"
+description = "Les Keys de Floride, de Marathon à Cudjoe Key, par le Seven Mile Bridge au-dessus de la mer."
+region = "Floride"
+country = "États-Unis"
+side = "depuis Marathon"
+waypoints = [[24.7138, -81.0904], [24.6647, -81.2615], [24.6699, -81.3540], [24.6736, -81.4982]]
+ref_length_m = 45200
+ref_gain_m = 20
+tags = ["plat", "cote", "pont", "ligne"]
+longueur_visee_km = 40

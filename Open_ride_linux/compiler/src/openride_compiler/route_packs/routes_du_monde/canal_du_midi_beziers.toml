@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-10_1037, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Écluses de Fonseranes ; Colombiers, Hérault ; Nissan-lez-Enserune ; Capestang.
+name = "Canal du Midi à Béziers"
+description = "Des neuf écluses de Fonseranes à Capestang, au fil du canal du Midi."
+region = "Hérault"
+country = "France"
+side = "depuis Béziers"
+waypoints = [[43.3306, 3.1997], [43.3141, 3.1397], [43.2900, 3.1279], [43.3266, 3.0457]]
+ref_length_m = 20100
+ref_gain_m = 130
+tags = ["canal", "plat", "ligne"]

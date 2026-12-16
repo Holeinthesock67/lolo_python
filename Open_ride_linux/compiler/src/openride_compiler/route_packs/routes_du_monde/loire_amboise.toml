@@ -1,0 +1,11 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-11_1423, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-10. Lieux : Pont Wilson, Tours ; Montlouis-sur-Loire ; Lussault-sur-Loire ; Château d'Amboise.
+name = "Loire de Tours à Amboise"
+description = "La Loire à vélo, du pont Wilson de Tours au château d'Amboise par Montlouis."
+region = "Indre-et-Loire"
+country = "France"
+side = "depuis Tours"
+waypoints = [[47.3991, 0.6852], [47.3881, 0.8269], [47.3967, 0.9174], [47.4136, 0.9860]]
+ref_length_m = 24900
+ref_gain_m = 90
+tags = ["fleuve", "plat", "ligne"]

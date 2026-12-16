@@ -1,0 +1,13 @@
+# Livrée depuis « Mes routes » le 2026-12-15 (passage 2026-12-14_0934, captures acceptées) ; mesurée au relief du pack « routes_du_monde ».
+# Recette écrite par « mes_routes.py creer » le 2026-12-14. Lieux : Schiranna, Varese ; Calcinate del Pesce ; Biandronno ; Varano Borghi ; Via Roma, Comabbio ; Sesto Calende.
+# Tour de correction 1 (2026-12-14) : centres de Gavirate, Comabbio et Mercallo (hors de la route) retirés, Comabbio remplacé par sa rue principale : chacun faisait un aller-retour de 300 à 500 m (bande noire à l'embranchement du km 22)
+name = "Lacs de Varèse et de Comabbio"
+description = "La rive nord du lac de Varèse puis le lac de Comabbio, jusqu'au Tessin à Sesto Calende."
+region = "Lombardie"
+country = "Italie"
+side = "depuis Schiranna"
+waypoints = [[45.8027, 8.7797], [45.8143, 8.7629], [45.8215, 8.7132], [45.7746, 8.7037], [45.7721, 8.6769], [45.7240, 8.6344]]
+ref_length_m = 30300
+ref_gain_m = 220
+tags = ["plat", "lac", "ligne"]
+longueur_visee_km = 32
