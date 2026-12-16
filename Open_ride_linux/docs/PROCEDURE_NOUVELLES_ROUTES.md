@@ -28,6 +28,14 @@ Un agent (Claude, Gemini, Codex…) ou le propriétaire à la main suit les mêm
    déjà installée ; une panne ne fait pas échouer la mise à jour, la route attend la suivante). En secours, dans le
    jeu : **Contenus → pack (« Routes du monde »…) → Installer** fait la même chose. La même route reste jouable
    entre-temps dans « Mes routes ».
+   **Relief : la version du pack remplace celle de « Mes routes »** (lot MR28, demande du 16/12). « Mes routes »
+   construit au relief Copernicus GLO-30 ; « Routes du monde » au relief de son `pack.toml` (IGN RGE ALTI en France,
+   FABDEM ailleurs, Copernicus en repli), « Cols célèbres » et « Tours célèbres » au Copernicus. Une route livrée
+   est déjà installée, depuis « Mes routes » : l'installation du pack la compte comme manquante et la remplace par
+   la version du pack ; l'ancienne (parcours, trace et fiche) est mise de côté dans
+   `~/.local/share/openride/routes-remplacees/<date>/`, jamais effacée, et remise si le pack ne peut pas
+   l'installer. Une route livrée n'est plus installée par « Construire les routes » (« version du pack gardée »).
+   Les routes d'un joueur qui ne viennent pas de « Mes routes » ne sont jamais écrasées.
 
 Pas de minuteur ni de tâche programmée : rien ne part tout seul. Pas de notification sur le téléphone.
 
