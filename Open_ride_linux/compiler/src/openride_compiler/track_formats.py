@@ -95,7 +95,7 @@ def scan_tracks(gpx_dir: Path) -> tuple[list[Path], list[tuple[Path, Path]]]:
             candidates.append((normalize_name(ts[0]), _is_local_pack(p.parent, local), ts[1], p.name, p))
     winners: dict[str, Path] = {}
     conflicts: list[tuple[Path, Path]] = []
-    for norm, _local, _rank, _name, p in sorted(candidates):
+    for norm, _is_mes_routes, _rank, _name, p in sorted(candidates):
         if norm in winners:
             conflicts.append((p, winners[norm]))
         else:
