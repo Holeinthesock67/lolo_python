@@ -303,7 +303,12 @@ function pointCoachMatin() {
   // 8. Nutrition
   const prot = R['Protéines (g/j)'] || '140–160';
   const weightThresh = _num(R['Seuil poids moyen 15 j pour [2–2–2] au déjeuner (kg)']) ?? 83.5;
-  const w15Vals = M.filter(r => _days(today, r[0]) <= 15).map(r => _num(r[1])).filter(x => x != null);
+  const weightByDay = new Map();
+  daily.filter(r => r.day && _days(today, r.day) <= 15 && _num(r.weight_kg) != null)
+    .forEach(r => weightByDay.set(r.day, _num(r.weight_kg)));
+  M.filter(r => _days(today, r[0]) <= 15 && _num(r[1]) != null)
+    .forEach(r => weightByDay.set(r[0], _num(r[1])));
+  const w15Vals = Array.from(weightByDay.values());
   const w15 = w15Vals.length ? _avg(w15Vals) : null;
   const lowWeight = w15 != null && w15 < weightThresh;
 
@@ -445,7 +450,7 @@ function _parseSundaySection(snapTxt) {
   if (idx < 0) return null;
   const sec = snapTxt.slice(idx);
   const mSlot = sec.match(/Meilleur créneau\s*:\s*([^\r\n]+)/);
-  const mVerd = sec.match(/Verdict météo\s*:\s*\*\*([^*]+)\*\*\s*(?:\(([^)]+)\))?/);
+  const mVerd = sec.match(/Verdict météo\s*:\s*\*\*([^*]+)\*\*\s*(?:\(([^\r\n]+)\))?/);
   if (!mVerd) return null;
   const v = mVerd[1].trim().toLowerCase();
   const reason = mVerd[2] ? mVerd[2].trim() : '';
