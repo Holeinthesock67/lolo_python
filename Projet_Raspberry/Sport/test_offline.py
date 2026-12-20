@@ -130,6 +130,11 @@ def main():
         assert con.execute("SELECT resting_hr FROM daily WHERE day=?", (TODAY.isoformat(),)).fetchone()[0] is not None
         sets = con.execute("SELECT exercise, reps, weight_kg FROM strength_sets WHERE set_type='ACTIVE' ORDER BY set_idx").fetchall()
         assert [tuple(r) for r in sets] == [("INCLINE_DUMBBELL_BENCH_PRESS", 8, 19.0), ("NEUTRAL_GRIP_PULL_UP", 5, None)], sets
+        assert (out / "strength_sets.csv").exists()
+        import csv as _csv
+        with open(out / "strength_sets.csv", encoding="utf-8") as _f:
+            s_rows = list(_csv.DictReader(_f))
+        assert len(s_rows) == 2 and s_rows[0]["exercise"] == "INCLINE_DUMBBELL_BENCH_PRESS" and float(s_rows[0]["tonnage_kg"]) == 152.0, s_rows
         import integrity
         integrity.build(con, Path(t) / "integrite.html", today=TODAY)
         assert "Musculation : détail des séries" in (Path(t) / "integrite.html").read_text(encoding="utf-8")

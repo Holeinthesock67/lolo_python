@@ -215,4 +215,24 @@ def export(con, out_dir, today=None, place=None):
             w = csv.writer(f)
             w.writerow([c[0] for c in cur.description])
             w.writerows(cur.fetchall())
+    # Export dédié musculation (séries actives, avec libellé français et indicateur de confirmation)
+    srows = con.execute(
+        "SELECT a.day, a.start_local, s.activity_id, a.name AS activity_name, s.set_idx, "
+        "  s.category, s.exercise, s.reps, s.weight_kg, s.duration_s, s.wkt_step, s.probability "
+        "FROM strength_sets s JOIN v_activities a ON a.activity_id = s.activity_id "
+        "WHERE s.set_type = 'ACTIVE' AND s.reps > 0 "
+        "ORDER BY a.start_local, s.set_idx"
+    ).fetchall()
+    with open(out / "strength_sets.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["day", "start_local", "activity_id", "activity_name", "set_idx",
+                    "confirmed", "exercise_label", "category", "exercise",
+                    "reps", "weight_kg", "tonnage_kg", "duration_s", "wkt_step", "probability"])
+        for r in srows:
+            conf = 1 if ex_mod.confirmed(r["probability"], r["wkt_step"], r["category"]) else 0
+            lab = ex_mod.label(r["category"], r["exercise"])
+            ton = round((r["weight_kg"] or 0.0) * (r["reps"] or 0), 2)
+            w.writerow([r["day"], r["start_local"], r["activity_id"], r["activity_name"], r["set_idx"],
+                        conf, lab, r["category"], r["exercise"],
+                        r["reps"], r["weight_kg"], ton, r["duration_s"], r["wkt_step"], r["probability"]])
     return out
