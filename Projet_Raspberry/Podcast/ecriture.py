@@ -24,7 +24,6 @@ Configuration : ~/.ecriture.env (chmod 600), jamais sur GitHub :
   GEMINI_API_KEY=AIza...
   GEMINI_MODEL=gemini-3.8-flash
   MODE=test
-  AUDITEUR_PRENOM=...   (facultatif : prénom de l'auditeur, salué à l'ouverture)
 """
 import argparse
 import datetime as dt
@@ -43,6 +42,7 @@ DIR = Path(__file__).resolve().parent
 PROMPT_FILE = DIR / "PROMPT_ecriture.md"
 ENV_FILE = HOME / ".ecriture.env"
 DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 HTTP_TIMEOUT = 900          # secondes : un long script avec une grosse source peut prendre plusieurs minutes
 HTTP_TRIES = 3
@@ -72,24 +72,26 @@ def read_config():
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 cfg[k.strip()] = v.strip().strip("\"'")
-    for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "MODE", "AUDITEUR_PRENOM"):
-        if os.environ.get(k):
+    for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_FALLBACK_MODEL", "MODE"):
+        if os.environ.get(k) is not None:
             cfg[k] = os.environ[k]
-    return {"key": cfg.get("GEMINI_API_KEY", ""), "model": cfg.get("GEMINI_MODEL", DEFAULT_MODEL),
-            "mode": cfg.get("MODE", "test").lower(),
-            "auditeur": cfg.get("AUDITEUR_PRENOM", "")}
+    model = cfg.get("GEMINI_MODEL", DEFAULT_MODEL)
+    fallback = cfg.get("GEMINI_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL)
+    return {"key": cfg.get("GEMINI_API_KEY", ""), "model": model,
+            "fallback_model": fallback if fallback and fallback != model else "",
+            "mode": cfg.get("MODE", "test").lower()}
 
 
 # ---------- appel à Gemini ----------
 
-def call_gemini(cfg, system, messages):
-    """Renvoie (texte, finishReason). La clé passe dans l'en-tête, jamais dans l'URL (ni dans les journaux)."""
+def _call_model(key, model, system, messages):
+    """Un appel API sur un modèle donné, avec nouvelles tentatives sur erreurs temporaires."""
     body = {"systemInstruction": {"parts": [{"text": system}]},
             "contents": messages,
             "generationConfig": {"temperature": TEMPERATURE, "maxOutputTokens": MAX_OUTPUT_TOKENS}}
     req = urllib.request.Request(
-        API_URL.format(model=cfg["model"]), data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": cfg["key"]})
+        API_URL.format(model=model), data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key})
     for attempt in range(1, HTTP_TRIES + 1):
         try:
             with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
@@ -98,22 +100,34 @@ def call_gemini(cfg, system, messages):
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300]
             if exc.code in (429, 500, 502, 503, 504) and attempt < HTTP_TRIES:
-                log(f"  Gemini HTTP {exc.code}, nouvel essai dans {60 * attempt} s")
+                log(f"  Gemini ({model}) HTTP {exc.code}, nouvel essai dans {60 * attempt} s")
                 time.sleep(60 * attempt)
                 continue
-            raise RuntimeError(f"Gemini HTTP {exc.code} : {detail}")
+            raise RuntimeError(f"Gemini ({model}) HTTP {exc.code} : {detail}")
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             if attempt < HTTP_TRIES:
-                log(f"  Gemini injoignable ({str(exc)[:80]}), nouvel essai dans {60 * attempt} s")
+                log(f"  Gemini ({model}) injoignable ({str(exc)[:80]}), nouvel essai dans {60 * attempt} s")
                 time.sleep(60 * attempt)
                 continue
-            raise RuntimeError(f"Gemini injoignable : {str(exc)[:200]}")
+            raise RuntimeError(f"Gemini ({model}) injoignable : {str(exc)[:200]}")
     cand = (data.get("candidates") or [{}])[0]
     parts = (cand.get("content") or {}).get("parts") or []
     text = "".join(p.get("text", "") for p in parts)
     if not text.strip():
-        raise RuntimeError(f"réponse vide de Gemini ({data.get('promptFeedback') or cand.get('finishReason')})")
+        raise RuntimeError(f"réponse vide de Gemini ({model} : {data.get('promptFeedback') or cand.get('finishReason')})")
     return text, cand.get("finishReason")
+
+
+def call_gemini(cfg, system, messages):
+    """Renvoie (texte, finishReason). Bascule sur GEMINI_FALLBACK_MODEL si le modèle principal est saturé."""
+    try:
+        return _call_model(cfg["key"], cfg["model"], system, messages)
+    except RuntimeError as exc:
+        fb = cfg.get("fallback_model")
+        if fb and any(code in str(exc) for code in ("HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "injoignable")):
+            log(f"  modèle {cfg['model']} indisponible, repli sur {fb}")
+            return _call_model(cfg["key"], fb, system, messages)
+        raise
 
 
 # ---------- construction du message ----------
@@ -234,7 +248,13 @@ def write_script(cfg, system, em, message):
     best = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         log(f"  [{em['id']}] essai {attempt}/{MAX_ATTEMPTS} (modèle {cfg['model']})")
-        text, finish = call_gemini(cfg, system, messages)
+        try:
+            text, finish = call_gemini(cfg, system, messages)
+        except RuntimeError:
+            if best is not None and not best[2] and abs(best[5]) <= TOL_ACCEPT:
+                log(f"  [{em['id']}] essai {attempt} échoué, conservation du meilleur essai précédent")
+                break
+            raise
         lines = clean(text)
         hard, soft, words, gap = validate(lines, em)
         truncated = finish == "MAX_TOKENS"
@@ -310,8 +330,6 @@ def process(em, cfg, args, today):
                 return
 
     system = PROMPT_FILE.read_text(encoding="utf-8")
-    if cfg["auditeur"]:
-        system = system.rstrip() + f"\n\nPrénom de l'auditeur : {cfg['auditeur']}.\n"
     message = build_message(em, source, previous_openings(d, week), today, week)
     log(f"[{em['id']}] {week} : message de {len(message) // 1000} Ko (environ {len(message) // 4000} k jetons), mode {mode}")
     if args.dry_run:
