@@ -172,9 +172,8 @@ function pointCoachMatin() {
 
   const ftpTest = F.filter(r => _num(r[1]) != null).slice(-1)[0];
   const ftpGarmin = metrics && metrics.ftp ? _num(metrics.ftp.watts) : null;
-  const ftpRef = ftpTest ? { w: _num(ftpTest[1]), src: 'test du ' + _dstr(ftpTest[0]) }
-    : (ftpGarmin ? { w: ftpGarmin, src: 'FTP estimé Garmin' } : null);
-  if (!ftpTest && ftpGarmin) fiabNotes.push('FTP = estimation Garmin (' + Math.round(ftpGarmin) + ' W), aucun test saisi');
+  const ftpRef = ftpGarmin ? { w: ftpGarmin, src: 'FTP Garmin' }
+    : (ftpTest ? { w: _num(ftpTest[1]), src: 'test du ' + _dstr(ftpTest[0]) } : null);
 
   const htPctStr = R['Home trainer Zone 2 (% FTP)'] || '55–62';
   const [htA, htB] = _parseRange(htPctStr);

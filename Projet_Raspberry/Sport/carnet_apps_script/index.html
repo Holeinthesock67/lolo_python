@@ -292,9 +292,9 @@ const H=()=>num(D.r["Taille (cm)"])||176, NECK=()=>num(D.r["Tour de cou de réf�
 const CREA=()=>D.r["Début de la créatine"]||"2026-07-23";
 const navy=(w,n,h)=>495/(1.0324-0.19077*Math.log10(w-n)+0.15456*Math.log10(h))-450;
 
-/* ---------- FTP de référence : dernier test, sinon estimation Garmin ---------- */
+/* ---------- FTP de référence : Garmin en priorité, sinon dernier test saisi ---------- */
 let GFTP=null;
-function ftpRef(){const t=D.f.filter(r=>num(r[1])).at(-1);return t?{w:num(t[1]),src:"test du "+dstr(t[0])}:GFTP?{w:GFTP,src:"FTP estimé par Garmin"}:null}
+function ftpRef(){if(GFTP)return{w:GFTP,src:"FTP Garmin"};const t=D.f.filter(r=>num(r[1])).at(-1);return t?{w:num(t[1]),src:"test du "+dstr(t[0])}:null}
 function htText(){const pct=String(D.r["Home trainer Zone 2 (% FTP)"]||"55–62");const [a,b]=pct.split(/[–-]/).map(num);const f=ftpRef();
   return f&&a&&b?`${pct} % du FTP, soit ${Math.round(f.w*a/100)}–${Math.round(f.w*b/100)} W, ${f.src}`:`${pct} % du FTP`}
 
@@ -614,7 +614,9 @@ function gBars(b){const svg=$("#gBars");if(!b){svg.innerHTML="";return}
       <rect x="${X0}" y="${y+2}" width="${Math.max(0,sc(x.value)-X0)}" height="12" rx="2" fill="${c}"/>${band}
       <text x="${Math.min(296,sc(Math.max(x.value||0,x.max||0))+4)}" y="${y+12}" font-size="10" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${x.value==null?"–":Math.round(x.value)}</text>`}).join("")}
 function renderGarmin(G){
-  GFTP=G.ftp&&num(G.ftp.watts)||null;renderSession();
+  GFTP=G.ftp&&num(G.ftp.watts)||null;
+  if(GFTP&&!$("#ftp").value){$("#ftp").value=Math.round(GFTP);renderWkg()}
+  renderSession();
   const old=G.date!==TODAY;
   $("#gDate").textContent="Garmin · "+(G.date?dstr(G.date):"date inconnue");
   if(old)gStatus("Données du "+(G.date?dstr(G.date):"?")+" : la synchro de ce matin n'est pas encore passée ou a échoué.","warn",["Actualiser",loadGarmin]);else $("#gStatus").hidden=true;
