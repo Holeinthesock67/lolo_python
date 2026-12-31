@@ -117,6 +117,7 @@ nav button[aria-current="page"]{color:var(--accent)}
       <div class="label" id="coachLabel">Recommandation du coach</div>
       <p class="verdict" id="coachVerdict">Lecture en cours…</p>
       <div id="coachBody" style="display:grid;gap:10px"></div>
+      <button class="btn ghost" type="button" id="recalcBtn" style="min-height:40px;font-size:14px">Recalculer l'avis du coach</button>
     </div>
 
     <div class="card coach" id="sessionCard">
@@ -129,7 +130,7 @@ nav button[aria-current="page"]{color:var(--accent)}
       <div class="label">Lecture rapide de ton ressenti</div>
       <p class="verdict" id="verdict"></p>
       <ul class="list" id="advice"></ul>
-      <p class="muted" id="readNote">La lecture complète (VFC, FC repos, sommeil Garmin, météo) est faite par le coach dans Claude.</p>
+      <p class="muted" id="readNote">La lecture complète (VFC, FC repos, sommeil Garmin, météo) est faite par le coach ci-dessus.</p>
     </div>
 
     <div class="card">
@@ -151,13 +152,15 @@ nav button[aria-current="page"]{color:var(--accent)}
       <button class="btn save" type="submit">Enregistrer le check-in</button>
     </form>
 
-    <form class="card" id="fSoir">
-      <h2>Bilan du soir <small id="soirDone">≈ 5 s</small></h2>
-      <div class="row"><div class="label">Séance du jour : effort perçu (RPE)</div><div class="scale s11" data-k="rpe" data-min="0" data-max="10"></div><div class="ends"><span>pas de séance</span><span>maximal</span></div></div>
-      <div class="grid2"><label>Durée de la séance (min)<input id="dur" type="number" inputmode="numeric" min="0" max="300" placeholder="40"></label><div></div></div>
-      <p class="muted">RPE × durée = charge de la séance, utile surtout pour la musculation que Garmin sous-estime.</p>
-      <button class="btn save" type="submit">Enregistrer le bilan</button>
-    </form>
+    <details class="card more">
+      <summary>Bilan du soir manuel <small id="soirDone">(si RPE oublié sur la montre)</small></summary>
+      <form id="fSoir" style="display:grid;gap:12px;margin-top:10px">
+        <div class="row"><div class="label">Séance du jour : effort perçu (RPE)</div><div class="scale s11" data-k="rpe" data-min="0" data-max="10"></div><div class="ends"><span>pas de séance</span><span>maximal</span></div></div>
+        <div class="grid2"><label>Durée de la séance (min)<input id="dur" type="number" inputmode="numeric" min="0" max="300" placeholder="40"></label><div></div></div>
+        <p class="muted">Le RPE saisi sur ta montre Garmin est importé automatiquement dans activities.csv. Ce formulaire ne sert qu'en rattrapage.</p>
+        <button class="btn save" type="submit">Enregistrer le bilan</button>
+      </form>
+    </details>
   </section>
 
   <!-- ============ MESURES ============ -->
@@ -437,7 +440,7 @@ function renderRead(){
   if(sig.length)adv.unshift("Signaux : "+sig.join(" · "));
   if(coachToday()&&m!=null&&!sick&&!cold){v=!sig.length?"Check-in : aucun signal":(sig.length===1&&!hurt)?"Check-in : 1 signal, reste à l'écoute":"Check-in : plusieurs signaux, allège";
     $("#readNote").textContent="Le verdict du coach ci-dessus prime. Si ton check-in signale un point (≥ 4/5, douleur ≥ 4/10), applique en plus l'allègement indiqué ici.";}
-  else $("#readNote").textContent="La lecture complète (VFC, FC repos, sommeil Garmin, météo) est faite par le coach dans Claude.";
+  else $("#readNote").textContent="La lecture complète (VFC, FC repos, sommeil Garmin, météo) est faite par le coach ci-dessus.";
   c.className="card coach "+cls;$("#verdict").textContent=v;$("#advice").innerHTML=adv.map(a=>`<li>${esc(a)}</li>`).join("");
 }
 
@@ -446,9 +449,8 @@ function campaign(){const last=D.t.at(-1);if(!last)return{rows:[],open:false};
 function renderTodo(){
   const items=[];
   items.push(["Check-in du matin",todayCheck()?["Fait","good"]:["À faire","warn"]]);
-  items.push(["Bilan du soir",D.s.some(r=>r[0]===TODAY)?["Fait","good"]:["Ce soir","info"]]);
   const lastM=D.m.at(-1);const dM=lastM?days(TODAY,lastM[0]):null;
-  items.push(["Tour de taille + pesée (tous les 5 j)",dM==null?["À faire","warn"]:dM>=5?["À mesurer","warn"]:[`Dans ${5-dM} j`,"info"]]);
+  items.push(["Tour de taille (tous les 5 j)",dM==null?["À faire","warn"]:dM>=5?["À mesurer","warn"]:[`Dans ${5-dM} j`,"info"]]);
   const lastNeck=[...D.m].reverse().find(r=>num(r[3])!=null);const dN=lastNeck?days(TODAY,lastNeck[0]):null;
   items.push(["Tour de cou (tous les 2 mois)",dN==null?["Jamais mesuré","warn"]:dN>=60?["À mesurer","warn"]:[`Dans ${60-dN} j`,"info"]]);
   const camp=campaign();const lastT=D.t.at(-1);
@@ -548,14 +550,15 @@ function renderPerf(){
   $("#ftpTable").innerHTML=f.length?[...f].reverse().map(r=>`<tr><td>${dstr(r[0])}</td><td class="num">${fmt(num(r[1]))} W</td><td class="num">${fmt(num(r[2]),1)}</td><td class="num">${fmt(num(r[1])/num(r[2]),2)}</td></tr>`).join(""):`<tr><td colspan="4" class="empty">Aucun test enregistré. Ton prochain test FTP apparaîtra ici.</td></tr>`;
   renderWkg();
   const monday=s=>{const x=new Date(s+"T12:00:00");x.setDate(x.getDate()-((x.getDay()+6)%7));return iso(x)};
-  const wk={};D.s.forEach(r=>{const l=(num(r[1])||0)*(num(r[2])||0);if(l>0){const k=monday(r[0]);wk[k]=(wk[k]||0)+l}});
+  const rpeAll=[...D.s.map(r=>({d:r[0],rpe:num(r[1]),dur:num(r[2])})),...GRPE.filter(g=>!D.s.some(r=>r[0]===g.d))].filter(x=>x.rpe>0&&x.dur>0).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  const wk={};rpeAll.forEach(r=>{const l=r.rpe*r.dur;if(l>0){const k=monday(r.d);wk[k]=(wk[k]||0)+l}});
   const thisMon=monday(TODAY);const keys=[...Array(8)].map((_,i)=>{const x=new Date(thisMon+"T12:00:00");x.setDate(x.getDate()-7*(7-i));return iso(x)});
   const vals=keys.map(k=>wk[k]||0);const W=300,Hh=150,bw=W/8,mx=Math.max(...vals,1)*1.18;
-  $("#barsRpe").innerHTML=vals.some(v=>v>0)?vals.map((v,i)=>{const hh=v/mx*(Hh-18);return`<rect x="${i*bw+5}" y="${Hh-hh}" width="${bw-10}" height="${hh}" fill="var(--warn)"/><text x="${i*bw+bw/2}" y="${Hh-hh-4}" text-anchor="middle" font-size="10" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${v?Math.round(v):""}</text>`}).join(""):`<text x="150" y="80" text-anchor="middle" font-size="12" fill="var(--muted)" font-family="IBM Plex Sans,sans-serif">Le bilan du soir alimentera ce graphique</text>`;
+  $("#barsRpe").innerHTML=vals.some(v=>v>0)?vals.map((v,i)=>{const hh=v/mx*(Hh-18);return`<rect x="${i*bw+5}" y="${Hh-hh}" width="${bw-10}" height="${hh}" fill="var(--warn)"/><text x="${i*bw+bw/2}" y="${Hh-hh-4}" text-anchor="middle" font-size="10" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${v?Math.round(v):""}</text>`}).join(""):`<text x="150" y="80" text-anchor="middle" font-size="12" fill="var(--muted)" font-family="IBM Plex Sans,sans-serif">Le RPE de la montre alimentera ce graphique</text>`;
   const prev=vals.slice(3,7).filter(v=>v>0);
   if(prev.length>=2&&vals[7]){const rr=vals[7]/avg(prev);$("#rpeRatio").innerHTML=`${fmt(rr,2)} <span class="pill ${rr>1.3?"warn":"good"}">${rr>1.3?"hausse rapide":"stable"}</span>`}else $("#rpeRatio").textContent="–";
-  const rs=D.s.filter(r=>num(r[1])>0).slice(-6).reverse();
-  $("#rpeTable").innerHTML=rs.length?rs.map(r=>`<tr><td>${dstr(r[0])}</td><td class="num">${num(r[2])?fmt(num(r[2]))+" min":"–"}</td><td class="num">${fmt(num(r[1]))}</td><td class="num">${num(r[2])?fmt(num(r[1])*num(r[2])):"–"}</td></tr>`).join(""):`<tr><td colspan="4" class="empty">Aucune séance notée.</td></tr>`;
+  const rs=rpeAll.slice(-6).reverse();
+  $("#rpeTable").innerHTML=rs.length?rs.map(r=>`<tr><td>${dstr(r.d)}</td><td class="num">${fmt(r.dur)} min</td><td class="num">${fmt(r.rpe)}</td><td class="num">${fmt(r.rpe*r.dur)}</td></tr>`).join(""):`<tr><td colspan="4" class="empty">Aucune séance notée.</td></tr>`;
 }
 function renderWkg(){const w=num($("#ftp").value),k=num($("#ftpKg").value);$("#wkg").textContent=w&&k?fmt(w/k,2)+" W/kg":"–"}
 ["#ftp","#ftpKg"].forEach(i=>$(i).addEventListener("input",renderWkg));
@@ -673,12 +676,36 @@ $("#fFtp").addEventListener("submit",async e=>{e.preventDefault();
 $$("nav button").forEach(b=>b.onclick=()=>{$$("nav button").forEach(x=>x.removeAttribute("aria-current"));b.setAttribute("aria-current","page");
   $$(".tab").forEach(t=>t.hidden=t.id!=="tab-"+b.dataset.tab);window.scrollTo({top:0})});
 
+let GRPE=[];
+async function loadActs(){
+  try{
+    const txt=await api("getDriveFileText","activities.csv");
+    if(!txt)return;
+    const lines=txt.trim().split(/\r?\n/);const h=lines[0].split(",");
+    const iD=h.indexOf("day"),iDur=h.indexOf("duration_s"),iR=h.indexOf("rpe");
+    if(iD<0||iR<0)return;
+    GRPE=lines.slice(1).map(l=>{const c=l.split(",");const rpe=num(c[iR]),dur=Math.round((num(c[iDur])||0)/60);return{d:c[iD],rpe,dur}}).filter(x=>x.d&&x.rpe>0&&x.dur>0);
+    renderPerf();
+  }catch(_){}
+}
+$("#recalcBtn").addEventListener("click",async()=>{
+  const b=$("#recalcBtn");if(b.disabled)return;
+  b.disabled=true;b.textContent="Analyse du coach en cours…";
+  try{
+    const res=await api("recalculerCoach");
+    toast(res&&res.mode==="ia"?"Avis du coach IA mis à jour":"Avis du coach mis à jour");
+    await loadAll();
+  }catch(e){toast("Impossible de recalculer l'avis du coach.")}
+  finally{b.disabled=false;b.textContent="Recalculer l'avis du coach"}
+});
+
 /* ---------- démarrage ---------- */
 applyDefaults();
 renderAll();
 loadAll();
 loadGarmin();
 loadSleep();
+loadActs();
 </script>
 
 </body></html>

@@ -188,6 +188,17 @@ PARSERS = {name: parser for name, _, parser in ENDPOINTS}
 
 def parse_activity(a):
     start = a.get("startTimeLocal") or ""
+    raw_rpe = a.get("workoutRpe")
+    if raw_rpe is None:
+        raw_rpe = dig(a, "summaryDTO", "directWorkoutRpe")
+    if raw_rpe is None:
+        raw_rpe = dig(a, "summaryDTO", "workoutRpe")
+    rpe = round(raw_rpe / 10.0, 1) if isinstance(raw_rpe, (int, float)) and raw_rpe > 10 else raw_rpe
+    feel = a.get("workoutFeel")
+    if feel is None:
+        feel = dig(a, "summaryDTO", "directWorkoutFeel")
+    if feel is None:
+        feel = dig(a, "summaryDTO", "workoutFeel")
     return dict(activity_id=a.get("activityId"), day=start[:10], start_local=start,
                 type=dig(a, "activityType", "typeKey"), name=a.get("activityName"),
                 duration_s=a.get("duration"), distance_m=a.get("distance"),
@@ -197,6 +208,7 @@ def parse_activity(a):
                 training_load=a.get("activityTrainingLoad"),
                 aerobic_te=a.get("aerobicTrainingEffect"), anaerobic_te=a.get("anaerobicTrainingEffect"),
                 te_label=a.get("trainingEffectLabel"),
+                rpe=rpe, feel=feel,
                 **{f"z{i}_s": a.get(f"hrTimeInZone_{i}") for i in range(1, 6)})
 
 

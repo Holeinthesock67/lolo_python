@@ -1,26 +1,30 @@
 /**
- * Point coach du matin — 100 % déterministe (aucun appel IA externe).
- * Lit coach_snapshot.md, coach_metrics.json, daily.csv et la feuille « Coach – Carnet »,
- * applique la grille de décision de la Synthèse Intégrale v2.3, puis écrit une ligne
- * dans l'onglet « Coach » (A:G).
+ * Point coach du matin — Coach IA Gemini (si GEMINI_API_KEY est configurée dans les
+ * Propriétés du script) avec repli automatique sur le moteur déterministe v2.5.
+ * Peut aussi être relancé à la demande depuis le Carnet via recalculerCoach().
  */
 
-function pointCoachMatin() {
+function recalculerCoach() {
+  return pointCoachMatin(true);
+}
+
+function pointCoachMatin(force) {
   const tz = 'Europe/Paris';
   const now = new Date();
   const today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
   const ss = SpreadsheetApp.openById(SHEET_ID);
 
-  // Éviter un doublon si le point du jour existe déjà
+  // Éviter un doublon si le point du jour existe déjà (sauf recalcul forcé)
   let coachSheet = ss.getSheetByName('Coach');
   if (!coachSheet) {
     coachSheet = ss.insertSheet('Coach');
     coachSheet.appendRow(['Date', 'Verdict', 'Séance du jour', 'Pourquoi', 'Nutrition', 'À faire', 'Fiabilité']);
   }
   const existingCoach = coachSheet.getDataRange().getDisplayValues().slice(1);
-  if (existingCoach.some(r => String(r[0]).trim() === today)) {
+  const existingIdx = existingCoach.findIndex(r => String(r[0]).trim() === today);
+  if (existingIdx >= 0 && !force) {
     Logger.log('Point coach déjà présent pour ' + today);
-    return 'déjà présent';
+    return { ok: true, mode: 'existant', verdict: existingCoach[existingIdx][1] };
   }
 
   // 1. Lecture de la feuille « Coach – Carnet »
@@ -193,7 +197,8 @@ function pointCoachMatin() {
 
   const yesterday = _addDays(today, -1);
   const yestSoir = S.find(r => r[0] === yesterday);
-  const yestRpe = yestSoir ? _num(yestSoir[1]) : null;
+  const yestWatchRpe = Math.max(0, ...acts.filter(a => a.day === yesterday && _num(a.rpe) != null).map(a => _num(a.rpe)));
+  const yestRpe = yestWatchRpe > 0 ? yestWatchRpe : (yestSoir ? _num(yestSoir[1]) : null);
   const yestStrength = acts.some(a => a.day === yesterday && a.type === 'strength_training');
   const armJointPain = zones.some(z => /épaule|coude/i.test(z));
 
@@ -383,14 +388,113 @@ function pointCoachMatin() {
   if (painHigh && _painDurationDays(Q, today) > 5) todos.push('Douleur persistante > 5 jours : avis médical recommandé');
   const aFaire = todos.length ? todos.join('. ') + '.' : 'Aucune mesure due aujourd\'hui.';
 
-  // 10. Fiabilité
+  // 10. Fiabilité (version déterministe)
   fiabNotes.push('VFC au poignet, charge Garmin basée sur la FC');
   const fiabilite = '≈ ' + Math.max(40, cert) + ' % : ' + fiabNotes.join(' ; ') + '.';
 
-  // Écriture dans l'onglet Coach (verrouillée)
-  appendRow('Coach', ["'" + today, verdict, sessionTxt, pourquoi, nutrition, aFaire, fiabilite]);
-  Logger.log('Point coach écrit pour ' + today + ' : ' + verdict);
-  return verdict;
+  let finalRow = ["'" + today, verdict, sessionTxt, pourquoi, nutrition, aFaire, fiabilite];
+  let mode = 'deterministe';
+
+  // 11. Coach IA Gemini (si GEMINI_API_KEY configurée dans Propriétés du script), repli déterministe sinon
+  const ai = _callGeminiCoach({
+    today, dow, snapTxt, metricsTxt, R,
+    recentQ: Q.slice(-7),
+    recentS: S.slice(-7),
+    recentActs: acts.slice(-10),
+    recentCoach: existingCoach.filter(r => String(r[0]).trim() !== today).slice(-3),
+    baseline: { verdict, seance: sessionTxt, pourquoi, nutrition, aFaire, fiabilite }
+  });
+  if (ai) {
+    finalRow = ["'" + today, ai.verdict, ai.seance, ai.pourquoi, ai.nutrition, ai.aFaire, ai.fiabilite];
+    mode = 'ia';
+  }
+
+  // Écriture dans l'onglet Coach (mise à jour sur place si recalcul du jour, sinon ajout)
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    if (existingIdx >= 0) {
+      coachSheet.getRange(existingIdx + 2, 1, 1, 7).setValues([finalRow]);
+    } else {
+      coachSheet.appendRow(finalRow);
+    }
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  Logger.log('Point coach écrit pour ' + today + ' (' + mode + ') : ' + finalRow[1]);
+  return { ok: true, mode: mode, verdict: finalRow[1] };
+}
+
+function _callGeminiCoach(ctx) {
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = (props.getProperty('GEMINI_API_KEY') || '').trim();
+  if (!apiKey) return null;
+  const model = (props.getProperty('GEMINI_MODEL') || 'gemini-2.5-flash').trim();
+
+  const sys = [
+    'Tu es le coach en santé et longévité de Laurent (athlète hybride, 45 ans : vélo, CrossFit, home gym, natation).',
+    'Priorités : 1. santé et zéro blessure ; 2. moteur aérobie (VO2max, FTP) ; 3. silhouette athlétique (V-taper) ; 4. charge mentale minimale.',
+    'Posture : diagnostic direct dès la première phrase, zéro flatterie, lecture probabiliste, factuel, court et actionnable en français.',
+    'Semainier v2.5 : Lun Home Gym A (inclut Rowing anneaux 3×8–12) ; Mar CrossFit (veto kipping/snatch ; 5e mardi = 4×4) ; Mer Repos actif ; Jeu midi Piscine 45 min Z2 (30 min faciles si 4×4) + soir 4×4 piloté par aérobie intense 4 sem. vs cible Réglages ; Ven Home Gym B_opt (Leg curl 3×10–15, Tirage poulie unilatéral 3×10/côté, Pompes lestées, Triceps & Curl marteau 2–3×10–12) ; Sam Séance C Express optionnelle 15 min max (Tractions 2–3×5, Skull crusher prise neutre 2–3×12, Curl biceps 12 kg 2–3×12 ; allégée bras seuls ou annulée si fatigue/VFC/épaule/coude) ; Dim Vélo 2 h 100 % Z2 (ou home trainer 60–75 min Z2 si météo défavorable).',
+    'Règles : adapte finement la séance du jour en croisant la forme (VFC, FC repos, sommeil, check-in et remarques libres), l\'historique réel des 7 derniers jours (séances faites, décalages, RPE ≥ 8 la veille, charges muscu) et la météo du jour. Ne répète jamais mécaniquement une séance si elle a déjà été faite la veille ou si une remarque signale un imprévu/douleur.',
+    'Nutrition : pivot [2–1–1] / [2–2–1], recharge [2–2–2] veille soir et déjeuner après sortie longue avec règle miroir, seuil poids 15 j de Réglages.',
+    'Réponds STRICTEMENT en JSON valide avec les 6 clés chaînes : verdict ("Maintenue" | "Allégée" | "Remplacée" | "Repos"), seance, pourquoi, nutrition, aFaire, fiabilite (termine fiabilite par " [Coach IA]").'
+  ].join('\n');
+
+  const user = [
+    'Date du jour : ' + ctx.today + ' (jour ISO ' + ctx.dow + ', 1=lun..7=dim)',
+    '=== RÉGLAGES ===\n' + JSON.stringify(ctx.R),
+    '=== INSTANTANÉ GARMIN & MÉTÉO (coach_snapshot.md) ===\n' + (ctx.snapTxt || 'indisponible'),
+    '=== MÉTRIQUES GARMIN (coach_metrics.json) ===\n' + (ctx.metricsTxt || 'indisponible'),
+    '=== 7 DERNIERS CHECK-INS (Quotidien : date, mental, fatigue, sommeil, zones, douleur, maladie, gSleep, REMARQUE, consolidé) ===\n' + JSON.stringify(ctx.recentQ),
+    '=== 7 DERNIERS BILANS SOIR (RPE manuel) ===\n' + JSON.stringify(ctx.recentS),
+    '=== 10 DERNIÈRES ACTIVITÉS (avec rpe montre, ef, session_rpe) ===\n' + JSON.stringify(ctx.recentActs.map(a => ({ day: a.day, type: a.type, name: a.name, min: Math.round((_num(a.duration_s) || 0) / 60), hr: a.avg_hr, np: a.norm_power, ef: a.ef, rpe: a.rpe, srpe: a.session_rpe }))),
+    '=== 3 DERNIERS AVIS COACH (continuité) ===\n' + JSON.stringify(ctx.recentCoach.map(r => ({ date: r[0], verdict: r[1], seance: r[2] }))),
+    '=== BASE DÉTERMINISTE (repère chiffré à enrichir/nuancer) ===\n' + JSON.stringify(ctx.baseline)
+  ].join('\n\n');
+
+  try {
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        systemInstruction: { parts: [{ text: sys }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: {
+          temperature: 0.3,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              verdict: { type: 'STRING' },
+              seance: { type: 'STRING' },
+              pourquoi: { type: 'STRING' },
+              nutrition: { type: 'STRING' },
+              aFaire: { type: 'STRING' },
+              fiabilite: { type: 'STRING' }
+            },
+            required: ['verdict', 'seance', 'pourquoi', 'nutrition', 'aFaire', 'fiabilite']
+          }
+        }
+      })
+    });
+    if (resp.getResponseCode() !== 200) {
+      Logger.log('Gemini HTTP ' + resp.getResponseCode() + ' : ' + resp.getContentText().slice(0, 300));
+      return null;
+    }
+    const body = JSON.parse(resp.getContentText());
+    const txt = body.candidates && body.candidates[0] && body.candidates[0].content && body.candidates[0].content.parts && body.candidates[0].content.parts[0] && body.candidates[0].content.parts[0].text;
+    if (!txt) return null;
+    const parsed = JSON.parse(txt);
+    if (!parsed.verdict || !parsed.seance) return null;
+    return parsed;
+  } catch (e) {
+    Logger.log('Gemini erreur (repli déterministe) : ' + e);
+    return null;
+  }
 }
 
 /* ---------- Utilitaires internes CoachMatin ---------- */

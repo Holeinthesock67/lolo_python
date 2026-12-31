@@ -73,6 +73,8 @@ CREATE VIEW v_activity_weather AS
   SELECT a.*,
          CASE WHEN COALESCE(a.norm_power, a.avg_power) > 0 AND a.avg_hr > 0
               THEN ROUND(COALESCE(a.norm_power, a.avg_power) / a.avg_hr, 2) END AS ef,
+         CASE WHEN a.rpe IS NOT NULL AND a.duration_s > 0
+              THEN ROUND(a.rpe * a.duration_s / 60.0, 0) END AS session_rpe,
          w.temp_c, w.feels_c, w.humidity, w.precip_mm, w.wind_kmh
   FROM v_activities a
   LEFT JOIN weather_hourly w
@@ -93,7 +95,8 @@ EXTRA_COLS = {
         ("load_balance", "TEXT"), ("ftp_w", "REAL")],
     "activities": [
         ("aerobic_te", "REAL"), ("anaerobic_te", "REAL"), ("te_label", "TEXT"),
-        ("z1_s", "REAL"), ("z2_s", "REAL"), ("z3_s", "REAL"), ("z4_s", "REAL"), ("z5_s", "REAL")],
+        ("z1_s", "REAL"), ("z2_s", "REAL"), ("z3_s", "REAL"), ("z4_s", "REAL"), ("z5_s", "REAL"),
+        ("rpe", "REAL"), ("feel", "REAL")],
     "strength_sets": [("probability", "REAL"), ("wkt_step", "INTEGER")],
     "weather_hourly": [("weather_code", "INTEGER"), ("cloud_pct", "REAL")],   # code OMM, nuages %
 }

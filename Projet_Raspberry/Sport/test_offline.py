@@ -124,6 +124,8 @@ def main():
         a = con.execute("SELECT * FROM v_activity_weather").fetchone()
         assert a["temp_c"] == 12.0, "jointure météo/activité"
         assert "ef" in a.keys() and (a["ef"] is None or a["ef"] > 0), "colonne ef"
+        assert "rpe" in a.keys() and "session_rpe" in a.keys(), "colonnes rpe/session_rpe"
+        assert gs.parse_activity({"activityId": 99, "startTimeLocal": "2026-12-30 18:00:00", "workoutRpe": 70, "workoutFeel": 75})["rpe"] == 7.0
         # relance : pas de doublons, et une valeur None n'écrase rien
         gs.Collector(FakeGarmin(), con, pause=0).run(TODAY - timedelta(days=2), TODAY)
         assert con.execute("SELECT COUNT(*) FROM daily").fetchone()[0] == 41
