@@ -312,13 +312,13 @@ function plan(d){
   const fifthTue=tue.getDate()>=29;
   const v44=["Échauffement 10–15 min","4 × 4 min à 90–95 % FCmax (≈ 106–120 % FTP)","3 min de récupération active entre chaque","Retour au calme 5–10 min ; finir 1–2 h avant le coucher",winter?"Home trainer piloté en watts, ventilateur puissant":"Côte régulière d'au moins 4 min, en soirée avec la lumière du jour"];
   switch(dow){
-    case 1:return{t:"gym",n:"Home Gym A · ≈ 40 min",d:SESSION_A};
-    case 2:return fifthTue?{t:"vo2",n:"4×4 VO2max (5e mardi, pas de CrossFit)",d:v44}:{t:"wod",n:"CrossFit · 1 h",d:["WOD métabolique","Veto sur les mouvements balistiques d'épaule lourds (kipping, snatch)"]};
-    case 3:return{t:"rest",n:"Repos actif",d:["Marche de 30–60 min, mobilité légère","Objectif 7 000–8 000 pas"]};
-    case 4:return vo2Week&&!fifthTue?{t:"vo2",n:"Piscine facile + 4×4 VO2max",d:["Midi : nage facile de 30 min, en récupération pure","Soir : 4×4 VO2max",...v44]}:{t:"swim",n:"Piscine · 45 min en Zone 2",d:["Zones FC environ 10 bpm plus basses qu'à vélo"]};
-    case 5:return{t:"gym",n:"Home Gym B · ≈ 40 min",d:SESSION_B};
-    case 6:return{t:"gym",n:"Home Gym C Express · 15 min max (optionnel)",d:SESSION_C};
-    default:return{t:"bike",n:"Vélo route · 2 h en Zone 2",d:["IF ≈ 0,60–0,65, sortie identique chaque semaine","Eau + électrolytes ; glucides seulement au-delà de 2h30 ou par forte chaleur","Départ au meilleur créneau météo (le coach l'indique)",`Brouillard, bruine, pluie, moins de 9 °C, ou 9–13 °C sans grand soleil : 60–75 min de home trainer en Zone 2 (${htText()})`,"Fatigue : repos, sans culpabilité"]};
+    case 1:return{t:"gym",min:40,n:"Home Gym A · ≈ 40 min",d:SESSION_A};
+    case 2:return fifthTue?{t:"vo2",min:40,n:"4×4 VO2max (5e mardi, pas de CrossFit)",d:v44}:{t:"wod",min:60,n:"CrossFit · 1 h",d:["WOD métabolique","Veto sur les mouvements balistiques d'épaule lourds (kipping, snatch)"]};
+    case 3:return{t:"rest",min:0,n:"Repos actif",d:["Marche de 30–60 min, mobilité légère","Objectif 7 000–8 000 pas"]};
+    case 4:return vo2Week&&!fifthTue?{t:"vo2",min:40,n:"Piscine facile + 4×4 VO2max",d:["Midi : nage facile de 30 min, en récupération pure","Soir : 4×4 VO2max",...v44]}:{t:"swim",min:45,n:"Piscine · 45 min en Zone 2",d:["Zones FC environ 10 bpm plus basses qu'à vélo"]};
+    case 5:return{t:"gym",min:40,n:"Home Gym B · ≈ 40 min",d:SESSION_B};
+    case 6:return{t:"gym",min:15,n:"Home Gym C Express · 15 min max (optionnel)",d:SESSION_C};
+    default:return{t:"bike",min:120,n:"Vélo route · 2 h en Zone 2",d:["IF ≈ 0,60–0,65, sortie identique chaque semaine","Eau + électrolytes ; glucides seulement au-delà de 2h30 ou par forte chaleur","Départ au meilleur créneau météo (le coach l'indique)",`Brouillard, bruine, pluie, moins de 9 °C, ou 9–13 °C sans grand soleil : 60–75 min de home trainer en Zone 2 (${htText()})`,"Fatigue : repos, sans culpabilité"]};
   }
 }
 
@@ -335,6 +335,17 @@ $$(".scale").forEach(el=>{
   vals.forEach((v,i)=>{const b=document.createElement("button");b.type="button";b.className="seg";b.textContent=v;b.id=`${k}-${i}`;b.setAttribute("aria-pressed","false");
     b.onclick=()=>{const off=el.dataset.toggle&&b.getAttribute("aria-pressed")==="true";el.querySelectorAll(".seg").forEach(x=>x.setAttribute("aria-pressed","false"));if(off){S[k]=null}else{b.setAttribute("aria-pressed","true");S[k]=opts?v:+v}renderRead()};el.appendChild(b)});
 });
+function setScale(k,val){
+  const el=$(`.scale[data-k="${k}"]`);if(!el)return;
+  el.querySelectorAll(".seg").forEach(b=>{const on=b.textContent===String(val);b.setAttribute("aria-pressed",String(on))});
+  S[k]=val;
+}
+function applyDefaults(){
+  setScale("mental",2);setScale("fatigue",2);setScale("sleep",2);
+  const p=plan(now);
+  setScale("rpe",p.t==="rest"?0:7);
+  if(!$("#dur").value&&p.min)$("#dur").value=p.min;
+}
 function resetScales(form){form.querySelectorAll(".seg").forEach(x=>x.setAttribute("aria-pressed","false"));form.querySelectorAll(".scale").forEach(el=>S[el.dataset.k]=null)}
 const ZONES=["Épaule","Coude","Dos","Hanche","Genou","Ischios","Mollet / Achille","Autre"];
 function renderZones(){$("#zones").innerHTML="";ZONES.forEach(z=>{const c=document.createElement("button");c.type="button";c.className="chip";c.textContent=z;
@@ -669,6 +680,7 @@ $$("nav button").forEach(b=>b.onclick=()=>{$$("nav button").forEach(x=>x.removeA
   $$(".tab").forEach(t=>t.hidden=t.id!=="tab-"+b.dataset.tab);window.scrollTo({top:0})});
 
 /* ---------- démarrage ---------- */
+applyDefaults();
 renderAll();
 loadAll();
 loadGarmin();
