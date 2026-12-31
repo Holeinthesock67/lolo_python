@@ -334,10 +334,10 @@ function pointCoachMatin() {
   const prot = R['Protéines (g/j)'] || '140–160';
   const weightThresh = _num(R['Seuil poids moyen 15 j pour [2–2–2] au déjeuner (kg)']) ?? 83.5;
   const weightByDay = new Map();
-  daily.filter(r => r.day && _days(today, r.day) <= 15 && _num(r.weight_kg) != null)
-    .forEach(r => weightByDay.set(r.day, _num(r.weight_kg)));
   M.filter(r => _days(today, r[0]) <= 15 && _num(r[1]) != null)
     .forEach(r => weightByDay.set(r[0], _num(r[1])));
+  daily.filter(r => r.day && _days(today, r.day) <= 15 && _num(r.weight_kg) != null)
+    .forEach(r => weightByDay.set(r.day, _num(r.weight_kg)));
   const w15Vals = Array.from(weightByDay.values());
   const w15 = w15Vals.length ? _avg(w15Vals) : null;
   const lowWeight = w15 != null && w15 < weightThresh;

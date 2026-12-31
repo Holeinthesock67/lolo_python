@@ -165,13 +165,12 @@ nav button[aria-current="page"]{color:var(--accent)}
     <form class="card" id="fTaille">
       <h2>Composition corporelle <small>tous les 5 jours · moyenne 15 j</small></h2>
       <p class="muted">À jeun. Taille au nombril en fin d'expiration, cou juste sous la pomme d'Adam. Taille : <span id="hCm">176</span> cm.</p>
-      <div class="grid3">
+      <div class="grid2">
         <label>Tour de taille (cm)<input id="waist" type="text" inputmode="decimal" autocomplete="off" step="0.1" min="50" max="150" placeholder="88"></label>
         <label>Tour de cou (cm)<input id="neck" type="text" inputmode="decimal" autocomplete="off" step="0.1" min="25" max="60" placeholder="40"></label>
-        <label>Poids (kg)<input id="kgIn" type="text" inputmode="decimal" autocomplete="off" step="0.1" min="40" max="200" placeholder="kg"></label>
       </div>
       <p class="hint" id="prefillHint"></p>
-      <p class="muted">Cou : à mesurer tous les 2 mois, laisse vide sinon. Taille et poids sont préremplis avec tes dernières valeurs : corrige ce qui a changé, puis enregistre.</p>
+      <p class="muted">Cou : à mesurer tous les 2 mois, laisse vide sinon. Le poids est lu automatiquement depuis Garmin (zéro double saisie).</p>
       <div class="grid2">
         <div><div class="label">WHtR · moy. 15 j</div><div class="big" id="whtr">–</div></div>
         <div><div class="label">Masse grasse · moy. 15 j</div><div class="big" id="bf">–</div></div>
@@ -469,7 +468,7 @@ function mergedM(){
   D.m.forEach(r=>map.set(r[0],r.slice()));
   GWEIGHTS.forEach(([d,kg])=>{
     const prev=map.get(d);
-    if(prev){if(num(prev[1])==null)prev[1]=String(kg)}
+    if(prev)prev[1]=String(kg);
     else map.set(d,[d,String(kg),"","","","","Garmin"]);
   });
   return [...map.values()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
@@ -478,17 +477,12 @@ function win15(){const m=mergedM();const w=m.filter(r=>days(TODAY,r[0])<=15);ret
 const lastNeckVal=()=>{const r=[...D.m].reverse().find(r=>num(r[3])!=null);return r?num(r[3]):NECK()};
 function prefill(){
   const lw=[...D.m].reverse().find(r=>num(r[2])!=null);
-  const lm=[...D.m].reverse().find(r=>num(r[1])!=null);
   const lg=GWEIGHTS.at(-1);
-  const lk=lg&&(!lm||lg[0]>=lm[0])?{d:lg[0],v:lg[1],src:" (Garmin)"}:lm?{d:lm[0],v:num(lm[1]),src:""}:null;
   const wEl=$("#waist");
   if(lw&&!wEl.value&&document.activeElement!==wEl){wEl.value=String(num(lw[2])).replace(".",",");wEl.dataset.pre="1"}
-  const kEl=$("#kgIn");
-  if(lk&&(!kEl.value||kEl.dataset.pre==="1")&&document.activeElement!==kEl){kEl.value=String(lk.v).replace(".",",");kEl.dataset.pre="1"}
-  const parts=[];if(lw)parts.push(`taille ${fmt(num(lw[2]),1)} cm le ${dstr(lw[0])}`);if(lk)parts.push(`poids ${fmt(lk.v,1)} kg${lk.src} le ${dstr(lk.d)}`);
+  const parts=[];if(lw)parts.push(`taille ${fmt(num(lw[2]),1)} cm le ${dstr(lw[0])}`);if(lg)parts.push(`poids Garmin ${fmt(lg[1],1)} kg le ${dstr(lg[0])}`);
   $("#prefillHint").textContent=parts.length?"Dernières valeurs : "+parts.join(" · "):"";
 }
-$("#kgIn").addEventListener("input",()=>{delete $("#kgIn").dataset.pre});
 function renderBody(){
   $("#hCm").textContent=H();$("#neck").placeholder=lastNeckVal();prefill();
   const win=win15();const w=avg(win.map(r=>num(r[2])).filter(x=>x!=null)), kg=avg(win.map(r=>num(r[1])).filter(x=>x!=null));
@@ -651,15 +645,13 @@ $("#fSoir").addEventListener("submit",async e=>{e.preventDefault();
   if(ok){resetScales($("#fSoir"));$("#dur").value=""}});
 $("#fTaille").addEventListener("submit",async e=>{e.preventDefault();
   const w=num($("#waist").value),n=num($("#neck").value);
-  const kPre=$("#kgIn").dataset.pre==="1";
-  const k=(kPre&&(w!=null||n!=null))?null:num($("#kgIn").value);
-  if(w==null&&n==null&&k==null){toast("Saisis au moins une mesure.");return}
+  if(w==null&&n==null){toast("Saisis le tour de taille ou le tour de cou.");return}
   if(w!=null&&(w<50||w>150)){toast("Tour de taille : vérifie la valeur (50–150 cm).");return}
   if(n!=null&&(n<25||n>60)){toast("Tour de cou : vérifie la valeur (25–60 cm).");return}
   const same=(a,b)=>(a==null&&b==null)||(a!=null&&b!=null&&Math.abs(a-b)<0.05);
-  if(D.m.some(r=>r[0]===TODAY&&same(num(r[1]),k)&&same(num(r[2]),w)&&same(num(r[3]),n))){toast("Cette mesure est déjà enregistrée aujourd'hui.");return}
-  const ok=await append("m",["'"+TODAY,k??"",w??"",n??"","","","Carnet"],"Mesure enregistrée");
-  if(ok){$("#waist").value="";$("#neck").value="";$("#kgIn").value="";delete $("#kgIn").dataset.pre;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();prefill();renderSingle()}});
+  if(D.m.some(r=>r[0]===TODAY&&same(num(r[2]),w)&&same(num(r[3]),n))){toast("Cette mesure est déjà enregistrée aujourd'hui.");return}
+  const ok=await append("m",["'"+TODAY,"",w??"",n??"","","","Carnet"],"Mesure enregistrée");
+  if(ok){$("#waist").value="";$("#neck").value="";if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();prefill();renderSingle()}});
 $("#fTension").addEventListener("submit",async e=>{e.preventDefault();
   const v=[1,2,3].flatMap(n=>[num($("#bps"+n).value),num($("#bpd"+n).value),num($("#bpp"+n).value)]);
   if(v[0]==null||v[1]==null||v[3]==null||v[4]==null){toast("Saisis au moins les mesures 1 et 2 (sys et dia).");return}
