@@ -123,6 +123,7 @@ def main():
         assert con.execute("SELECT sleep_start_min FROM daily LIMIT 1").fetchone()[0] == 23 * 60 + 15
         a = con.execute("SELECT * FROM v_activity_weather").fetchone()
         assert a["temp_c"] == 12.0, "jointure météo/activité"
+        assert "ef" in a.keys() and (a["ef"] is None or a["ef"] > 0), "colonne ef"
         # relance : pas de doublons, et une valeur None n'écrase rien
         gs.Collector(FakeGarmin(), con, pause=0).run(TODAY - timedelta(days=2), TODAY)
         assert con.execute("SELECT COUNT(*) FROM daily").fetchone()[0] == 41

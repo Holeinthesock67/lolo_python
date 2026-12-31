@@ -227,12 +227,16 @@ def export(con, out_dir, today=None, place=None):
         w = csv.writer(f)
         w.writerow(["day", "start_local", "activity_id", "activity_name", "set_idx",
                     "confirmed", "exercise_label", "category", "exercise",
-                    "reps", "weight_kg", "tonnage_kg", "duration_s", "wkt_step", "probability"])
+                    "reps", "weight_kg", "tonnage_kg", "duration_s", "wkt_step", "probability", "anomaly"])
+        caps = {"CURL": 30.0, "LATERAL_RAISE": 25.0, "TRICEPS_EXTENSION": 50.0}
         for r in srows:
             conf = 1 if ex_mod.confirmed(r["probability"], r["wkt_step"], r["category"]) else 0
             lab = ex_mod.label(r["category"], r["exercise"])
-            ton = round((r["weight_kg"] or 0.0) * (r["reps"] or 0), 2)
+            wt = r["weight_kg"] or 0.0
+            ton = round(wt * (r["reps"] or 0), 2)
+            cap = caps.get((r["category"] or "").upper(), 150.0)
+            anom = "poids_aberrant" if wt > cap else ""
             w.writerow([r["day"], r["start_local"], r["activity_id"], r["activity_name"], r["set_idx"],
                         conf, lab, r["category"], r["exercise"],
-                        r["reps"], r["weight_kg"], ton, r["duration_s"], r["wkt_step"], r["probability"]])
+                        r["reps"], r["weight_kg"], ton, r["duration_s"], r["wkt_step"], r["probability"], anom])
     return out

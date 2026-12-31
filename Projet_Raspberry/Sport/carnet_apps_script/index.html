@@ -299,10 +299,11 @@ function ftpRef(){const t=D.f.filter(r=>num(r[1])).at(-1);return t?{w:num(t[1]),
 function htText(){const pct=String(D.r["Home trainer Zone 2 (% FTP)"]||"55–62");const [a,b]=pct.split(/[–-]/).map(num);const f=ftpRef();
   return f&&a&&b?`${pct} % du FTP, soit ${Math.round(f.w*a/100)}–${Math.round(f.w*b/100)} W, ${f.src}`:`${pct} % du FTP`}
 
-/* ---------- semainier v2.2 ---------- */
+/* ---------- semainier v2.5 ---------- */
 function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/864e5+1)/7)}
-const SESSION_A=["<b>Bloc 1, 4 tours</b>","<b>1A</b> Développé incliné à 30° aux haltères : 4 × 8–10 (RIR 1–2)","<b>1B</b> Tractions neutres : 4 × 5–8 (RIR 1–2) ; lest à partir de 4 × 8","Pull-apart à l'élastique pendant les récupérations : 4 × 15","<b>Bloc 2, 6 tours en alternant les jambes</b>","<b>2A</b> Bulgarian split squat, une main en appui : 3 × 8–12 / jambe (RIR 1–2)","<b>2B</b> Relevés de genoux suspendu : 6 × 5–8"];
-const SESSION_B=["<b>1A</b> Élévations latérales, poulie basse : 3 × 12–15 (RIR 1–2)","<b>1B</b> B-Stance RDL aux haltères : 3 × 8–12 / jambe (RIR 1–2)","<b>2</b> Leg curl debout, poulie basse : 2 × 10–15 / jambe","<b>3A</b> Lat prayer bilatéral, poulie haute : 3 × 10–12 (RIR 1–2)","<b>3B</b> Pompes lestées : 3 × 8–15","<b>4A</b> Triceps à la corde : 2 × 10–12 (RIR 1)","<b>4B</b> Curl marteau, haltères 8 kg : 2 × 10–12 (RIR 1)","<b>5</b> Rowing aux anneaux : 3 × 8–12"];
+const SESSION_A=["<b>Bloc 1, 4 tours</b>","<b>1A</b> Développé incliné à 30° aux haltères : 4 × 8–10 (RIR 1–2)","<b>1B</b> Tractions neutres : 4 × 5–8 (RIR 1–2) ; lest à partir de 4 × 8","Pull-apart à l'élastique pendant les récupérations : 4 × 15","<b>Bloc 2, 6 tours en alternant les jambes</b>","<b>2A</b> Bulgarian split squat, une main en appui : 3 × 8–12 / jambe (RIR 1–2)","<b>2B</b> Relevés de genoux suspendu : 6 × 5–8","<b>3</b> Rowing aux anneaux : 3 × 8–12 (RIR 1–2)"];
+const SESSION_B=["<b>1A</b> Élévations latérales, poulie basse : 3 × 12–15 (RIR 1–2)","<b>1B</b> B-Stance RDL aux haltères : 3 × 8–12 / jambe (RIR 1–2)","<b>2</b> Leg curl debout, poulie basse (≈ 15 kg) : 3 × 10–15 / jambe","<b>3A</b> Tirage à la poulie unilatéral (≈ 15 kg) : 3 × 10 / côté (RIR 1–2) ; alt. Lat prayer corde si épitrochlée sensible","<b>3B</b> Pompes lestées : 3 × 8–15 (RIR 1–2)","<b>4A</b> Triceps à la corde : 2–3 × 10–12 (RIR 1) ; 2 séries si > 40 min","<b>4B</b> Curl marteau, haltères 8 kg : 2–3 × 10–12 (RIR 1) ; 2 séries si > 40 min"];
+const SESSION_C=["<b>Strictement optionnelle</b> (allégée bras seuls ou annulée si fatigue, VFC basse ou gêne épaule droite/coude)","<b>1</b> Tractions en suspension (prise neutre) : 2–3 × 5 (RIR 1–2)","<b>2</b> Skull crusher haltères (prise neutre) : 2–3 × 12 (RIR 1–2)","<b>3</b> Curl biceps haltères (12 kg) : 2–3 × 12 (RIR 1)","Recharge [2–2–2] au dîner si la sortie vélo de demain est maintenue"];
 function plan(d){
   const dow=d.getDay(), winter=[10,11,0,1,2].includes(d.getMonth());
   const par=String(D.r["4×4 du jeudi : semaines ISO"]||"paires").toLowerCase().startsWith("p")?0:1;
@@ -316,7 +317,7 @@ function plan(d){
     case 3:return{t:"rest",n:"Repos actif",d:["Marche de 30–60 min, mobilité légère","Objectif 7 000–8 000 pas"]};
     case 4:return vo2Week&&!fifthTue?{t:"vo2",n:"Piscine facile + 4×4 VO2max",d:["Midi : nage facile de 30 min, en récupération pure","Soir : 4×4 VO2max",...v44]}:{t:"swim",n:"Piscine · 45 min en Zone 2",d:["Zones FC environ 10 bpm plus basses qu'à vélo"]};
     case 5:return{t:"gym",n:"Home Gym B · ≈ 40 min",d:SESSION_B};
-    case 6:return{t:"rest",n:"Repos / mobilité",d:["Recharge [2–2–2] au dîner si la sortie de demain est maintenue"]};
+    case 6:return{t:"gym",n:"Home Gym C Express · 15 min max (optionnel)",d:SESSION_C};
     default:return{t:"bike",n:"Vélo route · 2 h en Zone 2",d:["IF ≈ 0,60–0,65, sortie identique chaque semaine","Eau + électrolytes ; glucides seulement au-delà de 2h30 ou par forte chaleur","Départ au meilleur créneau météo (le coach l'indique)",`Brouillard, bruine, pluie, moins de 9 °C, ou 9–13 °C sans grand soleil : 60–75 min de home trainer en Zone 2 (${htText()})`,"Fatigue : repos, sans culpabilité"]};
   }
 }

@@ -70,7 +70,10 @@ CREATE VIEW v_weather_daily AS
   FROM weather_hourly GROUP BY substr(ts,1,10);
 
 CREATE VIEW v_activity_weather AS
-  SELECT a.*, w.temp_c, w.feels_c, w.humidity, w.precip_mm, w.wind_kmh
+  SELECT a.*,
+         CASE WHEN COALESCE(a.norm_power, a.avg_power) > 0 AND a.avg_hr > 0
+              THEN ROUND(COALESCE(a.norm_power, a.avg_power) / a.avg_hr, 2) END AS ef,
+         w.temp_c, w.feels_c, w.humidity, w.precip_mm, w.wind_kmh
   FROM v_activities a
   LEFT JOIN weather_hourly w
     ON w.ts = substr(replace(a.start_local,' ','T'),1,13) || ':00';

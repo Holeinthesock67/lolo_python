@@ -47,12 +47,14 @@ function pointCoachMatin() {
   const snapTxt = getDriveFileText('coach_snapshot.md');
   const metricsTxt = getDriveFileText('coach_metrics.json');
   const dailyTxt = getDriveFileText('daily.csv');
+  const actsTxt = getDriveFileText('activities.csv');
 
   let metrics = null;
   if (metricsTxt) {
     try { metrics = JSON.parse(metricsTxt); } catch (_) { metrics = null; }
   }
   const daily = dailyTxt ? _parseCsv(dailyTxt) : [];
+  const acts = actsTxt ? _parseCsv(actsTxt) : [];
 
   // Vérification fraîcheur instantané
   let snapDate = null;
@@ -190,24 +192,31 @@ function pointCoachMatin() {
   const tueDate = _addDays(today, 2 - dow);
   const fifthTue = Number(tueDate.slice(8, 10)) >= 29;
 
+  const yesterday = _addDays(today, -1);
+  const yestSoir = S.find(r => r[0] === yesterday);
+  const yestRpe = yestSoir ? _num(yestSoir[1]) : null;
+  const yestStrength = acts.some(a => a.day === yesterday && a.type === 'strength_training');
+  const armJointPain = zones.some(z => /épaule|coude/i.test(z));
+
   // Pilotage du 4×4 par aérobie intense (jamais la veille ni le lendemain du CrossFit, 1 seul/semaine)
   let want4x4 = false;
   if (dow === 2 && fifthTue) {
     want4x4 = !(ahMax != null && aerHigh != null && aerHigh > ahMax);
   } else if (dow === 4 && !fifthTue) {
-    if (aerHigh != null && ahMax != null && aerHigh > ahMax) want4x4 = false;
+    if (yestStrength) want4x4 = false; // garde-fou séquence A–CrossFit–B décalée au mercredi
+    else if (aerHigh != null && ahMax != null && aerHigh > ahMax) want4x4 = false;
     else if (aerHigh != null && ahMin != null && aerHigh < ahMin) want4x4 = true; // sous la cible → 4×4 si aucun signal
     else want4x4 = plannedVo2Week;
   }
 
-  // Type de séance du jour
+  // Type de séance du jour (semainier v2.5)
   let dayType, baseSession;
   const v44Desc = '4×4 VO2max (≈ 40 min) : échauffement 10–15 min, 4 × 4 min à 90–95 % FCmax (≈ 106–120 % FTP), 3 min récup active, retour au calme 5–10 min, ' +
     (winter ? 'sur home trainer avec ventilateur puissant.' : 'en côte régulière en extérieur.');
 
   if (dow === 1) {
     dayType = 'gym';
-    baseSession = 'Home gym Séance A (≈ 40 min, 21 séries, RIR 1–2) : bloc 1 (4 tours) développé incliné 30° 4×8–10 + tractions neutres 4×5–8, pull-apart 4×15 ; bloc 2 (6 tours) Bulgarian split squat 3×8–12/jambe + relevés de genoux 6×5–8.';
+    baseSession = 'Home gym Séance A (≈ 40 min, RIR 1–2) : bloc 1 (4 tours) développé incliné 30° 4×8–10 + tractions neutres 4×5–8, pull-apart 4×15 ; bloc 2 (6 tours) Bulgarian split squat 3×8–12/jambe + relevés de genoux 6×5–8 ; bloc 3 rowing aux anneaux 3×8–12.';
   } else if (dow === 2) {
     if (fifthTue && want4x4) {
       dayType = 'vo2';
@@ -223,7 +232,10 @@ function pointCoachMatin() {
     dayType = 'rest';
     baseSession = 'Repos actif : marche 30–60 min et mobilité légère, sans intensité. Objectif 7 000–8 000 pas.';
   } else if (dow === 4) {
-    if (want4x4 && signals.length === 0) {
+    if (yestStrength) {
+      dayType = 'swim';
+      baseSession = 'Récupération (musculation effectuée hier mercredi) : piscine facile 30 min ou repos/mobilité, 4×4 reporté.';
+    } else if (want4x4 && signals.length === 0 && !(yestRpe != null && yestRpe >= 8)) {
       dayType = 'vo2';
       baseSession = 'Midi : piscine facile 30 min (récupération). Soir : ' + v44Desc;
     } else {
@@ -233,10 +245,11 @@ function pointCoachMatin() {
     }
   } else if (dow === 5) {
     dayType = 'gym';
-    baseSession = 'Home gym Séance B (≈ 40 min, 21 séries, RIR 1–2) : élévations latérales poulie basse 3×12–15 + B-Stance RDL 3×8–12/j, leg curl poulie 2×10–15/j, lat prayer 3×10–12 + pompes lestées 3×8–15, triceps corde 2×10–12 + curl marteau 2×10–12, rowing anneaux 3×8–12.';
+    baseSession = 'Home gym Séance B_opt (≈ 40 min, RIR 1–2) : élévations latérales poulie basse 3×12–15 + B-Stance RDL 3×8–12/j, leg curl poulie 3×10–15/j, tirage poulie unilatéral 3×10/côté + pompes lestées 3×8–15, triceps corde 2–3×10–12 + curl marteau 2–3×10–12.';
   } else if (dow === 6) {
-    dayType = 'rest';
-    baseSession = 'Repos / mobilité légère.' + (sundayWeather ? ' Dimanche probable : ' + sundayWeather.summary + '.' : '');
+    dayType = 'gymC';
+    baseSession = 'Séance C Express optionnelle (15 min max, Rappel Dos & Bras) : tractions neutres 2–3×5, skull crusher haltères prise neutre 2–3×12, curl biceps 12 kg 2–3×12.' +
+      (sundayWeather ? ' Dimanche probable : ' + sundayWeather.summary + '.' : '');
   } else {
     dayType = 'bike';
     if (sundayWeather && sundayWeather.indoor) {
@@ -244,6 +257,11 @@ function pointCoachMatin() {
     } else {
       baseSession = 'Vélo route 2 h 100 % Zone 2 (IF ≈ 0,60–0,65)' + (sundayWeather && sundayWeather.slot ? ', départ recommandé sur le créneau ' + sundayWeather.slot : '') + '. Eau + électrolytes.';
     }
+  }
+
+  // Garde-fou : séance très dure la veille (RPE >= 8) suivie de force ou 4×4
+  if (yestRpe != null && yestRpe >= 8 && (dayType === 'gym' || dayType === 'gymC' || dayType === 'vo2')) {
+    signals.push('séance dure hier (RPE ' + yestRpe + '/10)');
   }
 
   // 6. Arbitrage (Verdict)
@@ -260,12 +278,24 @@ function pointCoachMatin() {
     sessionTxt = 'Rhume léger (au-dessus du cou) : séance courte et facile en Zone 2 (30–40 min), aucune intensité.';
   } else if (dayType === 'rest') {
     verdict = 'Maintenue';
+  } else if (dayType === 'gymC') {
+    if (signals.length >= 2 || hrvAlert || armJointPain) {
+      verdict = 'Repos';
+      sessionTxt = 'Séance C annulée (optionnelle : ' + (armJointPain ? 'gêne épaule/coude' : 'signaux de fatigue/VFC') + ') pour préserver le vélo de demain.' +
+        (sundayWeather ? ' Dimanche probable : ' + sundayWeather.summary + '.' : '');
+    } else if (signals.length === 1) {
+      verdict = 'Allégée';
+      sessionTxt = 'Séance C allégée (bras seuls, 10 min max) : skull crusher 2×12 + curl biceps 2×12, pas de tractions.' +
+        (sundayWeather ? ' Dimanche probable : ' + sundayWeather.summary + '.' : '');
+    } else {
+      verdict = 'Maintenue';
+    }
   } else if (signals.length >= 2 || hrvAlert) {
     verdict = 'Allégée';
     const lightMap = {
       vo2: '4×4 supprimé → 45 min en Zone 2' + (dow === 4 ? ' (et piscine 30 min faciles à midi).' : '.'),
       wod: 'CrossFit allégé : scaling, charges −20 %, pas de sprint final.',
-      gym: 'Home gym allégé (' + (dow === 1 ? 'Séance A' : 'Séance B') + ') : 1 série de moins par exercice, RIR 3.',
+      gym: 'Home gym allégé (' + (dow === 1 ? 'Séance A' : 'Séance B_opt') + ') : 1 série de moins par exercice, RIR 3.',
       bike: (sundayWeather && sundayWeather.indoor)
         ? 'Home trainer allégé : 45–60 min en Zone 2 à ' + htWatts + ', ou repos sans culpabilité.'
         : 'Vélo raccourci à 60–90 min en Zone 2.',
