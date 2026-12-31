@@ -151,13 +151,14 @@ function verifDonneesSoir() {
         _checkRange(toDecide, tabName, cleanDate, 'poids', rowD[1], 40, 200);
         _checkRange(toDecide, tabName, cleanDate, 'tour de taille', rowD[2], 50, 150);
         _checkRange(toDecide, tabName, cleanDate, 'tour de cou', rowD[3], 25, 60);
-        if (w != null && prevWeight != null && Math.abs(w - prevWeight) >= 3) {
+        const isRecent = /^\d{4}-\d{2}-\d{2}$/.test(cleanDate) && _days(today, cleanDate) <= 14;
+        if (isRecent && w != null && prevWeight != null && Math.abs(w - prevWeight) >= 3) {
           toDecide.push('Mesures (' + cleanDate + ') : variation poids suspecte (' + _fmt(prevWeight, 1) + ' → ' + _fmt(w, 1) + ' kg).');
         }
-        if (waist != null && prevWaist != null && Math.abs(waist - prevWaist) >= 3) {
+        if (isRecent && waist != null && prevWaist != null && Math.abs(waist - prevWaist) >= 3) {
           toDecide.push('Mesures (' + cleanDate + ') : variation tour de taille suspecte (' + _fmt(prevWaist, 1) + ' → ' + _fmt(waist, 1) + ' cm).');
         }
-        if (neck != null && prevNeck != null && Math.abs(neck - prevNeck) >= 2) {
+        if (isRecent && neck != null && prevNeck != null && Math.abs(neck - prevNeck) >= 2) {
           toDecide.push('Mesures (' + cleanDate + ') : variation tour de cou suspecte (' + _fmt(prevNeck, 1) + ' → ' + _fmt(neck, 1) + ' cm).');
         }
         if (w != null) prevWeight = w;
