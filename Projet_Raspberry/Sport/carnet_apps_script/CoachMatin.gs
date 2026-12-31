@@ -430,7 +430,7 @@ function _callGeminiCoach(ctx) {
   const props = PropertiesService.getScriptProperties();
   const apiKey = (props.getProperty('GEMINI_API_KEY') || '').trim();
   if (!apiKey) return null;
-  const model = (props.getProperty('GEMINI_MODEL') || 'gemini-2.5-flash').trim();
+  const model = (props.getProperty('GEMINI_MODEL') || 'gemini-3.5-flash-lite').trim();
 
   const sys = [
     'Tu es le coach en santé et longévité de Laurent (athlète hybride, 45 ans : vélo, CrossFit, home gym, natation).',
